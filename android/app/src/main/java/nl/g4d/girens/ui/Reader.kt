@@ -396,9 +396,9 @@ private class EpubPosition(var chapter: Int, var within: Float, var block: Int?,
 }
 
 private fun styleOf(text: Color, back: Color, link: Color, percent: Int): String =
-    "html{font-size:$percent% !important;background:${hex(back)} !important}" +
+    "html{font-size:$percent% !important;background:${hex(back)} !important;scroll-padding-top:112px}" +
         "body{background:${hex(back)} !important;color:${hex(text)} !important;" +
-        "margin:0 !important;padding:16px 20px 96px !important;line-height:1.55;overflow-wrap:break-word}" +
+        "margin:0 !important;padding:112px 20px 96px !important;line-height:1.55;overflow-wrap:break-word}" +
         "p,div,span,li,td,th,h1,h2,h3,h4,h5,h6,blockquote{color:${hex(text)} !important;background-color:transparent !important}" +
         "a,a *{color:${hex(link)} !important}" +
         "img,svg,video{max-width:100% !important;height:auto !important}"
@@ -427,6 +427,9 @@ private fun toBlock(index: Int): String =
 private suspend fun WebView.firstBlock(): Int = suspendCancellableCoroutine { waiting ->
     evaluateJavascript(FIRST_BLOCK) { answer -> if (waiting.isActive) waiting.resume(answer?.toIntOrNull() ?: 0) }
 }
+
+/** Fewer pixels than this to scroll is a chapter that fits on the screen: rounding leaves a few. */
+private const val SLACK = 24
 
 /** How far down a chapter can be scrolled, in pixels. */
 private fun WebView.range(): Int = (contentHeight * resources.displayMetrics.density).toInt() - height
@@ -558,8 +561,10 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
                         false
                     }
                     setOnScrollChangeListener { _, _, down, _, _ ->
+                        // A chapter that is still being laid out has no length yet: where
+                        // the user is in it is found once it settled.
                         val range = range()
-                        within = if (range > 0) (down.toFloat() / range).coerceIn(0f, 1f) else 1f
+                        if (range > SLACK) within = (down.toFloat() / range).coerceIn(0f, 1f)
                     }
                     webViewClient = object : WebViewClient() {
                         private fun refused() = WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -598,7 +603,7 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
                         }
 
                         override fun onPageFinished(view: WebView, url: String?) {
-                            settle(view, 20)
+                            settle(view, 8)
                         }
 
                         /** Goes to where the user was, once the chapter is long enough for it. */
@@ -614,12 +619,17 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
                                 return
                             }
                             val wanted = position.within
-                            if (wanted <= 0f) return
                             val range = view.range()
-                            if (range <= 0) {
-                                if (tries > 0) view.postDelayed({ settle(view, tries - 1) }, 100)
+                            if (range <= SLACK) {
+                                // Not laid out yet, or a chapter that fits on the screen: that one is read as it shows.
+                                if (tries > 0) {
+                                    view.postDelayed({ settle(view, tries - 1) }, 100)
+                                } else if (view.contentHeight > 0) {
+                                    within = 1f
+                                }
                                 return
                             }
+                            if (wanted <= 0f) return
                             position.within = 0f
                             view.scrollTo(0, (wanted * range).toInt())
                         }
