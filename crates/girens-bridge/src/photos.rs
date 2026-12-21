@@ -36,6 +36,8 @@ pub struct Photo {
     pub node_url: String,
     /// Whether there is a picture to show yet.
     pub has_preview: bool,
+    /// For a video: what to hand to `Bridge::photo_video` to play it.
+    pub video_file: Option<String>,
     pub file_name: String,
     /// Whether it is in the trash.
     pub trashed: bool,
@@ -58,6 +60,7 @@ impl From<wire::Photo> for Photo {
             favorite: photo.favorite,
             node_url: photo.node_url,
             has_preview: photo.has_preview,
+            video_file: photo.media_file_id,
             file_name: photo.file_name,
             trashed: photo.trashed_at.is_some(),
         }
@@ -471,6 +474,14 @@ impl Bridge {
     /// The file with a picture of a photo, downloaded when it was not
     /// there yet: about `width` pixels wide, or with 0 one that fills a
     /// screen. `None` when it cannot be had; the reason is logged.
+    /// Where the video of a photo plays from; `file` is its
+    /// [`Photo::video_file`]. The address holds a key that lasts a while,
+    /// so it is asked for when the video is started.
+    pub async fn photo_video(&self, file: String, node_url: String) -> Result<String, BridgeError> {
+        self.photos(move |server| async move { Ok(server.photo_video_url(&node_url, &file)) })
+            .await
+    }
+
     pub async fn photo_picture(
         &self,
         id: String,

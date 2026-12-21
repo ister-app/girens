@@ -371,6 +371,15 @@ impl IsterServer {
         Ok(())
     }
 
+    /// Where the video in the media file `file` plays from, as it is.
+    pub fn photo_video_url(&self, node_url: &str, file: &str) -> String {
+        format!(
+            "{}/hls/{file}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&token={}",
+            node_url.trim_end_matches('/'),
+            self.stream_token()
+        )
+    }
+
     /// Where to get a picture of the photo `id`, which the node at
     /// `node_url` serves.
     pub fn photo_url(&self, node_url: &str, id: &str, picture: Picture) -> String {

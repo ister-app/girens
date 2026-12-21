@@ -183,7 +183,6 @@
     <string name="create">Create</string>
     <string name="save">Save</string>
     <string name="delete">Delete</string>
-    <string name="video_not_yet">Videos among the photos cannot be played here yet.</string>
     <string name="live_photo">Live</string>
     <string name="by_owner">by %1$s</string>
     <string name="info_taken">Taken</string>

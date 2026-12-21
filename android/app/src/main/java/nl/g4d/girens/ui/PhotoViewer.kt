@@ -60,6 +60,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import nl.g4d.girens.Core
+import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.viewinterop.AndroidView
 import nl.g4d.girens.R
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.Photo
@@ -96,6 +102,8 @@ fun PhotoViewerScreen(model: AppModel, viewer: PhotoViewer) {
     var menu by remember { mutableStateOf(false) }
     // Whether a photo is zoomed in on: then a drag moves it and not the row of photos.
     var close by remember { mutableStateOf(false) }
+    // The video that plays, by the id of its photo.
+    var playing by remember { mutableStateOf<String?>(null) }
     // The hearts given or taken here, until the lists are asked again.
     val hearts = remember { mutableStateMapOf<String, Boolean>() }
     val photo = photos[pager.currentPage.coerceIn(0, photos.lastIndex)]
@@ -111,7 +119,12 @@ fun PhotoViewerScreen(model: AppModel, viewer: PhotoViewer) {
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !close, key = { photos[it].id }) { page ->
-            ZoomablePhoto(photos[page], onTap = { bars = !bars }, onClose = { if (page == pager.currentPage) close = it })
+            val shown = photos[page]
+            if (playing == shown.id && page == pager.currentPage) {
+                PhotoVideo(shown, onTap = { bars = !bars }) { playing = null }
+            } else {
+                ZoomablePhoto(shown, onTap = { bars = !bars }, onClose = { if (page == pager.currentPage) close = it })
+            }
         }
         AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut()) {
             CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -159,16 +172,19 @@ fun PhotoViewerScreen(model: AppModel, viewer: PhotoViewer) {
                             }
                         }
                     }
-                    if (photo.kind == PhotoKind.VIDEO) {
-                        Text(
-                            stringResource(R.string.video_not_yet),
+                    if (photo.kind == PhotoKind.VIDEO && photo.videoFile != null && playing != photo.id) {
+                        IconButton(
+                            onClick = {
+                                playing = photo.id
+                                bars = false
+                            },
                             Modifier
                                 .align(Alignment.Center)
-                                .padding(32.dp)
-                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                                .padding(16.dp),
-                            textAlign = TextAlign.Center,
-                        )
+                                .size(72.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), CircleShape),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(40.dp))
+                        }
                     }
                     Row(
                         Modifier
@@ -331,6 +347,51 @@ private fun PhotoInfoSheet(photo: Photo, onClose: () -> Unit) {
             InfoLine(stringResource(R.string.folder), known.folder)
             InfoLine(stringResource(R.string.info_uploaded_by), known.uploadedBy)
             InfoLine(stringResource(R.string.albums), known.albums.joinToString(", ") { it.name })
+        }
+    }
+}
+
+/** The video of a photo, played by the system from where the server has it. */
+@Composable
+private fun PhotoVideo(photo: Photo, onTap: () -> Unit, onEnd: () -> Unit) {
+    val file = photo.videoFile ?: return
+    val address by produceState<String?>(null, photo.id) {
+        value = try {
+            Core.bridge.photoVideo(file, photo.nodeUrl)
+        } catch (err: BridgeException) {
+            onEnd()
+            null
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        // The still shows until the first picture of the video is there.
+        var started by remember(photo.id) { mutableStateOf(false) }
+        val from = address
+        if (from != null) {
+            AndroidView(
+                factory = { context ->
+                    VideoView(context).apply {
+                        setMediaController(MediaController(context).also { it.setAnchorView(this) })
+                        setOnPreparedListener {
+                            started = true
+                            start()
+                        }
+                        setOnCompletionListener { onEnd() }
+                        setOnErrorListener { _, _, _ ->
+                            onEnd()
+                            true
+                        }
+                        setOnClickListener { onTap() }
+                        setVideoURI(Uri.parse(from))
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+                onRelease = { it.stopPlayback() },
+            )
+        }
+        if (!started) {
+            PhotoPicture(photo, Modifier.fillMaxSize(), scale = ContentScale.Fit, plain = true)
+            CircularProgressIndicator(color = Color.White)
         }
     }
 }

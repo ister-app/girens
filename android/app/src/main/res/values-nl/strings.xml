@@ -182,7 +182,6 @@
     <string name="create">Maken</string>
     <string name="save">Opslaan</string>
     <string name="delete">Verwijderen</string>
-    <string name="video_not_yet">Video\'s tussen de foto\'s kunnen hier nog niet worden afgespeeld.</string>
     <string name="live_photo">Live</string>
     <string name="by_owner">van %1$s</string>
     <string name="info_taken">Gemaakt</string>
