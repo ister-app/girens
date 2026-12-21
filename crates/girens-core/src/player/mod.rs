@@ -1839,7 +1839,17 @@ fn request_log(mpv: &Mpv, level: &std::ffi::CStr) {
 /// Creates the mpv core and makes it wake the main loop for its events.
 fn create_mpv() -> Result<Mpv, libmpv2::Error> {
     let mut mpv = Mpv::with_initializer(|init| {
+        // The interface draws the video itself, through the render API;
+        // on Android mpv does, on a surface the interface hands over later.
+        #[cfg(not(target_os = "android"))]
         init.set_property("vo", "libmpv")?;
+        #[cfg(target_os = "android")]
+        {
+            init.set_property("vo", "null")?;
+            init.set_property("gpu-context", "android")?;
+            init.set_property("opengl-es", "yes")?;
+            init.set_property("ao", "audiotrack,opensles")?;
+        }
         init.set_property("keep-open", "yes")?;
         init.set_property("cache", "yes")?;
         // Decode on the GPU where that is known to work, else in software.

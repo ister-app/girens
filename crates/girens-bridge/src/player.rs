@@ -246,6 +246,8 @@ pub(crate) fn start(listener: std::sync::Arc<dyn Listener>) {
     let player = Player::new();
     let hears = listener.clone();
     player.connect_mpv_created(move |mpv| {
+        #[cfg(target_os = "android")]
+        crate::android::mpv_created(mpv.clone());
         hears.event(Event::Player {
             event: PlayerEvent::MpvCreated {
                 handle: mpv.ctx.as_ptr() as usize as u64,

@@ -205,7 +205,7 @@ impl Keyring for StoredKeys {
         self.ask(move |store| match key {
             Some(key) => store.store(key, label.to_owned(), token),
             None => Err(HostError::Failed {
-                message: "a token is stored by its uuid".into(),
+                reason: "a token is stored by its uuid".into(),
             }),
         })
     }

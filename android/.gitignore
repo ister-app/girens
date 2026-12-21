@@ -1,0 +1,9 @@
+/.gradle/
+/.core/
+/.kotlin/
+/local.properties
+/build/
+/app/build/
+# What `build-core.sh` makes.
+/app/src/generated/
+/app/src/main/jniLibs/

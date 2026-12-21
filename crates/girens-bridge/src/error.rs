@@ -4,7 +4,10 @@ use std::fmt;
 
 /// Why a call did not do what was asked. `message` is for the log: what
 /// the user is told is up to the interface, which knows what was tried.
+// Flat: the other side gets the kind and the message as one text. A field
+// called `message` is one an exception of Kotlin already has.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+#[uniffi(flat_error)]
 pub enum BridgeError {
     /// The token is missing, wrong or no longer valid: sign in again.
     Unauthorized { message: String },
@@ -74,13 +77,13 @@ impl From<girens_model::Error> for BridgeError {
 /// Why the application could not do what the core asked of it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
 pub enum HostError {
-    Failed { message: String },
+    Failed { reason: String },
 }
 
 impl fmt::Display for HostError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Self::Failed { message } = self;
-        formatter.write_str(message)
+        let Self::Failed { reason } = self;
+        formatter.write_str(reason)
     }
 }
 
@@ -89,7 +92,7 @@ impl std::error::Error for HostError {}
 impl From<uniffi::UnexpectedUniFFICallbackError> for HostError {
     fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
         Self::Failed {
-            message: error.reason,
+            reason: error.reason,
         }
     }
 }

@@ -11,6 +11,8 @@
 
 uniffi::setup_scaffolding!();
 
+#[cfg(target_os = "android")]
+mod android;
 mod downloads;
 mod error;
 pub mod host;
