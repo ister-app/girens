@@ -15,6 +15,7 @@ uniffi::setup_scaffolding!();
 mod android;
 mod downloads;
 mod error;
+mod history;
 pub mod host;
 mod account;
 mod admin;

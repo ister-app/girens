@@ -580,12 +580,6 @@ pub const UPDATE_PLAY_QUEUE: &str = "mutation UpdatePlayQueue($id: ID!, $item: I
 pub const MARK_PLAYED: &str = "mutation MarkPlayed($type: MediaType!, $id: ID!) { \
      markPlayed(mediaType: $type, mediaId: $id) { id } }";
 
-pub const PLAYBACK_HISTORY: &str = "query PlaybackHistory($type: MediaType!, $id: ID!) { \
-     playbackHistory(mediaType: $type, mediaId: $id) { id } }";
-
-pub const DELETE_WATCH_STATUS: &str =
-    "mutation DeleteWatchStatus($id: ID!) { deleteWatchStatus(id: $id) }";
-
 pub const SET_RATING: &str = "mutation SetRating($type: RatingMediaType!, $id: ID!, $rating: Int) { \
      setRating(mediaType: $type, mediaId: $id, rating: $rating) }";
 
@@ -877,7 +871,25 @@ pub const UPDATE_ACCOUNT_SETTINGS: &str = document!(
 );
 
 
+pub const PLAYBACK_HISTORY: &str = document!(
+    "query PlaybackHistory($type: MediaType!, $id: ID!) { \
+     playbackHistory(mediaType: $type, mediaId: $id) { id watched updatedAt chapter { number } } }"
+);
+
+pub const TRACK_PLAYBACK_HISTORY: &str = document!(
+    "query TrackPlaybackHistory($scope: TrackHistoryScope!, $id: ID!) { \
+     trackPlaybackHistory(scope: $scope, id: $id) { id watched updatedAt track { ...TrackF } } }",
+    track,
+    image,
+    metadata,
+    file_brief
+);
+
+pub const DELETE_WATCH_STATUS: &str =
+    document!("mutation DeleteWatchStatus($id: ID!) { deleteWatchStatus(id: $id) }");
+
 pub const ALL: &[&str] = &[
+    TRACK_PLAYBACK_HISTORY,
     ACCOUNT_SETTINGS,
     UPDATE_ACCOUNT_SETTINGS,
     PHOTO_CONFIG,

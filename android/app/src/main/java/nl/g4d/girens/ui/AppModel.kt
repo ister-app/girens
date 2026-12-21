@@ -212,6 +212,9 @@ class AppModel : ViewModel() {
         reading = Reading(book, file)
     }
 
+    /** The item whose times it was played are shown. */
+    var showsHistory: Item? by mutableStateOf(null)
+
     /** The item a playlist is being chosen for, to add it to. */
     var picksPlaylist: Item? by mutableStateOf(null)
 

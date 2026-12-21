@@ -236,6 +236,12 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                         onClick = { menu = false; elsewhere = true },
                     )
                 }
+                if (model.keepsHistory(item)) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.play_history)) },
+                        onClick = { menu = false; model.showsHistory = item },
+                    )
+                }
                 if (item.isVideo() || item.kind == Kind.SHOW || item.kind == Kind.SEASON) {
                     DropdownMenuItem(
                         text = { Text(stringResource(if (item.watched) R.string.mark_unwatched else R.string.mark_watched)) },
@@ -340,6 +346,12 @@ private fun LineMenu(model: AppModel, item: Item, playlist: Item? = null) {
         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
             QueueChoices(model, item) { menu = false }
+            if (model.keepsHistory(item)) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.play_history)) },
+                    onClick = { menu = false; model.showsHistory = item },
+                )
+            }
             val entry = item.playlistEntry
             if (playlist != null && entry != null) {
                 DropdownMenuItem(

@@ -262,4 +262,9 @@
     <plurals name="photos_added"><item quantity="one">%d toegevoegd</item><item quantity="other">%d toegevoegd</item></plurals>
     <plurals name="photos_known"><item quantity="one">%d stond er al</item><item quantity="other">%d stonden er al</item></plurals>
     <plurals name="photos_failed"><item quantity="one">%d is niet aangekomen</item><item quantity="other">%d zijn niet aangekomen</item></plurals>
+    <string name="play_history">Afspeelgeschiedenis</string>
+    <string name="played_now">Zojuist afgespeeld</string>
+    <string name="never_played">Nog niet afgespeeld.</string>
+    <string name="not_finished">niet tot het einde</string>
+    <string name="forget_play">Deze keer vergeten</string>
 </resources>

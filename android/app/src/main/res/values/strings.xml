@@ -263,4 +263,9 @@
     <plurals name="photos_added"><item quantity="one">%d added</item><item quantity="other">%d added</item></plurals>
     <plurals name="photos_known"><item quantity="one">%d was there already</item><item quantity="other">%d were there already</item></plurals>
     <plurals name="photos_failed"><item quantity="one">%d did not arrive</item><item quantity="other">%d did not arrive</item></plurals>
+    <string name="play_history">Playback history</string>
+    <string name="played_now">Played just now</string>
+    <string name="never_played">Not played yet.</string>
+    <string name="not_finished">not to the end</string>
+    <string name="forget_play">Forget this time</string>
 </resources>

@@ -551,3 +551,34 @@ async fn send_a_photo_to_a_real_server() {
     println!("second time: {again:?}");
     assert_eq!(again, Uploaded::Duplicate);
 }
+
+#[tokio::test]
+#[ignore = "needs ISTER_URL, ISTER_USER and ISTER_PASSWORD; marks a track played and takes that back"]
+async fn see_and_take_back_plays_on_a_real_server() {
+    let Some(server) = connect().await else {
+        return;
+    };
+    let sections = server.sections().await.unwrap();
+    let Some(music) = sections.iter().find(|section| section.key.as_str().starts_with("artist-")) else {
+        println!("no music");
+        return;
+    };
+    let albums = server.section_newest(music.key, 1).await.unwrap();
+    let Some(album) = albums.first() else {
+        println!("no album");
+        return;
+    };
+    let tracks = server.children(album.rating_key).await.unwrap();
+    let track = tracks.first().expect("an album has tracks");
+    let before = server.playback_history(track.rating_key).await.unwrap().len();
+    server.mark_watched(track.rating_key).await.unwrap();
+    let plays = server.playback_history(track.rating_key).await.unwrap();
+    println!("{} was played {} times, last {:?}", track.title, plays.len(), plays.first());
+    assert_eq!(plays.len(), before + 1);
+    // The album tells which of its tracks it was.
+    let of_album = server.playback_history(album.rating_key).await.unwrap();
+    println!("the album: {:?}", of_album.first());
+    assert_eq!(of_album.first().and_then(|play| play.track.clone()), Some(track.title.clone()));
+    server.delete_play(&plays[0].id).await.unwrap();
+    assert_eq!(server.playback_history(track.rating_key).await.unwrap().len(), before);
+}
