@@ -17,6 +17,7 @@ mod downloads;
 mod devices;
 mod error;
 mod history;
+mod shelf;
 pub mod host;
 mod account;
 mod admin;

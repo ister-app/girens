@@ -35,7 +35,7 @@ pub struct Attribution {
 
 impl Bridge {
     /// Asks the connected Ister server, off the thread of the core.
-    async fn ister<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
+    pub(crate) async fn ister<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
     where
         T: Send + 'static,
         Ask: FnOnce(IsterServer) -> Asking + Send + 'static,

@@ -55,6 +55,8 @@ sealed interface Stage {
     data class ChooseServer(val servers: List<ServerChoice>) : Stage
     /** The servers that are signed in on this device, to choose from. */
     data object Servers : Stage
+    /** What is kept on this device, without a server. */
+    data object Offline : Stage
     data class Connected(val server: ServerInfo) : Stage
 }
 
@@ -311,6 +313,11 @@ class AppModel : ViewModel() {
     var downloadsVersion by mutableStateOf(0)
         private set
 
+    /** What is kept on this device changed: the pages that list it ask again. */
+    fun keptChanged() {
+        downloadsVersion++
+    }
+
     private suspend fun refreshRemote() {
         remote = try {
             bridge.remoteState()
@@ -482,6 +489,11 @@ class AppModel : ViewModel() {
 
     fun addServer() {
         stage = Stage.SignIn
+    }
+
+    /** To what is kept on this device, for when no server answers. */
+    fun toOffline() {
+        stage = Stage.Offline
     }
 
     /** Opens one of the servers of the overview. */

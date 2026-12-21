@@ -178,6 +178,19 @@ impl Bridge {
         .await
     }
 
+    /// What is kept on this device, or else what the server answers.
+    async fn books_or<T, Ask, Asking>(&self, kept: Option<T>, ask: Ask) -> Result<T, BridgeError>
+    where
+        T: Send + 'static,
+        Ask: FnOnce(IsterServer) -> Asking + Send + 'static,
+        Asking: Future<Output = girens_model::Result<T>> + Send + 'static,
+    {
+        match kept {
+            Some(kept) => Ok(kept),
+            None => self.books(ask).await,
+        }
+    }
+
     fn reads_books(&self) -> impl Future<Output = Result<bool, BridgeError>> + '_ {
         self.on_core(|| async { Ok(server()?.as_ister().is_some()) })
     }
@@ -191,8 +204,16 @@ impl Bridge {
         if !item.starts_with("book-") || !self.reads_books().await? {
             return Ok(None);
         }
+        // Where the user got to without the server is told to it first.
+        let behind = crate::shelf::pending(&item);
         self.books(move |server| async move {
-            Ok(Some(book(server.book_to_read(ItemId::new(&item)).await?)))
+            let id = ItemId::new(&item);
+            if let Some((location, progress)) = behind {
+                if server.set_reading_progress(id, &location, progress).await.is_ok() {
+                    crate::shelf::note_position(&item, &location, progress, true);
+                }
+            }
+            Ok(Some(book(server.book_to_read(id).await?)))
         })
         .await
     }
@@ -245,12 +266,26 @@ impl Bridge {
         location: String,
         progress: f64,
     ) -> Result<(), BridgeError> {
-        self.books(move |server| async move {
-            server
-                .set_reading_progress(ItemId::new(&item), &location, progress)
-                .await
-        })
-        .await
+        // A kept book remembers it here too, and reads on without the server.
+        let kept = crate::shelf::note_position(&item, &location, progress, false);
+        let (book, place) = (item.clone(), location.clone());
+        let sent = self
+            .books(move |server| async move {
+                server
+                    .set_reading_progress(ItemId::new(&item), &location, progress)
+                    .await
+            })
+            .await;
+        match sent {
+            Ok(()) => {
+                if kept {
+                    crate::shelf::note_position(&book, &place, progress, true);
+                }
+                Ok(())
+            }
+            Err(_) if kept => Ok(()),
+            Err(err) => Err(err),
+        }
     }
 
     /// Has the pages of a series turn from right to left or not, for this
@@ -304,9 +339,12 @@ impl Bridge {
 
     /// What the epub in a file is made of.
     pub async fn epub_open(&self, file: String, node_url: String) -> Result<EpubBook, BridgeError> {
-        self.books(move |server| async move {
-            let (package, contents) = server.epub_package(&node_url, &file).await?;
-            Ok(EpubBook {
+        self.books_or(crate::shelf::open(&file), move |server| async move {
+            server.epub_package(&node_url, &file).await
+        })
+        .await
+        .map(|(package, contents)| {
+            EpubBook {
                 title: package.title,
                 chapters: package
                     .chapters
@@ -326,9 +364,8 @@ impl Bridge {
                         depth: entry.depth,
                     })
                     .collect(),
-            })
+            }
         })
-        .await
     }
 
     /// Which sound reads which sentence of a chapter: `path` is the
@@ -339,6 +376,21 @@ impl Bridge {
         node_url: String,
         path: String,
     ) -> Result<Vec<EpubSpoken>, BridgeError> {
+        // Of a kept book the sound is on this device as well.
+        if let Some(bytes) = crate::shelf::read(&file, &path) {
+            let spoken = girens_ister::epub::read_aloud(&path, &String::from_utf8_lossy(&bytes));
+            return Ok(spoken
+                .into_iter()
+                .filter_map(|one| {
+                    Some(EpubSpoken {
+                        audio_url: crate::shelf::local(&file, &one.audio)?,
+                        fragment: one.fragment,
+                        begin_ms: one.begin_ms,
+                        end_ms: one.end_ms,
+                    })
+                })
+                .collect());
+        }
         self.books(move |server| async move {
             let spoken = server.epub_read_aloud(&node_url, &file, &path).await?;
             Ok(spoken
@@ -361,7 +413,9 @@ impl Bridge {
         node_url: String,
         path: String,
     ) -> Result<Vec<u8>, BridgeError> {
-        self.books(move |server| async move { server.epub_resource(&node_url, &file, &path).await })
-            .await
+        self.books_or(crate::shelf::read(&file, &path), move |server| async move {
+            server.epub_resource(&node_url, &file, &path).await
+        })
+        .await
     }
 }

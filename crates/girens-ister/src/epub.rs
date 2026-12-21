@@ -177,6 +177,25 @@ pub fn package(path: &str, text: &str) -> Result<Package, String> {
     })
 }
 
+/// Every file the package document at `path` says the book has, by its
+/// path from the root of the epub: to fetch all of a book.
+pub fn manifest(path: &str, text: &str) -> Vec<String> {
+    let Ok(document) = parsed(text) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<String> = named(document.root_element(), "manifest")
+        .flat_map(|manifest| named(manifest, "item"))
+        .filter_map(|item| item.attribute("href"))
+        // What lies on the web is not in the book.
+        .filter(|href| !href.contains("://"))
+        .map(|href| resolve(path, href).0)
+        .filter(|file| !file.is_empty() && file != path)
+        .collect();
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
 /// The table of contents in the navigation document at `path`.
 pub fn nav(path: &str, text: &str) -> Vec<Entry> {
     let text = without_html_names(text);

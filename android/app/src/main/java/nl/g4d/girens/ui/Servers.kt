@@ -42,7 +42,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import nl.g4d.girens.Core
 import nl.g4d.girens.R
+import nl.g4d.girens.core.BridgeException
+import androidx.compose.runtime.produceState
 import nl.g4d.girens.core.Account
 import nl.g4d.girens.core.AccountKind
 
@@ -84,7 +87,27 @@ fun ServersScreen(model: AppModel) {
                 Text(stringResource(R.string.no_servers_yet))
             }
         }
+        // What is kept on this device plays without a server.
+        val copies by produceState(false, model.accounts, model.downloadsVersion) {
+            value = try {
+                Core.bridge.offlineItems().isNotEmpty() || Core.bridge.keptBooks().isNotEmpty()
+            } catch (err: BridgeException) {
+                false
+            }
+        }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+            if (copies) {
+                item(key = "offline") {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = model::toOffline).padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_download), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(16.dp))
+                        Text(stringResource(R.string.available_offline), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
             items(model.accounts, key = { it.id }) { account ->
                 ServerRow(account, model.reachable[account.id], onOpen = { model.openAccount(account) }) {
                     removing = account

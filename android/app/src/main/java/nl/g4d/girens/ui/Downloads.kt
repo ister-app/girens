@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -56,8 +57,9 @@ fun DownloadsScreen(model: AppModel, padding: PaddingValues) {
             Kept(emptyList(), emptyList())
         }
     }
+    val books = remember(model.downloadsVersion) { Core.bridge.keptBooks() }
     val shown = kept ?: return
-    if (shown.chosen.isEmpty() && shown.copies.isEmpty()) {
+    if (shown.chosen.isEmpty() && shown.copies.isEmpty() && books.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.nothing_kept), textAlign = TextAlign.Center)
         }
@@ -78,6 +80,10 @@ fun DownloadsScreen(model: AppModel, padding: PaddingValues) {
                     }
                 }
             }
+        }
+        if (books.isNotEmpty()) {
+            item(key = "books") { Heading(stringResource(R.string.books)) }
+            items(books, key = { "book-" + it.fileId }) { book -> KeptBookLine(model, book) }
         }
         if (shown.chosen.isNotEmpty()) {
             item(key = "chosen") { Heading(stringResource(R.string.kept)) }

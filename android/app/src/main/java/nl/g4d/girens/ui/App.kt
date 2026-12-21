@@ -66,12 +66,13 @@ fun App(model: AppModel, openBrowser: (String) -> Unit) {
         when (val stage = model.stage) {
             Stage.Starting -> StartingScreen()
             Stage.Servers -> ServersScreen(model)
+            Stage.Offline -> OfflineScreen(model, snackbar)
             Stage.SignIn -> SignInScreen(model)
             is Stage.Waiting -> WaitingScreen(model, stage, openBrowser)
             is Stage.ChooseServer -> ChooseServerScreen(model, stage)
             is Stage.Connected -> Shell(model, stage, snackbar)
         }
-        if (model.stage !is Stage.Connected) {
+        if (model.stage !is Stage.Connected && model.stage != Stage.Offline) {
             BackHandler(enabled = model.canLeaveOverview) { model.leaveOverview() }
             Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) }
         }
