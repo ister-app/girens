@@ -177,6 +177,9 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                             SettingsPart.Sharing -> SharingSettingsScreen(model, padding)
                             SettingsPart.Downloads -> DownloadsScreen(model, padding)
                             SettingsPart.NowPlaying -> NowPlayingScreen(model, padding)
+                            SettingsPart.Server -> ServerAdminScreen(model, padding)
+                            SettingsPart.Users -> UsersAdminScreen(model, padding)
+                            SettingsPart.Activity -> ActivityAdminScreen(padding)
                         }
                         is Page.Remote -> RemoteScreen(model, page.session, padding)
                         is Page.Photos -> PhotosPage(model, page, padding)

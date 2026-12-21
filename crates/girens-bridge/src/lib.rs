@@ -17,6 +17,7 @@ mod downloads;
 mod error;
 pub mod host;
 mod account;
+mod admin;
 mod books;
 mod library;
 mod photos;
@@ -36,6 +37,10 @@ use girens_core::backend::Server;
 use girens_core::session::Session;
 use girens_core::task::{self, MainHandle};
 
+pub use admin::{
+    AdminLibrary, AdminUser, NodeWork, ServerActivity, ServerDetails, ServerFailure, ServerNode, ServerQueue,
+    ServerTranscode, ServerWork,
+};
 pub use books::{
     BookFile, BookFormat, BookInfo, ComicLibrary, ComicSeries, ComicSeriesPage, EpubBook, EpubChapter,
     EpubEntry,

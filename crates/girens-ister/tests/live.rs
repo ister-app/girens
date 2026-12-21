@@ -467,3 +467,55 @@ async fn read_books_and_comics_on_a_real_server() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "needs ISTER_URL, ISTER_USER and ISTER_PASSWORD of an admin; has the server scan"]
+async fn run_a_real_server() {
+    let Some(server) = connect().await else {
+        return;
+    };
+    let admin = server.is_admin().await.unwrap();
+    println!("admin: {admin}");
+    let info = server.server_info().await.unwrap();
+    println!("{} at {}: {} nodes", info.name, info.url, info.nodes.len());
+    for node in &info.nodes {
+        println!("  {} ({}) {}", node.name, node.version, node.url);
+    }
+    if !admin {
+        return;
+    }
+    let libraries = server.admin_libraries().await.unwrap();
+    for library in &libraries {
+        println!("  {} ({}): for all {}", library.name, library.kind, library.visible_to_all);
+    }
+    let users = server.users().await.unwrap();
+    for user in &users {
+        println!("  {:?} admin {}: let into {}", user.name, user.is_admin, user.granted_libraries.len());
+    }
+    // Closed for everybody but one user, and open again.
+    let library = libraries.last().unwrap();
+    let user = users.iter().find(|user| !user.is_admin).or(users.first()).unwrap();
+    server.set_library_visible_to_all(&library.id, false).await.unwrap();
+    server.set_user_library_access(&user.id, &library.id, true).await.unwrap();
+    let closed = server.admin_libraries().await.unwrap();
+    assert!(!closed.iter().find(|one| one.id == library.id).unwrap().visible_to_all);
+    let let_in = server.users().await.unwrap();
+    let let_in = let_in.iter().find(|one| one.id == user.id).unwrap();
+    assert!(let_in.granted_libraries.iter().any(|one| one.id == library.id));
+    server.set_user_library_access(&user.id, &library.id, false).await.unwrap();
+    server.set_library_visible_to_all(&library.id, true).await.unwrap();
+    assert!(server.admin_libraries().await.unwrap().iter().all(|one| one.visible_to_all));
+
+    server.scan_libraries(Some(&library.id)).await.unwrap();
+    server.fetch_missing_metadata(Some(&library.id)).await.unwrap();
+    server.rebuild_search_index().await.unwrap();
+    let activity = server.activity().await.unwrap();
+    println!(
+        "{} nodes busy with {}, {} queues, {} failures, {} transcodes",
+        activity.nodes.len(),
+        activity.nodes.iter().map(|node| node.processing.as_ref().map_or(0, Vec::len)).sum::<usize>(),
+        activity.queue_stats.len(),
+        activity.recent_failures.len(),
+        activity.transcodes.len()
+    );
+}

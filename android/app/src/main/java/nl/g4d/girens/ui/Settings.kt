@@ -57,6 +57,14 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
             null
         }
     }
+    // Who runs the server gets the pages to do so.
+    val admin by produceState(false, stage.server.id) {
+        value = try {
+            Core.bridge.isAdmin()
+        } catch (err: BridgeException) {
+            false
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         SettingsGroup {
             SettingsLine(
@@ -98,6 +106,20 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                     about = null,
                     onClick = { model.open(Page.Settings(SettingsPart.NowPlaying)) },
                 )
+            }
+        }
+        if (admin) {
+            Spacer(Modifier.padding(top = 16.dp))
+            SettingsGroup {
+                for ((index, part) in listOf(SettingsPart.Server, SettingsPart.Users, SettingsPart.Activity).withIndex()) {
+                    if (index > 0) HorizontalDivider()
+                    SettingsLine(
+                        icon = { Icon(painterResource(R.drawable.ic_server), null) },
+                        title = part.title(),
+                        about = null,
+                        onClick = { model.open(Page.Settings(part)) },
+                    )
+                }
             }
         }
         Spacer(Modifier.padding(top = 16.dp))
@@ -146,6 +168,9 @@ fun SettingsPart.title() = stringResource(
         SettingsPart.Sharing -> R.string.sharing_settings
         SettingsPart.Downloads -> R.string.downloads
         SettingsPart.NowPlaying -> R.string.now_playing
+        SettingsPart.Server -> R.string.admin_server
+        SettingsPart.Users -> R.string.admin_users
+        SettingsPart.Activity -> R.string.admin_activity
     },
 )
 

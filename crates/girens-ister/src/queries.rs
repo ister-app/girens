@@ -117,6 +117,35 @@ macro_rules! queue {
 
 pub const ME: &str = "query Me { me { id name email } }";
 
+pub const AM_ADMIN: &str = "query AmAdmin { me { isAdmin } }";
+
+pub const ADMIN_LIBRARIES: &str = "query AdminLibraries { libraries { id name type visibleToAll } }";
+
+pub const ADMIN_USERS: &str =
+    "query AdminUsers { users { id name email isAdmin grantedLibraries { id name type } } }";
+
+pub const SET_LIBRARY_VISIBLE_TO_ALL: &str = "mutation SetLibraryVisibleToAll($library: ID!, $visible: Boolean!) { \
+     setLibraryVisibleToAll(libraryId: $library, visibleToAll: $visible) }";
+
+pub const SET_USER_LIBRARY_ACCESS: &str = "mutation SetUserLibraryAccess($user: ID!, $library: ID!, $granted: Boolean!) { \
+     setUserLibraryAccess(userId: $user, libraryId: $library, granted: $granted) }";
+
+pub const SCAN_LIBRARIES: &str = "mutation ScanLibraries($library: ID) { scanLibraries(libraryId: $library) }";
+
+pub const REFRESH_METADATA: &str = "mutation RefreshMetadata($mode: MetadataRefreshMode!, $library: ID) { \
+     refreshMetadata(mode: $mode, libraryId: $library) }";
+
+pub const REBUILD_SEARCH_INDEX: &str = "mutation RebuildSearchIndex { rebuildSearchIndex }";
+
+pub const SERVER_INFO: &str = "query ServerInfo { getServerInfo { name url nodes { id name url version } } }";
+
+pub const SERVER_ACTIVITY: &str = "query ServerActivity { serverActivitySnapshot { \
+     nodes { nodeName processedCount failedCount \
+     processing { queue eventType startedAt subject step context } } \
+     queueStats { queue depth consumers } \
+     recentFailures { nodeName queue eventType errorMessage occurredAt } \
+     transcodes { nodeName title quality background context } } }";
+
 pub const LIBRARIES: &str = "query Libraries { libraries { id name type } }";
 
 pub const USER_SETTINGS: &str = "query UserSettings { userSettings { \
@@ -870,6 +899,16 @@ pub const ALL: &[&str] = &[
     REMOVE_PHOTOS_FROM_ALBUM,
     ME,
     LIBRARIES,
+    AM_ADMIN,
+    ADMIN_LIBRARIES,
+    ADMIN_USERS,
+    SET_LIBRARY_VISIBLE_TO_ALL,
+    SET_USER_LIBRARY_ACCESS,
+    SCAN_LIBRARIES,
+    REFRESH_METADATA,
+    REBUILD_SEARCH_INDEX,
+    SERVER_INFO,
+    SERVER_ACTIVITY,
     USER_SETTINGS,
     CREATE_STREAM_TOKEN,
     MOVIES,

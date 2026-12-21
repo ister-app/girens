@@ -234,4 +234,25 @@
     <string name="smaller_text">Smaller text</string>
     <string name="larger_text">Larger text</string>
     <string name="cannot_read">This book cannot be opened.</string>
+    <string name="admin_server">Server and libraries</string>
+    <string name="admin_users">Users</string>
+    <string name="admin_activity">Server activity</string>
+    <string name="admin_started">The server has started on it</string>
+    <string name="library_for_all">Everybody sees it</string>
+    <string name="library_restricted">Only who is let in</string>
+    <string name="library_for_all_hint">A library that is switched off is only seen by admins and by the users who are let into it under Users.</string>
+    <string name="scan_library">Look for new files</string>
+    <string name="scan_all">Look for new files in all libraries</string>
+    <string name="fetch_missing">Fetch missing descriptions and pictures</string>
+    <string name="rebuild_search">Rebuild the search index</string>
+    <string name="maintenance">Maintenance</string>
+    <string name="admin">Admin</string>
+    <string name="users_hint">Tap a user to choose which of the libraries not everybody sees they are let into.</string>
+    <string name="users_all_see_all">Everybody sees every library. Switch a library off under Server and libraries to choose who sees it.</string>
+    <string name="work_done">%1$d tasks done</string>
+    <string name="work_failed">%1$d failed</string>
+    <string name="work_idle">Nothing to do</string>
+    <string name="transcodes">Converting</string>
+    <string name="queues_waiting">Waiting</string>
+    <string name="recent_failures">Recent failures</string>
 </resources>

@@ -5,6 +5,7 @@
 //! under the same operations as the Plex client has.
 
 pub mod account;
+pub mod admin;
 pub mod auth;
 pub mod books;
 pub mod download;

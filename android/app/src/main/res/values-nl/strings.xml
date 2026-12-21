@@ -233,4 +233,25 @@
     <string name="smaller_text">Kleinere tekst</string>
     <string name="larger_text">Grotere tekst</string>
     <string name="cannot_read">Dit boek kan niet worden geopend.</string>
+    <string name="admin_server">Server en bibliotheken</string>
+    <string name="admin_users">Gebruikers</string>
+    <string name="admin_activity">Serveractiviteit</string>
+    <string name="admin_started">De server is ermee begonnen</string>
+    <string name="library_for_all">Iedereen ziet deze</string>
+    <string name="library_restricted">Alleen wie toegang heeft</string>
+    <string name="library_for_all_hint">Een bibliotheek die uit staat is alleen te zien voor beheerders en voor de gebruikers die er onder Gebruikers toegang toe krijgen.</string>
+    <string name="scan_library">Zoeken naar nieuwe bestanden</string>
+    <string name="scan_all">In alle bibliotheken zoeken naar nieuwe bestanden</string>
+    <string name="fetch_missing">Ontbrekende beschrijvingen en afbeeldingen ophalen</string>
+    <string name="rebuild_search">Zoekindex opnieuw opbouwen</string>
+    <string name="maintenance">Onderhoud</string>
+    <string name="admin">Beheerder</string>
+    <string name="users_hint">Tik op een gebruiker om te kiezen tot welke van de afgeschermde bibliotheken die toegang heeft.</string>
+    <string name="users_all_see_all">Iedereen ziet elke bibliotheek. Zet een bibliotheek uit onder Server en bibliotheken om te kiezen wie die ziet.</string>
+    <string name="work_done">%1$d taken gedaan</string>
+    <string name="work_failed">%1$d mislukt</string>
+    <string name="work_idle">Niets te doen</string>
+    <string name="transcodes">Omzetten</string>
+    <string name="queues_waiting">In de wachtrij</string>
+    <string name="recent_failures">Recent mislukt</string>
 </resources>
