@@ -24,6 +24,7 @@ mod photos;
 mod player;
 mod remote;
 mod session;
+mod texts;
 mod types;
 
 use std::cell::RefCell;
@@ -136,6 +137,10 @@ impl Bridge {
             });
         }
         let _ = DEVICE.set(device);
+        // Before the core says anything: its messages in the language of the user.
+        if let Some(texts) = texts::Texts::for_languages(&config.languages) {
+            girens_core::i18n::set_translator(texts);
+        }
         // The apps on the bridge have a reader.
         girens_ister::books::show_books_to_read(true);
         girens_core::host::set_platform(girens_core::host::Platform {
