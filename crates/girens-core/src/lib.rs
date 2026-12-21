@@ -5,8 +5,17 @@
 //! per platform (where files go, how settings and tokens are kept, the main
 //! loop) is handed in by the application through [`host`].
 
+// Callbacks are kept in `RefCell<Option<Box<dyn Fn(..)>>>` slots.
+#![allow(clippy::type_complexity)]
+
 pub mod backend;
 pub mod host;
+pub mod i18n;
+pub mod notify;
 pub mod runtime;
+pub mod secrets;
+pub mod session;
 pub mod store;
+pub mod sync;
+pub mod task;
 pub mod util;

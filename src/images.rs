@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::backend::Server;
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, gio};
 use tokio::sync::Semaphore;
 
 use crate::runtime;
@@ -91,13 +91,10 @@ fn scale() -> u32 {
 
 /// Directory with everything cached for `server`.
 pub fn cache_dir(server: &Server) -> PathBuf {
-    cache_dir_of(server.machine_identifier())
+    server.cache_dir()
 }
 
-/// The same directory, by the identifier of the server.
-pub fn cache_dir_of(machine_identifier: &str) -> PathBuf {
-    glib::user_cache_dir().join(machine_identifier)
-}
+pub use girens_core::host::cache_dir_of;
 
 /// Whether `time` is longer ago than `age`.
 fn older_than(time: std::io::Result<SystemTime>, age: Duration) -> bool {

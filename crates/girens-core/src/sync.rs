@@ -18,15 +18,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use girens_model::model::{Item, ItemKind};
-use crate::backend::{Feature, Server};
-use gtk::prelude::*;
-use gtk::{gio, glib};
 use serde::{Deserialize, Serialize};
 
+use crate::backend::{Feature, Server};
 use crate::session::Session;
 use crate::store::{self, SyncEntry};
 use crate::util::{id_file_name, id_from_file_name, write_atomic};
-use crate::{config, images, runtime};
+use crate::{host, runtime, task};
 
 #[derive(Debug, Clone)]
 pub enum Event {
@@ -47,7 +45,7 @@ pub struct Sync {
     /// Rating keys of the items with an offline copy, so that tiles can
     /// tell without touching the disk.
     downloaded: RefCell<HashSet<ItemId>>,
-    task: RefCell<Option<glib::JoinHandle<()>>>,
+    task: RefCell<Option<task::JoinHandle>>,
     listeners: RefCell<Vec<Rc<dyn Fn(&Event)>>>,
 }
 
@@ -57,13 +55,13 @@ thread_local! {
 
 /// Where the offline copy of an item is, or would be, stored.
 pub fn local_path(server: &Server, rating_key: ItemId) -> PathBuf {
-    copy_path(&images::cache_dir(server), rating_key)
+    copy_path(&server.cache_dir(), rating_key)
 }
 
 /// The offline copy `user` has of an item of the server with this
 /// identifier, if any. Works without a connection.
 pub fn local_file(machine_identifier: &str, user: &str, rating_key: ItemId) -> Option<PathBuf> {
-    let dir = images::cache_dir_of(machine_identifier);
+    let dir = host::cache_dir_of(machine_identifier);
     if !Manifest::read(&dir, user).items.contains_key(&rating_key) {
         return None;
     }
@@ -302,7 +300,7 @@ pub fn cover_keys_in(dir: &Path) -> HashSet<ItemId> {
 /// Makes the copies that were made before they were kept per user those of
 /// `user`. Does nothing once anyone has copies of their own.
 pub fn adopt_downloads(machine_identifier: &str, user: &str) {
-    adopt_downloads_in(&images::cache_dir_of(machine_identifier), user);
+    adopt_downloads_in(&host::cache_dir_of(machine_identifier), user);
 }
 
 fn adopt_downloads_in(dir: &Path, user: &str) {
@@ -331,7 +329,7 @@ pub fn forget_users(users: &[String]) {
     if users.is_empty() {
         return;
     }
-    let Ok(servers) = std::fs::read_dir(glib::user_cache_dir()) else {
+    let Ok(servers) = std::fs::read_dir(host::cache_dir()) else {
         return;
     };
     for server in servers.flatten() {
@@ -352,7 +350,7 @@ fn forget_users_in(dir: &Path, users: &[String]) {
 /// The items `user` has an offline copy of for this server, as far as their
 /// details are known.
 pub fn offline_items(machine_identifier: &str, user: &str) -> Vec<Item> {
-    offline_items_in(&images::cache_dir_of(machine_identifier), user)
+    offline_items_in(&host::cache_dir_of(machine_identifier), user)
 }
 
 fn offline_items_in(dir: &Path, user: &str) -> Vec<Item> {
@@ -394,7 +392,7 @@ pub fn record_progress(
     position: u64,
     duration: Option<u64>,
 ) -> Option<u64> {
-    let dir = images::cache_dir_of(machine_identifier);
+    let dir = host::cache_dir_of(machine_identifier);
     record_progress_in(&dir, user, rating_key, position, duration)
 }
 
@@ -428,7 +426,7 @@ fn record_progress_in(
 /// copy. Answers do not always come in the order of the questions: when
 /// the user has moved on since, there is still something to tell.
 pub fn progress_sent(machine_identifier: &str, user: &str, rating_key: ItemId, offset: u64) {
-    let dir = images::cache_dir_of(machine_identifier);
+    let dir = host::cache_dir_of(machine_identifier);
     progress_sent_in(&dir, user, rating_key, offset);
 }
 
@@ -457,7 +455,7 @@ fn unsent_progress(dir: &Path, user: &str) -> Vec<(Item, Watched)> {
 /// Tells the server what `user` watched from offline copies while it was
 /// out of reach.
 pub async fn push_progress(server: &Server, user: &str) {
-    let dir = images::cache_dir(server);
+    let dir = server.cache_dir();
     for (item, watched) in unsent_progress(&dir, user) {
         let key = item.rating_key;
         let sent = {
@@ -510,7 +508,7 @@ impl Sync {
 
     /// Looks on the disk which items `user` has an offline copy of.
     pub fn rescan(&self, machine_identifier: &str, user: &str) {
-        let dir = images::cache_dir_of(machine_identifier);
+        let dir = host::cache_dir_of(machine_identifier);
         let present = copies(&dir);
         let keys = Manifest::read(&dir, user)
             .items
@@ -574,7 +572,7 @@ impl Sync {
         }
         self.emit(Event::Busy(true));
         let sync = self.clone();
-        let task = glib::spawn_future_local(async move {
+        let task = task::spawn_local(async move {
             // Before the server is asked how far the user is.
             push_progress(&server, &user).await;
             if let Err(err) = sync.run_once(&server, &user).await {
@@ -605,7 +603,7 @@ impl Sync {
     }
 
     async fn run_once(&self, server: &Server, user: &str) -> Result<(), girens_model::Error> {
-        let dir = images::cache_dir(server);
+        let dir = server.cache_dir();
         let mut wanted = HashSet::new();
         // What the user has a copy of when this run is over.
         let mut manifest = Manifest::default();
@@ -710,7 +708,7 @@ impl Sync {
         // An original file has a known size: refuse it when it does not fit,
         // rather than filling the disk.
         if let (false, Some(size)) = (converted, item.parts().next().and_then(|part| part.size)) {
-            let free = free_space(&images::cache_dir(server));
+            let free = free_space(&server.cache_dir());
             if free.is_some_and(|free| free < size.saturating_add(DISK_RESERVE)) {
                 return Err(crate::i18n::gettext(
                     "Not enough disk space for the download",
@@ -718,18 +716,18 @@ impl Sync {
             }
         }
         let counters = Arc::new((AtomicU64::new(0), AtomicU64::new(0)));
-        let reporter = glib::timeout_add_local(Duration::from_millis(500), {
+        let reporter = task::every(Duration::from_millis(500), {
             let counters = counters.clone();
             move || {
                 let received = counters.0.load(Ordering::Relaxed);
                 let total = counters.1.load(Ordering::Relaxed);
                 let fraction = (total > 0).then(|| received as f64 / total as f64);
                 Sync::current().emit(Event::Progress(key, fraction));
-                glib::ControlFlow::Continue
+                task::ControlFlow::Continue
             }
         });
         // Stops the reports when the download ends or is cancelled.
-        struct StopOnDrop(Option<glib::SourceId>);
+        struct StopOnDrop(Option<task::Timer>);
         impl Drop for StopOnDrop {
             fn drop(&mut self) {
                 if let Some(source) = self.0.take() {
@@ -741,9 +739,7 @@ impl Sync {
 
         let target = local_path(server, key);
         let (server, item) = (server.clone(), item.clone());
-        let resolution = gio::Settings::new(config::APP_ID)
-            .string("transcode-media-to-resolution")
-            .to_string();
+        let resolution = host::settings().string("transcode-media-to-resolution");
         let resolution = (converted && !item.kind.is_audio()).then_some(resolution);
         if let Some(ister) = server.as_ister().cloned() {
             // A stream is copied part by part into a folder, which takes
@@ -800,10 +796,7 @@ const DISK_RESERVE: u64 = 500 * 1024 * 1024;
 fn free_space(dir: &std::path::Path) -> Option<u64> {
     // The directory may not exist yet; its parent is on the same disk.
     let existing = dir.ancestors().find(|path| path.exists())?;
-    let info = gio::File::for_path(existing)
-        .query_filesystem_info(gio::FILE_ATTRIBUTE_FILESYSTEM_FREE, gio::Cancellable::NONE)
-        .ok()?;
-    Some(info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_FREE))
+    (host::platform().free_space)(existing)
 }
 
 #[cfg(test)]

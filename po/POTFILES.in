@@ -29,8 +29,8 @@ src/player/mod.rs
 src/player/streams.rs
 src/remote/mod.rs
 src/remote/plex.rs
-src/session.rs
-src/sync.rs
+crates/girens-core/src/session.rs
+crates/girens-core/src/sync.rs
 src/util.rs
 src/views/album_item.rs
 src/views/album_view.rs

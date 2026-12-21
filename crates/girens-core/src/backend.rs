@@ -86,6 +86,11 @@ impl From<IsterServer> for Server {
 }
 
 impl Server {
+    /// Directory with everything cached for this server.
+    pub fn cache_dir(&self) -> std::path::PathBuf {
+        crate::host::cache_dir_of(self.machine_identifier())
+    }
+
     /// The Plex server this is, if it is one.
     pub fn as_plex(&self) -> Option<&PlexServer> {
         match self {

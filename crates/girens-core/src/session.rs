@@ -15,12 +15,10 @@ use girens_model::{Error, Result};
 use girens_plex::{ClientInfo, PlexServer};
 
 use crate::backend::Server;
+use crate::host::{self, Settings};
 use crate::i18n::gettext;
-use gtk::prelude::*;
-use gtk::{gio, glib};
-
 use crate::store::{AccountKind, Profile, StoredServer};
-use crate::{config, runtime, secrets, store, sync};
+use crate::{runtime, secrets, store, sync, task};
 
 #[derive(Default)]
 struct State {
@@ -47,7 +45,7 @@ pub struct IsterLogin {
 }
 
 pub struct Session {
-    settings: gio::Settings,
+    settings: Rc<dyn Settings>,
     client: ClientInfo,
     /// Where plex.tv is; a stand-in under test.
     plex_tv: String,
@@ -78,15 +76,15 @@ impl Session {
         CURRENT.with(|current| {
             current
                 .borrow_mut()
-                .get_or_insert_with(|| Self::new(&gio::Settings::new(config::APP_ID), PLEX_TV))
+                .get_or_insert_with(|| Self::new(&host::settings(), PLEX_TV))
                 .clone()
         })
     }
 
-    fn new(settings: &gio::Settings, plex_tv: &str) -> Rc<Self> {
-        let mut identifier = settings.string("client-identifier").to_string();
+    fn new(settings: &Rc<dyn Settings>, plex_tv: &str) -> Rc<Self> {
+        let mut identifier = settings.string("client-identifier");
         if identifier.is_empty() {
-            identifier = glib::uuid_string_random().to_string();
+            identifier = crate::util::random_uuid();
             if let Err(err) = settings.set_string("client-identifier", &identifier) {
                 log::warn!("Could not save the client identifier: {err}");
             }
@@ -102,8 +100,8 @@ impl Session {
             client: ClientInfo {
                 identifier,
                 product: "Girens".into(),
-                version: config::VERSION.into(),
-                device_name: glib::host_name().to_string(),
+                version: host::platform().version.clone(),
+                device_name: host::platform().device_name.clone(),
             },
             plex_tv: plex_tv.to_owned(),
             state: RefCell::default(),
@@ -193,7 +191,7 @@ impl Session {
     }
 
     fn setting(&self, key: &str) -> Option<String> {
-        Some(self.settings.string(key).to_string()).filter(|value| !value.is_empty())
+        Some(self.settings.string(key)).filter(|value| !value.is_empty())
     }
 
     fn set_setting(&self, key: &str, value: &str) {
@@ -596,20 +594,22 @@ impl Session {
         tokens: Tokens,
         account: Option<String>,
     ) -> Result<IsterServer> {
+        // The keeper is called from the network threads; the keyring is used
+        // from the main loop.
+        let main = task::main_handle();
         let keeper: girens_ister::TokenKeeper = std::sync::Arc::new(move |token: &str| {
             let (Some(account), token) = (account.clone(), token.to_owned()) else {
                 return;
             };
-            // Called from the network threads; the keyring is used from the
-            // main loop.
-            glib::MainContext::default().invoke(move || {
-                glib::spawn_future_local(async move {
+            main.invoke(move || {
+                task::spawn_local(async move {
                     Self::keep_ister_token(&account, token).await;
                 });
             });
         });
-        // Titles in the languages of the desktop, most wanted first.
-        let languages = glib::language_names()
+        // Titles in the languages of the user, most wanted first.
+        let languages = host::platform()
+            .languages
             .iter()
             .filter_map(|name| name.split(['_', '.', '@']).next())
             .filter(|language| language.len() == 2 || language.len() == 3)
@@ -932,7 +932,6 @@ fn with_scheme(address: &str) -> String {
 #[cfg(test)]
 mod tests {
     use std::future::Future;
-    use std::path::PathBuf;
 
     use wiremock::matchers::{header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -949,7 +948,7 @@ mod tests {
 
     fn fixture(name: &str) -> String {
         let file = format!(
-            "{}/crates/girens-plex/tests/fixtures/{name}.json",
+            "{}/../girens-plex/tests/fixtures/{name}.json",
             env!("CARGO_MANIFEST_DIR")
         );
         std::fs::read_to_string(&file).unwrap_or_else(|err| panic!("{file}: {err}"))
@@ -960,23 +959,8 @@ mod tests {
     }
 
     /// The settings of Girens, kept in memory.
-    fn settings() -> gio::Settings {
-        static SCHEMAS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-        let dir = SCHEMAS.get_or_init(|| {
-            let dir = std::env::temp_dir().join(format!("girens-schemas-{}", std::process::id()));
-            std::fs::create_dir_all(&dir).unwrap();
-            let compiled = std::process::Command::new("glib-compile-schemas")
-                .arg(format!("--targetdir={}", dir.display()))
-                .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
-                .status()
-                .expect("glib-compile-schemas is needed for this test");
-            assert!(compiled.success());
-            dir
-        });
-        let source = gio::SettingsSchemaSource::from_directory(dir, None, false).unwrap();
-        let schema = source.lookup(config::APP_ID, false).unwrap();
-        let backend = gio::memory_settings_backend_new();
-        gio::Settings::new_full(&schema, Some(&backend), None)
+    fn settings() -> Rc<dyn Settings> {
+        host::MemorySettings::new()
     }
 
     /// Runs `test` with a config file and a keyring of its own.
@@ -988,7 +972,7 @@ mod tests {
         let _ = std::fs::remove_file(&file);
         store::use_test_file(Some(file.clone()));
         secrets::TEST_KEYRING.with_borrow_mut(|keyring| keyring.clear());
-        glib::MainContext::new().block_on(test());
+        task::block_on(test());
         store::use_test_file(None);
         let _ = std::fs::remove_file(file);
     }
@@ -1078,7 +1062,7 @@ mod tests {
     }
 
     /// What an earlier run left behind for a signed-in plex.tv account.
-    async fn signed_in(settings: &gio::Settings) {
+    async fn signed_in(settings: &Rc<dyn Settings>) {
         store::save_account(&store::Account {
             id: "uuid-1".into(),
             ..store::Account::default()
@@ -1373,7 +1357,7 @@ mod tests {
                         .unwrap()
                         .to_owned();
                     let file = format!(
-                        "{}/crates/girens-ister/tests/fixtures/{operation}.json",
+                        "{}/../girens-ister/tests/fixtures/{operation}.json",
                         env!("CARGO_MANIFEST_DIR")
                     );
                     ResponseTemplate::new(200)

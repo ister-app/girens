@@ -5,6 +5,7 @@ mod application;
 mod config;
 #[cfg(debug_assertions)]
 mod debug;
+mod host;
 mod i18n;
 mod images;
 mod messages;
@@ -14,14 +15,12 @@ mod player;
 mod remote;
 mod search_data;
 mod secrets;
-mod session;
-mod sync;
 mod util;
 mod views;
 mod window;
 
 use gettextrs::LocaleCategory;
-use girens_core::{backend, runtime, store};
+use girens_core::{backend, runtime, session, store, sync};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
@@ -63,10 +62,7 @@ fn main() -> glib::ExitCode {
         }
     }
 
-    girens_core::host::set_paths(girens_core::host::Paths {
-        config_dir: glib::user_config_dir(),
-        cache_dir: glib::user_cache_dir(),
-    });
+    host::init();
 
     glib::set_application_name("Girens");
     glib::set_prgname(Some("girens"));
