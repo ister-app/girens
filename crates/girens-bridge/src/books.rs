@@ -303,10 +303,77 @@ impl Bridge {
 
     /// How many pages the comic in a file has.
     pub async fn comic_pages(&self, file: String, node_url: String) -> Result<u32, BridgeError> {
+        if let Some(pages) = crate::shelf::pages(&file) {
+            return Ok(pages);
+        }
         self.books(move |server| async move {
             Ok(server.comic_manifest(&node_url, &file).await?.pages())
         })
         .await
+    }
+
+    /// Keeps the comic in a file of a book on this device: all its pages
+    /// are fetched now, as they are. `location` and `progress` are where
+    /// the user is.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn keep_comic(
+        &self,
+        book_id: String,
+        file_id: String,
+        node_url: String,
+        title: String,
+        author: Option<String>,
+        right_to_left: bool,
+        location: Option<String>,
+        progress: Option<f64>,
+    ) -> Result<(), BridgeError> {
+        use crate::shelf;
+        if shelf::page_place(&file_id, 0).is_none() {
+            return Err(BridgeError::failed("this comic cannot be kept"));
+        }
+        let file = file_id.clone();
+        let kept = self
+            .on_core(move || async move {
+                use girens_core::covers;
+                let server = server()?;
+                let Some(ister) = server.as_ister().cloned() else {
+                    return Err(BridgeError::failed("only an Ister server has comics"));
+                };
+                let (node, of) = (node_url.clone(), file.clone());
+                let manifest = ister.clone();
+                let pages = girens_core::runtime::run(async move { manifest.comic_manifest(&node, &of).await })
+                    .await?
+                    .pages();
+                for index in 0..pages {
+                    let place = shelf::page_place(&file, index)
+                        .ok_or_else(|| BridgeError::failed("the comic has a page that cannot be kept"))?;
+                    if let Some(parent) = place.parent() {
+                        std::fs::create_dir_all(parent)
+                            .map_err(|err| BridgeError::failed(format!("the comic could not be kept: {err}")))?;
+                    }
+                    covers::fetch_url(ister.comic_page_url(&node_url, &file, index, None), &place)
+                        .await
+                        .map_err(|err| BridgeError::failed(format!("page {} could not be fetched: {err}", index + 1)))?;
+                }
+                let comic = shelf::Comic {
+                    book: book_id,
+                    node: node_url,
+                    title,
+                    author,
+                    pages,
+                    right_to_left,
+                    location,
+                    progress,
+                };
+                shelf::note_comic(&file, comic)
+                    .map_err(|err| BridgeError::failed(format!("the comic could not be kept: {err}")))
+            })
+            .await;
+        if kept.is_err() {
+            // Half a comic is no comic.
+            shelf::forget(&file_id);
+        }
+        kept
     }
 
     /// Makes sure the picture of page `index` (from 0) of a comic is on
@@ -318,6 +385,10 @@ impl Bridge {
         index: u32,
         width: u32,
     ) -> Result<Option<String>, BridgeError> {
+        // A kept comic has its pages here, as they are.
+        if let Some(page) = crate::shelf::page(&file, index) {
+            return Ok(Some(page.to_string_lossy().into_owned()));
+        }
         self.on_core(move || async move {
             use girens_core::covers;
             let server = server()?;

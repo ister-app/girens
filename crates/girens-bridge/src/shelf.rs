@@ -33,6 +33,10 @@ struct Note {
     title: String,
     author: Option<String>,
     read_aloud: bool,
+    /// How many pages it has, for a comic: those are kept as pictures.
+    pages: Option<u32>,
+    /// Whether the pages of a comic turn from right to left.
+    right_to_left: bool,
     location: Option<String>,
     progress: Option<f64>,
     /// Whether the server still has to hear where the user is.
@@ -59,6 +63,10 @@ impl Note {
         if let Some(progress) = self.progress {
             lines.push(format!("progress\t{progress}"));
         }
+        if let Some(pages) = self.pages {
+            lines.push(format!("pages\t{pages}"));
+            lines.push(format!("right_to_left\t{}", self.right_to_left));
+        }
         lines.join("\n")
     }
 
@@ -77,6 +85,8 @@ impl Note {
                 "pending" => note.pending = value == "true",
                 "location" => note.location = Some(value.to_owned()),
                 "progress" => note.progress = value.parse().ok(),
+                "pages" => note.pages = value.parse().ok(),
+                "right_to_left" => note.right_to_left = value == "true",
                 _ => {}
             }
         }
@@ -150,6 +160,58 @@ pub(crate) fn read(file: &str, path: &str) -> Option<Vec<u8>> {
 pub(crate) fn local(file: &str, path: &str) -> Option<String> {
     note(file)?;
     Some(place(file, path)?.to_string_lossy().into_owned())
+}
+
+/// How many pages a kept comic has; none when it is not kept.
+pub(crate) fn pages(file: &str) -> Option<u32> {
+    note(file)?.pages
+}
+
+/// Where page `index` of a kept comic is on this device.
+pub(crate) fn page(file: &str, index: u32) -> Option<PathBuf> {
+    pages(file)?;
+    place(file, &format!("pages/{index}")).filter(|place| place.is_file())
+}
+
+/// Where page `index` of a comic that is being kept goes.
+pub(crate) fn page_place(file: &str, index: u32) -> Option<PathBuf> {
+    place(file, &format!("pages/{index}"))
+}
+
+/// What there is to say about a comic that is kept.
+pub(crate) struct Comic {
+    pub book: String,
+    pub node: String,
+    pub title: String,
+    pub author: Option<String>,
+    pub pages: u32,
+    pub right_to_left: bool,
+    pub location: Option<String>,
+    pub progress: Option<f64>,
+}
+
+/// Writes down that all pages of a comic are here.
+pub(crate) fn note_comic(file: &str, comic: Comic) -> std::io::Result<()> {
+    let note = Note {
+        book: comic.book,
+        node: comic.node,
+        title: comic.title,
+        author: comic.author,
+        read_aloud: false,
+        pages: Some(comic.pages),
+        right_to_left: comic.right_to_left,
+        location: comic.location,
+        progress: comic.progress,
+        pending: false,
+    };
+    write_note(file, &note)
+}
+
+/// Takes away what is here of a book.
+pub(crate) fn forget(file: &str) {
+    if let Some(folder) = folder(file) {
+        let _ = fs::remove_dir_all(folder);
+    }
 }
 
 /// What a kept epub is made of, with its table of contents.
@@ -242,6 +304,8 @@ impl Bridge {
                 title,
                 author,
                 read_aloud,
+                pages: None,
+                right_to_left: false,
                 location,
                 progress,
                 pending: false,
@@ -303,15 +367,15 @@ impl Bridge {
             files: vec![BookFile {
                 id: file_id,
                 node_url: note.node,
-                format: BookFormat::Epub,
-                pages: None,
+                format: if note.pages.is_some() { BookFormat::Cbz } else { BookFormat::Epub },
+                pages: note.pages,
                 read_aloud: note.read_aloud,
             }],
             listens: false,
             location: note.location,
             progress: note.progress,
             finished: false,
-            right_to_left: false,
+            right_to_left: note.right_to_left,
         })
     }
 }
@@ -328,6 +392,8 @@ mod tests {
             title: "A title\nover two lines".into(),
             author: Some("Someone".into()),
             read_aloud: true,
+            pages: Some(24),
+            right_to_left: true,
             location: Some("ister:v1;spine=a;block=2".into()),
             progress: Some(0.25),
             pending: true,

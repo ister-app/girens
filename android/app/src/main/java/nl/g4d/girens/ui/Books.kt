@@ -179,6 +179,7 @@ fun SeriesScreen(model: AppModel, brief: ComicSeries, padding: PaddingValues) {
                 book.underway()?.let {
                     LinearProgressIndicator(progress = { it }, Modifier.fillMaxWidth().padding(horizontal = 2.dp))
                 }
+                KeepBook(model, book.copy(rightToLeft = series.rightToLeft))
             }
         }
     }
@@ -212,38 +213,58 @@ fun BookReading(model: AppModel, item: Item) {
             )
         }
         underway?.let { LinearProgressIndicator(progress = { it }, Modifier.fillMaxWidth()) }
-        // An e-book can be kept on this device, to read without the server.
-        val file = book.files.firstOrNull { it.format == BookFormat.EPUB }
-        if (file != null) {
-            var fetching by remember(file.id) { mutableStateOf(false) }
-            val kept = remember(file.id, model.downloadsVersion) { Core.bridge.isBookKept(file.id) }
-            when {
-                fetching -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                kept -> TextButton(onClick = {
-                    Core.bridge.forgetBook(file.id)
-                    model.keptChanged()
-                }) { Text(stringResource(R.string.stop_keeping)) }
-                else -> TextButton(onClick = {
-                    fetching = true
-                    model.act {
-                        try {
-                            Core.bridge.keepBook(
+        KeepBook(model, book)
+    }
+}
+
+/**
+ * Keeps an e-book or a comic on this device, to read without the server,
+ * or no longer; nothing for a book that cannot be kept.
+ */
+@Composable
+fun KeepBook(model: AppModel, book: BookInfo) {
+    val file = book.files.firstOrNull { it.format == BookFormat.EPUB }
+        ?: book.files.firstOrNull { it.format == BookFormat.CBZ || it.format == BookFormat.PDF }
+    if (file != null) {
+        var fetching by remember(file.id) { mutableStateOf(false) }
+        val kept = remember(file.id, model.downloadsVersion) { Core.bridge.isBookKept(file.id) }
+        when {
+            fetching -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            kept -> TextButton(onClick = {
+                Core.bridge.forgetBook(file.id)
+                model.keptChanged()
+            }) { Text(stringResource(R.string.stop_keeping)) }
+            else -> TextButton(onClick = {
+                fetching = true
+                model.act {
+                    try {
+                        if (file.format != BookFormat.EPUB) {
+                            Core.bridge.keepComic(
                                 book.item.id,
                                 file.id,
                                 file.nodeUrl,
                                 book.item.title,
                                 book.item.parentTitle,
-                                file.readAloud,
+                                book.rightToLeft,
                                 book.location,
                                 book.progress,
                             )
-                        } finally {
-                            fetching = false
-                            model.keptChanged()
-                        }
+                        } else Core.bridge.keepBook(
+                            book.item.id,
+                            file.id,
+                            file.nodeUrl,
+                            book.item.title,
+                            book.item.parentTitle,
+                            file.readAloud,
+                            book.location,
+                            book.progress,
+                        )
+                    } finally {
+                        fetching = false
+                        model.keptChanged()
                     }
-                }) { Text(stringResource(R.string.keep_offline)) }
-            }
+                }
+            }) { Text(stringResource(R.string.keep_offline)) }
         }
     }
 }
