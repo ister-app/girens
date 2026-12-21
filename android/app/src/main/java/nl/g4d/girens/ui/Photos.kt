@@ -131,6 +131,8 @@ fun PhotoPicture(
 @Composable
 fun PhotosTab(model: AppModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val add = rememberPhotoAdder(model, null)
+    UploadProgress(model)
     val tabs = listOfNotNull(
         R.string.timeline,
         R.string.albums,
@@ -156,6 +158,15 @@ fun PhotosTab(model: AppModel) {
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (model.photoConfig?.canUpload == true) {
+                        item {
+                            AssistChip(
+                                onClick = add,
+                                label = { Text(stringResource(R.string.add_photos)) },
+                                leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) },
+                            )
+                        }
+                    }
                     item {
                         AssistChip(
                             onClick = { model.open(Page.Photos(favorites, photoFilter(favorite = true))) },
@@ -190,6 +201,8 @@ fun PhotosPage(model: AppModel, page: Page.Photos, padding: PaddingValues) {
     var renames by remember { mutableStateOf(false) }
     var deletes by remember { mutableStateOf(false) }
     var empties by remember { mutableStateOf(false) }
+    val add = rememberPhotoAdder(model, album?.id)
+    UploadProgress(model)
     Column(Modifier.fillMaxSize().padding(padding)) {
         PhotoGrid(model, page.filter, album) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -200,6 +213,9 @@ fun PhotosPage(model: AppModel, page: Page.Photos, padding: PaddingValues) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (model.photoConfig?.canUpload == true && (album.isOwner || album.canContribute)) {
+                        TextButton(onClick = add) { Text(stringResource(R.string.add_photos)) }
+                    }
                     if (album.canManage || album.isOwner) {
                         TextButton(onClick = { renames = true }) { Text(stringResource(R.string.rename)) }
                     }

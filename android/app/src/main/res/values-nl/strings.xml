@@ -257,4 +257,9 @@
     <string name="recent_failures">Recent mislukt</string>
     <string name="sign_in_on_phone">Meld je eerst aan in Girens op je telefoon</string>
     <string name="artists">Artiesten</string>
+    <string name="add_photos">Foto\'s toevoegen</string>
+    <string name="uploading_photos">%1$d van %2$d versturen</string>
+    <plurals name="photos_added"><item quantity="one">%d toegevoegd</item><item quantity="other">%d toegevoegd</item></plurals>
+    <plurals name="photos_known"><item quantity="one">%d stond er al</item><item quantity="other">%d stonden er al</item></plurals>
+    <plurals name="photos_failed"><item quantity="one">%d is niet aangekomen</item><item quantity="other">%d zijn niet aangekomen</item></plurals>
 </resources>

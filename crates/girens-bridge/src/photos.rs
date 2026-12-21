@@ -509,3 +509,36 @@ impl Bridge {
         .await
     }
 }
+
+/// What became of a photo that was sent to the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PhotoUploaded {
+    Added,
+    /// The server had it already.
+    Duplicate,
+}
+
+#[uniffi::export]
+impl Bridge {
+    /// Sends the photo or video in the file at `path` to the photos of the
+    /// user, into the album `album` when one is named. `name` is what the
+    /// file is called and `taken_ms` when it was made, as far as known.
+    pub async fn upload_photo(
+        &self,
+        path: String,
+        name: String,
+        taken_ms: Option<i64>,
+        album: Option<String>,
+    ) -> Result<PhotoUploaded, BridgeError> {
+        self.photos(move |server| async move {
+            let uploaded = server
+                .upload_photo(std::path::Path::new(&path), &name, taken_ms, album.as_deref())
+                .await?;
+            Ok(match uploaded {
+                girens_ister::upload::Uploaded::Added => PhotoUploaded::Added,
+                girens_ister::upload::Uploaded::Duplicate => PhotoUploaded::Duplicate,
+            })
+        })
+        .await
+    }
+}

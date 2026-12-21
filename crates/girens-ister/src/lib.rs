@@ -15,6 +15,7 @@ pub mod photos;
 mod map;
 mod queries;
 pub mod remote;
+pub mod upload;
 mod server;
 mod wire;
 

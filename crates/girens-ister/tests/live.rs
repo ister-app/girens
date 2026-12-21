@@ -530,3 +530,24 @@ async fn run_a_real_server() {
         activity.transcodes.len()
     );
 }
+
+#[tokio::test]
+#[ignore = "needs ISTER_URL, ISTER_USER, ISTER_PASSWORD and in ISTER_PHOTO a picture; adds it to the photos"]
+async fn send_a_photo_to_a_real_server() {
+    use girens_ister::upload::Uploaded;
+    let Some(server) = connect().await else {
+        return;
+    };
+    let Ok(path) = std::env::var("ISTER_PHOTO") else {
+        println!("no ISTER_PHOTO");
+        return;
+    };
+    let path = std::path::Path::new(&path);
+    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+    let first = server.upload_photo(path, &name, Some(1_700_000_000_000), None).await.unwrap();
+    println!("first time: {first:?}");
+    // What the server has it does not take again.
+    let again = server.upload_photo(path, &name, None, None).await.unwrap();
+    println!("second time: {again:?}");
+    assert_eq!(again, Uploaded::Duplicate);
+}

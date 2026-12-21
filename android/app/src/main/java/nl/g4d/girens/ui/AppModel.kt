@@ -227,6 +227,25 @@ class AppModel : ViewModel() {
     var viewer: PhotoViewer? by mutableStateOf(null)
 
     /** Changes photos and has whoever lists them ask again. */
+    /** How far the photos are that are being sent to the server; `null` when none are. */
+    var uploading: Uploading? by mutableStateOf(null)
+        private set
+
+    /** Sends photos and videos of this device to the photos of the user. */
+    fun uploadPhotos(context: android.content.Context, chosen: List<android.net.Uri>, album: String?) {
+        if (uploading != null) return
+        uploading = Uploading(0, chosen.size)
+        viewModelScope.launch {
+            val said = try {
+                upload(context, chosen, album) { uploading = it }
+            } finally {
+                uploading = null
+            }
+            photosVersion++
+            if (said.isNotEmpty()) messages.tryEmit(said)
+        }
+    }
+
     fun changePhotos(work: suspend () -> Unit) {
         act {
             work()
