@@ -49,12 +49,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import nl.g4d.girens.Core
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.zIndex
 import nl.g4d.girens.R
 import nl.g4d.girens.core.SubtitlePictures
 import java.net.URL
 import kotlin.math.roundToInt
 
-/** What plays next, to jump to: the queue of the player on a sheet. */
+/**
+ * What plays next, on a sheet: to jump to, to take out, and to put in
+ * another order by dragging the handle of a line.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueSheet(model: AppModel, onClose: () -> Unit) {
@@ -63,6 +80,10 @@ fun QueueSheet(model: AppModel, onClose: () -> Unit) {
     val current = state?.queueIndex?.toInt() ?: 0
     // Opens where what plays is.
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 1).coerceAtLeast(0))
+    // The line that is being dragged, and how far from its place.
+    var dragged by remember { mutableStateOf<Int?>(null) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    val line = with(LocalDensity.current) { QUEUE_LINE.toPx() }
     ModalBottomSheet(onDismissRequest = onClose) {
         Text(
             stringResource(R.string.queue),
@@ -75,8 +96,12 @@ fun QueueSheet(model: AppModel, onClose: () -> Unit) {
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .height(QUEUE_LINE)
+                        .zIndex(if (dragged == index) 1f else 0f)
+                        .graphicsLayer { translationY = if (dragged == index) offset else 0f }
+                        .background(if (dragged == index) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                         .clickable { model.act { Core.bridge.playIndex(index.toUInt()) } }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Cover(item, Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)))
@@ -108,12 +133,47 @@ fun QueueSheet(model: AppModel, onClose: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (!plays) {
+                        IconButton(onClick = { model.act { Core.bridge.removeQueued(index.toUInt()) } }) {
+                            Icon(Icons.Default.Close, stringResource(R.string.remove_from_queue), Modifier.size(18.dp))
+                        }
+                    } else {
+                        Spacer(Modifier.width(48.dp))
+                    }
+                    Icon(
+                        painterResource(R.drawable.ic_drag),
+                        stringResource(R.string.move),
+                        Modifier
+                            .size(44.dp)
+                            .padding(10.dp)
+                            .pointerInput(index, queue.size) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        dragged = index
+                                        offset = 0f
+                                    },
+                                    onDragEnd = {
+                                        val to = (index + (offset / line).roundToInt()).coerceIn(0, queue.lastIndex)
+                                        if (to != index) model.act { Core.bridge.moveQueued(index.toUInt(), to.toUInt()) }
+                                        dragged = null
+                                    },
+                                    onDragCancel = { dragged = null },
+                                ) { change, by ->
+                                    change.consume()
+                                    offset += by.y
+                                }
+                            },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
 }
+
+/** How high a line of the queue is: all the same, so that a drag can be counted in lines. */
+private val QUEUE_LINE = 60.dp
 
 /** After how long playback is to pause by itself. */
 @Composable

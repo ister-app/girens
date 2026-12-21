@@ -457,6 +457,22 @@ pub const GET_PLAY_QUEUE: &str = document!(
     file_brief
 );
 
+pub const MOVE_PLAY_QUEUE_ITEM: &str = document!(
+    "mutation MovePlayQueueItem($queue: ID!, $entry: ID!, $after: ID) { \
+     movePlayQueueItem(playQueueId: $queue, playQueueItemId: $entry, \
+     afterPlayQueueItemId: $after) { ...Queue } }",
+    queue,
+    chapter,
+    podcast_episode,
+    movie,
+    episode,
+    track,
+    image,
+    metadata,
+    status,
+    file_brief
+);
+
 pub const ADD_PLAY_QUEUE_ITEM: &str = document!(
     "mutation AddPlayQueueItem($queue: ID!, $type: MediaType!, $id: ID!, $after: ID) { \
      addPlayQueueItem(playQueueId: $queue, mediaType: $type, mediaId: $id, \
@@ -845,6 +861,7 @@ pub const ALL: &[&str] = &[
     CREATE_PLAY_QUEUE,
     GET_PLAY_QUEUE,
     ADD_PLAY_QUEUE_ITEM,
+    MOVE_PLAY_QUEUE_ITEM,
     ADD_PLAYLIST_ITEM,
     UPDATE_PLAY_QUEUE,
     UPDATE_PLAY_QUEUE_PLAIN,

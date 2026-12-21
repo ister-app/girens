@@ -214,4 +214,6 @@
     <string name="scope_people">Bepaalde mensen</string>
     <string name="scope_private">Alleen ik</string>
     <string name="scope_same">Wie het mag zien</string>
+    <string name="remove_from_queue">Uit de wachtrij halen</string>
+    <string name="move">Verplaatsen</string>
 </resources>

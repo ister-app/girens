@@ -111,6 +111,33 @@ impl PlexServer {
         self.refresh_play_queue(id).await
     }
 
+    /// Takes the entry `entry` (the `playQueueItemID` of an item) out of a
+    /// queue.
+    pub async fn remove_from_play_queue(&self, id: ItemId, entry: ItemId) -> Result<PlayQueue> {
+        self.command(Method::DELETE, &format!("/playQueues/{id}/items/{entry}"), &[])
+            .await?;
+        self.refresh_play_queue(id).await
+    }
+
+    /// Puts the entry `entry` of a queue right after the entry `after`, or
+    /// in front of all without one.
+    pub async fn move_in_play_queue(
+        &self,
+        id: ItemId,
+        entry: ItemId,
+        after: Option<ItemId>,
+    ) -> Result<PlayQueue> {
+        let after = after.map(|after| after.to_string());
+        let params: Vec<(&str, &str)> = after.iter().map(|after| ("after", after.as_str())).collect();
+        self.command(
+            Method::PUT,
+            &format!("/playQueues/{id}/items/{entry}/move"),
+            &params,
+        )
+        .await?;
+        self.refresh_play_queue(id).await
+    }
+
     /// Adds `item` to the end of a playlist.
     pub async fn add_to_playlist(&self, playlist: ItemId, item: &Item) -> Result<()> {
         let uri = self.item_uri(&item.key);

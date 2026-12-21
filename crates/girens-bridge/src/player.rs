@@ -402,6 +402,19 @@ impl Bridge {
         self.player(move |player| player.seek_chapter(steps)).await
     }
 
+    /// Takes the item at `index` of the queue out of it; what plays now
+    /// stays.
+    pub async fn remove_queued(&self, index: u32) -> Result<(), BridgeError> {
+        self.player(move |player| player.remove_queued(index as usize))
+            .await
+    }
+
+    /// Moves the item at `from` in the queue to where the item at `to` is.
+    pub async fn move_queued(&self, from: u32, to: u32) -> Result<(), BridgeError> {
+        self.player(move |player| player.move_queued(from as usize, to as usize))
+            .await
+    }
+
     /// The playback speed, 1.0 being the normal one.
     pub async fn set_speed(&self, speed: f64) -> Result<(), BridgeError> {
         self.player(move |player| player.set_speed(speed)).await

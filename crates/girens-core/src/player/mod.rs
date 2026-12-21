@@ -569,6 +569,77 @@ impl Player {
         self.inner.start(0, StartMode::Ask);
     }
 
+    /// Takes the item at `index` out of the queue that is playing. What
+    /// plays now stays: it is not taken out.
+    pub fn remove_queued(&self, index: usize) {
+        self.change_queue(move |server, queue, items, playing| async move {
+            let entry = items.get(index).and_then(|item| item.play_queue_item_id);
+            match entry {
+                Some(entry) if Some(entry) != playing => {
+                    Some(server.remove_from_play_queue(queue, entry).await)
+                }
+                _ => None,
+            }
+        });
+    }
+
+    /// Moves the item at `from` in the queue that is playing to where the
+    /// item at `to` is.
+    pub fn move_queued(&self, from: usize, to: usize) {
+        self.change_queue(move |server, queue, items, _| async move {
+            let entry = items.get(from).and_then(|item| item.play_queue_item_id)?;
+            if from == to || to >= items.len() {
+                return None;
+            }
+            // After the one that comes before its new place, the moved one
+            // itself not counted.
+            let before = if to > from { to } else { to.checked_sub(1)? };
+            let after = if to == 0 {
+                None
+            } else {
+                Some(items.get(before).and_then(|item| item.play_queue_item_id)?)
+            };
+            Some(server.move_in_play_queue(queue, entry, after).await)
+        });
+    }
+
+    /// Has the server change the queue that is playing and takes over what
+    /// it makes of it. `change` gets the queue, its items and the entry
+    /// that plays; it gives nothing when there is nothing to change.
+    fn change_queue<Change, Changing>(&self, change: Change)
+    where
+        Change: FnOnce(crate::backend::Server, ItemId, Vec<Item>, Option<ItemId>) -> Changing
+            + Send
+            + 'static,
+        Changing: std::future::Future<Output = Option<girens_model::Result<PlayQueue>>>
+            + Send
+            + 'static,
+    {
+        let inner = self.inner.clone();
+        let (Some(server), Some((queue, playing))) =
+            (Session::current().server(), inner.server_queue())
+        else {
+            return;
+        };
+        let items = self.queue_items();
+        task::spawn_local(async move {
+            match runtime::run(change(server, queue, items, playing)).await {
+                Some(Ok(changed)) => {
+                    // Something else may have been started in the meantime.
+                    let current = inner.server_queue().map(|(id, _)| id);
+                    if current == Some(changed.id) {
+                        inner.replace_queue(changed);
+                    }
+                }
+                Some(Err(err)) => {
+                    log::warn!("Could not change the play queue: {err}");
+                    inner.refresh_queue();
+                }
+                None => {}
+            }
+        });
+    }
+
     /// Adds the item with this rating key to the queue that is playing:
     /// right after what plays now with `next`, at the end otherwise.
     pub fn enqueue(&self, key: ItemId, next: bool) {

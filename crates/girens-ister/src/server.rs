@@ -38,6 +38,15 @@ pub fn carried_as_it_is(part: &girens_model::model::Part) -> bool {
 }
 
 const STREAM_TOKEN_AGE: Duration = Duration::from_secs(12 * 3600);
+/// The id the server knows an entry of a queue by: here it is named
+/// `<queue>:<entry>`.
+fn entry_of(entry: ItemId) -> String {
+    let name = entry.as_str();
+    name.split_once(':')
+        .map_or(name, |(_, entry)| entry)
+        .to_owned()
+}
+
 /// How long the results of a search are kept, for the next kind asked for.
 const SEARCH_AGE: Duration = Duration::from_secs(30);
 /// The widths the server keeps images in.
@@ -1706,6 +1715,28 @@ impl IsterServer {
         });
         let answer: Answer = self.query(queries::ADD_PLAY_QUEUE_ITEM, variables).await?;
         Ok(self.play_queue(&answer.add_play_queue_item))
+    }
+
+    /// Puts the entry `entry` of a queue right after the entry `after`, or
+    /// in front of all without one.
+    pub async fn move_in_play_queue(
+        &self,
+        id: ItemId,
+        entry: ItemId,
+        after: Option<ItemId>,
+    ) -> Result<PlayQueue> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            move_play_queue_item: wire::PlayQueue,
+        }
+        let variables = json!({
+            "queue": id.as_str(),
+            "entry": entry_of(entry),
+            "after": after.map(entry_of),
+        });
+        let answer: Answer = self.query(queries::MOVE_PLAY_QUEUE_ITEM, variables).await?;
+        Ok(self.play_queue(&answer.move_play_queue_item))
     }
 
     /// Adds `item` to the end of a playlist.

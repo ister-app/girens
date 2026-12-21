@@ -514,6 +514,21 @@ impl Server {
         }
     }
 
+    /// Takes an entry out of a queue.
+    pub async fn remove_from_play_queue(&self, id: ItemId, entry: ItemId) -> Result<PlayQueue> {
+        each!(self, server => server.remove_from_play_queue(id, entry).await)
+    }
+
+    /// Puts an entry of a queue right after another, or in front of all.
+    pub async fn move_in_play_queue(
+        &self,
+        id: ItemId,
+        entry: ItemId,
+        after: Option<ItemId>,
+    ) -> Result<PlayQueue> {
+        each!(self, server => server.move_in_play_queue(id, entry, after).await)
+    }
+
     /// Adds `item` to the end of a playlist.
     pub async fn add_to_playlist(&self, playlist: ItemId, item: &Item) -> Result<()> {
         each!(self, server => server.add_to_playlist(playlist, item).await)

@@ -215,4 +215,6 @@
     <string name="scope_people">Certain people</string>
     <string name="scope_private">Only me</string>
     <string name="scope_same">Whoever sees it</string>
+    <string name="remove_from_queue">Take out of the queue</string>
+    <string name="move">Move</string>
 </resources>
