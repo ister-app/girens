@@ -21,6 +21,8 @@ cargo:
     script:
         - cargo test --workspace --locked
         - cargo clippy --workspace --all-targets --locked -- -D warnings
+        # What other interfaces share stays free of GTK and GNOME.
+        - build-aux/check-core.sh --locked
 
 # Known vulnerabilities in the crates Girens is built from. A new advisory
 # is no fault of the change under test, so it warns rather than fails.

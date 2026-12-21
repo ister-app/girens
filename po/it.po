@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.3\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 14:12+0100\n"
+"POT-Creation-Date: 2026-12-21 15:38+0100\n"
 "PO-Revision-Date: 2024-08-14 10:09+0000\n"
 "Last-Translator: luca rastelli <mad_fer_it@msn.com>\n"
 "Language-Team: Italian <https://hosted.weblate.org/projects/girens/girens/it/"
@@ -641,164 +641,174 @@ msgstr ""
 msgid "No playlists"
 msgstr ""
 
-#: src/notify.rs:56
+#: src/notify.rs:32
 msgid "Retry"
 msgstr ""
 
-#: src/player/mod.rs:536 src/player/mod.rs:613
+#: crates/girens-core/src/player/mod.rs:543
+#: crates/girens-core/src/player/mod.rs:620
 msgid "Nothing to play"
 msgstr ""
 
-#: src/player/mod.rs:547
+#: crates/girens-core/src/player/mod.rs:554
 msgid "Could not create a play queue"
 msgstr ""
 
-#: src/player/mod.rs:589
+#: crates/girens-core/src/player/mod.rs:596
 #, fuzzy
 msgid "Plays next"
 msgstr "Scalette"
 
-#: src/player/mod.rs:591 src/views/remote.rs:923
+#: crates/girens-core/src/player/mod.rs:598 src/views/remote.rs:923
 msgid "Added to the play queue"
 msgstr ""
 
-#: src/player/mod.rs:595 src/views/remote.rs:925
+#: crates/girens-core/src/player/mod.rs:602 src/views/remote.rs:925
 msgid "Could not add to the play queue"
 msgstr ""
 
-#: src/player/mod.rs:941
+#: crates/girens-core/src/player/mod.rs:948
 msgid "Could not shuffle the play queue"
 msgstr ""
 
-#: src/player/mod.rs:1304 src/player/mod.rs:1694
+#: crates/girens-core/src/player/mod.rs:1315
+#: crates/girens-core/src/player/mod.rs:1705
 msgid "Could not start playback"
 msgstr ""
 
-#: src/player/streams.rs:152
+#: crates/girens-core/src/player/streams.rs:151
 msgid "Could not load the subtitles"
 msgstr ""
 
-#: src/player/streams.rs:264
+#: crates/girens-core/src/player/streams.rs:263
 #, fuzzy
 msgid "Could not change the stream"
 msgstr "Connessione a {}."
 
 #. The list is whole: a session that is not in it has ended.
-#: src/remote/mod.rs:711 src/remote/mod.rs:1083 src/remote/mod.rs:1108
+#: crates/girens-core/src/remote/mod.rs:712
+#: crates/girens-core/src/remote/mod.rs:1084
+#: crates/girens-core/src/remote/mod.rs:1109
 msgid "What you played along with has stopped"
 msgstr ""
 
-#: src/remote/mod.rs:721
+#: crates/girens-core/src/remote/mod.rs:722
 msgid "You were taken out of the session"
 msgstr ""
 
-#: src/remote/mod.rs:763
+#: crates/girens-core/src/remote/mod.rs:764
 msgid "You may not control this session"
 msgstr ""
 
-#: src/remote/mod.rs:765 src/remote/plex.rs:470
+#: crates/girens-core/src/remote/mod.rs:766
+#: crates/girens-core/src/remote/plex.rs:470
 #, fuzzy
 msgid "Could not reach the other player"
 msgstr "Connessione a {}."
 
 #. / Plays what a remote control asks for: an entry of a play queue, or
 #. / just an item.
-#: src/remote/mod.rs:809 src/remote/plex.rs:267
+#: crates/girens-core/src/remote/mod.rs:810
+#: crates/girens-core/src/remote/plex.rs:267
 msgid "Could not play what another device asked for"
 msgstr ""
 
-#: src/remote/mod.rs:834 src/remote/plex.rs:615
+#: crates/girens-core/src/remote/mod.rs:835
+#: crates/girens-core/src/remote/plex.rs:615
 #, fuzzy
 msgid "Could not take over what played elsewhere"
 msgstr "Connessione a {}."
 
-#: src/remote/mod.rs:885 src/remote/plex.rs:545
+#: crates/girens-core/src/remote/mod.rs:886
+#: crates/girens-core/src/remote/plex.rs:545
 msgid "Plays on the other device"
 msgstr ""
 
-#: src/remote/mod.rs:892 src/remote/plex.rs:468
+#: crates/girens-core/src/remote/mod.rs:893
+#: crates/girens-core/src/remote/plex.rs:468
 msgid "The other device does not answer"
 msgstr ""
 
-#: src/remote/mod.rs:893
+#: crates/girens-core/src/remote/mod.rs:894
 #, fuzzy
 msgid "Could not reach the other device"
 msgstr "Connessione a {}."
 
-#: src/remote/mod.rs:928 src/remote/plex.rs:570
+#: crates/girens-core/src/remote/mod.rs:929
+#: crates/girens-core/src/remote/plex.rs:570
 msgid "Goes on at the other device"
 msgstr ""
 
-#: src/remote/mod.rs:979
+#: crates/girens-core/src/remote/mod.rs:980
 msgid "You have no access to the library this plays from"
 msgstr ""
 
-#: src/remote/mod.rs:984
+#: crates/girens-core/src/remote/mod.rs:985
 msgid "This session cannot be played along with"
 msgstr ""
 
-#: src/remote/mod.rs:988
+#: crates/girens-core/src/remote/mod.rs:989
 #, fuzzy
 msgid "Could not play along"
 msgstr "Connessione a {}."
 
-#: src/remote/mod.rs:1023
+#: crates/girens-core/src/remote/mod.rs:1024
 #, rust-format
 msgid "Playing along with {}"
 msgstr ""
 
-#: src/session.rs:538
+#: crates/girens-core/src/session.rs:536
 msgid "You are signed in. You can close this page and return to Girens."
 msgstr ""
 
-#: src/session.rs:539
+#: crates/girens-core/src/session.rs:537
 msgid "Signing in did not work. Return to Girens to try again."
 msgstr ""
 
-#: src/session.rs:624 src/util.rs:109
+#: crates/girens-core/src/session.rs:624 src/util.rs:28
 #, rust-format
 msgid "Season {}"
 msgstr ""
 
-#: src/session.rs:625
+#: crates/girens-core/src/session.rs:625
 #, rust-format
 msgid "Episode {}"
 msgstr ""
 
-#: src/session.rs:626
+#: crates/girens-core/src/session.rs:626
 #, rust-format
 msgid "Track {}"
 msgstr ""
 
-#: src/session.rs:627 src/views/player_view.rs:657
+#: crates/girens-core/src/session.rs:627 src/views/player_view.rs:657
 #, rust-format
 msgid "Chapter {}"
 msgstr ""
 
-#: src/session.rs:628 src/views/remote.rs:82 src/views/remote.rs:982
-#: src/views/remote.rs:1089 src/views/remote.rs:1378
+#: crates/girens-core/src/session.rs:628 src/views/remote.rs:82
+#: src/views/remote.rs:982 src/views/remote.rs:1089 src/views/remote.rs:1378
 msgid "Unknown"
 msgstr ""
 
 #. Subtitles that are pictures rather than text; {} is their name.
-#: src/session.rs:630
+#: crates/girens-core/src/session.rs:630
 #, rust-format
 msgid "{} (pictures)"
 msgstr ""
 
-#: src/sync.rs:581
+#: crates/girens-core/src/sync.rs:579
 msgid "Sync failed"
 msgstr ""
 
-#: src/sync.rs:667
+#: crates/girens-core/src/sync.rs:665
 msgid "Could not download an item"
 msgstr ""
 
-#: src/sync.rs:716
+#: crates/girens-core/src/sync.rs:714
 msgid "Not enough disk space for the download"
 msgstr ""
 
-#: src/util.rs:107
+#: src/util.rs:26
 msgid "Specials"
 msgstr ""
 
