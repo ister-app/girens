@@ -17,13 +17,39 @@ const KEEPALIVE: Duration = Duration::from_secs(30);
 /// server that accepts a connection and then says nothing is waited for
 /// forever.
 pub fn client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
+    let builder = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT)
         // A connection that is kept for the next request can die unnoticed
         // (a router that forgot it, a server that restarted): asking after
         // it finds out before a request is sent into the void.
-        .tcp_keepalive(KEEPALIVE)
+        .tcp_keepalive(KEEPALIVE);
+    #[cfg(target_os = "android")]
+    let builder = builder.tls_certs_only(android_roots().iter().cloned());
+    builder
+}
+
+/// The certificate authorities Android trusts, read once.
+///
+/// reqwest would have Android check each certificate, and Android then
+/// fetches the list of everything the authority ever revoked: tens of
+/// megabytes for a large one, which a phone chews on until it is out of
+/// memory. Checking against the same authorities here is what the desktop
+/// does. Where they are is in `SSL_CERT_DIR`, which the application sets.
+#[cfg(target_os = "android")]
+fn android_roots() -> &'static [reqwest::Certificate] {
+    static ROOTS: std::sync::OnceLock<Vec<reqwest::Certificate>> = std::sync::OnceLock::new();
+    ROOTS.get_or_init(|| {
+        let found = rustls_native_certs::load_native_certs();
+        for err in &found.errors {
+            log::warn!("Could not read a certificate authority: {err}");
+        }
+        found
+            .certs
+            .iter()
+            .filter_map(|cert| reqwest::Certificate::from_der(cert.as_ref()).ok())
+            .collect()
+    })
 }
 
 fn client() -> &'static reqwest::Client {

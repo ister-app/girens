@@ -867,7 +867,6 @@ dependencies = [
  "libmpv2",
  "log",
  "pkg-config",
- "rustls-platform-verifier",
  "tokio",
  "uniffi",
  "wiremock",
@@ -916,7 +915,9 @@ dependencies = [
 name = "girens-model"
 version = "3.1.0"
 dependencies = [
+ "log",
  "reqwest",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

@@ -3,14 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-/** The version of a crate as `Cargo.lock` has it. */
-fun lockedVersion(crate: String): String {
-    val lines = rootProject.file("../Cargo.lock").readLines()
-    val at = lines.indexOf("name = \"$crate\"")
-    check(at >= 0) { "$crate is not in Cargo.lock" }
-    return lines[at + 1].substringAfter('"').substringBefore('"')
-}
-
 /** The version of Girens, which the workspace keeps. */
 val girensVersion: String = rootProject.file("../Cargo.toml").readLines()
     .first { it.startsWith("version = ") }
@@ -76,5 +68,4 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     // libmpv and FFmpeg; the same version as in `build-core.sh`.
     implementation("dev.jdtech.mpv:libmpv:1.1.0")
-    implementation("org.rustls:rustls-platform-verifier:${lockedVersion("rustls-platform-verifier-android")}")
 }

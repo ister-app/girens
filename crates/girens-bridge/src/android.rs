@@ -3,8 +3,8 @@
 //!
 //! - mpv decodes with the codecs of the device and plays sound through the
 //!   system, for both of which FFmpeg wants the Java VM;
-//! - certificates of servers are checked by Android, which wants the
-//!   context of the application;
+//! - certificates of servers are checked against the authorities Android
+//!   trusts, which are in files the core has to be pointed to;
 //! - the video is drawn by mpv itself on a `Surface` of the interface.
 //!
 //! The Kotlin side is the object `nl.g4d.girens.core.Android`.
@@ -87,7 +87,7 @@ fn detach(mpv: &Mpv) {
 pub extern "system" fn Java_nl_g4d_girens_core_Android_init<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
-    context: JObject<'local>,
+    _context: JObject<'local>,
 ) {
     let _ = android_logger::init_once(
         android_logger::Config::default()
@@ -95,6 +95,12 @@ pub extern "system" fn Java_nl_g4d_girens_core_Android_init<'local>(
             .with_tag("girens"),
     );
     std::panic::set_hook(Box::new(|panic| log::error!("{panic}")));
+    // Where Android keeps the certificate authorities it trusts, for
+    // everything that checks a certificate (see `girens_model::net`).
+    std::env::set_var(
+        "SSL_CERT_DIR",
+        "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts",
+    );
     env.with_env(|env| -> Result<(), jni::errors::Error> {
         let vm = env.get_java_vm()?;
         // SAFETY: the VM lives as long as the process, and FFmpeg only
@@ -103,7 +109,6 @@ pub extern "system" fn Java_nl_g4d_girens_core_Android_init<'local>(
         if code < 0 {
             log::warn!("FFmpeg did not take the Java VM: error {code}");
         }
-        rustls_platform_verifier::android::init_with_env(env, context)?;
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
