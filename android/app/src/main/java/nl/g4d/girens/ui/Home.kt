@@ -1,5 +1,6 @@
 package nl.g4d.girens.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import nl.g4d.girens.Core
 import nl.g4d.girens.R
@@ -123,16 +125,16 @@ fun HomeScreen(model: AppModel, padding: PaddingValues) {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
         item(key = "deck") {
-            WideRow(stringResource(R.string.continue_watching), onDeck, onTitle = null) { model.open(Page.Details(it)) }
+            WideRow(stringResource(R.string.continue_watching), onDeck, Shape.WIDE, onTitle = null) { model.open(Page.Details(it)) }
         }
         items(model.sections, key = { it.id }) { section ->
             val newest by produceState<List<Item>?>(null, section.id, version) {
                 value = asked { Core.bridge.sectionNewest(section.id, section.kind, NEWEST) }
             }
-            WideRow(section.title, newest, onTitle = { model.showLibrary(section) }) { model.open(Page.Details(it)) }
+            WideRow(section.title, newest, section.shape(), onTitle = { model.showLibrary(section) }) { model.open(Page.Details(it)) }
         }
         item(key = "playlists") {
-            ItemRow(stringResource(R.string.playlists), playlists, cardWidth = 132.dp) { model.open(Page.Details(it)) }
+            WideRow(stringResource(R.string.playlists), playlists, Shape.SQUARE, onTitle = null) { model.open(Page.Details(it)) }
         }
     }
 }
@@ -145,11 +147,12 @@ private suspend fun asked(ask: suspend () -> List<Item>): List<Item> = try {
 }
 
 /**
- * A row of wide cards under a heading, which leads on when `onTitle`.
- * `items` is `null` while they are asked for; a row without any is left out.
+ * A row of cards under a heading, which leads on when `onTitle`. `items` is
+ * `null` while they are asked for (`shape` is then what to expect); a row
+ * without any is left out.
  */
 @Composable
-private fun WideRow(title: String, items: List<Item>?, onTitle: (() -> Unit)?, onClick: (Item) -> Unit) {
+private fun WideRow(title: String, items: List<Item>?, shape: Shape, onTitle: (() -> Unit)?, onClick: (Item) -> Unit) {
     if (items != null && items.isEmpty()) return
     Column {
         Row(
@@ -166,11 +169,11 @@ private fun WideRow(title: String, items: List<Item>?, onTitle: (() -> Unit)?, o
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             userScrollEnabled = items != null,
         ) {
             if (items == null) {
-                items(3) { Box(Modifier.width(WIDE).height(206.dp).bone(wideCorner)) }
+                items(4) { Box(Modifier.width(shape.width).height(ART + CAPTION).bone(wideCorner)) }
             } else {
                 items(items, key = { it.id }) { item -> WideCard(item) { onClick(item) } }
             }
@@ -178,49 +181,80 @@ private fun WideRow(title: String, items: List<Item>?, onTitle: (() -> Unit)?, o
     }
 }
 
-private val WIDE = 248.dp
-private val wideCorner = RoundedCornerShape(16.dp)
+/**
+ * Every card of the start page is as high as the next, like in the Ister
+ * player: its picture is 190 high, and as wide as what it shows asks for.
+ */
+private val ART = 190.dp
+private val CAPTION = 56.dp
+private val wideCorner = RoundedCornerShape(24.dp)
+
+private enum class Shape(val width: Dp) {
+    /** The wide picture of a film, a series or an episode. */
+    WIDE(290.dp),
+
+    /** The cover of an album, a podcast or a playlist. */
+    SQUARE(190.dp),
+
+    /** The cover of a book or a comic, two wide to three high. */
+    UPRIGHT(127.dp),
+}
+
+private fun Item.shape(): Shape = when {
+    isBook() -> Shape.UPRIGHT
+    isSquare() -> Shape.SQUARE
+    else -> Shape.WIDE
+}
+
+/** What the cards of a library will look like, before any is there. */
+private fun Section.shape(): Shape = when {
+    id.startsWith("book-") -> Shape.UPRIGHT
+    kind == Kind.ARTIST || kind == Kind.ALBUM || kind == Kind.TRACK -> Shape.SQUARE
+    else -> Shape.WIDE
+}
 
 /**
- * An item as a wide card: its picture, with under it what it is called and
- * a line about it.
+ * An item as a card: its picture, with under it what it is called and a
+ * line about it.
  */
 @Composable
 private fun WideCard(item: Item, onClick: () -> Unit) {
+    val shape = item.shape()
     Surface(
-        Modifier.width(WIDE).clip(wideCorner).clickable(onClick = onClick),
+        Modifier.width(shape.width).clip(wideCorner).clickable(onClick = onClick),
         shape = wideCorner,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column {
-            Box {
+            Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                 // The wide picture of a film or series; an episode or a
-                // clip has a wide one of its own, music a square cover.
+                // clip has a wide one of its own, the rest a cover.
                 val art = item.kind == Kind.MOVIE || item.kind == Kind.SHOW || item.kind == Kind.SEASON
-                Cover(item, Modifier.fillMaxWidth().aspectRatio(16f / 9f), art = art)
+                Cover(item, Modifier.fillMaxWidth().height(ART), art = art)
                 item.progress()?.let {
                     LinearProgressIndicator(
                         progress = { it },
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp),
                     )
                 }
             }
-            val episode = item.kind == Kind.EPISODE
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            // A narrow card has less room for its words.
+            val narrow = shape == Shape.UPRIGHT
+            Column(Modifier.height(CAPTION).padding(start = 10.dp, end = 10.dp, top = 6.dp)) {
                 Text(
-                    if (episode) item.grandparentTitle ?: item.title else item.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    item.title,
+                    style = if (narrow) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val about = when {
-                    episode -> listOfNotNull(item.seasonEpisode, item.title).joinToString(" · ")
-                    item.kind == Kind.MOVIE || item.kind == Kind.SHOW -> item.summary?.takeIf { it.isNotBlank() } ?: item.subtitle()
+                val about = when (item.kind) {
+                    Kind.EPISODE -> listOfNotNull(item.grandparentTitle, item.seasonEpisode).joinToString(" · ")
+                    Kind.MOVIE -> item.summary?.takeIf { it.isNotBlank() } ?: item.subtitle()
                     else -> item.subtitle()
                 }
                 Text(
                     about.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = if (narrow) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

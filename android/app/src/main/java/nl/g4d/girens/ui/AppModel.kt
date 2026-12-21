@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import nl.g4d.girens.Core
 import nl.g4d.girens.core.Account
+import nl.g4d.girens.core.AccountKind
 import nl.g4d.girens.core.BookFile
 import nl.g4d.girens.core.BookFormat
 import nl.g4d.girens.core.BookInfo
@@ -325,7 +326,11 @@ class AppModel : ViewModel() {
         false
     }
 
+    /** Whether the last start ended on a server that did not answer, rather than on one that refused. */
+    private var unreachable = false
+
     private suspend fun start() {
+        unreachable = false
         try {
             bridge.prepare()
             loadAccounts()
@@ -340,6 +345,7 @@ class AppModel : ViewModel() {
             }
         } catch (err: BridgeException.Network) {
             messages.tryEmit(err.message.orEmpty())
+            unreachable = true
             toOverview()
             return
         } catch (err: BridgeException) {
@@ -414,6 +420,12 @@ class AppModel : ViewModel() {
             forget()
             guarded { bridge.switchAccount(account.id) }
             start()
+            // An Ister server that answers but lets nobody in: the sign-in
+            // to it ran out, and signing in again is what opens it.
+            val address = account.serverUrl
+            if (stage == Stage.Servers && !unreachable && account.kind == AccountKind.ISTER && address != null) {
+                signInIster(address)
+            }
         }
     }
 

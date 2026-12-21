@@ -618,7 +618,8 @@ private fun MusicHead(model: AppModel, item: Item, top: Dp) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val shape = if (item.kind == Kind.ARTIST) CircleShape else RoundedCornerShape(10.dp)
-            Cover(item, Modifier.size(112.dp).clip(shape))
+            // A book stands upright, at the height an album cover has.
+            Cover(item, (if (item.isBook()) Modifier.size(75.dp, 112.dp) else Modifier.size(112.dp)).clip(shape))
             Spacer(Modifier.width(16.dp))
             Column {
                 val year = item.year?.takeIf { item.kind == Kind.ALBUM }?.let { " ($it)" }.orEmpty()

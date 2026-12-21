@@ -13,7 +13,10 @@ fun clock(milliseconds: Long): String {
 fun Item.isVideo() = kind == Kind.MOVIE || kind == Kind.EPISODE || kind == Kind.CLIP
 
 /** Whether the picture of the item is square, like the sleeve of an album. */
-fun Item.isSquare() = kind == Kind.ARTIST || kind == Kind.ALBUM || kind == Kind.TRACK || kind == Kind.PLAYLIST
+fun Item.isSquare() = !isBook() && (kind == Kind.ARTIST || kind == Kind.ALBUM || kind == Kind.TRACK || kind == Kind.PLAYLIST)
+
+/** A book, a comic or a chapter of one: its cover stands upright, unlike that of an album. */
+fun Item.isBook() = id.startsWith("book-") || id.startsWith("chapter-")
 
 /** Width over height of the picture of the item. */
 fun Item.coverRatio() = when {

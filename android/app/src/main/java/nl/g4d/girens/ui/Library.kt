@@ -101,9 +101,11 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, sor
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.empty)) }
         return
     }
-    val ratio = when (section.kind) {
-        Kind.CLIP -> 16f / 9f
-        Kind.ARTIST, Kind.ALBUM, Kind.TRACK -> 1f
+    val ratio = when {
+        section.kind == Kind.CLIP -> 16f / 9f
+        // Books come as albums, with a cover that stands upright.
+        section.id.startsWith("book-") -> 2f / 3f
+        section.kind == Kind.ARTIST || section.kind == Kind.ALBUM || section.kind == Kind.TRACK -> 1f
         else -> 2f / 3f
     }
     LazyVerticalGrid(
