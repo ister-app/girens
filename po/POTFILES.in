@@ -27,8 +27,8 @@ src/messages.rs
 src/notify.rs
 crates/girens-core/src/player/mod.rs
 crates/girens-core/src/player/streams.rs
-src/remote/mod.rs
-src/remote/plex.rs
+crates/girens-core/src/remote/mod.rs
+crates/girens-core/src/remote/plex.rs
 crates/girens-core/src/session.rs
 crates/girens-core/src/sync.rs
 src/util.rs

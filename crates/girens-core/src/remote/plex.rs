@@ -152,11 +152,11 @@ impl Link {
         self.inner.state.borrow().plex.clone()
     }
 
-    pub(super) fn plex_tasks(&self, server: &PlexServer) -> Vec<glib::JoinHandle<()>> {
+    pub(super) fn plex_tasks(&self, server: &PlexServer) -> Vec<task::JoinHandle> {
         vec![
-            glib::spawn_future_local(self.clone().plex_hear(server.clone())),
-            glib::spawn_future_local(self.clone().plex_look(server.clone())),
-            glib::spawn_future_local(self.clone().plex_tell(server.clone())),
+            task::spawn_local(self.clone().plex_hear(server.clone())),
+            task::spawn_local(self.clone().plex_look(server.clone())),
+            task::spawn_local(self.clone().plex_tell(server.clone())),
         ]
     }
 
@@ -193,7 +193,7 @@ impl Link {
                 // The server waits for a command before it answers; one
                 // that does not is not to be asked without end.
                 Ok(None) if asked.elapsed() < Duration::from_secs(1) => {
-                    glib::timeout_future_seconds(5).await;
+                    task::sleep(Duration::from_secs(5)).await;
                 }
                 Ok(None) => wait = 2,
                 Err(err) => {
@@ -203,7 +203,7 @@ impl Link {
                     if matches!(err, girens_model::Error::Unauthorized) {
                         wait = 600;
                     }
-                    glib::timeout_future_seconds(wait).await;
+                    task::sleep(Duration::from_secs(wait)).await;
                     wait = (wait * 2).min(600);
                 }
             }
@@ -282,7 +282,7 @@ impl Link {
             .map(ItemId::new);
         let offset = command.number::<u64>("offset").unwrap_or(0);
         let (server, player) = (server.clone(), self.inner.player.clone());
-        glib::spawn_future_local(async move {
+        task::spawn_local(async move {
             let wanted = key.clone();
             let fetched = runtime::run(async move {
                 match queue {
@@ -348,7 +348,7 @@ impl Link {
         let mut steps = 0;
         let mut told_playing = false;
         loop {
-            glib::timeout_future(STEP).await;
+            task::sleep(STEP).await;
             steps += 1;
             let (due, watched, command) = {
                 let mut state = self.inner.state.borrow_mut();
@@ -433,10 +433,10 @@ impl Link {
                 Err(err) => log::debug!("Could not ask the server what plays: {err}"),
             }
             for _ in 0..LOOKS {
-                glib::timeout_future(STEP).await;
+                task::sleep(STEP).await;
                 if std::mem::take(&mut self.inner.state.borrow_mut().plex_state.look) {
                     // The player needs a moment to do and tell.
-                    glib::timeout_future(STEP * 2).await;
+                    task::sleep(STEP * 2).await;
                     break;
                 }
             }
@@ -454,7 +454,7 @@ impl Link {
     /// Hands the player `device` a command and tells when that fails.
     fn plex_send(&self, server: PlexServer, device: String, path: &'static str, params: Vec<(&'static str, String)>) {
         let link = self.clone();
-        glib::spawn_future_local(async move {
+        task::spawn_local(async move {
             let sent = runtime::run(async move {
                 let params: Vec<(&str, &str)> = params
                     .iter()
@@ -524,7 +524,7 @@ impl Link {
 
     pub(super) fn plex_play_on(&self, server: PlexServer, device: &str, key: ItemId) {
         let device = device.to_owned();
-        glib::spawn_future_local(async move {
+        task::spawn_local(async move {
             let sent = runtime::run(async move {
                 let item = server.item(key).await?;
                 let queue = plex_queue_for(&server, &item).await?;
@@ -556,7 +556,7 @@ impl Link {
             .map_or(player.position(), |position| position.max(0.0) as u64);
         player.pause();
         let device = device.to_owned();
-        glib::spawn_future_local(async move {
+        task::spawn_local(async move {
             let sent = runtime::run(async move {
                 let queue = queue.to_string();
                 server
@@ -581,7 +581,7 @@ impl Link {
         let progress = session.progress;
         let player = self.inner.player.clone();
         let link = self.clone();
-        glib::spawn_future_local(async move {
+        task::spawn_local(async move {
             let fetched = runtime::run(async move {
                 // Where it is by now, rather than where it last was seen.
                 let timeline = server.player_timeline(&device).await.ok().flatten();

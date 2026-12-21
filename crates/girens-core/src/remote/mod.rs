@@ -21,12 +21,11 @@ use girens_ister::remote::{
 };
 use girens_ister::IsterServer;
 use girens_model::ItemId;
-use gtk::glib;
 
 use crate::backend::Feature;
 use crate::i18n::gettext;
 use crate::player::{Event, Player, StartMode, Transport};
-use crate::runtime;
+use crate::{runtime, task};
 
 mod plex;
 
@@ -56,7 +55,7 @@ struct Following {
     /// The session as the server last told it.
     leader: Option<Session>,
     /// Says that this device still plays along, and keeps it in step.
-    tasks: Vec<glib::JoinHandle<()>>,
+    tasks: Vec<task::JoinHandle>,
     /// Until when the player is left alone after a jump.
     resting: Option<Instant>,
     /// How far ahead of the leader a jump aims, in milliseconds: as long
@@ -73,12 +72,12 @@ struct State {
     sessions: Vec<Session>,
     devices: Vec<Device>,
     /// What keeps this device known and hears what the server tells.
-    tasks: Vec<glib::JoinHandle<()>>,
+    tasks: Vec<task::JoinHandle>,
     /// What does what the server tells this device; started once the
     /// server knows the device, as it tells nothing to one it does not.
-    hearing: Option<glib::JoinHandle<()>>,
+    hearing: Option<task::JoinHandle>,
     /// The queue whose commands are listened to, and what does that.
-    commands: Option<(ItemId, glib::JoinHandle<()>)>,
+    commands: Option<(ItemId, task::JoinHandle)>,
     /// The queue this player leads: when it ends, the others hear so.
     leading: Option<ItemId>,
     /// Set when what plays ends without the others having to hear it:
@@ -99,7 +98,7 @@ pub struct Link {
     inner: Rc<Inner>,
 }
 
-fn abort(tasks: impl IntoIterator<Item = glib::JoinHandle<()>>) {
+fn abort(tasks: impl IntoIterator<Item = task::JoinHandle>) {
     for task in tasks {
         task.abort();
     }
@@ -107,10 +106,12 @@ fn abort(tasks: impl IntoIterator<Item = glib::JoinHandle<()>>) {
 
 /// Whether a command with this time on it is too old to do.
 fn stale(timestamp: Option<&str>) -> bool {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64);
     timestamp
-        .and_then(|timestamp| glib::DateTime::from_iso8601(timestamp, None).ok())
-        .zip(glib::DateTime::now_utc().ok())
-        .is_some_and(|(sent, now)| now.difference(&sent).as_seconds() > COMMAND_AGE)
+        .and_then(crate::util::unix_seconds)
+        .is_some_and(|sent| now - sent > COMMAND_AGE)
 }
 
 impl Link {
@@ -378,8 +379,8 @@ impl Link {
             return;
         };
         let tasks = vec![
-            glib::spawn_future_local(self.clone().keep_present(server.clone())),
-            glib::spawn_future_local(self.clone().hear_sessions(server.clone())),
+            task::spawn_local(self.clone().keep_present(server.clone())),
+            task::spawn_local(self.clone().hear_sessions(server.clone())),
         ];
         {
             let mut state = self.inner.state.borrow_mut();
@@ -450,7 +451,7 @@ impl Link {
         loop {
             let known = {
                 let server = server.clone();
-                let name = glib::host_name().to_string();
+                let name = crate::host::platform().device_name.clone();
                 runtime::run(async move {
                     let known = if registered {
                         server.ping_device().await
@@ -467,7 +468,7 @@ impl Link {
                 (Ok(known), devices) => {
                     if known && !registered {
                         let hearing =
-                            glib::spawn_future_local(self.clone().hear_device(server.clone()));
+                            task::spawn_local(self.clone().hear_device(server.clone()));
                         let old = self.inner.state.borrow_mut().hearing.replace(hearing);
                         abort(old);
                     }
@@ -486,7 +487,7 @@ impl Link {
                 }
                 (Err(err), _) => log::debug!("Could not tell the server of this device: {err}"),
             }
-            glib::timeout_future_seconds(PRESENCE_INTERVAL).await;
+            task::sleep(Duration::from_secs(PRESENCE_INTERVAL.into())).await;
         }
     }
 
@@ -581,7 +582,7 @@ impl Link {
                 // Whoever plays along or controls this hears that it is
                 // over, rather than see it fall silent.
                 if let (Some(queue), false, Some(server)) = (leading, quiet, server) {
-                    glib::spawn_future_local(async move {
+                    task::spawn_local(async move {
                         let sent =
                             runtime::run(
                                 async move { server.send_command(queue, &Control::Stop).await },
@@ -624,7 +625,7 @@ impl Link {
         // played before hears that it is over.
         if let Some(left) = left {
             let server = server.clone();
-            glib::spawn_future_local(async move {
+            task::spawn_local(async move {
                 let sent =
                     runtime::run(async move { server.send_command(left, &Control::Stop).await })
                         .await;
@@ -640,7 +641,7 @@ impl Link {
             return;
         };
         let link = self.clone();
-        let task = glib::spawn_future_local(async move {
+        let task = task::spawn_local(async move {
             let mut subscription =
                 runtime::run(async move { server.watch_commands(queue).await }).await;
             while let Some(update) = subscription.next().await {
@@ -755,7 +756,7 @@ impl Link {
     }
 
     fn send(&self, server: IsterServer, queue: ItemId, control: Control) {
-        glib::spawn_future_local(async move {
+        task::spawn_local(async move {
             let sent =
                 runtime::run(async move { server.send_command(queue, &control).await }).await;
             match sent {
@@ -796,7 +797,7 @@ impl Link {
                     return;
                 };
                 let start = command.start_id;
-                glib::spawn_future_local(async move {
+                task::spawn_local(async move {
                     let queue = runtime::run(async move {
                         server
                             .play_queue_for(&media_type, &media, start.as_deref())
@@ -817,7 +818,7 @@ impl Link {
                     return;
                 };
                 let position = command.position.unwrap_or(0.0).max(0.0);
-                glib::spawn_future_local(async move {
+                task::spawn_local(async move {
                     let fetched =
                         runtime::run(async move { server.refresh_play_queue(queue).await }).await;
                     match fetched {
@@ -869,7 +870,7 @@ impl Link {
             return;
         };
         let device = device.to_owned();
-        glib::spawn_future_local(async move {
+        task::spawn_local(async move {
             let sent = runtime::run(async move {
                 let item = server.item(key).await?;
                 // A track plays within its album, so that the rest follows.
@@ -915,7 +916,7 @@ impl Link {
         player.pause();
         let device = device.to_owned();
         let link = self.clone();
-        glib::spawn_future_local(async move {
+        task::spawn_local(async move {
             let sent = runtime::run(async move {
                 server.take_over_on(&device, queue, position as u64).await
             })
@@ -940,7 +941,7 @@ impl Link {
             return;
         };
         let queue = session.queue_id();
-        glib::spawn_future_local(async move {
+        task::spawn_local(async move {
             let sent =
                 runtime::run(async move { server.fetch_from(&device, queue).await }).await;
             match sent {
@@ -958,7 +959,7 @@ impl Link {
             return;
         };
         let link = self.clone();
-        glib::spawn_future_local(async move {
+        task::spawn_local(async move {
             let started = {
                 let server = server.clone();
                 runtime::run(async move {
@@ -1025,8 +1026,8 @@ impl Link {
                 ));
             }
             let tasks = vec![
-                glib::spawn_future_local(link.clone().keep_following(server, queue)),
-                glib::spawn_future_local(link.clone().keep_in_step()),
+                task::spawn_local(link.clone().keep_following(server, queue)),
+                task::spawn_local(link.clone().keep_in_step()),
             ];
             let old = link.inner.state.borrow_mut().following.replace(Following {
                 queue,
@@ -1063,7 +1064,7 @@ impl Link {
         self.inner.player.steer(1.0);
         if let (true, Some(server)) = (tell, self.server()) {
             let queue = following.queue;
-            glib::spawn_future_local(async move {
+            task::spawn_local(async move {
                 let left = runtime::run(async move { server.follow(queue, false).await }).await;
                 if let Err(err) = left {
                     log::debug!("Could not tell that playing along ended: {err}");
@@ -1076,14 +1077,14 @@ impl Link {
     /// Says every so often that this device still plays along.
     async fn keep_following(self, server: IsterServer, queue: ItemId) {
         loop {
-            glib::timeout_future_seconds(PRESENCE_INTERVAL).await;
+            task::sleep(Duration::from_secs(PRESENCE_INTERVAL.into())).await;
             let server = server.clone();
             let still = runtime::run(async move { server.follow(queue, true).await }).await;
             if let Ok(Followed::NotFound | Followed::NoLibraryAccess) = still {
                 crate::notify::message(&gettext("What you played along with has stopped"));
                 // Not from within this task, which ending it would cut off.
                 let link = self.clone();
-                glib::idle_add_local_once(move || {
+                task::spawn_local(async move {
                     link.end_following(false);
                     link.inner.state.borrow_mut().quiet = true;
                     link.inner.player.stop();
@@ -1162,7 +1163,7 @@ impl Link {
     /// Keeps this player in step with the one it plays along with.
     async fn keep_in_step(self) {
         loop {
-            glib::timeout_future(SYNC_INTERVAL).await;
+            task::sleep(SYNC_INTERVAL).await;
             self.step();
         }
     }
