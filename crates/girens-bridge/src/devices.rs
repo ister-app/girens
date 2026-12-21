@@ -106,4 +106,45 @@ impl Bridge {
         })
         .await
     }
+
+    /// The podcasts the directory of the server has for some words.
+    pub async fn find_podcasts(&self, term: String) -> Result<Vec<FoundPodcast>, BridgeError> {
+        self.ister(move |server| async move {
+            Ok(server
+                .search_podcast_directory(&term)
+                .await?
+                .into_iter()
+                .map(|found| FoundPodcast {
+                    name: found.name,
+                    author: found.author,
+                    feed_url: found.feed_url,
+                    artwork_url: found.artwork_url,
+                })
+                .collect())
+        })
+        .await
+    }
+
+    /// Has the server follow the podcast at `feed_url`; the id of the
+    /// podcast it became, to open it.
+    pub async fn follow_podcast(&self, feed_url: String) -> Result<String, BridgeError> {
+        self.ister(move |server| async move { Ok(server.subscribe_podcast(&feed_url).await?.to_string()) })
+            .await
+    }
+
+    /// Stops following a podcast: the server forgets it and its episodes.
+    pub async fn unfollow_podcast(&self, podcast: String) -> Result<(), BridgeError> {
+        self.ister(move |server| async move { server.unsubscribe_podcast(girens_model::ItemId::new(&podcast)).await })
+            .await
+    }
+}
+
+/// A podcast the directory knows, to follow by its feed.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FoundPodcast {
+    pub name: Option<String>,
+    pub author: Option<String>,
+    pub feed_url: String,
+    /// Where its picture is, on the web.
+    pub artwork_url: Option<String>,
 }

@@ -278,4 +278,10 @@
     <string name="report_a_problem">Een probleem melden</string>
     <string name="sources">Bronnen</string>
     <string name="sources_about">De server haalt hier beschrijvingen en afbeeldingen vandaan.</string>
+    <string name="add_podcast">Podcast toevoegen</string>
+    <string name="add_podcast_hint">Naam van een podcast of adres van de feed</string>
+    <string name="no_podcasts_found">Geen podcasts gevonden.</string>
+    <string name="unfollow_podcast">Niet meer volgen</string>
+    <string name="unfollow_podcast_about">De server vergeet %1$s en de afleveringen, voor iedereen.</string>
+    <string name="podcast_episodes">Afleveringen</string>
 </resources>

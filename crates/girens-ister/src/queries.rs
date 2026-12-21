@@ -890,7 +890,21 @@ pub const DELETE_WATCH_STATUS: &str =
 
 pub const ATTRIBUTIONS: &str = document!("query Attributions { attributions { name url notice license } }");
 
+pub const SEARCH_PODCAST_DIRECTORY: &str = document!(
+    "query SearchPodcastDirectory($term: String!) { \
+     searchPodcastDirectory(term: $term) { name author feedUrl artworkUrl } }"
+);
+
+pub const SUBSCRIBE_PODCAST: &str =
+    document!("mutation SubscribePodcast($feed: String!) { subscribePodcast(feedUrl: $feed) { id } }");
+
+pub const UNSUBSCRIBE_PODCAST: &str =
+    document!("mutation UnsubscribePodcast($id: ID!) { unsubscribePodcast(id: $id) }");
+
 pub const ALL: &[&str] = &[
+    SEARCH_PODCAST_DIRECTORY,
+    SUBSCRIBE_PODCAST,
+    UNSUBSCRIBE_PODCAST,
     ATTRIBUTIONS,
     TRACK_PLAYBACK_HISTORY,
     ACCOUNT_SETTINGS,

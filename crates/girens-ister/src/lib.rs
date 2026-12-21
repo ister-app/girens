@@ -11,6 +11,7 @@ pub mod books;
 pub mod download;
 pub mod epub;
 pub mod history;
+pub mod podcasts;
 pub mod live;
 pub mod photos;
 mod map;

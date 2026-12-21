@@ -43,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -163,10 +164,25 @@ fun LibraryTopBar(model: AppModel) {
             emptyList()
         }
     }
+    // Who runs the server may have it follow another podcast.
+    var adds by remember { mutableStateOf(false) }
+    val admin by produceState(false, section?.id) {
+        value = section?.id?.startsWith("podcast-") == true && try {
+            Core.bridge.isAdmin()
+        } catch (err: BridgeException) {
+            false
+        }
+    }
+    if (adds) AddPodcastSheet(model) { adds = false }
     TopAppBar(
         title = { Text(stringResource(R.string.library)) },
         actions = {
             if (section == null || model.inPhotos || model.inComics != null) return@TopAppBar
+            if (admin) {
+                IconButton(onClick = { adds = true }) {
+                    Icon(Icons.Default.Add, stringResource(R.string.add_podcast))
+                }
+            }
             IconButton(onClick = { model.searchIn(section) }) {
                 Icon(Icons.Default.Search, stringResource(R.string.search))
             }

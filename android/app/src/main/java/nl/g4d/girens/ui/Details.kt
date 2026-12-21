@@ -175,6 +175,31 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
             model.back()
         }
     }
+    // Who runs the server may have it stop following a podcast.
+    var unfollows by remember { mutableStateOf(false) }
+    val admin by produceState(false, item.id) {
+        value = item.id.startsWith("podcast-") && try {
+            Core.bridge.isAdmin()
+        } catch (err: BridgeException) {
+            false
+        }
+    }
+    if (unfollows) {
+        ConfirmDialog(
+            stringResource(R.string.unfollow_podcast),
+            stringResource(R.string.unfollow_podcast_about, item.title),
+            stringResource(R.string.unfollow_podcast),
+            onClose = { unfollows = false },
+        ) {
+            unfollows = false
+            model.act {
+                Core.bridge.unfollowPodcast(item.id)
+                model.refreshLibrary()
+                model.changed()
+                model.back()
+            }
+        }
+    }
     // Whether the user keeps this item on the device.
     val kept by produceState<Boolean?>(null, item.id, model.downloadsVersion) {
         value = try {
@@ -240,6 +265,12 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.play_history)) },
                         onClick = { menu = false; model.showsHistory = item },
+                    )
+                }
+                if (admin && item.id.startsWith("podcast-")) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.unfollow_podcast)) },
+                        onClick = { menu = false; unfollows = true },
                     )
                 }
                 if (item.isVideo() || item.kind == Kind.SHOW || item.kind == Kind.SEASON) {
@@ -593,7 +624,15 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             }
             else -> {
                 item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                    Heading(stringResource(if (item.id.startsWith("book-")) R.string.chapters else R.string.tracks))
+                    Heading(
+                        stringResource(
+                            when {
+                                item.id.startsWith("book-") -> R.string.chapters
+                                item.id.startsWith("podcast-") -> R.string.podcast_episodes
+                                else -> R.string.tracks
+                            },
+                        ),
+                    )
                 }
                 items(held, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { track ->
                     ItemLine(track, numbered = item.kind == Kind.ALBUM, menu = { LineMenu(model, track, item.takeIf { it.kind == Kind.PLAYLIST }) }) {

@@ -279,4 +279,10 @@
     <string name="report_a_problem">Report a problem</string>
     <string name="sources">Sources</string>
     <string name="sources_about">The server takes descriptions and pictures from these.</string>
+    <string name="add_podcast">Add a podcast</string>
+    <string name="add_podcast_hint">Name of a podcast or address of its feed</string>
+    <string name="no_podcasts_found">No podcasts found.</string>
+    <string name="unfollow_podcast">Stop following</string>
+    <string name="unfollow_podcast_about">The server forgets %1$s and its episodes, for everyone.</string>
+    <string name="podcast_episodes">Episodes</string>
 </resources>
