@@ -290,4 +290,24 @@
     <string name="more_from">More from %1$s</string>
     <string name="next_unplayed_episode">Next episodes</string>
     <string name="you_might_also_like">You might also like</string>
+    <string name="sleep_started">Sleep timer started: playback pauses in %1$d minutes</string>
+    <plurals name="sleep_started_items">
+        <item quantity="one">Sleep timer started: playback pauses after this item</item>
+        <item quantity="other">Sleep timer started: playback pauses after %1$d items</item>
+    </plurals>
+    <plurals name="sleep_items_left">
+        <item quantity="one">Pauses after this item</item>
+        <item quantity="other">Pauses after %1$d items</item>
+    </plurals>
+    <plurals name="sleep_after_items">
+        <item quantity="one">After this item</item>
+        <item quantity="other">After %1$d items</item>
+    </plurals>
+    <string name="sleep_intro">The sleep timer pauses playback by itself. It can start by itself when you begin to play something at night. This is kept on this device only.</string>
+    <string name="sleep_auto">Start by itself</string>
+    <string name="sleep_auto_about">When playback begins between these times</string>
+    <string name="sleep_from">From</string>
+    <string name="sleep_until">Until</string>
+    <string name="sleep_default">Then pause</string>
+    <string name="ok">OK</string>
 </resources>

@@ -74,6 +74,13 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                 about = null,
                 onClick = { model.open(Page.Settings(SettingsPart.Playback)) },
             )
+            HorizontalDivider()
+            SettingsLine(
+                icon = { Icon(painterResource(R.drawable.ic_sleep), null) },
+                title = stringResource(R.string.sleep_timer),
+                about = null,
+                onClick = { model.open(Page.Settings(SettingsPart.Sleep)) },
+            )
             if (account != null) {
                 HorizontalDivider()
                 SettingsLine(
@@ -181,6 +188,7 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
 fun SettingsPart.title() = stringResource(
     when (this) {
         SettingsPart.Playback -> R.string.playback
+        SettingsPart.Sleep -> R.string.sleep_timer
         SettingsPart.Language -> R.string.language_settings
         SettingsPart.Sharing -> R.string.sharing_settings
         SettingsPart.Downloads -> R.string.downloads

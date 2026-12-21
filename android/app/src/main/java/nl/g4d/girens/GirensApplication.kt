@@ -79,6 +79,7 @@ object Core {
 class GirensApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        SleepPrefs.start(this)
         Core.start(this)
         Playback.start(this)
     }

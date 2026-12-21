@@ -289,4 +289,24 @@
     <string name="more_from">Meer van %1$s</string>
     <string name="next_unplayed_episode">Volgende afleveringen</string>
     <string name="you_might_also_like">Misschien ook leuk</string>
+    <string name="sleep_started">Slaaptimer gestart: het afspelen pauzeert over %1$d minuten</string>
+    <plurals name="sleep_started_items">
+        <item quantity="one">Slaaptimer gestart: het afspelen pauzeert na dit item</item>
+        <item quantity="other">Slaaptimer gestart: het afspelen pauzeert na %1$d items</item>
+    </plurals>
+    <plurals name="sleep_items_left">
+        <item quantity="one">Pauzeert na dit item</item>
+        <item quantity="other">Pauzeert na %1$d items</item>
+    </plurals>
+    <plurals name="sleep_after_items">
+        <item quantity="one">Na dit item</item>
+        <item quantity="other">Na %1$d items</item>
+    </plurals>
+    <string name="sleep_intro">De slaaptimer pauzeert het afspelen vanzelf. Hij kan vanzelf starten als je \'s nachts iets begint af te spelen. Dit wordt alleen op dit apparaat bewaard.</string>
+    <string name="sleep_auto">Vanzelf starten</string>
+    <string name="sleep_auto_about">Als het afspelen tussen deze tijden begint</string>
+    <string name="sleep_from">Van</string>
+    <string name="sleep_until">Tot</string>
+    <string name="sleep_default">Dan pauzeren</string>
+    <string name="ok">OK</string>
 </resources>

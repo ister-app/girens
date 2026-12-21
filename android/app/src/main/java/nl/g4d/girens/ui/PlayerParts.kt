@@ -40,6 +40,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -178,6 +181,7 @@ private val QUEUE_LINE = 60.dp
 /** After how long playback is to pause by itself. */
 @Composable
 fun SleepDialog(model: AppModel, onClose: () -> Unit) {
+    val scroll = rememberScrollState()
     // What is left, counted down while the dialog shows.
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(Unit) {
@@ -192,7 +196,7 @@ fun SleepDialog(model: AppModel, onClose: () -> Unit) {
         title = { Text(stringResource(R.string.sleep_timer)) },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(scroll)) {
                 if (left != null) {
                     Text(
                         stringResource(R.string.sleep_left, clock(left)),
@@ -200,10 +204,24 @@ fun SleepDialog(model: AppModel, onClose: () -> Unit) {
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                Choice(stringResource(R.string.sleep_off), left == null) { model.sleepIn(null) }
-                for (minutes in listOf(15, 30, 45, 60, 90)) {
+                val counted = model.sleepItems
+                if (counted != null) {
+                    Text(
+                        pluralStringResource(R.plurals.sleep_items_left, counted, counted),
+                        Modifier.padding(bottom = 8.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Choice(stringResource(R.string.sleep_off), !model.sleeps) { model.sleepIn(null) }
+                for (minutes in SLEEP_MINUTES) {
                     Choice(stringResource(R.string.sleep_minutes, minutes), selected = false) {
                         model.sleepIn(minutes)
+                        onClose()
+                    }
+                }
+                for (items in SLEEP_ITEMS) {
+                    Choice(pluralStringResource(R.plurals.sleep_after_items, items, items), selected = false) {
+                        model.sleepAfter(items)
                         onClose()
                     }
                 }
@@ -211,6 +229,10 @@ fun SleepDialog(model: AppModel, onClose: () -> Unit) {
         },
     )
 }
+
+/** After how many minutes, or items, the timer offers to pause. */
+val SLEEP_MINUTES = listOf(15, 30, 45, 60, 90)
+val SLEEP_ITEMS = listOf(1, 2, 3, 5)
 
 /** One of the things to choose between in a dialog. */
 @Composable

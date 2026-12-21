@@ -220,7 +220,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                             Icon(
                                 painterResource(R.drawable.ic_sleep),
                                 stringResource(R.string.sleep_timer),
-                                tint = if (model.sleepAt != null) MaterialTheme.colorScheme.primaryContainer else Color.White,
+                                tint = if (model.sleeps) MaterialTheme.colorScheme.primaryContainer else Color.White,
                             )
                         }
                         IconButton(onClick = { queue = true }) {

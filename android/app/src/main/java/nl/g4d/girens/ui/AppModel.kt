@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import nl.g4d.girens.Core
+import nl.g4d.girens.R
+import nl.g4d.girens.SleepPrefs
 import nl.g4d.girens.core.Account
 import nl.g4d.girens.core.AccountKind
 import nl.g4d.girens.core.BookFile
@@ -82,7 +84,7 @@ data class Reading(val book: BookInfo, val file: BookFile)
 
 data class PhotoViewer(val photos: List<Photo>, val index: Int, val album: PhotoAlbum? = null)
 
-enum class SettingsPart { Playback, Language, Sharing, Downloads, NowPlaying, Devices, About, Server, Users, Activity }
+enum class SettingsPart { Playback, Sleep, Language, Sharing, Downloads, NowPlaying, Devices, About, Server, Users, Activity }
 
 /** What plays, as the pages show it. */
 data class Playing(
@@ -173,9 +175,41 @@ class AppModel : ViewModel() {
 
     private var sleep: Job? = null
 
+    /** How many items still play before playback pauses by itself, the one that plays among them. */
+    var sleepItems: Int? by mutableStateOf(null)
+        private set
+
+    /** Whether playback is going to pause by itself. */
+    val sleeps get() = sleepAt != null || sleepItems != null
+
+    /** Whether playback begins from nothing: then the timer may start by itself. */
+    private var begins = false
+
+    /** The item that began to play last, to count the ones that follow it. */
+    private var started: String? = null
+
+    /** Pauses once so many items have played, the one that plays among them; `null` lets it play on. */
+    fun sleepAfter(items: Int?) {
+        sleepIn(null)
+        sleepItems = items
+    }
+
+    /** Starts the timer as the user set it for the night, when it is night and none runs. */
+    private fun sleepByItself() {
+        if (sleeps || !SleepPrefs.auto || !SleepPrefs.isNight()) return
+        if (SleepPrefs.countsItems) {
+            sleepAfter(SleepPrefs.items)
+            messages.tryEmit(SleepPrefs.plural(R.plurals.sleep_started_items, SleepPrefs.items))
+        } else {
+            sleepIn(SleepPrefs.minutes)
+            messages.tryEmit(SleepPrefs.text(R.string.sleep_started, SleepPrefs.minutes))
+        }
+    }
+
     /** Pauses what plays after so many minutes; `null` lets it play on. */
     fun sleepIn(minutes: Int?) {
         sleep?.cancel()
+        sleepItems = null
         sleepAt = minutes?.let { SystemClock.elapsedRealtime() + it * 60_000L }
         sleep = minutes?.let {
             viewModelScope.launch {
@@ -726,11 +760,27 @@ class AppModel : ViewModel() {
             is PlayerEvent.Busy -> busy = event.busy
             is PlayerEvent.Loading -> {
                 ended = null
+                if (playing == null) begins = true
                 playing = Playing(event.item, video = playing?.video ?: false, loading = true)
                 if (event.item.isVideo()) playerOpen = true
             }
             is PlayerEvent.AskResume -> asksResume = event.item
             is PlayerEvent.Started -> {
+                // Another item began: one less to go before playback pauses.
+                val counted = sleepItems
+                if (counted != null && !begins && started != null && started != event.item.id) {
+                    if (counted <= 1) {
+                        sleepItems = null
+                        guarded { bridge.pause() }
+                    } else {
+                        sleepItems = counted - 1
+                    }
+                }
+                started = event.item.id
+                if (begins) {
+                    begins = false
+                    sleepByItself()
+                }
                 playing = Playing(event.item, event.video, loading = false)
                 if (event.video) playerOpen = true
                 refreshPlayer()
@@ -743,6 +793,8 @@ class AppModel : ViewModel() {
             is PlayerEvent.SpeedChanged -> speed = event.speed
             is PlayerEvent.Subtitles -> subtitles = event.pictures
             is PlayerEvent.Stopped -> {
+                begins = false
+                started = null
                 // A queue of music that played to its end, and was not stopped: the
                 // last of it was nearly over and nothing came after.
                 val last = playing
