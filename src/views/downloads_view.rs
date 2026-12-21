@@ -36,6 +36,21 @@ mod imp {
             content.set_vexpand(true);
             content.append(&self.list);
             self.obj().set_child(Some(&content));
+
+            // A copy that arrives or goes while the page is open shows at
+            // once.
+            let view = self.obj().downgrade();
+            sync::Sync::current().connect(move |event| {
+                let changed = matches!(
+                    event,
+                    sync::Event::Downloading(_, false)
+                        | sync::Event::Busy(false)
+                        | sync::Event::EntriesChanged
+                );
+                if let Some(view) = view.upgrade().filter(|view| changed && view.is_mapped()) {
+                    view.refresh();
+                }
+            });
         }
     }
 

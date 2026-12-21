@@ -684,15 +684,40 @@ impl Sync {
     }
 }
 
+/// Where the playable items behind a synced item are found.
+#[derive(Debug, PartialEq, Eq)]
+enum Behind {
+    /// The item is played itself.
+    Itself,
+    /// What the item holds directly: the tracks of an album, the episodes
+    /// of a season.
+    Children,
+    /// Everything below the item, however deep.
+    Leaves,
+    PlaylistItems,
+    /// Nothing that can be kept.
+    Nothing,
+}
+
+fn behind(kind: ItemKind) -> Behind {
+    match kind {
+        kind if kind.is_playable() => Behind::Itself,
+        ItemKind::Album | ItemKind::Season => Behind::Children,
+        ItemKind::Artist | ItemKind::Show => Behind::Leaves,
+        ItemKind::Playlist => Behind::PlaylistItems,
+        _ => Behind::Nothing,
+    }
+}
+
 /// The playable items behind a synced item.
 async fn expand(server: &Server, rating_key: ItemId) -> Result<Vec<Item>, girens_model::Error> {
     let item = server.item(rating_key).await?;
-    match item.kind {
-        ItemKind::Movie | ItemKind::Episode => Ok(vec![item]),
-        ItemKind::Album => server.children(rating_key).await,
-        ItemKind::Artist | ItemKind::Show => server.all_leaves(rating_key).await,
-        ItemKind::Playlist => server.playlist_items(rating_key).await,
-        _ => Ok(Vec::new()),
+    match behind(item.kind) {
+        Behind::Itself => Ok(vec![item]),
+        Behind::Children => server.children(rating_key).await,
+        Behind::Leaves => server.all_leaves(rating_key).await,
+        Behind::PlaylistItems => server.playlist_items(rating_key).await,
+        Behind::Nothing => Ok(Vec::new()),
     }
 }
 
@@ -802,6 +827,20 @@ fn free_space(dir: &std::path::Path) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whatever_sync_is_offered_for_has_something_to_keep() {
+        // A single track, clip or season can be synced as well.
+        for kind in [ItemKind::Movie, ItemKind::Episode, ItemKind::Track, ItemKind::Clip] {
+            assert_eq!(behind(kind), Behind::Itself, "{kind:?}");
+        }
+        assert_eq!(behind(ItemKind::Album), Behind::Children);
+        assert_eq!(behind(ItemKind::Season), Behind::Children);
+        assert_eq!(behind(ItemKind::Artist), Behind::Leaves);
+        assert_eq!(behind(ItemKind::Show), Behind::Leaves);
+        assert_eq!(behind(ItemKind::Playlist), Behind::PlaylistItems);
+        assert_eq!(behind(ItemKind::Photo), Behind::Nothing);
+    }
 
     fn with_dir(test: impl FnOnce(&Path)) {
         let dir = std::env::temp_dir().join(format!(
