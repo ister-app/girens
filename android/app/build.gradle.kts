@@ -26,7 +26,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Smaller and a good deal faster: what is not used goes, the rest is optimised.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Until there is a key of its own: installable, not publishable.
             signingConfig = signingConfigs.getByName("debug")
         }

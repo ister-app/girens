@@ -88,11 +88,11 @@ private suspend fun <T> asked(ask: suspend () -> List<T>): List<T> = try {
 @Composable
 fun DetailsScreen(model: AppModel, opened: Item, padding: PaddingValues) {
     // What a list knows of an item is less than the server tells of it alone.
-    var item by remember(opened.id) { mutableStateOf(opened) }
+    var item by remember(opened.id) { mutableStateOf(Answers.get<Item>("item:${opened.id}") ?: opened) }
     LaunchedEffect(opened.id, model.homeVersion) {
         if (opened.kind == Kind.PLAYLIST) return@LaunchedEffect
         try {
-            item = Core.bridge.item(opened.id)
+            item = Core.bridge.item(opened.id).also { Answers.put("item:${opened.id}", it) }
         } catch (err: BridgeException) {
             model.messages.tryEmit(err.message.orEmpty())
         }
@@ -459,21 +459,23 @@ private fun Loading() {
 private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
     val holds = item.kind == Kind.SHOW || item.kind == Kind.SEASON
     val version = model.homeVersion
-    val children by produceState<List<Item>?>(null, item.id, version) {
-        value = if (holds) asked { Core.bridge.children(item.id) } else emptyList()
+    val children by answered("children:${item.id}", item.id, version) {
+        if (holds) Core.bridge.children(item.id) else emptyList()
     }
-    val cast by produceState(emptyList<CastMember>(), item.id) { value = asked { Core.bridge.cast(item.id) } }
-    val related by produceState(emptyList<Item>(), item.id) {
-        value = if (item.kind == Kind.SHOW || item.kind == Kind.MOVIE) asked { Core.bridge.related(item.id, 12u) } else emptyList()
+    val castAnswer by answered("cast:${item.id}", item.id) { Core.bridge.cast(item.id) }
+    val cast = castAnswer.orEmpty()
+    val relatedAnswer by answered("related:${item.id}", item.id) {
+        if (item.kind == Kind.SHOW || item.kind == Kind.MOVIE) Core.bridge.related(item.id, 12u) else emptyList()
     }
+    val related = relatedAnswer.orEmpty()
     // The season whose episodes show: the first that is not watched through.
     var chosen by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
     val seasons = children.orEmpty().takeIf { item.kind == Kind.SHOW }.orEmpty()
     val season = seasons.firstOrNull { it.id == chosen }
         ?: seasons.firstOrNull { (it.viewedLeafCount ?: 0u) < (it.leafCount ?: 1u) }
         ?: seasons.firstOrNull()
-    val episodes by produceState<List<Item>?>(null, season?.id, version) {
-        value = season?.let { asked { Core.bridge.children(it.id) } }
+    val episodes by answered(season?.let { "children:${it.id}" }, season?.id, version) {
+        Core.bridge.children(season!!.id)
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
@@ -628,8 +630,8 @@ private fun CastCard(member: CastMember, onClick: () -> Unit) {
 @Composable
 private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
     val version = model.homeVersion
-    val children by produceState<List<Item>?>(null, item.id, version) {
-        value = asked {
+    val children by answered("children:${item.id}", item.id, version) {
+        run {
             if (item.kind == Kind.PLAYLIST) Core.bridge.playlistItems(item.id, 0u, 500u).items else Core.bridge.children(item.id)
         }
     }
@@ -772,7 +774,7 @@ fun PersonScreen(model: AppModel, member: CastMember, padding: PaddingValues) {
             null
         }
     }
-    val credits by produceState<List<Item>?>(null, member.id) { value = asked { Core.bridge.personCredits(member.id) } }
+    val credits by answered("credits:${member.id}", member.id) { Core.bridge.personCredits(member.id) }
     val shown = credits
     LazyVerticalGrid(
         GridCells.Adaptive(104.dp),

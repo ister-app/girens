@@ -62,15 +62,26 @@ import nl.g4d.girens.core.Sort
 
 private const val PAGE = 60
 
+/** The pages of a library that were fetched, and how long it is. */
+private class Listing {
+    val pages = mutableStateMapOf<Int, List<Item>>()
+    val asked = mutableSetOf<Int>()
+    val total = mutableStateOf<Int?>(null)
+}
+
 /** A library as a grid of covers, fetched a page at a time. */
 @Composable
 fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, sort: String? = null) {
     val shown = Triple(section.id, sort, model.libraryVersion)
     // The library in pages of [PAGE], each asked for when one of its places
     // comes in view: the grid is as long as the library from the start.
-    val pages = remember(shown) { mutableStateMapOf<Int, List<Item>>() }
-    val asked = remember(shown) { mutableSetOf<Int>() }
-    val total = remember(shown) { mutableStateOf<Int?>(null) }
+    // What was fetched is kept for when the user comes back to the library.
+    val listing = remember(shown) {
+        Answers.get<Listing>("grid:$shown") ?: Listing().also { Answers.put("grid:$shown", it) }
+    }
+    val pages = listing.pages
+    val asked = listing.asked
+    val total = listing.total
     val scope = rememberCoroutineScope()
 
     fun want(page: Int) {
@@ -92,6 +103,9 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, sor
                     model.messages.tryEmit(err.message.orEmpty())
                     total.value = 0
                 }
+            } finally {
+                // Left before the answer came: asked again when the user is back.
+                if (pages[page] == null) asked.remove(page)
             }
         }
     }
@@ -331,9 +345,9 @@ private fun DiscoverScreen(model: AppModel, section: Section) {
     } catch (err: BridgeException) {
         emptyList()
     }
-    val onDeck by produceState<List<Item>?>(null, shown) { value = asked { Core.bridge.sectionOnDeck(section.id) } }
-    val newest by produceState<List<Item>?>(null, shown) {
-        value = asked { Core.bridge.sectionNewest(section.id, section.kind, ROW) }
+    val onDeck by answered("deck:${section.id}", shown) { Core.bridge.sectionOnDeck(section.id) }
+    val newest by answered("newest:${section.id}:$ROW", shown) {
+        Core.bridge.sectionNewest(section.id, section.kind, ROW)
     }
     val own by produceState<Discover?>(null, shown) {
         value = try {

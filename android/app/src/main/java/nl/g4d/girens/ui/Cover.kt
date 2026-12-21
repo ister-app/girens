@@ -53,7 +53,13 @@ private fun decoded(file: String, size: IntSize): ImageBitmap? {
     BitmapFactory.decodeFile(file, bounds)
     var sample = 1
     while (bounds.outWidth / (sample * 2) >= size.width * 2 && bounds.outHeight / (sample * 2) >= size.height * 2) sample *= 2
-    return BitmapFactory.decodeFile(file, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        // Kept where the screen is painted from: no copy in the memory of
+        // the app, and none to make each time it is first drawn.
+        inPreferredConfig = Bitmap.Config.HARDWARE
+    }
+    return BitmapFactory.decodeFile(file, options)?.asImageBitmap()
 }
 
 /**

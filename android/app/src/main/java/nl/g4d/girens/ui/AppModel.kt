@@ -580,6 +580,8 @@ class AppModel : ViewModel() {
     }
 
     private suspend fun connected() {
+        // What another server answered is not what this one has.
+        Answers.clear()
         val server = bridge.server() ?: return chooseOrSignIn()
         forget()
         loadAccounts()

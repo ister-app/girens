@@ -117,19 +117,15 @@ fun HomeTopBar(model: AppModel, stage: Stage.Connected) {
 @Composable
 fun HomeScreen(model: AppModel, padding: PaddingValues) {
     val version = model.homeVersion
-    val onDeck by produceState<List<Item>?>(null, version) {
-        value = asked { Core.bridge.onDeck() }
-    }
-    val playlists by produceState<List<Item>?>(null, version) {
-        value = asked { Core.bridge.playlists() }
-    }
+    val onDeck by answered("deck", version) { Core.bridge.onDeck() }
+    val playlists by answered("playlists", version) { Core.bridge.playlists() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
         item(key = "deck") {
             WideRow(stringResource(R.string.continue_watching), onDeck, Shape.WIDE, onTitle = null) { model.open(Page.Details(it)) }
         }
         items(model.sections, key = { it.id }) { section ->
-            val newest by produceState<List<Item>?>(null, section.id, version) {
-                value = asked { Core.bridge.sectionNewest(section.id, section.kind, NEWEST) }
+            val newest by answered("newest:${section.id}:$NEWEST", version) {
+                Core.bridge.sectionNewest(section.id, section.kind, NEWEST)
             }
             WideRow(section.title, newest, section.shape(), onTitle = { model.showLibrary(section) }) { model.open(Page.Details(it)) }
         }
