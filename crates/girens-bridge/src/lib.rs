@@ -11,6 +11,7 @@
 
 uniffi::setup_scaffolding!();
 
+mod downloads;
 mod error;
 pub mod host;
 mod library;
@@ -29,6 +30,7 @@ use girens_core::backend::Server;
 use girens_core::session::Session;
 use girens_core::task::{self, MainHandle};
 
+pub use downloads::{DownloadEvent, Kept};
 pub use error::{BridgeError, HostError};
 pub use host::{Config, Device, KeyStore, SettingsStore};
 pub use player::{
@@ -49,6 +51,8 @@ pub enum Event {
     Failure,
     /// The player reports something.
     Player { event: PlayerEvent },
+    /// The run that fetches copies for offline use reports something.
+    Downloads { event: DownloadEvent },
 }
 
 /// Who hears what happens. Called from the thread of the core: hand what
@@ -142,6 +146,7 @@ impl Bridge {
                         let listener = listener.clone();
                         move || listener.event(Event::Failure)
                     });
+                    downloads::start(listener.clone());
                     player::start(listener);
                     let _ = ready.send(task::main_handle());
                     // The thread lives as long as the process.

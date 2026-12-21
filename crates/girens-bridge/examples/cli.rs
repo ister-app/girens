@@ -7,6 +7,7 @@
 //! server <url> <token>     sign in to a Plex server by its address
 //! sections | deck | items <section> | children <id> | search <text>
 //! play <id> | pause | resume | seek <ms> | next | stop | volume <0-100>
+//! keep <id> | unkeep <id> | sync | offline | play-offline <id>
 //! state                    what plays, and the queue
 //! wait <seconds>
 //! ```
@@ -72,6 +73,7 @@ impl Listener for Print {
                 event: PlayerEvent::Position { position_ms },
             } if position_ms % 5000 >= 1000 => {}
             Event::Player { event } => println!("player: {event:?}"),
+            Event::Downloads { event } => println!("downloads: {event:?}"),
         }
     }
 }
@@ -132,6 +134,23 @@ async fn run(bridge: &Bridge, command: &str, rest: &[&str]) -> Result<(), Bridge
         "next" => bridge.next().await?,
         "stop" => bridge.stop().await?,
         "volume" => bridge.set_volume(first.parse().unwrap_or(75)).await?,
+        "keep" => {
+            let kept = girens_bridge::Kept {
+                id: first,
+                converted: false,
+                only_unwatched: false,
+                max_items: None,
+            };
+            bridge.keep(kept).await?;
+        }
+        "unkeep" => bridge.stop_keeping(first).await?,
+        "sync" => bridge.run_downloads().await?,
+        "offline" => bridge
+            .offline_items()
+            .await?
+            .iter()
+            .for_each(|item| println!("{}", line(item))),
+        "play-offline" => bridge.play_offline(first).await?,
         "state" => {
             let state = bridge.player_state().await?;
             println!(
