@@ -5,9 +5,9 @@
 //! leave it out.
 
 use girens_ister::IsterServer;
-use girens_model::model::{Item, ItemKind, LibrarySection, Part, SortOption};
+use girens_model::model::{CastMember, Item, ItemKind, LibrarySection, Part, SortOption};
 use girens_model::subtitles::PictureSubtitles;
-use girens_model::{ItemId, Page, PlayQueue, PlaybackState, Result};
+use girens_model::{Discover, ItemId, Page, PlayQueue, PlaybackState, Result};
 use girens_plex::playback::TranscodeRequest;
 use girens_plex::PlexServer;
 
@@ -202,6 +202,57 @@ impl Server {
                     .await
             }
             Server::Ister(server) => server.section_newest(section, size).await,
+        }
+    }
+
+    /// Who is in a film, a series or an episode.
+    pub async fn cast(&self, id: ItemId) -> Result<Vec<CastMember>> {
+        each!(self, server => server.cast(id).await)
+    }
+
+    /// The films and series the person `id` of [`Self::cast`] is in.
+    pub async fn person_credits(&self, id: &str) -> Result<Vec<Item>> {
+        match self {
+            Server::Plex(server) => server.person_credits(id).await,
+            Server::Ister(server) => server.person_credits(ItemId::new(id)).await,
+        }
+    }
+
+    /// At most `size` items that are like the item `id`.
+    pub async fn related(&self, id: ItemId, size: u32) -> Result<Vec<Item>> {
+        each!(self, server => server.related(id, size).await)
+    }
+
+    /// What the user played last, played most and rated highest of the
+    /// library `section`, whose kind is `kind`: `size` of each.
+    pub async fn section_discover(
+        &self,
+        section: ItemId,
+        kind: ItemKind,
+        size: u32,
+    ) -> Result<Discover> {
+        match self {
+            Server::Plex(server) => {
+                server
+                    .section_discover(section, kind == ItemKind::Artist, size)
+                    .await
+            }
+            Server::Ister(server) => server.section_discover(section, size).await,
+        }
+    }
+
+    /// What matches `query` in the library `section`, or on the whole
+    /// server when `None`, of every kind and the best first as far as the
+    /// server tells.
+    pub async fn search_all(
+        &self,
+        query: &str,
+        section: Option<ItemId>,
+        limit: u32,
+    ) -> Result<Vec<Item>> {
+        match self {
+            Server::Plex(server) => server.search_all(query, section, limit.div_ceil(4)).await,
+            Server::Ister(server) => server.search_all(query, section, limit).await,
         }
     }
 

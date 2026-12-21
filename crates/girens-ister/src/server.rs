@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use girens_model::model::{Item, ItemKind, LibrarySection, Part, SortOption};
+use girens_model::model::{CastMember, Item, ItemKind, LibrarySection, Part, SortOption};
 use girens_model::subtitles::PictureSubtitles;
-use girens_model::{Error, ItemId, Page, PlayQueue, PlaybackState, Result};
+use girens_model::{Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -927,35 +927,248 @@ impl IsterServer {
     /// The server searches everything at once; the results are kept for a
     /// moment, for when the next kind is asked for.
     pub async fn search(&self, query: &str, kind: ItemKind, limit: u32) -> Result<Vec<Item>> {
-        let kept = locked(&self.inner.search)
-            .as_ref()
-            .filter(|(kept, at, _)| kept == query && at.elapsed() < SEARCH_AGE)
-            .map(|(_, _, items)| items.clone());
-        let items = match kept {
-            Some(items) => items,
-            None => {
-                #[derive(Deserialize)]
-                struct Answer {
-                    #[serde(default)]
-                    search: Vec<wire::SearchResult>,
-                }
-                let variables = json!({ "term": query, "size": 50 });
-                let answer: Answer = self.query(queries::SEARCH, variables).await?;
-                let context = self.context();
-                let items: Vec<Item> = answer
-                    .search
-                    .iter()
-                    .filter_map(|result| context.search_result(result))
-                    .collect();
-                *locked(&self.inner.search) = Some((query.to_owned(), Instant::now(), items.clone()));
-                items
-            }
-        };
-        Ok(items
+        Ok(self
+            .found(query, None)
+            .await?
             .into_iter()
             .filter(|item| item.kind == kind)
             .take(limit as usize)
             .collect())
+    }
+
+    /// What matches `query` in the library `section`, or on the whole
+    /// server, the best matches first whatever their kind.
+    pub async fn search_all(
+        &self,
+        query: &str,
+        section: Option<ItemId>,
+        limit: u32,
+    ) -> Result<Vec<Item>> {
+        let mut items = self.found(query, section).await?;
+        items.truncate(limit as usize);
+        Ok(items)
+    }
+
+    async fn found(&self, query: &str, section: Option<ItemId>) -> Result<Vec<Item>> {
+        let library = section.and_then(map::split).map(|(_, uuid)| uuid);
+        // Under what the results are kept: the same words in another
+        // library find something else.
+        let asked = format!("{}\n{query}", library.unwrap_or_default());
+        let kept = locked(&self.inner.search)
+            .as_ref()
+            .filter(|(kept, at, _)| *kept == asked && at.elapsed() < SEARCH_AGE)
+            .map(|(_, _, items)| items.clone());
+        if let Some(items) = kept {
+            return Ok(items);
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            #[serde(default)]
+            search: Vec<wire::SearchResult>,
+        }
+        let answer: Answer = match library {
+            Some(library) => {
+                let variables = json!({ "term": query, "size": 50, "library": library });
+                self.query(queries::SEARCH_IN, variables).await?
+            }
+            None => {
+                let variables = json!({ "term": query, "size": 50 });
+                self.query(queries::SEARCH, variables).await?
+            }
+        };
+        let context = self.context();
+        let items: Vec<Item> = answer
+            .search
+            .iter()
+            .filter_map(|result| context.search_result(result))
+            .collect();
+        *locked(&self.inner.search) = Some((asked, Instant::now(), items.clone()));
+        Ok(items)
+    }
+
+    /// Who is in a film, a series or an episode; nobody for anything else.
+    pub async fn cast(&self, id: ItemId) -> Result<Vec<CastMember>> {
+        let Some((kind, uuid)) = map::split(id) else {
+            return Ok(Vec::new());
+        };
+        let of = match kind {
+            Kind::Show => "show",
+            Kind::Movie => "movie",
+            Kind::Episode => "episode",
+            _ => return Ok(Vec::new()),
+        };
+        #[derive(Deserialize)]
+        struct Credit {
+            #[serde(rename = "characterName")]
+            character: Option<String>,
+            person: wire::Person,
+        }
+        #[derive(Deserialize)]
+        struct Credits {
+            #[serde(default)]
+            content: Vec<Credit>,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            cast: Option<Credits>,
+        }
+        let mut variables = json!({ "size": 40 });
+        variables[of] = json!(uuid);
+        let answer: Answer = self.query(queries::CAST, variables).await?;
+        let context = self.context();
+        let credits = answer.cast.map(|cast| cast.content).unwrap_or_default();
+        Ok(credits
+            .into_iter()
+            .map(|credit| {
+                let person = context.artist(&credit.person);
+                CastMember {
+                    id: person.rating_key.to_string(),
+                    name: person.title,
+                    role: credit.character.filter(|character| !character.trim().is_empty()),
+                    thumb: person.thumb,
+                }
+            })
+            .collect())
+    }
+
+    /// The films and series the person `id` (an artist, as the server has
+    /// people) is in, each once.
+    pub async fn person_credits(&self, id: ItemId) -> Result<Vec<Item>> {
+        let Some((Kind::Artist, uuid)) = map::split(id) else {
+            return Ok(Vec::new());
+        };
+        #[derive(Deserialize)]
+        struct Episode {
+            show: Option<wire::Show>,
+        }
+        #[derive(Deserialize)]
+        struct Credit {
+            movie: Option<wire::Movie>,
+            show: Option<wire::Show>,
+            episode: Option<Episode>,
+        }
+        #[derive(Deserialize)]
+        struct Person {
+            credits: Option<Vec<Credit>>,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            #[serde(rename = "personById")]
+            person: Option<Person>,
+        }
+        let answer: Answer = self
+            .query(queries::PERSON_CREDITS, json!({ "id": uuid }))
+            .await?;
+        let context = self.context();
+        let mut items: Vec<Item> = Vec::new();
+        for credit in answer.person.and_then(|person| person.credits).unwrap_or_default() {
+            let show = credit.show.or(credit.episode.and_then(|episode| episode.show));
+            let item = match (&credit.movie, &show) {
+                (Some(movie), _) => context.movie(movie),
+                (None, Some(show)) => context.show(show),
+                (None, None) => continue,
+            };
+            if !items.iter().any(|known| known.rating_key == item.rating_key) {
+                items.push(item);
+            }
+        }
+        Ok(items)
+    }
+
+    /// At most `size` series that are like the series `id`; nothing for
+    /// anything else.
+    pub async fn related(&self, id: ItemId, size: u32) -> Result<Vec<Item>> {
+        let Some((Kind::Show, uuid)) = map::split(id) else {
+            return Ok(Vec::new());
+        };
+        #[derive(Deserialize)]
+        struct Show {
+            #[serde(default)]
+            related: Vec<wire::Show>,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            #[serde(rename = "showById")]
+            show: Option<Show>,
+        }
+        let variables = json!({ "id": uuid, "limit": size });
+        let answer: Answer = self.query(queries::RELATED_SHOWS, variables).await?;
+        let context = self.context();
+        let related = answer.show.map(|show| show.related).unwrap_or_default();
+        Ok(related.iter().map(|show| context.show(show)).collect())
+    }
+
+    /// What the user played last, played most and rated highest of a
+    /// library, `size` of each. Nothing for the kinds of library that
+    /// have no such lists.
+    pub async fn section_discover(&self, section: ItemId, size: u32) -> Result<Discover> {
+        let (kind, library) = map::split(section).ok_or(Error::NotFound(section))?;
+        let variables = json!({ "library": library, "limit": size });
+        let context = self.context();
+        /// Asks the three lists of one kind of library.
+        macro_rules! lists {
+            ($query:expr, $wire:ty, $recent:literal, $most:literal, $rated:literal, $item:expr) => {{
+                #[derive(Deserialize)]
+                struct Lists {
+                    #[serde(default, rename = $recent)]
+                    recent: Vec<$wire>,
+                    #[serde(default, rename = $most)]
+                    most: Vec<$wire>,
+                    #[serde(default, rename = $rated)]
+                    rated: Vec<$wire>,
+                }
+                #[derive(Deserialize)]
+                struct Answer {
+                    #[serde(rename = "libraryById")]
+                    library: Option<Lists>,
+                }
+                let answer: Answer = self.query($query, variables).await?;
+                let Some(lists) = answer.library else {
+                    return Ok(Discover::default());
+                };
+                let items = |list: &[$wire]| list.iter().map($item).collect::<Vec<Item>>();
+                Discover {
+                    recently_played: items(&lists.recent),
+                    most_played: items(&lists.most),
+                    highest_rated: items(&lists.rated),
+                }
+            }};
+        }
+        Ok(match kind {
+            Kind::Movie => lists!(
+                queries::DISCOVER_MOVIES,
+                wire::Movie,
+                "recentlyPlayedMovies",
+                "mostPlayedMovies",
+                "highestRatedMovies",
+                |movie| context.movie(movie)
+            ),
+            Kind::Show => lists!(
+                queries::DISCOVER_SHOWS,
+                wire::Show,
+                "recentlyPlayedShows",
+                "mostPlayedShows",
+                "highestRatedShows",
+                |show| context.show(show)
+            ),
+            Kind::Artist => lists!(
+                queries::DISCOVER_ALBUMS,
+                wire::Album,
+                "recentlyPlayedAlbums",
+                "mostPlayedAlbums",
+                "highestRatedAlbums",
+                |album| context.album(album)
+            ),
+            Kind::Podcast => lists!(
+                queries::DISCOVER_PODCASTS,
+                wire::Podcast,
+                "recentlyPlayedPodcasts",
+                "mostPlayedPodcasts",
+                "highestRatedPodcasts",
+                |podcast| context.podcast(podcast, None)
+            ),
+            _ => Discover::default(),
+        })
     }
 
     // What the user did with an item

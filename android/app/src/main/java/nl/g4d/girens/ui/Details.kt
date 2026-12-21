@@ -1,5 +1,8 @@
 package nl.g4d.girens.ui
 
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,79 +12,451 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import nl.g4d.girens.Core
 import nl.g4d.girens.R
 import nl.g4d.girens.core.BridgeException
+import nl.g4d.girens.core.CastMember
 import nl.g4d.girens.core.Item
 import nl.g4d.girens.core.Kind
 import nl.g4d.girens.core.Start
 
-/** An item with what it holds: the seasons of a show, the tracks of an album. */
+/** What the server answers; nothing when it does not or cannot. */
+private suspend fun <T> asked(ask: suspend () -> List<T>): List<T> = try {
+    ask()
+} catch (err: BridgeException) {
+    emptyList()
+}
+
+/**
+ * An item with what belongs to it: the seasons and episodes of a series,
+ * the tracks of an album, who is in a film.
+ */
 @Composable
 fun DetailsScreen(model: AppModel, opened: Item, padding: PaddingValues) {
     // What a list knows of an item is less than the server tells of it alone.
     var item by remember(opened.id) { mutableStateOf(opened) }
-    var children by remember(opened.id) { mutableStateOf<List<Item>?>(null) }
-    val holds = opened.kind in setOf(Kind.SHOW, Kind.SEASON, Kind.ARTIST, Kind.ALBUM, Kind.PLAYLIST)
-
     LaunchedEffect(opened.id, model.homeVersion) {
+        if (opened.kind == Kind.PLAYLIST) return@LaunchedEffect
         try {
-            if (opened.kind != Kind.PLAYLIST) item = Core.bridge.item(opened.id)
-            if (holds) {
-                children = if (opened.kind == Kind.PLAYLIST) {
-                    Core.bridge.playlistItems(opened.id, 0u, 500u).items
-                } else {
-                    Core.bridge.children(opened.id)
-                }
-            }
+            item = Core.bridge.item(opened.id)
         } catch (err: BridgeException) {
             model.messages.tryEmit(err.message.orEmpty())
-            children = children ?: emptyList()
         }
+    }
+    when (item.kind) {
+        Kind.ALBUM, Kind.ARTIST, Kind.PLAYLIST -> MusicDetails(model, item, padding)
+        else -> VideoDetails(model, item, padding)
+    }
+}
+
+/** The stars the user gives an item; pressing the ones given takes them back. */
+@Composable
+fun RatingStars(model: AppModel, item: Item, modifier: Modifier = Modifier) {
+    // Shown at once, and put right by the server when it refuses.
+    var given by remember(item.id, item.userRating) { mutableStateOf(((item.userRating ?: 0f) / 2f).toInt()) }
+    Row(modifier) {
+        for (star in 1..5) {
+            val description = stringResource(R.string.rate_stars, star)
+            Icon(
+                Icons.Default.Star,
+                description,
+                Modifier
+                    .clip(CircleShape)
+                    .clickable {
+                        val stars = if (given == star) 0 else star
+                        given = stars
+                        model.act {
+                            Core.bridge.rate(item.id, stars * 2f)
+                            model.changed()
+                        }
+                    }
+                    .padding(4.dp)
+                    .size(26.dp),
+                tint = if (star <= given) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
+    }
+}
+
+/** Whether the user can rate this kind of item. */
+private fun Item.rates() = kind in setOf(Kind.MOVIE, Kind.SHOW, Kind.EPISODE, Kind.ALBUM, Kind.TRACK)
+
+@Composable
+private fun Summary(item: Item, modifier: Modifier = Modifier) {
+    val text = item.summary?.takeIf { it.isNotBlank() } ?: return
+    var whole by rememberSaveable(item.id) { mutableStateOf(false) }
+    Column(modifier) {
+        Text(
+            text,
+            Modifier.clickable { whole = !whole },
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = if (whole) Int.MAX_VALUE else 4,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (text.length > 240) {
+            TextButton(onClick = { whole = !whole }, contentPadding = PaddingValues(0.dp)) {
+                Text(stringResource(if (whole) R.string.less else R.string.more))
+            }
+        }
+    }
+}
+
+/** The buttons to play an item with, and what else can be done with it. */
+@Composable
+private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val resumes = item.playable && item.viewOffsetMs > 0u
+        MainButton(onClick = { model.play(item, start = if (resumes) Start.Resume else Start.Ask) }, Modifier.weight(1f)) {
+            Icon(painterResource(R.drawable.ic_play), contentDescription = null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                if (resumes) stringResource(R.string.resume_from, clock(item.viewOffsetMs.toLong()))
+                else stringResource(R.string.play),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!item.playable) {
+            FilledTonalButton(onClick = { model.play(item, shuffle = true) }, Modifier.weight(1f)) {
+                Icon(painterResource(R.drawable.ic_shuffle), contentDescription = null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.shuffle), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
+            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                if (resumes) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.from_beginning)) },
+                        onClick = { menu = false; model.play(item, start = Start.Beginning) },
+                    )
+                }
+                QueueChoices(model, item) { menu = false }
+                if (item.isVideo() || item.kind == Kind.SHOW || item.kind == Kind.SEASON) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (item.watched) R.string.mark_unwatched else R.string.mark_watched)) },
+                        onClick = {
+                            menu = false
+                            model.act {
+                                if (item.watched) Core.bridge.markUnwatched(item.id) else Core.bridge.markWatched(item.id)
+                                model.changed()
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The two ways to put an item in the queue, as lines of a menu. */
+@Composable
+private fun QueueChoices(model: AppModel, item: Item, done: () -> Unit) {
+    if (item.kind == Kind.PLAYLIST) return
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.play_next)) },
+        onClick = { done(); model.act { Core.bridge.enqueue(item.id, true) } },
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.add_to_queue)) },
+        onClick = { done(); model.act { Core.bridge.enqueue(item.id, false) } },
+    )
+}
+
+/** The menu at the end of a line of a list. */
+@Composable
+private fun LineMenu(model: AppModel, item: Item) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
+        DropdownMenu(menu, onDismissRequest = { menu = false }) { QueueChoices(model, item) { menu = false } }
+    }
+}
+
+@Composable
+private fun Loading() {
+    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
+
+/**
+ * A film, a series, a season, an episode or a clip: its wide picture with
+ * the button to play it, then what it is, who is in it and what is like it.
+ */
+@Composable
+private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
+    val holds = item.kind == Kind.SHOW || item.kind == Kind.SEASON
+    val version = model.homeVersion
+    val children by produceState<List<Item>?>(null, item.id, version) {
+        value = if (holds) asked { Core.bridge.children(item.id) } else emptyList()
+    }
+    val cast by produceState(emptyList<CastMember>(), item.id) { value = asked { Core.bridge.cast(item.id) } }
+    val related by produceState(emptyList<Item>(), item.id) {
+        value = if (item.kind == Kind.SHOW || item.kind == Kind.MOVIE) asked { Core.bridge.related(item.id, 12u) } else emptyList()
+    }
+    // The season whose episodes show: the first that is not watched through.
+    var chosen by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    val seasons = children.orEmpty().takeIf { item.kind == Kind.SHOW }.orEmpty()
+    val season = seasons.firstOrNull { it.id == chosen }
+        ?: seasons.firstOrNull { (it.viewedLeafCount ?: 0u) < (it.leafCount ?: 1u) }
+        ?: seasons.firstOrNull()
+    val episodes by produceState<List<Item>?>(null, season?.id, version) {
+        value = season?.let { asked { Core.bridge.children(it.id) } }
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-        item { Header(model, item) }
-        val held = children
-        when {
-            !holds -> {}
-            held == null -> item {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+        item(key = "hero") { Hero(model, item) }
+        item(key = "about") {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val year = item.year?.takeIf { item.kind != Kind.EPISODE }?.let { " ($it)" }.orEmpty()
+                Text(item.title + year, style = MaterialTheme.typography.headlineSmall)
+                val facts = listOfNotNull(
+                    item.subtitle().takeIf { item.kind == Kind.EPISODE || item.kind == Kind.SEASON },
+                    item.durationMs?.takeIf { item.isVideo() }?.let { "${it.toLong() / 60000} min" },
+                    item.genres.take(3).joinToString(", ").ifEmpty { null },
+                    stringResource(R.string.watched).takeIf { item.watched },
+                ).joinToString(" · ")
+                if (facts.isNotEmpty()) {
+                    Text(facts, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (item.rates()) RatingStars(model, item)
+                Actions(model, item, Modifier.fillMaxWidth())
+                Summary(item)
+            }
+        }
+        if (item.kind == Kind.SHOW) {
+            if (children == null) item(key = "loading") { Loading() }
+            if (seasons.isNotEmpty()) {
+                item(key = "seasons") {
+                    Column {
+                        Heading(stringResource(R.string.seasons))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(seasons, key = { it.id }) { one ->
+                                FilterChip(
+                                    selected = one.id == season?.id,
+                                    onClick = { chosen = one.id },
+                                    label = { Text(one.title) },
+                                )
+                            }
+                        }
+                    }
+                }
+                val shown = episodes
+                if (shown == null) {
+                    item(key = "episodes") { Loading() }
+                } else {
+                    items(shown, key = { it.id }) { episode ->
+                        ItemLine(episode, numbered = false, menu = { LineMenu(model, episode) }) {
+                            model.open(Page.Details(episode))
+                        }
+                    }
                 }
             }
-            else -> items(held, key = { it.id }) { child ->
-                ItemLine(child, numbered = item.kind == Kind.ALBUM) {
-                    when {
-                        item.kind == Kind.PLAYLIST -> model.playFromPlaylist(item, child)
-                        child.playable -> model.play(child)
-                        else -> model.open(Page.Details(child))
+        } else if (item.kind == Kind.SEASON) {
+            val shown = children
+            if (shown == null) {
+                item(key = "loading") { Loading() }
+            } else {
+                items(shown, key = { it.id }) { episode ->
+                    ItemLine(episode, numbered = false, menu = { LineMenu(model, episode) }) {
+                        model.open(Page.Details(episode))
+                    }
+                }
+            }
+        }
+        if (cast.isNotEmpty()) {
+            item(key = "cast") {
+                Column {
+                    Heading(stringResource(R.string.cast))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(cast, key = { it.id + it.role }) { member ->
+                            CastCard(member) { model.open(Page.Person(member)) }
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "related") {
+            ItemRow(stringResource(R.string.related), related) { model.open(Page.Details(it)) }
+        }
+        item(key = "end") { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/** The wide picture of an item, with the button that plays it. */
+@Composable
+private fun Hero(model: AppModel, item: Item) {
+    Box(Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
+        // An episode and a clip have a wide picture of their own.
+        val own = item.kind == Kind.EPISODE || item.kind == Kind.CLIP
+        Cover(item, Modifier.matchParentSize(), art = !own)
+        if (item.playable) {
+            val resumes = item.viewOffsetMs > 0u
+            Surface(
+                Modifier.size(64.dp).clip(CircleShape).clickable {
+                    model.play(item, start = if (resumes) Start.Resume else Start.Ask)
+                },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shadowElevation = 6.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(34.dp))
+                }
+            }
+        }
+        item.progress()?.let {
+            LinearProgressIndicator(
+                progress = { it },
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CastCard(member: CastMember, onClick: () -> Unit) {
+    Column(
+        Modifier.width(88.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Picture(member.id, member.thumb, Modifier.size(72.dp).clip(CircleShape))
+        Text(
+            member.name,
+            Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        member.role?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/**
+ * An album, an artist or a playlist: its cover before a blur of itself,
+ * the buttons to play it, and its tracks or albums.
+ */
+@Composable
+private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
+    val version = model.homeVersion
+    val children by produceState<List<Item>?>(null, item.id, version) {
+        value = asked {
+            if (item.kind == Kind.PLAYLIST) Core.bridge.playlistItems(item.id, 0u, 500u).items else Core.bridge.children(item.id)
+        }
+    }
+    val held = children
+    LazyVerticalGrid(
+        GridCells.Adaptive(132.dp),
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "head", span = { GridItemSpan(maxLineSpan) }) { MusicHead(model, item, padding.calculateTopPadding()) }
+        item(key = "about", span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Actions(model, item, Modifier.fillMaxWidth())
+                val facts = listOfNotNull(
+                    item.originallyAvailableAt ?: item.year?.toString(),
+                    item.genres.take(3).joinToString(", ").ifEmpty { null },
+                ).joinToString(" • ")
+                if (facts.isNotEmpty() && item.kind == Kind.ALBUM) {
+                    Text(facts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (item.rates()) RatingStars(model, item)
+                if (!item.summary.isNullOrBlank()) {
+                    Text(stringResource(R.string.description), style = MaterialTheme.typography.titleMedium)
+                    Summary(item)
+                }
+            }
+        }
+        when {
+            held == null -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Loading() }
+            held.isEmpty() -> {}
+            item.kind == Kind.ARTIST -> {
+                item(key = "title", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(R.string.albums)) }
+                items(held, key = { it.id }) { album ->
+                    ItemCard(album, Modifier.padding(horizontal = 8.dp)) { model.open(Page.Details(album)) }
+                }
+            }
+            else -> {
+                item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+                    Heading(stringResource(R.string.tracks))
+                }
+                items(held, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { track ->
+                    ItemLine(track, numbered = item.kind == Kind.ALBUM, menu = { LineMenu(model, track) }) {
+                        when {
+                            item.kind == Kind.PLAYLIST -> model.playFromPlaylist(item, track)
+                            track.playable -> model.play(track)
+                            else -> model.open(Page.Details(track))
+                        }
                     }
                 }
             }
@@ -89,74 +464,94 @@ fun DetailsScreen(model: AppModel, opened: Item, padding: PaddingValues) {
     }
 }
 
+/** The cover of an album or artist before a blur of itself, with its name. */
 @Composable
-private fun Header(model: AppModel, item: Item) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Cover(
-                item,
-                Modifier.width(if (item.kind == Kind.CLIP) 168.dp else 132.dp).aspectRatio(item.coverRatio()).clip(RoundedCornerShape(10.dp)),
-            )
+private fun MusicHead(model: AppModel, item: Item, top: Dp) {
+    Box(Modifier.fillMaxWidth()) {
+        val blurred = if (Build.VERSION.SDK_INT >= 31) Modifier.blur(40.dp) else Modifier
+        Cover(item, Modifier.matchParentSize().then(blurred))
+        // Darker towards the page, into which it runs out.
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.45f),
+                    0.7f to Color.Black.copy(alpha = 0.35f),
+                    1f to MaterialTheme.colorScheme.surface,
+                ),
+            ),
+        )
+        Row(
+            Modifier.padding(start = 16.dp, end = 16.dp, top = top + 8.dp, bottom = 28.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val shape = if (item.kind == Kind.ARTIST) CircleShape else RoundedCornerShape(10.dp)
+            Cover(item, Modifier.size(112.dp).clip(shape))
             Spacer(Modifier.width(16.dp))
             Column {
-                Text(item.title, style = MaterialTheme.typography.headlineSmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                val facts = listOfNotNull(
-                    item.subtitle(),
-                    item.durationMs?.takeIf { item.isVideo() }?.let { "${it.toLong() / 60000} min" },
-                    item.genres.take(2).joinToString(", ").ifEmpty { null },
-                ).distinct().joinToString(" · ")
-                if (facts.isNotEmpty()) {
-                    Text(facts, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val resumes = item.playable && item.viewOffsetMs > 0u
-            MainButton(onClick = { model.play(item, start = if (resumes) Start.Resume else Start.Ask) }) {
-                Icon(painterResource(R.drawable.ic_play), contentDescription = null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                val year = item.year?.takeIf { item.kind == Kind.ALBUM }?.let { " ($it)" }.orEmpty()
                 Text(
-                    if (resumes) stringResource(R.string.resume_from, clock(item.viewOffsetMs.toLong()))
-                    else stringResource(R.string.play)
+                    item.title + year,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (resumes) {
-                TextButton(onClick = { model.play(item, start = Start.Beginning) }) {
-                    Text(stringResource(R.string.from_beginning))
+                val artist = item.parentTitle?.takeIf { item.kind == Kind.ALBUM }
+                if (artist != null) {
+                    Text(
+                        artist,
+                        Modifier
+                            .padding(top = 4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable(enabled = item.parentId != null) {
+                                model.act { model.open(Page.Details(Core.bridge.item(item.parentId!!))) }
+                            },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-            } else if (!item.playable) {
-                FilledTonalButton(onClick = { model.play(item, shuffle = true) }) {
-                    Icon(painterResource(R.drawable.ic_shuffle), contentDescription = null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.shuffle))
-                }
-            }
-        }
-        if (item.isVideo() || item.kind == Kind.SHOW || item.kind == Kind.SEASON) {
-            TextButton(
-                onClick = {
-                    model.act {
-                        if (item.watched) Core.bridge.markUnwatched(item.id) else Core.bridge.markWatched(item.id)
-                        model.changed()
-                    }
-                },
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                Text(stringResource(if (item.watched) R.string.mark_unwatched else R.string.mark_watched))
             }
         }
-        item.summary?.takeIf { it.isNotBlank() }?.let {
-            var whole by remember(item.id) { mutableStateOf(false) }
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (whole) Int.MAX_VALUE else 4,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!whole && it.length > 240) {
-                TextButton(onClick = { whole = true }, contentPadding = PaddingValues(0.dp)) {
-                    Text(stringResource(R.string.more))
+    }
+}
+
+/** Someone of a cast: who they are, and what of the server they are in. */
+@Composable
+fun PersonScreen(model: AppModel, member: CastMember, padding: PaddingValues) {
+    // The server may tell more about a person than their name.
+    val about by produceState<Item?>(null, member.id) {
+        value = try {
+            Core.bridge.item(member.id)
+        } catch (err: BridgeException) {
+            null
+        }
+    }
+    val credits by produceState<List<Item>?>(null, member.id) { value = asked { Core.bridge.personCredits(member.id) } }
+    val shown = credits
+    LazyVerticalGrid(
+        GridCells.Adaptive(104.dp),
+        Modifier.fillMaxSize().padding(padding),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Picture(member.id, member.thumb, Modifier.size(144.dp).clip(CircleShape))
+                Text(member.name, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                about?.let { Summary(it, Modifier.widthIn(max = 560.dp)) }
+            }
+        }
+        when {
+            shown == null -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Loading() }
+            shown.isEmpty() -> {}
+            else -> {
+                item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(stringResource(R.string.appears_in), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
                 }
+                items(shown, key = { it.id }) { item -> ItemCard(item) { model.open(Page.Details(item)) } }
             }
         }
     }

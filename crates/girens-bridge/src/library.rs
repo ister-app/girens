@@ -2,7 +2,10 @@
 
 use girens_model::ItemId;
 
-use crate::types::{items, Item, ItemPage, Kind, Section, Sort};
+use girens_core::session::Session;
+use girens_core::store;
+
+use crate::types::{items, CastMember, Discover, Item, ItemPage, Kind, Section, Sort};
 use crate::{Bridge, BridgeError};
 
 #[uniffi::export]
@@ -72,6 +75,81 @@ impl Bridge {
         .await
     }
 
+    /// Who is in a film, a series or an episode.
+    pub async fn cast(&self, id: String) -> Result<Vec<CastMember>, BridgeError> {
+        self.ask(move |server| async move {
+            let cast = server.cast(ItemId::new(&id)).await?;
+            Ok(cast.into_iter().map(CastMember::from).collect())
+        })
+        .await
+    }
+
+    /// The films and series the person `id` of [`Self::cast`] is in.
+    pub async fn person_credits(&self, id: String) -> Result<Vec<Item>, BridgeError> {
+        self.ask(move |server| async move { Ok(items(&server.person_credits(&id).await?)) })
+            .await
+    }
+
+    /// At most `size` items that are like the item `id`.
+    pub async fn related(&self, id: String, size: u32) -> Result<Vec<Item>, BridgeError> {
+        self.ask(move |server| async move {
+            Ok(items(&server.related(ItemId::new(&id), size).await?))
+        })
+        .await
+    }
+
+    /// What the user is in the middle of in the library `section`.
+    pub async fn section_on_deck(&self, section: String) -> Result<Vec<Item>, BridgeError> {
+        self.ask(move |server| async move {
+            Ok(items(&server.section_on_deck(ItemId::new(&section)).await?))
+        })
+        .await
+    }
+
+    /// What the user played last, played most and rated highest of the
+    /// library `section` of kind `kind`: `size` of each.
+    pub async fn section_discover(
+        &self,
+        section: String,
+        kind: Kind,
+        size: u32,
+    ) -> Result<Discover, BridgeError> {
+        self.ask(move |server| async move {
+            Ok(server
+                .section_discover(ItemId::new(&section), kind.into(), size)
+                .await?
+                .into())
+        })
+        .await
+    }
+
+    /// The order (`<key>:<asc|desc>`, see [`Sort`]) the user had the
+    /// library with this `uuid` in last.
+    pub async fn section_sort(&self, uuid: String) -> Result<Option<String>, BridgeError> {
+        self.on_core(move || async move {
+            let Some(user) = Session::current().user_key() else {
+                return Ok(None);
+            };
+            Ok(store::section_sort(&user, &uuid)
+                .map(|(key, direction)| format!("{key}:{direction}")))
+        })
+        .await
+    }
+
+    /// Remembers the order the user has a library in.
+    pub async fn set_section_sort(&self, uuid: String, sort: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let (Some(user), Some((key, direction))) =
+                (Session::current().user_key(), sort.split_once(':'))
+            else {
+                return Ok(());
+            };
+            store::set_section_sort(&user, &uuid, key, direction);
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn item(&self, id: String) -> Result<Item, BridgeError> {
         self.ask(move |server| async move { Ok(Item::from(&server.item(ItemId::new(&id)).await?)) })
             .await
@@ -114,6 +192,22 @@ impl Bridge {
     ) -> Result<Vec<Item>, BridgeError> {
         self.ask(move |server| async move {
             Ok(items(&server.search(&query, kind.into(), limit).await?))
+        })
+        .await
+    }
+
+    /// About `limit` items of any kind that match `query`, in the library
+    /// `section` or on the whole server: the best first as far as the
+    /// server tells.
+    pub async fn search_all(
+        &self,
+        query: String,
+        section: Option<String>,
+        limit: u32,
+    ) -> Result<Vec<Item>, BridgeError> {
+        self.ask(move |server| async move {
+            let section = section.as_deref().map(ItemId::new);
+            Ok(items(&server.search_all(&query, section, limit).await?))
         })
         .await
     }

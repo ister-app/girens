@@ -1,6 +1,10 @@
 package nl.g4d.girens.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,8 +40,6 @@ import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.Item
 import nl.g4d.girens.core.Kind
 
-private val searched = listOf(Kind.MOVIE, Kind.SHOW, Kind.EPISODE, Kind.ARTIST, Kind.ALBUM, Kind.TRACK)
-
 /** The field in the bar at the top of the search page. */
 @Composable
 fun SearchField(query: String, onChange: (String) -> Unit) {
@@ -63,8 +65,9 @@ fun SearchField(query: String, onChange: (String) -> Unit) {
 
 @Composable
 fun SearchScreen(model: AppModel, query: String, padding: PaddingValues) {
+    val section = model.searchSection
     var found by remember { mutableStateOf<List<Item>?>(emptyList()) }
-    LaunchedEffect(query) {
+    LaunchedEffect(query, section?.id) {
         val text = query.trim()
         if (text.length < 2) {
             found = emptyList()
@@ -72,29 +75,44 @@ fun SearchScreen(model: AppModel, query: String, padding: PaddingValues) {
         }
         // Not for every letter that is typed.
         delay(300)
-        found = coroutineScope {
-            searched.map { kind ->
-                async {
-                    try {
-                        Core.bridge.search(text, kind, 8u)
-                    } catch (err: BridgeException) {
-                        emptyList()
-                    }
-                }
-            }.awaitAll().flatten()
-        }.ifEmpty { null }
+        found = try {
+            Core.bridge.searchAll(text, section?.id, 48u)
+        } catch (err: BridgeException) {
+            emptyList()
+        }.distinctBy { it.id }.ifEmpty { null }
     }
     val shown = found
-    if (shown == null) {
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.nothing_found))
+    Column(Modifier.fillMaxSize().padding(padding)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "") {
+                FilterChip(
+                    selected = section == null,
+                    onClick = { model.searchSection = null },
+                    label = { Text(stringResource(R.string.all_libraries)) },
+                )
+            }
+            items(model.sections, key = { it.id }) { one ->
+                FilterChip(
+                    selected = one.id == section?.id,
+                    onClick = { model.searchSection = one },
+                    label = { Text(one.title) },
+                )
+            }
         }
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-        items(shown, key = { it.id }) { item ->
-            ItemLine(item, numbered = false) {
-                if (item.kind == Kind.TRACK) model.play(item) else model.open(Page.Details(item))
+        if (shown == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.nothing_found))
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(shown, key = { it.id }) { item ->
+                    ItemLine(item, numbered = false) {
+                        if (item.kind == Kind.TRACK) model.play(item) else model.open(Page.Details(item))
+                    }
+                }
             }
         }
     }

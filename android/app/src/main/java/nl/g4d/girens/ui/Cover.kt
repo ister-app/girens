@@ -43,9 +43,17 @@ private suspend fun picture(item: String, key: String): ImageBitmap? {
  */
 @Composable
 fun Cover(item: Item, modifier: Modifier = Modifier, art: Boolean = false) {
-    val key = if (art) item.art ?: item.cover else item.cover
-    val bitmap by produceState<ImageBitmap?>(null, item.id, key) {
-        value = key?.let { picture(item.id, it) }
+    Picture(item.id, if (art) item.art ?: item.cover else item.cover, modifier)
+}
+
+/**
+ * The picture `key` of whatever the server knows as `id`: an item, or
+ * someone of its cast.
+ */
+@Composable
+fun Picture(id: String, key: String?, modifier: Modifier = Modifier) {
+    val bitmap by produceState<ImageBitmap?>(null, id, key) {
+        value = key?.let { picture(id, it) }
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
         bitmap?.let {

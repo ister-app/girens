@@ -12,6 +12,14 @@ pub use error::{Error, Result};
 pub use id::ItemId;
 pub use queue::PlayQueue;
 
+/// What a user played and rated of a library: what its page suggests.
+#[derive(Debug, Clone, Default)]
+pub struct Discover {
+    pub recently_played: Vec<model::Item>,
+    pub most_played: Vec<model::Item>,
+    pub highest_rated: Vec<model::Item>,
+}
+
 /// A slice of a longer list.
 #[derive(Debug, Clone)]
 pub struct Page<T> {

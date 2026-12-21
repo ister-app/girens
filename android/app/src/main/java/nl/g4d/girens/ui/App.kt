@@ -133,8 +133,12 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                             Text(page.section.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         page is Page.Details -> BackBar(model) {}
+                        page is Page.Person -> BackBar(model) {
+                            Text(page.member.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         model.tab == Tab.Home -> HomeTopBar(model, stage)
                         model.tab == Tab.Search -> TopAppBar(title = { SearchField(model.query) { model.query = it } })
+                        model.tab == Tab.Library -> LibraryTopBar(model)
                         else -> TopAppBar(title = { Text(tabName(model.tab)) })
                     }
                 },
@@ -162,10 +166,11 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                     when (page) {
                         is Page.Library -> LibraryScreen(model, page.section, padding)
                         is Page.Details -> DetailsScreen(model, page.item, padding)
+                        is Page.Person -> PersonScreen(model, page.member, padding)
                         null -> when (model.tab) {
                             Tab.Home -> HomeScreen(model, padding)
                             Tab.Search -> SearchScreen(model, model.query, padding)
-                            Tab.Library -> LibraryTab(model, padding)
+                            Tab.Library -> LibraryTab(model, stage.server.id, padding)
                             Tab.Settings -> SettingsScreen(model, stage, padding)
                         }
                     }

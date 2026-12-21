@@ -158,15 +158,59 @@ impl From<girens_model::Page<model::Item>> for ItemPage {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Section {
     pub id: String,
+    /// What the library is known by wherever something is kept for it.
+    pub uuid: String,
     pub title: String,
     /// What it holds: movies, shows, artists or photos.
     pub kind: Kind,
+}
+
+/// Someone who is in a film, a series or an episode.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CastMember {
+    /// What the person is known by, for `person_credits` and, as the item,
+    /// for `cover` with `thumb`.
+    pub id: String,
+    pub name: String,
+    /// Who the person plays.
+    pub role: Option<String>,
+    pub thumb: Option<String>,
+}
+
+impl From<model::CastMember> for CastMember {
+    fn from(member: model::CastMember) -> Self {
+        Self {
+            id: member.id,
+            name: member.name,
+            role: member.role,
+            thumb: member.thumb,
+        }
+    }
+}
+
+/// What the user played and rated of a library: what its page suggests.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Discover {
+    pub recently_played: Vec<Item>,
+    pub most_played: Vec<Item>,
+    pub highest_rated: Vec<Item>,
+}
+
+impl From<girens_model::Discover> for Discover {
+    fn from(discover: girens_model::Discover) -> Self {
+        Self {
+            recently_played: items(&discover.recently_played),
+            most_played: items(&discover.most_played),
+            highest_rated: items(&discover.highest_rated),
+        }
+    }
 }
 
 impl From<&model::LibrarySection> for Section {
     fn from(section: &model::LibrarySection) -> Self {
         Self {
             id: section.key.to_string(),
+            uuid: section.uuid.clone(),
             title: section.title.clone(),
             kind: section.kind.into(),
         }

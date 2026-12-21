@@ -325,6 +325,92 @@ pub const SEARCH: &str = document!(
     file_brief
 );
 
+// What a user played and rated of a library, a query for each kind of
+// library.
+
+pub const DISCOVER_MOVIES: &str = document!(
+    "query DiscoverMovies($library: ID!, $limit: Int) { libraryById(id: $library) { id \
+     recentlyPlayedMovies(limit: $limit) { ...MovieF } mostPlayedMovies(limit: $limit) { ...MovieF } \
+     highestRatedMovies(limit: $limit) { ...MovieF } } }",
+    movie,
+    image,
+    metadata,
+    status,
+    file_brief
+);
+
+pub const DISCOVER_SHOWS: &str = document!(
+    "query DiscoverShows($library: ID!, $limit: Int) { libraryById(id: $library) { id \
+     recentlyPlayedShows(limit: $limit) { ...ShowF } mostPlayedShows(limit: $limit) { ...ShowF } \
+     highestRatedShows(limit: $limit) { ...ShowF } } }",
+    show,
+    image,
+    metadata
+);
+
+pub const DISCOVER_ALBUMS: &str = document!(
+    "query DiscoverAlbums($library: ID!, $limit: Int) { libraryById(id: $library) { id \
+     recentlyPlayedAlbums(limit: $limit) { ...AlbumF } mostPlayedAlbums(limit: $limit) { ...AlbumF } \
+     highestRatedAlbums(limit: $limit) { ...AlbumF } } }",
+    album,
+    image
+);
+
+pub const DISCOVER_PODCASTS: &str = document!(
+    "query DiscoverPodcasts($library: ID!, $limit: Int) { libraryById(id: $library) { id \
+     recentlyPlayedPodcasts(limit: $limit) { ...PodcastF } mostPlayedPodcasts(limit: $limit) { ...PodcastF } \
+     highestRatedPodcasts(limit: $limit) { ...PodcastF } } }",
+    podcast,
+    image
+);
+
+/// Who is in a film, a series or an episode.
+pub const CAST: &str = document!(
+    "query Cast($show: ID, $movie: ID, $episode: ID, $size: Int) { \
+     cast(showId: $show, movieId: $movie, episodeId: $episode, page: 0, size: $size) { \
+     content { id characterName person { ...ArtistF } } } }",
+    artist,
+    image,
+    metadata
+);
+
+/// The films and series a person is in.
+pub const PERSON_CREDITS: &str = document!(
+    "query PersonCredits($id: ID) { personById(id: $id) { id credits { id \
+     movie { ...MovieF } show { ...ShowF } episode { id show { ...ShowF } } } } }",
+    movie,
+    show,
+    image,
+    metadata,
+    status,
+    file_brief
+);
+
+pub const RELATED_SHOWS: &str = document!(
+    "query RelatedShows($id: ID, $limit: Int) { showById(id: $id) { id related(limit: $limit) { ...ShowF } } }",
+    show,
+    image,
+    metadata
+);
+
+/// [`SEARCH`] within one library.
+pub const SEARCH_IN: &str = document!(
+    "query SearchIn($term: String!, $size: Int, $library: ID) { \
+     search(term: $term, size: $size, libraryId: $library) { __typename \
+     ... on Movie { ...MovieF } ... on Show { ...ShowF } ... on Episode { ...EpisodeF } \
+     ... on Person { ...ArtistF } ... on Album { ...AlbumF } ... on Track { ...TrackF } } }",
+    movie,
+    show,
+    episode,
+    artist,
+    album,
+    track,
+    image,
+    metadata,
+    status,
+    file_brief
+);
+
 pub const PLAYLISTS: &str = document!(
     "query Playlists { playlists { id name type libraryType itemCount coverImages { ...Img } } }",
     image
@@ -597,6 +683,14 @@ pub const ALL: &[&str] = &[
     PODCAST_EPISODE,
     RECENTLY_WATCHED,
     SEARCH,
+    SEARCH_IN,
+    CAST,
+    PERSON_CREDITS,
+    RELATED_SHOWS,
+    DISCOVER_MOVIES,
+    DISCOVER_SHOWS,
+    DISCOVER_ALBUMS,
+    DISCOVER_PODCASTS,
     PLAYLISTS,
     PLAYLIST,
     CREATE_PLAY_QUEUE,

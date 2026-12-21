@@ -4,9 +4,9 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use url::Url;
 
-use crate::model::{Item, ItemKind, LibrarySection, Part, SortOption};
+use crate::model::{CastMember, Item, ItemKind, LibrarySection, Part, SortOption};
 use crate::Page;
-use girens_model::ItemId;
+use girens_model::{Discover, ItemId};
 use crate::{Error, Result};
 
 pub(crate) const LIBRARY_IDENTIFIER: &str = "com.plexapp.plugins.library";
@@ -48,6 +48,10 @@ struct ServerIdentity {
     machine_identifier: String,
     friendly_name: Option<String>,
 }
+
+/// What the id of a person starts with: the server has people as tags,
+/// whose numbers are not those of items.
+const PERSON: &str = "person-";
 
 #[derive(Deserialize)]
 pub(crate) struct Envelope<T> {
@@ -310,11 +314,24 @@ impl PlexServer {
         size: u32,
         sort: Option<&str>,
     ) -> Result<Page<Item>> {
+        self.page_of(path, offset, size, sort, &[]).await
+    }
+
+    /// Like [`Self::page`], of the items `filter` leaves.
+    async fn page_of(
+        &self,
+        path: &str,
+        offset: u32,
+        size: u32,
+        sort: Option<&str>,
+        filter: &[(&str, &str)],
+    ) -> Result<Page<Item>> {
         let (offset_text, size_text) = (offset.to_string(), size.to_string());
         let mut params = vec![
             ("X-Plex-Container-Start", offset_text.as_str()),
             ("X-Plex-Container-Size", size_text.as_str()),
         ];
+        params.extend_from_slice(filter);
         if let Some(sort) = sort {
             params.push(("sort", sort));
         }
@@ -335,6 +352,95 @@ impl PlexServer {
         let list = if music { "albums" } else { "all" };
         let path = format!("/library/sections/{section}/{list}");
         Ok(self.page(&path, 0, size, Some("addedAt:desc")).await?.items)
+    }
+
+    /// Who is in a film, a series or an episode.
+    pub async fn cast(&self, rating_key: ItemId) -> Result<Vec<CastMember>> {
+        #[derive(Deserialize)]
+        struct Role {
+            id: Option<serde_json::Value>,
+            tag: String,
+            role: Option<String>,
+            thumb: Option<String>,
+        }
+        #[derive(Deserialize)]
+        struct WithRoles {
+            #[serde(default, rename = "Role")]
+            roles: Vec<Role>,
+        }
+        #[derive(Deserialize)]
+        struct Found {
+            #[serde(default, rename = "Metadata")]
+            metadata: Vec<WithRoles>,
+        }
+        let envelope: Envelope<Found> = self
+            .get(&format!("/library/metadata/{rating_key}"), &[])
+            .await?;
+        let roles = envelope.container.metadata.into_iter().flat_map(|item| item.roles);
+        Ok(roles
+            .filter_map(|role| {
+                // The server knows a person by the number of the tag.
+                let id = match role.id? {
+                    serde_json::Value::Number(number) => number.to_string(),
+                    serde_json::Value::String(text) => text,
+                    _ => return None,
+                };
+                Some(CastMember {
+                    id: format!("{PERSON}{id}"),
+                    name: role.tag,
+                    role: role.role.filter(|role| !role.trim().is_empty()),
+                    thumb: role.thumb,
+                })
+            })
+            .collect())
+    }
+
+    /// The films and series of this server the person `id` (of
+    /// [`Self::cast`]) is in.
+    pub async fn person_credits(&self, id: &str) -> Result<Vec<Item>> {
+        let Some(tag) = id.strip_prefix(PERSON) else {
+            return Ok(Vec::new());
+        };
+        let mut items = Vec::new();
+        for section in self.sections().await? {
+            if !matches!(section.kind, ItemKind::Movie | ItemKind::Show) {
+                continue;
+            }
+            let path = format!("/library/sections/{}/all", section.key);
+            items.extend(self.items(&path, &[("actor", tag)]).await?);
+        }
+        Ok(items)
+    }
+
+    /// At most `size` films or series that are like the item.
+    pub async fn related(&self, rating_key: ItemId, size: u32) -> Result<Vec<Item>> {
+        let size = size.to_string();
+        self.items(
+            &format!("/library/metadata/{rating_key}/similar"),
+            &[("count", size.as_str())],
+        )
+        .await
+    }
+
+    /// What the user played last, played most and rated highest of a
+    /// library, `size` of each; of one with `music` its albums.
+    pub async fn section_discover(&self, section: ItemId, music: bool, size: u32) -> Result<Discover> {
+        let list = if music { "albums" } else { "all" };
+        let path = format!("/library/sections/{section}/{list}");
+        // Only what was played or rated at all: `viewCount>>=0` is how the
+        // server is asked for a number above zero.
+        let played = [("viewCount>>", "0")];
+        let rated = [("userRating>>", "0")];
+        let (recent, most, highest) = tokio::join!(
+            self.page_of(&path, 0, size, Some("lastViewedAt:desc"), &played),
+            self.page_of(&path, 0, size, Some("viewCount:desc"), &played),
+            self.page_of(&path, 0, size, Some("userRating:desc"), &rated),
+        );
+        Ok(Discover {
+            recently_played: recent?.items,
+            most_played: most?.items,
+            highest_rated: highest?.items,
+        })
     }
 
     pub async fn section_albums(&self, section: ItemId) -> Result<Vec<Item>> {
@@ -395,6 +501,18 @@ impl PlexServer {
     }
 
     pub async fn search(&self, query: &str, kind: ItemKind, limit: u32) -> Result<Vec<Item>> {
+        self.search_in(query, kind, None, limit).await
+    }
+
+    /// At most `limit` items of one kind whose name matches `query`, in
+    /// the library `section` or on the whole server.
+    pub async fn search_in(
+        &self,
+        query: &str,
+        kind: ItemKind,
+        section: Option<ItemId>,
+        limit: u32,
+    ) -> Result<Vec<Item>> {
         let limit = limit.to_string();
         let kind = kind.search_type().map(|kind| kind.to_string());
         let mut params = vec![("title", query), ("X-Plex-Container-Size", limit.as_str())];
@@ -402,7 +520,32 @@ impl PlexServer {
         if let Some(kind) = &kind {
             params.push(("type", kind));
         }
-        self.items("/library/all", &params).await
+        let path = match section {
+            Some(section) => format!("/library/sections/{section}/all"),
+            None => "/library/all".to_owned(),
+        };
+        self.items(&path, &params).await
+    }
+
+    /// What matches `query` in the library `section`, or on the whole
+    /// server: of each kind the best `each`, the kinds one after another.
+    pub async fn search_all(&self, query: &str, section: Option<ItemId>, each: u32) -> Result<Vec<Item>> {
+        let of = |kind| self.search_in(query, kind, section, each);
+        let found = tokio::join!(
+            of(ItemKind::Movie),
+            of(ItemKind::Show),
+            of(ItemKind::Episode),
+            of(ItemKind::Artist),
+            of(ItemKind::Album),
+            of(ItemKind::Track),
+        );
+        let found = [found.0, found.1, found.2, found.3, found.4, found.5];
+        // A library has not every kind, and says so with an error: what
+        // the others found is the answer, unless nothing answered.
+        if found.iter().all(Result::is_err) {
+            return found.into_iter().next().expect("there are six");
+        }
+        Ok(found.into_iter().flatten().flatten().collect())
     }
 
     // Watched state and rating

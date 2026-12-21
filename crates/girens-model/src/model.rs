@@ -228,6 +228,18 @@ pub struct Segment {
     pub end: u64,
 }
 
+/// Someone who is in a film, a series or an episode.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CastMember {
+    /// What the server knows the person by, to ask what else they are in.
+    pub id: String,
+    pub name: String,
+    /// Who the person plays.
+    pub role: Option<String>,
+    /// The picture, to ask the server for like the cover of an item.
+    pub thumb: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Tag {
     pub tag: String,

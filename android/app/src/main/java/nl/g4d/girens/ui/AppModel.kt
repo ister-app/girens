@@ -17,6 +17,7 @@ import nl.g4d.girens.Core
 import nl.g4d.girens.core.Account
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.BrowserLogin
+import nl.g4d.girens.core.CastMember
 import nl.g4d.girens.core.Event
 import nl.g4d.girens.core.Item
 import nl.g4d.girens.core.PlayerEvent
@@ -46,6 +47,8 @@ enum class Tab { Home, Search, Library, Settings }
 sealed interface Page {
     data class Library(val section: Section) : Page
     data class Details(val item: Item) : Page
+    /** Someone of a cast, with what they are in. */
+    data class Person(val member: CastMember) : Page
 }
 
 /** What plays, as the pages show it. */
@@ -93,8 +96,21 @@ class AppModel : ViewModel() {
     /** The library the library tab shows; the first one while `null`. */
     var librarySection: Section? by mutableStateOf(null)
 
+    /** Whether the library tab shows the whole library, not what to discover. */
+    var browsing by mutableStateOf(false)
+
+    /** The order each library is browsed in, by its uuid; asked when shown. */
+    val sorts = mutableStateMapOf<String, String>()
+
+    /** Counts up when the library tab is to ask the server again. */
+    var libraryVersion by mutableStateOf(0)
+        private set
+
     /** What is being searched for. */
     var query by mutableStateOf("")
+
+    /** The library that is searched; all of them while `null`. */
+    var searchSection: Section? by mutableStateOf(null)
 
     var playing: Playing? by mutableStateOf(null)
         private set
@@ -251,6 +267,8 @@ class AppModel : ViewModel() {
         playerOpen = false
         sections = emptyList()
         librarySection = null
+        searchSection = null
+        sorts.clear()
         query = ""
         stacks.values.forEach { it.clear() }
         tab = Tab.Home
@@ -370,6 +388,27 @@ class AppModel : ViewModel() {
         librarySection = section
         tab = Tab.Library
         pages.clear()
+    }
+
+    /** The search tab, looking in this library. */
+    fun searchIn(section: Section) {
+        searchSection = section
+        tab = Tab.Search
+        pages.clear()
+    }
+
+    fun refreshLibrary() {
+        libraryVersion++
+    }
+
+    /** Browses a library in another order, and remembers that. */
+    fun sort(section: Section, sort: String) {
+        sorts[section.uuid] = sort
+        act { bridge.setSectionSort(section.uuid, sort) }
+    }
+
+    fun shuffle(section: Section) {
+        act { bridge.playSection(section.id, sorts[section.uuid], true) }
     }
 
     /** Whether there is something to go back to within the server. */

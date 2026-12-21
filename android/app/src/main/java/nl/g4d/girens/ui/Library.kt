@@ -32,21 +32,44 @@ import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.Item
 import nl.g4d.girens.core.Kind
 import nl.g4d.girens.core.Section
+import android.content.Context
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import nl.g4d.girens.core.Discover
+import nl.g4d.girens.core.Sort
 
 private const val PAGE = 60
 
 /** A library as a grid of covers, fetched a page at a time. */
 @Composable
-fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues) {
-    val items = remember(section.id) { mutableStateListOf<Item>() }
-    var total by remember(section.id) { mutableStateOf<Int?>(null) }
+fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, sort: String? = null) {
+    val shown = Triple(section.id, sort, model.libraryVersion)
+    val items = remember(shown) { mutableStateListOf<Item>() }
+    var total by remember(shown) { mutableStateOf<Int?>(null) }
     // How many items are wanted: grows as the end of the grid comes in view.
-    var wanted by remember(section.id) { mutableStateOf(PAGE) }
+    var wanted by remember(shown) { mutableStateOf(PAGE) }
 
-    LaunchedEffect(section.id, wanted) {
+    LaunchedEffect(shown, wanted) {
         while (items.size < wanted && (total == null || items.size < total!!)) {
             val page = try {
-                Core.bridge.sectionItems(section.id, items.size.toUInt(), PAGE.toUInt(), null)
+                Core.bridge.sectionItems(section.id, items.size.toUInt(), PAGE.toUInt(), sort)
             } catch (err: BridgeException) {
                 model.messages.tryEmit(err.message.orEmpty())
                 total = total ?: items.size
@@ -88,10 +111,100 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues) {
     }
 }
 
-/** The library tab: the libraries of the server to choose from, and one of them. */
+
+/** The name of an order to sort by: ours for the ones every server has. */
 @Composable
-fun LibraryTab(model: AppModel, padding: PaddingValues) {
+private fun Sort.shownTitle() = when (key) {
+    "titleSort" -> stringResource(R.string.sort_title)
+    "originallyAvailableAt", "year" -> stringResource(R.string.sort_year)
+    "addedAt" -> stringResource(R.string.sort_added)
+    else -> title
+}
+
+/**
+ * The bar of the library tab: looking in the library, playing it shuffled,
+ * the order to browse it in and asking the server again.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryTopBar(model: AppModel) {
     val section = model.librarySection ?: model.sections.firstOrNull()
+    var menu by remember { mutableStateOf(false) }
+    val sorts by produceState(emptyList<Sort>(), section?.id) {
+        value = try {
+            section?.let { Core.bridge.sectionSorts(it.id) }.orEmpty()
+        } catch (err: BridgeException) {
+            emptyList()
+        }
+    }
+    TopAppBar(
+        title = { Text(stringResource(R.string.library)) },
+        actions = {
+            if (section == null) return@TopAppBar
+            IconButton(onClick = { model.searchIn(section) }) {
+                Icon(Icons.Default.Search, stringResource(R.string.search))
+            }
+            IconButton(onClick = { model.shuffle(section) }) {
+                Icon(painterResource(R.drawable.ic_shuffle), stringResource(R.string.shuffle_library))
+            }
+            if (model.browsing && sorts.isNotEmpty()) {
+                val current = model.sorts[section.uuid]
+                IconButton(onClick = { menu = true }) {
+                    Icon(painterResource(R.drawable.ic_sort), stringResource(R.string.sort))
+                }
+                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    for (sort in sorts) {
+                        val chosen = current?.substringBefore(':') == sort.key
+                        val descending = if (chosen) current.endsWith(":desc") else sort.descendingByDefault
+                        DropdownMenuItem(
+                            text = { Text(sort.shownTitle()) },
+                            trailingIcon = {
+                                if (chosen) {
+                                    Icon(
+                                        if (descending) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                                        stringResource(if (descending) R.string.descending else R.string.ascending),
+                                    )
+                                }
+                            },
+                            // Choosing the order that is in use turns it around.
+                            onClick = {
+                                menu = false
+                                val down = if (chosen) !descending else sort.descendingByDefault
+                                model.sort(section, "${sort.key}:${if (down) "desc" else "asc"}")
+                            },
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = model::refreshLibrary) {
+                Icon(Icons.Default.Refresh, stringResource(R.string.refresh))
+            }
+        },
+    )
+}
+
+/**
+ * The library tab: the libraries of the server to choose from, and of one
+ * of them what there is to discover or all it holds.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
+    val section = model.librarySection ?: model.sections.firstOrNull()
+    // Which of the two views was used last on this server.
+    val kept = LocalContext.current.getSharedPreferences("views", Context.MODE_PRIVATE)
+    LaunchedEffect(server) { model.browsing = kept.getBoolean("browsing-$server", false) }
+    // The order the library was browsed in last.
+    LaunchedEffect(section?.uuid) {
+        val uuid = section?.uuid ?: return@LaunchedEffect
+        if (uuid !in model.sorts) {
+            try {
+                Core.bridge.sectionSort(uuid)?.let { model.sorts[uuid] = it }
+            } catch (err: BridgeException) {
+                // The order of the server then.
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().padding(padding)) {
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -105,10 +218,75 @@ fun LibraryTab(model: AppModel, padding: PaddingValues) {
                 )
             }
         }
-        if (section == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.empty)) }
-        } else {
-            LibraryScreen(model, section, PaddingValues(0.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            for ((index, browsing) in listOf(false, true).withIndex()) {
+                SegmentedButton(
+                    selected = model.browsing == browsing,
+                    onClick = {
+                        model.browsing = browsing
+                        kept.edit().putBoolean("browsing-$server", browsing).apply()
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index, 2),
+                ) { Text(stringResource(if (browsing) R.string.browse else R.string.discover)) }
+            }
+        }
+        when {
+            section == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.empty))
+            }
+            model.browsing -> LibraryScreen(model, section, PaddingValues(0.dp), model.sorts[section.uuid])
+            else -> DiscoverScreen(model, section)
+        }
+    }
+}
+
+/** How many items a row of the discover view asks for. */
+private const val ROW = 16u
+
+/**
+ * What a library suggests: where the user can go on, what was added last
+ * and what the user played last, played most and rated highest.
+ */
+@Composable
+private fun DiscoverScreen(model: AppModel, section: Section) {
+    val shown = section.id to model.libraryVersion + model.homeVersion
+    suspend fun asked(ask: suspend () -> List<Item>): List<Item> = try {
+        ask()
+    } catch (err: BridgeException) {
+        emptyList()
+    }
+    val onDeck by produceState<List<Item>?>(null, shown) { value = asked { Core.bridge.sectionOnDeck(section.id) } }
+    val newest by produceState<List<Item>?>(null, shown) {
+        value = asked { Core.bridge.sectionNewest(section.id, section.kind, ROW) }
+    }
+    val own by produceState<Discover?>(null, shown) {
+        value = try {
+            Core.bridge.sectionDiscover(section.id, section.kind, ROW)
+        } catch (err: BridgeException) {
+            Discover(emptyList(), emptyList(), emptyList())
+        }
+    }
+    val (deck, added, lists) = Triple(onDeck, newest, own)
+    if (deck == null || added == null || lists == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    val rows = listOf(
+        R.string.continue_watching to deck,
+        R.string.recently_added to added,
+        R.string.recently_played to lists.recentlyPlayed,
+        R.string.most_played to lists.mostPlayed,
+        R.string.highest_rated to lists.highestRated,
+    ).filter { it.second.isNotEmpty() }
+    if (rows.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.nothing_to_discover))
+        }
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        items(rows, key = { it.first }) { (title, items) ->
+            ItemRow(stringResource(title), items) { model.open(Page.Details(it)) }
         }
     }
 }

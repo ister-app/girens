@@ -112,7 +112,7 @@ fun Heading(title: String) {
 
 /** An item as a line of a list: an episode of a season, a track of an album. */
 @Composable
-fun ItemLine(item: Item, numbered: Boolean, onClick: () -> Unit) {
+fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -169,5 +169,6 @@ fun ItemLine(item: Item, numbered: Boolean, onClick: () -> Unit) {
                 tint = MaterialTheme.colorScheme.primary,
             )
         }
+        menu?.invoke()
     }
 }
