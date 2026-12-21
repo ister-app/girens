@@ -80,6 +80,30 @@ pub async fn cached(machine_identifier: &str, key: ItemId) -> Option<gdk::Textur
     file.ok().flatten()
 }
 
+/// A picture from elsewhere on the web, by its address. It is kept with
+/// the other files that may be thrown away.
+pub async fn web(url: &str) -> Option<gdk::Texture> {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    url.hash(&mut hasher);
+    let dir = girens_core::host::cache_dir().join("web");
+    let path = dir.join(format!("{:016x}", hasher.finish()));
+    if !path.exists() {
+        let _ = std::fs::create_dir_all(&dir);
+        let (url, file) = (url.to_owned(), path.clone());
+        let fetched =
+            crate::runtime::run(async move { covers::fetch_url(url, &file).await }).await;
+        if let Err(err) = fetched {
+            log::warn!("Could not download a picture: {err}");
+            return None;
+        }
+    }
+    gio::spawn_blocking(move || gdk::Texture::from_filename(&path).ok())
+        .await
+        .ok()
+        .flatten()
+}
+
 /// The image `thumb` (an item's `thumb`, `composite`, …), cached under `key`.
 /// Returns `None` when it cannot be loaded; the reason is logged.
 pub async fn cover(server: &Server, key: ItemId, thumb: &str) -> Option<gdk::Texture> {

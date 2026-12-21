@@ -466,6 +466,7 @@ impl PlexWindow {
     /// Shows the server that was just connected: its libraries first, then
     /// what comes from plex.tv.
     pub(super) async fn connected(&self) {
+        views::ister::learn_admin();
         self.show_library().await;
         self.load_account_details().await;
     }

@@ -204,6 +204,12 @@ impl AlbumItem {
             .map(|(label, action, target)| (label.clone(), *action, target))
             .collect();
         menu.append_section(None, &section(&entries));
+        if super::ister::has_history(track.rating_key) {
+            menu.append_section(
+                None,
+                &section(&[(gettext("Play history…"), "win.history-by-id", &key)]),
+            );
+        }
         // On the page of a playlist: its place in it.
         if let Some(entry) = track.playlist_item_id {
             let entry = entry.as_str().to_variant();

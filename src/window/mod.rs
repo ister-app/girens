@@ -893,6 +893,28 @@ impl PlexWindow {
         add("add-to-playlist-by-id", |window, key| {
             views::playlist_dialog::present(window, key)
         });
+        add("history-by-id", |window, key| {
+            views::ister::present_history(window, key)
+        });
+        add("artwork-by-id", |window, key| {
+            views::ister::present_artwork(window, key)
+        });
+        // Something about the item changed: the pages that show it ask
+        // what it is like now.
+        add("refresh-item-by-id", |window, key| {
+            let Some(server) = window.imp().session.server() else {
+                return;
+            };
+            glib::spawn_future_local(glib::clone!(
+                #[weak]
+                window,
+                async move {
+                    if let Ok(item) = runtime::run(async move { server.item(key).await }).await {
+                        window.item_changed(&item);
+                    }
+                }
+            ));
+        });
         add("play-on-by-id", |window, key| {
             views::remote::present_send_to(window, key)
         });

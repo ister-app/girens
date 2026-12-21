@@ -13,6 +13,7 @@ mod artist_view;
 mod cover_box;
 mod discover_view;
 pub mod extras;
+pub mod ister;
 mod downloads_view;
 mod list;
 mod loading_view;

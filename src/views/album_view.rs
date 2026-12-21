@@ -379,6 +379,20 @@ impl AlbumHeader {
                 album.rating_key,
             );
         }
+        if super::ister::has_history(album.rating_key) {
+            add(
+                &gettext("Play history…"),
+                "win.history-by-id",
+                album.rating_key,
+            );
+        }
+        if super::ister::has_artwork(album.rating_key) {
+            add(
+                &gettext("Choose artwork…"),
+                "win.artwork-by-id",
+                album.rating_key,
+            );
+        }
         imp._menu_button.set_menu_model(Some(&menu));
         imp._menu_button.set_visible(menu.n_items() > 0);
 
