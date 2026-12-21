@@ -1932,7 +1932,8 @@ fn create_mpv() -> Result<Mpv, libmpv2::Error> {
         // of the server with the token in it. Where mpv finds no such
         // program it also tries to start one, which on Android takes file
         // descriptors of the application along and ends it.
-        init.set_property("ytdl", "no")?;
+        // An mpv that was built without it does not know the option.
+        let _ = init.set_property("ytdl", "no");
         init.set_property("cache", "yes")?;
         // Decode on the GPU where that is known to work, else in software.
         init.set_property("hwdec", "auto-safe")?;

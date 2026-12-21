@@ -5,11 +5,11 @@ template $PlexWindow : Adw.ApplicationWindow {
   title: "Girens";
   width-request: 360;
   height-request: 380;
-  default-width: 640;
-  default-height: 800;
+  default-width: 1100;
+  default-height: 760;
 
   Adw.Breakpoint {
-    condition ("max-width: 545")
+    condition ("max-width: 600sp")
 
     setters {
       _split_view.collapsed: true;
@@ -26,12 +26,15 @@ template $PlexWindow : Adw.ApplicationWindow {
     }
     Adw.ViewStackPage _main_content {
       child: Adw.OverlaySplitView _split_view {
-        show-sidebar: bind show_sidebar_button.active bidirectional;
-        max-sidebar-width: 240;
-        min-sidebar-width: 180;
+        max-sidebar-width: 260;
+        min-sidebar-width: 200;
         sidebar: Adw.ToolbarView {
             [top]
             Adw.HeaderBar sidebar_header {
+              title-widget: Adw.WindowTitle _sidebar_title {
+                title: "Girens";
+              };
+
               [start]
               Button _profile_button {
                 tooltip-text: _("Account");
@@ -39,9 +42,23 @@ template $PlexWindow : Adw.ApplicationWindow {
                   icon-name: "avatar-default-symbolic";
                 }
               }
+
+              [end]
+              MenuButton _menu_button {
+                tooltip-text: _("Main menu");
+                primary: true;
+                popover: _menu_popover;
+                icon-name: "open-menu-symbolic";
+              }
+
+              [end]
+              Button _search_button {
+                tooltip-text: _("Search");
+                icon-name: "edit-find-symbolic";
+                action-name: "win.search";
+              }
             }
 
-            // left content
             content: ScrolledWindow sidebar {
               hscrollbar-policy: never;
               vexpand: true;
@@ -49,36 +66,20 @@ template $PlexWindow : Adw.ApplicationWindow {
                 child: $sidebar_box _sidebar_box {};
               };
             };
-          };
 
-      content: Adw.ToolbarView {
-        [top]
-        Adw.HeaderBar content_header {
-          title-widget: Adw.WindowTitle _page_title {
-            title: "Girens";
-          };
+            // What goes on besides the page: copies being fetched and what
+            // plays elsewhere. Empty, and so not there, most of the time.
+            [bottom]
+            Box _status_box {
+              spacing: 6;
+              margin-start: 6;
+              margin-end: 6;
+              margin-top: 6;
+              margin-bottom: 6;
 
-          Button _back_button {
-            visible: false;
-            icon-name: "go-previous-symbolic";
-            tooltip-text: _("Back");
-          }
-
-          ToggleButton show_sidebar_button {
-            visible: bind _split_view.collapsed;
-            icon-name: 'sidebar-show-symbolic';
-            tooltip-text: _("Toggle Sidebar");
-            active: true;
-          }
-          ToggleButton _search_toggle_button {
-            tooltip-text: _("Search");
-              visible: true;
-              icon-name: "edit-find-symbolic";
-            }
-
-            Box {
               Button _sync_button {
                 tooltip-text: _("Sync");
+                styles ["flat"]
                 Image _sync_image {
                   icon-name: "folder-download-symbolic";
                 }
@@ -86,90 +87,46 @@ template $PlexWindow : Adw.ApplicationWindow {
 
               MenuButton _download_button {
                 tooltip-text: _("Downloads");
+                styles ["flat"]
               }
 
-              styles [
-                "linked",
-              ]
-            }
+              Box {
+                hexpand: true;
+              }
 
-            MenuButton _remote_button {
-              visible: false;
-            }
-
-          [end]
-          MenuButton _menu_button {
-            tooltip-text: _("Main menu");
-              popover: _menu_popover;
-              Image _shortcuts_image1 {
-                icon-name: "open-menu-symbolic";
+              MenuButton _remote_button {
+                visible: false;
+                styles ["flat"]
               }
             }
+          };
+
+      content: Box _content_box_wrapper {
+        orientation: vertical;
+
+        Adw.Banner _offline_banner {
+          button-label: _("Try again");
         }
 
-        // Right content
-        content: Box _content_box_wrapper {
-          orientation: vertical;
+        Overlay {
+          vexpand: true;
 
-          Adw.Banner _offline_banner {
-            button-label: _("Try again");
+          // Runs while what was clicked is being fetched for playing.
+          [overlay]
+          ProgressBar _busy_bar {
+            styles ["osd"]
+            valign: start;
+            visible: false;
+            can-target: false;
+            pulse-step: 0.08;
           }
 
-          Box content {
-            hexpand: true;
-            orientation: vertical;
+          // The pages: each with a header bar of its own, one on top of
+          // the other as the user goes deeper.
+          Adw.NavigationView _nav {}
+        }
 
-            SearchBar _search_bar {
-              SearchEntry _search_entry {}
-            }
-            Overlay {
-            // Runs while what was clicked is being fetched for playing.
-            [overlay]
-            ProgressBar _busy_bar {
-              styles ["osd"]
-              valign: start;
-              visible: false;
-              can-target: false;
-              pulse-step: 0.08;
-            }
-
-            Adw.ViewStack _viewStack_pages {
-              vhomogeneous: false;
-              hhomogeneous: false;
-
-              Adw.ViewStackPage _discover_revealer {
-                child: $discover_view _discover_view {};
-              }
-
-              Adw.ViewStackPage _show_revealer {
-                child: $show_view _show_view {};
-              }
-
-              Adw.ViewStackPage _section_revealer {
-                child: $section_view _section_view {};
-              }
-
-              Adw.ViewStackPage _search_revealer {
-                child: $search_view _search_view {};
-              }
-
-              Adw.ViewStackPage _artist_revealer {
-                child: $artist_view _artist_view {};
-              }
-
-              Adw.ViewStackPage _album_revealer {
-                child: $album_view _album_view {};
-              }
-
-              Adw.ViewStackPage _player_revealer {
-                child: $player_view _player_view {};
-              }
-            }
-            }
-          }
-
-          $media_box_music _media_box_music {}
-        };
+        $media_box_music _media_box_music {}
       };
     };
     }

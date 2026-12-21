@@ -179,6 +179,12 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
+impl Default for PlayerView {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
 /// Changes the stored volume (0–100), which the player follows.
 /// `1 hr 42 min`, as shown in the details.
 fn duration_text(milliseconds: u64) -> String {

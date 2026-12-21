@@ -53,47 +53,32 @@ mod imp {
         #[template_child]
         pub _profile_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub _back_button: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub _page_title: TemplateChild<adw::WindowTitle>,
-        #[template_child]
         pub _offline_banner: TemplateChild<adw::Banner>,
         #[template_child]
         pub _menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub _avatar_image: TemplateChild<gtk::Image>,
 
-        #[template_child(id = "_viewStack_pages")]
-        pub page_stack: TemplateChild<adw::ViewStack>,
+        #[template_child]
+        pub _nav: TemplateChild<adw::NavigationView>,
+        /// The pages that lie on top of each other, the lowest first.
+        pub pages: RefCell<Vec<navigation::Shown>>,
+        /// The pages of the sidebar that were opened, to come back to.
+        pub roots: RefCell<Vec<navigation::Shown>>,
+        pub search_page: RefCell<Option<navigation::Shown>>,
+        pub search_entry: RefCell<Option<gtk::SearchEntry>>,
+        pub player_page: OnceCell<navigation::Shown>,
+        /// What is around the video, to hide its header bar.
+        pub player_toolbar: OnceCell<adw::ToolbarView>,
         #[template_child]
         pub _busy_bar: TemplateChild<gtk::ProgressBar>,
         /// Keeps the busy bar moving while it is shown.
         pub busy_pulse: RefCell<Option<glib::SourceId>>,
-        #[template_child]
-        pub _discover_view: TemplateChild<views::DiscoverView>,
-        #[template_child]
-        pub _section_view: TemplateChild<views::SectionView>,
-        #[template_child]
-        pub _search_view: TemplateChild<views::SearchView>,
-        #[template_child]
-        pub _show_view: TemplateChild<views::ShowView>,
-        #[template_child]
-        pub _artist_view: TemplateChild<views::ArtistView>,
-        #[template_child]
-        pub _album_view: TemplateChild<views::AlbumView>,
-        #[template_child]
-        pub _player_view: TemplateChild<views::PlayerView>,
+        /// Where the video plays: one page, made here and not in the template.
+        pub _player_view: views::PlayerView,
         #[template_child]
         pub _media_box_music: TemplateChild<views::MediaBoxMusic>,
-        #[template_child]
-        pub content_header: TemplateChild<adw::HeaderBar>,
 
-        #[template_child]
-        pub _search_toggle_button: TemplateChild<gtk::ToggleButton>,
-        #[template_child]
-        pub _search_bar: TemplateChild<gtk::SearchBar>,
-        #[template_child]
-        pub _search_entry: TemplateChild<gtk::SearchEntry>,
         #[template_child]
         pub _sync_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -121,10 +106,6 @@ mod imp {
         pub sync_dialog: OnceCell<SyncDialog>,
         /// The dialog with accounts and profiles, while it is open.
         pub accounts_dialog: glib::WeakRef<ProfileDialog>,
-        pub downloads_view: OnceCell<views::DownloadsView>,
-        /// The page of an album of photos, and that of one photo.
-        pub photos_view: OnceCell<views::SectionView>,
-        pub photo_view: OnceCell<views::PhotoView>,
         pub music_controls: OnceCell<MediaControls>,
         /// Cookie of the idle inhibitor that is held while video plays.
         pub inhibit_cookie: Cell<Option<u32>>,
@@ -137,15 +118,10 @@ mod imp {
         /// Set once playback was ended for closing the window.
         pub closing: Cell<bool>,
         pub search_timeout: RefCell<Option<glib::SourceId>>,
-        /// The pages the user came through; the last one is on screen.
-        pub history: RefCell<Vec<Location>>,
         /// Set while the connection to the server is being checked or restored.
         pub checking_connection: Cell<bool>,
         /// Set while the server is tried again from the downloads.
         pub reconnecting: Cell<bool>,
-        /// Keeps the title of the page in the header bar, for the pages
-        /// whose title is only known once they are loaded.
-        pub title_binding: RefCell<Option<glib::Binding>>,
         pub layout_timeout: RefCell<Option<glib::SourceId>>,
     }
 
@@ -159,26 +135,20 @@ mod imp {
                 _split_view: TemplateChild::default(),
                 _sidebar_box: TemplateChild::default(),
                 _profile_button: TemplateChild::default(),
-                _back_button: TemplateChild::default(),
-                _page_title: TemplateChild::default(),
                 _offline_banner: TemplateChild::default(),
                 _menu_button: TemplateChild::default(),
                 _avatar_image: TemplateChild::default(),
-                page_stack: TemplateChild::default(),
+                _nav: TemplateChild::default(),
+                pages: RefCell::default(),
+                roots: RefCell::default(),
+                search_page: RefCell::new(None),
+                search_entry: RefCell::new(None),
+                player_page: OnceCell::new(),
+                player_toolbar: OnceCell::new(),
                 _busy_bar: TemplateChild::default(),
                 busy_pulse: RefCell::new(None),
-                _discover_view: TemplateChild::default(),
-                _section_view: TemplateChild::default(),
-                _search_view: TemplateChild::default(),
-                _show_view: TemplateChild::default(),
-                _artist_view: TemplateChild::default(),
-                _album_view: TemplateChild::default(),
-                _player_view: TemplateChild::default(),
+                _player_view: views::PlayerView::default(),
                 _media_box_music: TemplateChild::default(),
-                content_header: TemplateChild::default(),
-                _search_toggle_button: TemplateChild::default(),
-                _search_bar: TemplateChild::default(),
-                _search_entry: TemplateChild::default(),
                 _sync_button: TemplateChild::default(),
                 _sync_image: TemplateChild::default(),
                 _download_button: TemplateChild::default(),
@@ -194,9 +164,6 @@ mod imp {
                 player: OnceCell::new(),
                 sync_dialog: OnceCell::new(),
                 accounts_dialog: glib::WeakRef::new(),
-                downloads_view: OnceCell::new(),
-                photos_view: OnceCell::new(),
-                photo_view: OnceCell::new(),
                 music_controls: OnceCell::new(),
                 inhibit_cookie: Cell::new(None),
                 video_playing: Cell::new(false),
@@ -204,10 +171,8 @@ mod imp {
                 resume_pending: Cell::new(false),
                 closing: Cell::new(false),
                 search_timeout: RefCell::new(None),
-                history: RefCell::default(),
                 checking_connection: Cell::new(false),
                 reconnecting: Cell::new(false),
-                title_binding: RefCell::new(None),
                 layout_timeout: RefCell::new(None),
             }
         }
@@ -556,48 +521,6 @@ impl PlexWindow {
             #[weak(rename_to = window)]
             self,
             move |_| window.show_accounts()
-        ));
-
-        imp._search_toggle_button
-            .bind_property("active", &*imp._search_bar, "search-mode-enabled")
-            .bidirectional()
-            .sync_create()
-            .build();
-        imp._search_bar.connect_entry(&*imp._search_entry);
-        // Typing anywhere in the window starts a search.
-        imp._search_bar.set_key_capture_widget(Some(self));
-        imp._search_entry.connect_search_changed(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |entry| {
-                let imp = window.imp();
-                if let Some(timeout) = imp.search_timeout.take() {
-                    timeout.remove();
-                }
-                let query = entry.text();
-                if query.chars().count() < 3 {
-                    return;
-                }
-                // Wait until typing pauses instead of searching per key.
-                let timeout = glib::timeout_add_local_once(
-                    SEARCH_DELAY,
-                    glib::clone!(
-                        #[weak]
-                        window,
-                        move || {
-                            let imp = window.imp();
-                            imp.search_timeout.take();
-                            window.open(Location::Search(query.to_string()));
-                        }
-                    ),
-                );
-                imp.search_timeout.replace(Some(timeout));
-            }
-        ));
-        imp._search_entry.connect_stop_search(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |_| window.imp()._search_toggle_button.set_active(false)
         ));
 
         imp._preferences_button.connect_activated(glib::clone!(
@@ -987,8 +910,14 @@ impl PlexWindow {
             self.add_action(&action);
         };
         plain("search", |window| {
-            let button = &window.imp()._search_toggle_button;
-            button.set_active(!button.is_active());
+            let typed = window
+                .imp()
+                .search_entry
+                .borrow()
+                .as_ref()
+                .map(|entry| entry.text().to_string())
+                .unwrap_or_default();
+            window.open(Location::Search(typed));
         });
         plain("back", |window| window.go_back());
         plain("play-pause", |window| {
@@ -1068,30 +997,6 @@ impl PlexWindow {
         ));
     }
 
-    /// Shows the new state of an item wherever it is on screen.
-    fn item_changed(&self, item: &girens_model::model::Item) {
-        use girens_model::model::ItemKind;
-        let imp = self.imp();
-        imp._section_view.update_item(item);
-        imp._search_view.update_item(item);
-        imp._player_view.update_item(item);
-        imp._album_view.update_item(item);
-        imp._artist_view.update_item(item);
-        if matches!(item.kind, ItemKind::Show | ItemKind::Season) {
-            // Their episodes changed too; those rows are loaded again.
-            imp._discover_view.refresh();
-        } else {
-            imp._discover_view.update_item(item);
-        }
-        let show_visible = imp
-            .page_stack
-            .visible_child()
-            .is_some_and(|page| page == *imp._show_view.upcast_ref::<gtk::Widget>());
-        if let (true, Some(key)) = (show_visible, imp._show_view.rating_key()) {
-            imp._show_view.show(key);
-        }
-    }
-
     // Toasts, layout and shortcuts
 
     /// Puts the content of the window in a toast overlay for `report!`.
@@ -1136,23 +1041,6 @@ impl PlexWindow {
         self.apply_width(self.default_width());
     }
 
-    fn apply_width(&self, width: i32) {
-        let imp = self.imp();
-        // At least two tiles next to each other, also in a narrow window.
-        let cover_width = |margin: i32| (width / 2 - margin).min(views::COVER_WIDTH);
-        imp._discover_view.set_cover_width(cover_width(20));
-        imp._section_view.set_cover_width(cover_width(30));
-        imp._search_view.set_cover_width(cover_width(30));
-        imp._player_view.set_window_width(width);
-        if let Some(photos) = imp.photos_view.get() {
-            photos.set_cover_width(cover_width(30));
-        }
-        if let Some(downloads) = imp.downloads_view.get() {
-            downloads.set_cover_width(cover_width(30));
-        }
-        imp._media_box_music.set_narrow(width < 550);
-    }
-
     /// Playback shortcuts work on every page, unless a text field or another
     /// widget uses the key.
     fn setup_shortcuts(&self) {
@@ -1169,13 +1057,27 @@ impl PlexWindow {
                     return glib::Propagation::Proceed;
                 }
                 // While a photo is shown the arrows step through its album.
-                let photo = window.imp().photo_view.get().filter(|view| view.is_mapped());
-                if let Some(photo) = photo {
+                if let Some(photo) = window.visible_photo() {
                     if photo.handle_key(key).is_stop() {
                         return glib::Propagation::Stop;
                     }
                 }
-                window.imp()._player_view.handle_key(key, state)
+                if window.imp()._player_view.handle_key(key, state).is_stop() {
+                    return glib::Propagation::Stop;
+                }
+                // Typing anywhere starts a search.
+                let plain = !state.intersects(
+                    gdk::ModifierType::CONTROL_MASK
+                        | gdk::ModifierType::ALT_MASK
+                        | gdk::ModifierType::SUPER_MASK,
+                );
+                match key.to_unicode().filter(|letter| plain && letter.is_alphanumeric()) {
+                    Some(letter) => {
+                        window.open(Location::Search(letter.to_string()));
+                        glib::Propagation::Stop
+                    }
+                    None => glib::Propagation::Proceed,
+                }
             }
         ));
         self.add_controller(keys);

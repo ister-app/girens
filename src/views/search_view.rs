@@ -92,6 +92,12 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
 }
 
+impl Default for SearchView {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
 impl SearchView {
     /// What was searched for last.
     pub fn query(&self) -> String {

@@ -7,12 +7,12 @@
       <description>Whether the window filled the screen when it was closed.</description>
     </key>
     <key type="i" name="window-size-width">
-        <default>360</default>
+        <default>1100</default>
         <summary>Window size width</summary>
         <description>Window size (width).</description>
     </key>
     <key type="i" name="window-size-height">
-        <default>720</default>
+        <default>760</default>
         <summary>Window size width</summary>
         <description>Window size (height).</description>
     </key>

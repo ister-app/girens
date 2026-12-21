@@ -170,6 +170,20 @@ impl Default for SectionView {
 
 impl SectionView {
     /// The title of what is shown, for the header bar to follow.
+    /// The buttons to play and to sort the library with, taken out of the
+    /// page to go in its header bar.
+    pub fn take_controls(&self) -> gtk::Widget {
+        let controls = self.imp()._section_controll_box.get();
+        if let Some(parent) = controls.parent().and_downcast::<gtk::Box>() {
+            parent.remove(&controls);
+        }
+        controls.set_margin_top(0);
+        controls.set_margin_bottom(0);
+        controls.set_margin_end(0);
+        controls.set_hexpand(false);
+        controls.upcast()
+    }
+
     pub fn title_label(&self) -> gtk::Label {
         self.imp()._title_label.get()
     }

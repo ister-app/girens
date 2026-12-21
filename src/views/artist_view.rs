@@ -81,6 +81,12 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
+impl Default for ArtistView {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
 impl ArtistView {
     /// The title of what is shown, for the header bar to follow.
     pub fn title_label(&self) -> gtk::Label {

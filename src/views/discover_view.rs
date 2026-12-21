@@ -69,6 +69,12 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
+impl Default for DiscoverView {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
 impl DiscoverView {
     fn lists(&self) -> [List; 4] {
         let imp = self.imp();

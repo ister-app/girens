@@ -14,6 +14,7 @@ impl PlexWindow {
         crate::remote::Link::start(&player);
         views::remote::setup_button(&imp._remote_button);
 
+        self.player_page();
         imp._player_view.set_player(&player);
         let music_controls = MediaControls::new(&player, false);
         music_controls.add_music(&imp._media_box_music);
@@ -25,17 +26,6 @@ impl PlexWindow {
             move |event| window.on_player_event(event)
         ));
 
-        imp._section_view.connect_play(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |section, sort, shuffle| {
-                window.play(
-                    PlayTarget::Section { section, sort },
-                    shuffle,
-                    StartMode::Ask,
-                )
-            }
-        ));
 
         imp._player_view.connect_fullscreen(glib::clone!(
             #[weak(rename_to = window)]
@@ -193,7 +183,9 @@ impl PlexWindow {
     /// Hides or shows everything around the video.
     pub(super) fn set_chrome_visible(&self, visible: bool) {
         let imp = self.imp();
-        imp.content_header.set_visible(visible);
+        if let Some(toolbar) = imp.player_toolbar.get() {
+            toolbar.set_reveal_top_bars(visible);
+        }
         imp._split_view.set_pin_sidebar(!visible);
         imp._split_view.set_show_sidebar(visible);
     }

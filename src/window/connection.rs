@@ -619,14 +619,7 @@ impl PlexWindow {
         }
         Sync::current().cancel();
         Sync::current().forget();
-        imp.history.borrow_mut().clear();
-        imp._section_view.forget();
-        if let Some(photos) = imp.photos_view.get() {
-            photos.forget();
-        }
-        if let Some(photo) = imp.photo_view.get() {
-            photo.forget();
-        }
+        self.forget_pages();
         imp.servers.borrow_mut().clear();
         imp._sidebar_box.clear();
         imp._offline_banner.set_revealed(false);
