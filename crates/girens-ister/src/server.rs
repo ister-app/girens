@@ -514,7 +514,17 @@ impl IsterServer {
             .recently_watched
             .unwrap_or_default()
             .iter()
-            .filter_map(|entry| context.entry(entry))
+            .filter_map(|entry| {
+                context.entry(entry).or_else(|| {
+                    // A book that is being read rather than listened to:
+                    // for an app that has a reader.
+                    entry
+                        .book
+                        .as_ref()
+                        .filter(|_| crate::books::shows_books_to_read())
+                        .map(|book| context.book(book))
+                })
+            })
             .collect())
     }
 

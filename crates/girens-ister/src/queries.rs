@@ -365,7 +365,8 @@ pub const PODCAST_EPISODE: &str = document!(
 pub const RECENTLY_WATCHED: &str = document!(
     "query RecentlyWatched($library: ID) { recentlyWatched(libraryId: $library) { \
      type movie { ...MovieF } episode { ...EpisodeF } chapter { ...ChapterF } \
-     podcastEpisode { ...PodcastEpisodeF } } }",
+     book { ...BookF } podcastEpisode { ...PodcastEpisodeF } } }",
+    book,
     chapter,
     podcast_episode,
     movie,

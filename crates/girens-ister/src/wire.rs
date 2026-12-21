@@ -321,6 +321,9 @@ pub struct Entry {
     pub episode: Option<Episode>,
     pub track: Option<Track>,
     pub chapter: Option<Chapter>,
+    /// Only asked for with what the user was busy with: the book that is
+    /// being read or listened to.
+    pub book: Option<Book>,
     #[serde(rename = "podcastEpisode")]
     pub podcast_episode: Option<PodcastEpisode>,
 }

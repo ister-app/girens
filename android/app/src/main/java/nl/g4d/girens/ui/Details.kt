@@ -581,7 +581,7 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             }
             else -> {
                 item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                    Heading(stringResource(R.string.tracks))
+                    Heading(stringResource(if (item.id.startsWith("book-")) R.string.chapters else R.string.tracks))
                 }
                 items(held, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { track ->
                     ItemLine(track, numbered = item.kind == Kind.ALBUM, menu = { LineMenu(model, track, item.takeIf { it.kind == Kind.PLAYLIST }) }) {
