@@ -196,7 +196,17 @@ fn present(item: &Item, in_show_view: bool) -> Presentation {
             Shape::Poster,
         ),
         ItemKind::Season => (parent(), Some(crate::util::season_name(item)), Shape::Poster),
-        ItemKind::Album => (parent(), Some(item.title.clone()), Shape::Square),
+        // A book comes as an album, with a cover that stands upright; it is
+        // told by its own name, with who wrote it under it.
+        ItemKind::Album if item.rating_key.as_str().starts_with("book-") => {
+            (item.title.clone(), item.parent_title.clone(), Shape::Poster)
+        }
+        ItemKind::Album => (item.title.clone(), item.parent_title.clone(), Shape::Square),
+        ItemKind::Track => (
+            item.title.clone(),
+            item.grandparent_title.clone().or_else(|| item.parent_title.clone()),
+            Shape::Square,
+        ),
         ItemKind::Artist | ItemKind::Playlist | ItemKind::Photo => {
             (item.title.clone(), None, Shape::Square)
         }
@@ -204,7 +214,7 @@ fn present(item: &Item, in_show_view: bool) -> Presentation {
     };
 
     let action = match item.kind {
-        ItemKind::Episode | ItemKind::Movie | ItemKind::Clip => {
+        ItemKind::Episode | ItemKind::Movie | ItemKind::Clip | ItemKind::Track => {
             Some(("win.play-item", item.rating_key))
         }
         ItemKind::Playlist => Some(("win.show-playlist-by-id", item.rating_key)),
@@ -594,7 +604,8 @@ mod tests {
         assert_eq!(opens(ItemKind::Artist), Some("win.show-artist-by-id"));
         assert_eq!(opens(ItemKind::Album), Some("win.show-album-by-id"));
         assert_eq!(opens(ItemKind::Playlist), Some("win.show-playlist-by-id"));
-        assert_eq!(opens(ItemKind::Track), None);
+        // A track by itself, as among what the user was listening to, plays.
+        assert_eq!(opens(ItemKind::Track), Some("win.play-item"));
         // A season opens its show, when it knows which that is.
         let season = Item {
             parent_rating_key: Some("7".into()),

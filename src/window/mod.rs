@@ -374,6 +374,9 @@ impl PlexWindow {
     fn load_css(&self) {
         let provider = gtk::CssProvider::new();
         provider.load_from_resource(&format!("{}/plex.css", config::RESOURCE_PREFIX));
+        // The icons the app brings itself.
+        gtk::IconTheme::for_display(&gdk::Display::default().expect("a display is required"))
+            .add_resource_path(&format!("{}/icons", config::RESOURCE_PREFIX));
         gtk::style_context_add_provider_for_display(
             &gdk::Display::default().expect("a display is required"),
             &provider,
@@ -860,6 +863,12 @@ impl PlexWindow {
         });
         add("show-photo-by-id", |window, key| {
             window.open(Location::Photo(key))
+        });
+        // The library with this key, as the sidebar leads to it.
+        add("show-section-by-id", |window, key| {
+            if let Some(section) = window.imp()._sidebar_box.section(key) {
+                window.open_root(Location::Section(section));
+            }
         });
         add("show-playlist-by-id", |window, key| {
             window.open(Location::Playlist(key))

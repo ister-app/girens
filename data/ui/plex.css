@@ -135,3 +135,33 @@ button:hover > box > overlay > .cover-menu-button,
 label.next-up {
   padding: 6px 14px;
 }
+
+/* A tile: the picture with rounded corners and its name under it. The
+   whole lights up under the pointer, as a button without a frame does. */
+button.cover-tile {
+  padding: 6px;
+  border-radius: 14px;
+  font-weight: normal;
+}
+
+.cover-picture {
+  border-radius: 9px;
+}
+
+/* The heading over a row of tiles, which leads to all of them. */
+button.row-heading {
+  padding: 4px 8px;
+}
+
+button.row-heading > box > label {
+  font-weight: 800;
+  font-size: 1.15em;
+}
+
+/* The names of the groups in the sidebar. */
+.sidebar-heading {
+  font-size: 0.85em;
+  font-weight: 700;
+  opacity: 0.55;
+  margin: 14px 12px 4px 12px;
+}

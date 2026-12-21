@@ -1,65 +1,16 @@
 using Gtk 4.0;
 using Adw 1;
 
+// The rows are made in src/views/discover_view.rs: which there are depends
+// on the libraries of the server.
 template $discover_view : Adw.Bin {
   ScrolledWindow {
-  vexpand: true;
-  height-request: 300;
-  hscrollbar-policy: never;
-  Box {
-    orientation: vertical;
+    vexpand: true;
+    hscrollbar-policy: never;
 
-    Label _label {
-      styles [
-        "title-3"
-      ]
-      halign: start;
-      margin-top: 20;
-      margin-bottom: 5;
-      margin-start: 5;
-      label: _("Continue watching");
+    Box _rows {
+      orientation: vertical;
+      margin-bottom: 18;
     }
-
-    $list _deck_shows_box {}
-
-    Label _seasons_label {
-      styles [
-        "title-3"
-      ]
-      halign: start;
-      margin-top: 20;
-      margin-bottom: 5;
-      margin-start: 5;
-      label: _("Recently added Shows");
-    }
-
-    $list _seasons_shows_box {}
-
-    Label _movies_label {
-      styles [
-        "title-3"
-      ]
-      halign: start;
-      margin-top: 20;
-      margin-bottom: 5;
-      margin-start: 5;
-      label: _("Recently added Movies");
-    }
-
-    $list _movies_shows_box {}
-
-    Label _music_label {
-      styles [
-        "title-3"
-      ]
-      halign: start;
-      margin-top: 20;
-      margin-bottom: 5;
-      margin-start: 5;
-      label: _("Recently added Music");
-    }
-
-    $list _music_shows_box {}
   }
-}
 }

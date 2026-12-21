@@ -1,19 +1,24 @@
 using Gtk 4.0;
 
+// A row of the sidebar: an icon and a name.
 template $section_grid : Box {
-  margin-bottom: 12;
-  margin-end: 6;
+  spacing: 12;
+  margin-top: 9;
+  margin-bottom: 9;
   margin-start: 6;
-  margin-top: 6;
+  margin-end: 6;
+
   Image _image {
     styles [
       "sidebar-icon",
     ]
   }
+
   Label _title_button {
     label: "label";
-    justify: left;
-    margin-start: 12;
+    xalign: 0;
+    ellipsize: end;
+
     styles [
       "sidebar-label",
     ]

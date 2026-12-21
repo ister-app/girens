@@ -1,19 +1,31 @@
-//! Home: on deck and recently added.
+//! Home: what the user is in the middle of, and of each library what
+//! came last.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use adw::subclass::prelude::*;
-use girens_model::model::{Item, ItemKind};
+use girens_model::model::{Item, ItemKind, LibrarySection};
 use gtk::prelude::*;
 use gtk::{glib, CompositeTemplate};
 
-use super::List;
 use super::cover_box::Shape;
+use super::List;
+use crate::i18n::gettext;
 use crate::runtime;
 use crate::session::Session;
 
 /// How many empty tiles a row shows while it is loading.
 const PLACEHOLDERS: usize = 8;
+/// How many items a row of a library shows.
+const NEWEST: u32 = 16;
+
+/// A row of tiles under its heading.
+struct Row {
+    /// What the row is of: `deck`, `playlists` or the key of a library.
+    id: String,
+    heading: gtk::Widget,
+    list: List,
+}
 
 mod imp {
     use super::*;
@@ -22,21 +34,9 @@ mod imp {
     #[template(resource = "/nl/g4d/Girens/discover_view.ui")]
     pub struct DiscoverView {
         #[template_child]
-        pub _label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub _seasons_label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub _movies_label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub _music_label: TemplateChild<gtk::Label>,
-        #[template_child]
-        pub _deck_shows_box: TemplateChild<List>,
-        #[template_child]
-        pub _movies_shows_box: TemplateChild<List>,
-        #[template_child]
-        pub _seasons_shows_box: TemplateChild<List>,
-        #[template_child]
-        pub _music_shows_box: TemplateChild<List>,
+        pub _rows: TemplateChild<gtk::Box>,
+        pub(super) rows: RefCell<Vec<Row>>,
+        pub cover_width: Cell<i32>,
         pub refresh_task: RefCell<Option<glib::JoinHandle<()>>>,
         /// The server whose items the rows show, once they were loaded.
         pub loaded_from: RefCell<Option<String>>,
@@ -75,50 +75,92 @@ impl Default for DiscoverView {
     }
 }
 
-impl DiscoverView {
-    fn lists(&self) -> [List; 4] {
-        let imp = self.imp();
-        [
-            imp._deck_shows_box.get(),
-            imp._movies_shows_box.get(),
-            imp._seasons_shows_box.get(),
-            imp._music_shows_box.get(),
-        ]
-    }
+/// What a row is to show.
+struct Wanted {
+    id: String,
+    title: String,
+    /// The library the heading leads to.
+    section: Option<LibrarySection>,
+    items: Vec<Item>,
+}
 
+impl DiscoverView {
     pub fn set_cover_width(&self, width: i32) {
-        for list in self.lists() {
-            list.set_cover_width(width);
+        self.imp().cover_width.set(width);
+        for row in self.imp().rows.borrow().iter() {
+            row.list.set_cover_width(width);
         }
     }
 
     /// Shows the new state of an item, e.g. after it was marked as played.
-    pub fn update_item(&self, item: &girens_model::model::Item) {
-        for list in self.lists() {
-            list.update_item(item);
+    pub fn update_item(&self, item: &Item) {
+        for row in self.imp().rows.borrow().iter() {
+            row.list.update_item(item);
         }
     }
 
-    /// Heading and list of each row.
-    fn rows(&self) -> [(gtk::Label, List); 4] {
-        let imp = self.imp();
-        [
-            (imp._label.get(), imp._deck_shows_box.get()),
-            (imp._seasons_label.get(), imp._seasons_shows_box.get()),
-            (imp._movies_label.get(), imp._movies_shows_box.get()),
-            (imp._music_label.get(), imp._music_shows_box.get()),
-        ]
+    /// The heading of a row: a name, which leads to the library when the
+    /// row is of one.
+    fn heading(title: &str, section: Option<&LibrarySection>) -> gtk::Widget {
+        let label = gtk::Label::new(Some(title));
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        content.append(&label);
+        let button = gtk::Button::builder()
+            .child(&content)
+            .halign(gtk::Align::Start)
+            .margin_top(18)
+            .margin_start(10)
+            .css_classes(["flat", "row-heading"])
+            .build();
+        match section {
+            Some(section) => {
+                content.append(&gtk::Image::from_icon_name("go-next-symbolic"));
+                button.set_action_name(Some("win.show-section-by-id"));
+                button.set_action_target_value(Some(&section.key.as_str().to_variant()));
+                button.set_tooltip_text(Some(&gettext("Show all")));
+            }
+            // Nothing to go to: a name and no more.
+            None => button.set_can_target(false),
+        }
+        button.upcast()
     }
 
-    /// Shape of the pictures in each row, in the order of `rows`.
-    const SHAPES: [Shape; 4] = [Shape::Poster, Shape::Poster, Shape::Poster, Shape::Square];
+    /// The row with this id, made when it was not there yet.
+    fn row(&self, id: &str, title: &str, section: Option<&LibrarySection>) -> (gtk::Widget, List) {
+        let imp = self.imp();
+        if let Some(row) = imp.rows.borrow().iter().find(|row| row.id == id) {
+            return (row.heading.clone(), row.list.clone());
+        }
+        let heading = Self::heading(title, section);
+        let list = List::default();
+        list.set_margin_start(6);
+        list.set_cover_width(imp.cover_width.get());
+        imp.rows.borrow_mut().push(Row {
+            id: id.to_owned(),
+            heading: heading.clone(),
+            list: list.clone(),
+        });
+        (heading, list)
+    }
 
-    /// Fills a row; a row without items is hidden together with its heading.
-    fn fill(heading: &gtk::Label, list: &List, items: Vec<Item>) {
-        let filled = !items.is_empty();
-        list.set_items(items);
-        heading.set_visible(filled);
-        list.set_visible(filled);
+    /// Puts the rows on the page in the order of `wanted`, with their
+    /// items; a row without items is not shown.
+    fn show(&self, wanted: Vec<Wanted>) {
+        let imp = self.imp();
+        while let Some(child) = imp._rows.first_child() {
+            imp._rows.remove(&child);
+        }
+        let ids: Vec<String> = wanted.iter().map(|row| row.id.clone()).collect();
+        imp.rows.borrow_mut().retain(|row| ids.contains(&row.id));
+        for row in wanted {
+            let (heading, list) = self.row(&row.id, &row.title, row.section.as_ref());
+            let filled = !row.items.is_empty();
+            list.set_items(row.items);
+            heading.set_visible(filled);
+            list.set_visible(filled);
+            imp._rows.append(&heading);
+            imp._rows.append(&list);
+        }
     }
 
     /// Reloads all rows from the connected server.
@@ -132,23 +174,51 @@ impl DiscoverView {
         // page does not jump when the items arrive.
         let machine = Session::current().machine_identifier();
         if machine.is_none() || *imp.loaded_from.borrow() != machine {
-            for ((heading, list), shape) in self.rows().iter().zip(Self::SHAPES) {
-                heading.set_visible(true);
-                list.set_visible(true);
-                list.set_placeholders(PLACEHOLDERS, shape);
+            imp.rows.borrow_mut().clear();
+            while let Some(child) = imp._rows.first_child() {
+                imp._rows.remove(&child);
+            }
+            for (id, title) in [
+                ("deck", gettext("Continue watching")),
+                ("waiting", gettext("Recently added")),
+            ] {
+                let (heading, list) = self.row(id, &title, None);
+                list.set_placeholders(PLACEHOLDERS, Shape::Poster);
+                imp._rows.append(&heading);
+                imp._rows.append(&list);
             }
         }
-
         let task = glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
             async move {
-                let (deck, latest) =
-                    runtime::run(
-                        async move { tokio::join!(server.on_deck(), server.recently_added()) },
-                    )
-                    .await;
-                let [deck_row, seasons_row, movies_row, music_row] = view.rows();
+                let (deck, sections, playlists) = runtime::run(async move {
+                    let (deck, sections, playlists) =
+                        tokio::join!(server.on_deck(), server.sections(), server.playlists());
+                    // Of every library what came last, all asked at once.
+                    let asked: Vec<_> = sections
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|section| section.kind != ItemKind::Photo)
+                        .map(|section| {
+                            let server = server.clone();
+                            tokio::spawn(async move {
+                                let newest = server
+                                    .section_newest(section.key, section.kind, NEWEST)
+                                    .await;
+                                (section, newest)
+                            })
+                        })
+                        .collect();
+                    let mut newest = Vec::new();
+                    for answer in asked {
+                        if let Ok(answer) = answer.await {
+                            newest.push(answer);
+                        }
+                    }
+                    (deck, newest, playlists)
+                })
+                .await;
                 let retry = || {
                     glib::clone!(
                         #[weak]
@@ -156,41 +226,52 @@ impl DiscoverView {
                         move || view.refresh()
                     )
                 };
-
-                match deck {
-                    Ok(items) => Self::fill(&deck_row.0, &deck_row.1, items),
-                    Err(err) => {
-                        Self::fill(&deck_row.0, &deck_row.1, Vec::new());
+                let mut wanted = vec![Wanted {
+                    id: "deck".into(),
+                    title: gettext("Continue watching"),
+                    section: None,
+                    items: deck.unwrap_or_else(|err| {
                         crate::notify::failure_with_retry(
                             &crate::messages::load_on_deck(),
                             &err,
                             retry(),
                         );
-                    }
+                        Vec::new()
+                    }),
+                }];
+                let mut failed = None;
+                for (section, newest) in sections {
+                    let items = newest.unwrap_or_else(|err| {
+                        failed = Some(err);
+                        Vec::new()
+                    });
+                    wanted.push(Wanted {
+                        id: section.key.as_str().to_owned(),
+                        title: section.title.clone(),
+                        // Plex lists the new seasons and episodes, Ister the shows.
+                        items: if section.kind == ItemKind::Show {
+                            one_per_show(items)
+                        } else {
+                            items
+                        },
+                        section: Some(section),
+                    });
                 }
-                let latest = latest.unwrap_or_else(|err| {
+                if let Some(err) = failed {
                     crate::notify::failure_with_retry(
                         &crate::messages::load_recently_added(),
                         &err,
                         retry(),
                     );
-                    Vec::new()
+                }
+                wanted.push(Wanted {
+                    id: "playlists".into(),
+                    title: gettext("Playlists"),
+                    section: None,
+                    // The page works without them.
+                    items: playlists.unwrap_or_default(),
                 });
-                let of = |kinds: &[ItemKind]| -> Vec<Item> {
-                    latest
-                        .iter()
-                        .filter(|item| kinds.contains(&item.kind))
-                        .cloned()
-                        .collect()
-                };
-                Self::fill(
-                    &seasons_row.0,
-                    &seasons_row.1,
-                    // Plex lists the new seasons and episodes, Ister the shows.
-                    one_per_show(of(&[ItemKind::Episode, ItemKind::Season, ItemKind::Show])),
-                );
-                Self::fill(&movies_row.0, &movies_row.1, of(&[ItemKind::Movie]));
-                Self::fill(&music_row.0, &music_row.1, of(&[ItemKind::Album]));
+                view.show(wanted);
                 view.imp().loaded_from.replace(machine);
             }
         ));

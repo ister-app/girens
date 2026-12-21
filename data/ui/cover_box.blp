@@ -1,17 +1,13 @@
 using Gtk 4.0;
 
 template $cover_box : Button {
-  styles ["card"]
-  // Rounds the corners of the image with those of the card.
-  overflow: hidden;
-  margin-start: 3;
-  margin-end: 3;
-  margin-bottom: 5;
-  margin-top: 5;
+  // The picture with its name under it, on the page itself: what lights
+  // up under the pointer is the whole of it.
+  styles ["flat", "cover-tile"]
   halign: center;
+  valign: start;
   Box{
     orientation: vertical;
-    margin-bottom: 5;
 
     GestureLongPress _long_press {
       exclusive: true;
@@ -24,6 +20,12 @@ template $cover_box : Button {
 
     Overlay {
       halign: center;
+      // Rounds the corners of the picture.
+      overflow: hidden;
+
+      styles [
+        "cover-picture",
+      ]
 
       // Gives the tile its size. The picture lies over it, so that a
       // picture that is larger than the tile does not stretch it.
@@ -91,7 +93,7 @@ template $cover_box : Button {
         halign: end;
         valign: end;
         margin-end: 6;
-        margin-bottom: 10;
+        margin-bottom: 6;
         icon-name: "folder-download-symbolic";
         tooltip-text: _("Available offline");
 
@@ -104,6 +106,10 @@ template $cover_box : Button {
       [overlay]
       ProgressBar _progress_bar {
         valign: end;
+
+        styles [
+          "osd",
+        ]
       }
     }
 
@@ -111,21 +117,19 @@ template $cover_box : Button {
       orientation: vertical;
 
       Label _title_label {
-        margin-top: 5;
+        margin-top: 6;
         label: "label";
         ellipsize: end;
         max-width-chars: 1;
-        margin-start: 5;
-        margin-end: 5;
+        xalign: 0;
       }
 
       Label _subtitle_label {
-        styles ["caption"]
+        styles ["caption", "dim-label"]
         label: "label";
         ellipsize: end;
         max-width-chars: 1;
-        margin-start: 5;
-        margin-end: 5;
+        xalign: 0;
       }
     }
 

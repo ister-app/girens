@@ -34,6 +34,8 @@ mod imp {
         pub _server_box: TemplateChild<gtk::DropDown>,
         #[template_child]
         pub _section_list: TemplateChild<gtk::ListBox>,
+        /// The libraries of the server.
+        pub sections: RefCell<Vec<LibrarySection>>,
         /// Destination of each row, by row index.
         pub destinations: RefCell<Vec<Destination>>,
         /// Set while the server list is filled, to tell that apart from the
@@ -142,10 +144,10 @@ impl SidebarBox {
     pub fn set_sections(&self, sections: &[LibrarySection], downloads: bool) {
         let imp = self.imp();
         imp._section_list.remove_all();
-        let mut destinations = Vec::new();
-        let mut add = |title: &str, icon: &str, destination: Destination| {
+        let destinations = RefCell::new(Vec::new());
+        let add = |title: &str, icon: &str, destination: Destination| {
             imp._section_list.append(&SectionGrid::new(title, icon));
-            destinations.push(destination);
+            destinations.borrow_mut().push(destination);
         };
 
         add(
@@ -154,6 +156,24 @@ impl SidebarBox {
             Destination::Player,
         );
         add(&gettext("Home"), "user-home-symbolic", Destination::Home);
+        let first_library = destinations.borrow().len();
+        for section in sections {
+            let key = section.key.as_str();
+            let icon = match section.kind {
+                ItemKind::Movie => "video-x-generic-symbolic",
+                ItemKind::Show => "tv-symbolic",
+                // Ister has its books and podcasts as libraries of sound.
+                ItemKind::Artist if key.starts_with("book-") => "girens-book-symbolic",
+                ItemKind::Artist if key.starts_with("podcast-") => {
+                    "audio-input-microphone-symbolic"
+                }
+                ItemKind::Artist => "audio-x-generic-symbolic",
+                ItemKind::Photo => "image-x-generic-symbolic",
+                _ => continue,
+            };
+            add(&section.title, icon, Destination::Section(section.clone()));
+        }
+        let first_own = destinations.borrow().len();
         add(
             &gettext("Playlists"),
             "view-list-symbolic",
@@ -166,20 +186,35 @@ impl SidebarBox {
                 Destination::Downloads,
             );
         }
-        for section in sections {
-            let icon = match section.kind {
-                ItemKind::Movie => "camera-video-symbolic",
-                ItemKind::Show => "video-display-symbolic",
-                ItemKind::Artist => "audio-x-generic-symbolic",
-                ItemKind::Photo => "image-x-generic-symbolic",
-                _ => continue,
-            };
-            add(&section.title, icon, Destination::Section(section.clone()));
-        }
-
-        imp.destinations.replace(destinations);
+        // The libraries of the server, then what the user keeps: each
+        // group under its name.
+        let groups = [
+            (first_library, first_own > first_library, gettext("Library")),
+            (first_own, true, gettext("Collection")),
+        ];
+        imp._section_list.set_header_func(move |row, _| {
+            let heading = groups
+                .iter()
+                .find(|(index, shown, _)| *shown && row.index() == *index as i32)
+                .map(|(_, _, name)| {
+                    gtk::Label::builder()
+                        .label(name)
+                        .xalign(0.0)
+                        .css_classes(["sidebar-heading"])
+                        .build()
+                });
+            row.set_header(heading.as_ref());
+        });
+        imp.sections.replace(sections.to_vec());
+        imp.destinations.replace(destinations.into_inner());
         self.set_player_visible(false);
         self.select_home();
+    }
+
+    /// The library with this key, when the server has it.
+    pub fn section(&self, key: girens_model::ItemId) -> Option<LibrarySection> {
+        let sections = self.imp().sections.borrow();
+        sections.iter().find(|section| section.key == key).cloned()
     }
 
     /// The list for when the server cannot be reached: only what works
@@ -187,6 +222,8 @@ impl SidebarBox {
     pub fn set_offline(&self) {
         let imp = self.imp();
         imp._section_list.remove_all();
+        imp._section_list
+            .set_header_func(|row, _| row.set_header(gtk::Widget::NONE));
         let rows = [
             (
                 gettext("Player"),
