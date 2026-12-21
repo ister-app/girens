@@ -106,6 +106,15 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                     onClick = { model.open(Page.Settings(SettingsPart.Downloads)) },
                 )
             }
+            if (model.photoConfig?.canUpload == true) {
+                HorizontalDivider()
+                SettingsLine(
+                    icon = { Icon(painterResource(R.drawable.ic_restore), null) },
+                    title = stringResource(R.string.photo_backup),
+                    about = stringResource(R.string.on).takeIf { nl.g4d.girens.PhotoBackup.isFor(model.account?.id) },
+                    onClick = { model.open(Page.Settings(SettingsPart.PhotoBackup)) },
+                )
+            }
             if (stage.server.canRemote) {
                 HorizontalDivider()
                 SettingsLine(
@@ -192,6 +201,7 @@ fun SettingsPart.title() = stringResource(
         SettingsPart.Language -> R.string.language_settings
         SettingsPart.Sharing -> R.string.sharing_settings
         SettingsPart.Downloads -> R.string.downloads
+        SettingsPart.PhotoBackup -> R.string.photo_backup
         SettingsPart.NowPlaying -> R.string.now_playing
         SettingsPart.Devices -> R.string.devices
         SettingsPart.About -> R.string.about

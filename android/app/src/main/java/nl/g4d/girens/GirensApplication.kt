@@ -82,5 +82,6 @@ class GirensApplication : Application() {
         SleepPrefs.start(this)
         Core.start(this)
         Playback.start(this)
+        PhotoBackup.start(this)
     }
 }

@@ -312,4 +312,24 @@
     <string name="ok">OK</string>
     <string name="books">Books</string>
     <string name="to_play">To play</string>
+    <string name="photo_backup">Photo backup</string>
+    <string name="on">On</string>
+    <string name="backup_intro">Sends the photos and videos of this device to your photos on this server: what is new when the app starts, and now and then by itself. The server takes no photo twice.</string>
+    <string name="backup_on">Back up the photos of this device</string>
+    <string name="backup_elsewhere">The backup now goes to another server. Switching it on here moves it.</string>
+    <string name="backup_wifi_only">Only over Wi-Fi</string>
+    <string name="backup_charging_only">Only while charging</string>
+    <string name="backup_charging_about">For the runs that start by themselves</string>
+    <string name="backup_running">Sending %1$d of %2$d</string>
+    <string name="backup_needs_permission">The backup may not see the photos of this device. Allow it in the settings of the app.</string>
+    <string name="backup_waits_for_wifi">Waiting for Wi-Fi</string>
+    <string name="backup_no_server">The server could not be reached</string>
+    <string name="backup_never">No run yet</string>
+    <string name="backup_complete">Everything is backed up</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%1$d photo still waits</item>
+        <item quantity="other">%1$d photos still wait</item>
+    </plurals>
+    <string name="backup_last_run">Last run %1$s</string>
+    <string name="backup_now">Back up now</string>
 </resources>

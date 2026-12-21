@@ -180,6 +180,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                             SettingsPart.Language -> LanguageSettings(model, padding)
                             SettingsPart.Sharing -> SharingSettingsScreen(model, padding)
                             SettingsPart.Downloads -> DownloadsScreen(model, padding)
+                            SettingsPart.PhotoBackup -> BackupSettings(model, padding)
                             SettingsPart.NowPlaying -> NowPlayingScreen(model, padding)
                             SettingsPart.Devices -> DevicesScreen(model, padding)
                             SettingsPart.About -> AboutScreen(model, padding)

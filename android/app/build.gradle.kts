@@ -63,6 +63,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.core:core-ktx:1.20.0")
+    // Runs the backup of photos when the app is not on screen.
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // The generated bindings call the core through JNA.
     implementation("net.java.dev.jna:jna:5.19.1@aar")

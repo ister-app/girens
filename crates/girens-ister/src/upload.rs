@@ -134,6 +134,25 @@ impl IsterServer {
         taken_ms: Option<i64>,
         album: Option<&str>,
     ) -> Result<Uploaded> {
+        self.upload_from(path, name, taken_ms, album, None).await
+    }
+
+    /// Like [`Self::upload_photo`], for the backup of this device: `asset`
+    /// is what the device knows the photo by, which the server keeps with
+    /// the name of this device, so that it can tell later what of the
+    /// device it has.
+    pub async fn backup_photo(&self, path: &Path, name: &str, taken_ms: Option<i64>, asset: &str) -> Result<Uploaded> {
+        self.upload_from(path, name, taken_ms, None, Some(asset)).await
+    }
+
+    async fn upload_from(
+        &self,
+        path: &Path,
+        name: &str,
+        taken_ms: Option<i64>,
+        album: Option<&str>,
+        asset: Option<&str>,
+    ) -> Result<Uploaded> {
         let node = self
             .photo_config()
             .await?
@@ -151,6 +170,10 @@ impl IsterServer {
         }
         if let Some(taken) = taken_ms {
             announced["takenAtEpochMs"] = json!(taken);
+        }
+        if let (Some(asset), Some(device)) = (asset, self.device_id()) {
+            announced["deviceId"] = json!(device);
+            announced["deviceAssetId"] = json!(asset);
         }
         let mut state = self
             .upload_call(&format!("{base}/files"), announced.to_string().into(), true)

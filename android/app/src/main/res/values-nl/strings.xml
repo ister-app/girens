@@ -311,4 +311,24 @@
     <string name="ok">OK</string>
     <string name="books">Boeken</string>
     <string name="to_play">Om af te spelen</string>
+    <string name="photo_backup">Back-up van foto\'s</string>
+    <string name="on">Aan</string>
+    <string name="backup_intro">Stuurt de foto\'s en video\'s van dit apparaat naar je foto\'s op deze server: wat nieuw is als de app start, en af en toe vanzelf. De server neemt geen foto twee keer aan.</string>
+    <string name="backup_on">Back-up maken van de foto\'s van dit apparaat</string>
+    <string name="backup_elsewhere">De back-up gaat nu naar een andere server. Hier aanzetten verplaatst hem.</string>
+    <string name="backup_wifi_only">Alleen via wifi</string>
+    <string name="backup_charging_only">Alleen tijdens het opladen</string>
+    <string name="backup_charging_about">Voor de keren dat hij vanzelf start</string>
+    <string name="backup_running">Bezig met %1$d van %2$d</string>
+    <string name="backup_needs_permission">De back-up mag de foto\'s van dit apparaat niet zien. Sta dat toe in de instellingen van de app.</string>
+    <string name="backup_waits_for_wifi">Wacht op wifi</string>
+    <string name="backup_no_server">De server was niet bereikbaar</string>
+    <string name="backup_never">Nog niet gedraaid</string>
+    <string name="backup_complete">Van alles is een back-up gemaakt</string>
+    <plurals name="backup_waiting">
+        <item quantity="one">%1$d foto wacht nog</item>
+        <item quantity="other">%1$d foto\'s wachten nog</item>
+    </plurals>
+    <string name="backup_last_run">Laatst gedraaid %1$s</string>
+    <string name="backup_now">Nu back-up maken</string>
 </resources>

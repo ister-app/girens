@@ -541,4 +541,25 @@ impl Bridge {
         })
         .await
     }
+
+    /// Sends a photo or video of this device to the photos of the user as
+    /// part of its backup: `asset` is what the device knows it by.
+    pub async fn backup_photo(
+        &self,
+        path: String,
+        name: String,
+        taken_ms: Option<i64>,
+        asset: String,
+    ) -> Result<PhotoUploaded, BridgeError> {
+        self.photos(move |server| async move {
+            let uploaded = server
+                .backup_photo(std::path::Path::new(&path), &name, taken_ms, &asset)
+                .await?;
+            Ok(match uploaded {
+                girens_ister::upload::Uploaded::Added => PhotoUploaded::Added,
+                girens_ister::upload::Uploaded::Duplicate => PhotoUploaded::Duplicate,
+            })
+        })
+        .await
+    }
 }

@@ -86,7 +86,7 @@ data class Reading(val book: BookInfo, val file: BookFile)
 
 data class PhotoViewer(val photos: List<Photo>, val index: Int, val album: PhotoAlbum? = null)
 
-enum class SettingsPart { Playback, Sleep, Language, Sharing, Downloads, NowPlaying, Devices, About, Server, Users, Activity }
+enum class SettingsPart { Playback, Sleep, Language, Sharing, Downloads, PhotoBackup, NowPlaying, Devices, About, Server, Users, Activity }
 
 /** What plays, as the pages show it. */
 data class Playing(
