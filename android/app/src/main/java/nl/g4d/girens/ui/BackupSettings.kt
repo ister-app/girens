@@ -141,7 +141,7 @@ fun BackupSettings(model: AppModel, padding: PaddingValues) {
 
 /** A line of the settings with a switch at its end. */
 @Composable
-private fun SwitchLine(title: String, about: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchLine(title: String, about: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

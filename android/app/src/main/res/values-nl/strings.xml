@@ -345,4 +345,11 @@
     <string name="artwork_automatic">De server laten kiezen</string>
     <string name="artwork_chosen">Gekozen</string>
     <string name="artwork_on_server">Op de server</string>
+    <string name="download_wifi_only">Alleen via wifi</string>
+    <string name="download_wifi_only_about">Downloads die vanzelf starten wachten daarop</string>
+    <string name="download_smaller">Kleinere kopieën</string>
+    <string name="download_smaller_about">Wat je vanaf nu bewaart zet de server om zodat het minder ruimte inneemt</string>
+    <string name="download_waits_for_wifi">De download wacht op wifi</string>
+    <string name="remove_all_downloads">Alles verwijderen</string>
+    <string name="remove_all_downloads_about">Er wordt niets meer op dit apparaat bewaard. De kopieën worden verwijderd.</string>
 </resources>

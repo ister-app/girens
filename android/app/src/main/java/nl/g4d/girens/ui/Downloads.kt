@@ -19,6 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import nl.g4d.girens.DownloadPrefs
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -59,14 +63,47 @@ fun DownloadsScreen(model: AppModel, padding: PaddingValues) {
     }
     val books = remember(model.downloadsVersion) { Core.bridge.keptBooks() }
     val shown = kept ?: return
-    if (shown.chosen.isEmpty() && shown.copies.isEmpty() && books.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.nothing_kept), textAlign = TextAlign.Center)
+    val nothing = shown.chosen.isEmpty() && shown.copies.isEmpty() && books.isEmpty()
+    var wifi by remember { mutableStateOf(DownloadPrefs.wifiOnly) }
+    var smaller by remember { mutableStateOf(DownloadPrefs.smaller) }
+    var clears by remember { mutableStateOf(false) }
+    if (clears) {
+        ConfirmDialog(
+            stringResource(R.string.remove_all_downloads),
+            stringResource(R.string.remove_all_downloads_about),
+            stringResource(R.string.remove),
+            onClose = { clears = false },
+        ) {
+            clears = false
+            model.keepNothing()
         }
-        return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-        item(key = "state") {
+        item(key = "settings") {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                SettingsGroup {
+                    SwitchLine(stringResource(R.string.download_wifi_only), stringResource(R.string.download_wifi_only_about), wifi) {
+                        wifi = it
+                        DownloadPrefs.wifiOnly = it
+                    }
+                    HorizontalDivider()
+                    SwitchLine(stringResource(R.string.download_smaller), stringResource(R.string.download_smaller_about), smaller) {
+                        smaller = it
+                        DownloadPrefs.smaller = it
+                    }
+                }
+            }
+        }
+        if (nothing) {
+            item(key = "nothing") {
+                Text(
+                    stringResource(R.string.nothing_kept),
+                    Modifier.fillMaxWidth().padding(32.dp),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        if (!nothing) item(key = "state") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (model.downloading) {
                     Text(stringResource(R.string.downloading), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -74,6 +111,7 @@ fun DownloadsScreen(model: AppModel, padding: PaddingValues) {
                         Text(stringResource(R.string.cancel))
                     }
                 } else {
+                    TextButton(onClick = { clears = true }) { Text(stringResource(R.string.remove_all_downloads)) }
                     Box(Modifier.weight(1f))
                     TextButton(onClick = { model.act { Core.bridge.runDownloads() } }) {
                         Text(stringResource(R.string.download_now))

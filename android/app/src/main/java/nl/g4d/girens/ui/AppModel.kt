@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import nl.g4d.girens.Core
+import nl.g4d.girens.DownloadPrefs
 import nl.g4d.girens.R
 import nl.g4d.girens.SleepPrefs
 import nl.g4d.girens.core.Account
@@ -332,15 +333,31 @@ class AppModel : ViewModel() {
         }
     }
 
+    /** Keeps nothing on this device any more: no item and no book. */
+    fun keepNothing() {
+        act {
+            bridge.cancelDownloads()
+            for (entry in bridge.kept()) bridge.stopKeeping(entry.id)
+            for (book in bridge.keptBooks()) bridge.forgetBook(book.fileId)
+            bridge.runDownloads()
+            downloadsVersion++
+        }
+    }
+
     /** Keeps an item on this device, or no longer. */
     fun keep(item: Item, keep: Boolean) {
         act {
             if (keep) {
-                bridge.keep(Kept(item.id, converted = false, onlyUnwatched = false, maxItems = null))
+                bridge.keep(Kept(item.id, converted = DownloadPrefs.smaller, onlyUnwatched = false, maxItems = null))
             } else {
                 bridge.stopKeeping(item.id)
             }
-            bridge.runDownloads()
+            // Taking away needs no network; fetching may have to wait for one.
+            if (!keep || DownloadPrefs.mayRun()) {
+                bridge.runDownloads()
+            } else {
+                messages.tryEmit(SleepPrefs.text(R.string.download_waits_for_wifi))
+            }
             downloadsVersion++
         }
     }

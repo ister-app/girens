@@ -80,6 +80,7 @@ class GirensApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         SleepPrefs.start(this)
+        DownloadPrefs.start(this)
         Core.start(this)
         Playback.start(this)
         PhotoBackup.start(this)

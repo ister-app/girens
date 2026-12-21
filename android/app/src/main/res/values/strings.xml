@@ -346,4 +346,11 @@
     <string name="artwork_automatic">Let the server choose</string>
     <string name="artwork_chosen">Chosen</string>
     <string name="artwork_on_server">On the server</string>
+    <string name="download_wifi_only">Only over Wi-Fi</string>
+    <string name="download_wifi_only_about">Downloads that start by themselves wait for it</string>
+    <string name="download_smaller">Smaller copies</string>
+    <string name="download_smaller_about">What you keep from now on is converted by the server to take less room</string>
+    <string name="download_waits_for_wifi">The download waits for Wi-Fi</string>
+    <string name="remove_all_downloads">Remove everything</string>
+    <string name="remove_all_downloads_about">Nothing is kept on this device any more. The copies are removed.</string>
 </resources>
