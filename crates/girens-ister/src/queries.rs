@@ -913,7 +913,30 @@ pub const MOVE_PLAYLIST_ITEM: &str = document!(
      movePlaylistItem(playlistId: $playlist, playlistItemId: $entry, afterPlaylistItemId: $after) { id } }"
 );
 
+pub const IMAGE_CANDIDATES: &str = document!(
+    "query ImageCandidates($target: ImageTargetInput!, $type: ImageType!) { \
+     imageCandidates(target: $target, type: $type) { \
+     current { id selected sourceUri language directory { servingNode { url } } } \
+     remote { previewUrl sourceUri width height language } } }"
+);
+
+pub const SELECT_IMAGE: &str = document!("mutation SelectImage($id: ID!) { selectImage(imageId: $id) { id } }");
+
+pub const SELECT_REMOTE_IMAGE: &str = document!(
+    "mutation SelectRemoteImage($target: ImageTargetInput!, $type: ImageType!, $source: String!) { \
+     selectRemoteImage(target: $target, type: $type, sourceUri: $source) { id } }"
+);
+
+pub const CLEAR_SELECTED_IMAGE: &str = document!(
+    "mutation ClearSelectedImage($target: ImageTargetInput!, $type: ImageType!) { \
+     clearSelectedImage(target: $target, type: $type) }"
+);
+
 pub const ALL: &[&str] = &[
+    IMAGE_CANDIDATES,
+    SELECT_IMAGE,
+    SELECT_REMOTE_IMAGE,
+    CLEAR_SELECTED_IMAGE,
     PLAYLIST_BRIEF,
     UPDATE_PLAYLIST,
     MOVE_PLAYLIST_ITEM,

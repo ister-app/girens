@@ -6,6 +6,7 @@
 
 pub mod account;
 pub mod admin;
+pub mod artwork;
 pub mod auth;
 pub mod books;
 pub mod download;

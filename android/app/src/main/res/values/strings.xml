@@ -339,4 +339,11 @@
     <string name="session_sharing_people">These people</string>
     <string name="add_to_session">Add to what plays elsewhere</string>
     <string name="added_to_session">Added to its queue</string>
+    <string name="choose_artwork">Choose artwork</string>
+    <string name="artwork_cover">Cover</string>
+    <string name="artwork_background">Background</string>
+    <string name="artwork_none">There are no pictures to choose from</string>
+    <string name="artwork_automatic">Let the server choose</string>
+    <string name="artwork_chosen">Chosen</string>
+    <string name="artwork_on_server">On the server</string>
 </resources>

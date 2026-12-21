@@ -178,7 +178,7 @@ fun AddPodcastSheet(model: AppModel, onClose: () -> Unit) {
 
 /** A small picture from the web, as the directory of podcasts names them. */
 @Composable
-private fun WebPicture(url: String?, modifier: Modifier = Modifier) {
+fun WebPicture(url: String?, modifier: Modifier = Modifier) {
     val picture by produceState<ImageBitmap?>(null, url) {
         value = if (url == null || !url.startsWith("https://")) null else withContext(Dispatchers.IO) {
             runCatching {

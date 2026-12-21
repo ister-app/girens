@@ -257,6 +257,9 @@ class AppModel : ViewModel() {
     /** The item a session is being chosen for, to add it to its queue. */
     var addsToSession: Item? by mutableStateOf(null)
 
+    /** The item whose cover or background is being chosen. */
+    var choosesArtwork: Item? by mutableStateOf(null)
+
     /** The item whose times it was played are shown. */
     var showsHistory: Item? by mutableStateOf(null)
 

@@ -1,0 +1,163 @@
+//! The pictures of an item, for who runs the server to choose between:
+//! the ones the server has and the ones the source of its descriptions
+//! offers besides. One of a kind is the one that shows.
+
+use girens_model::{Error, ItemId, Result};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::map::{self, Kind};
+use crate::queries;
+use crate::server::IsterServer;
+
+/// A picture that could be the cover or the background of an item.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Candidate {
+    /// What to choose it by, see [`IsterServer::choose_artwork`].
+    pub key: String,
+    /// Where it is: on the server, as the pictures of an item are named
+    /// (see [`IsterServer::image_url`]), or a small version on the web.
+    pub url: String,
+    /// Whether the server has it already.
+    pub stored: bool,
+    /// Whether who runs the server chose it.
+    pub selected: bool,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// The language of what is written on it, ISO 639-3.
+    pub language: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Stored {
+    id: String,
+    #[serde(default)]
+    selected: bool,
+    source_uri: Option<String>,
+    language: Option<String>,
+    directory: crate::wire::Directory,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Offered {
+    preview_url: String,
+    source_uri: String,
+    width: Option<u32>,
+    height: Option<u32>,
+    language: Option<String>,
+}
+
+fn kind_of(background: bool) -> &'static str {
+    if background {
+        "BACKGROUND"
+    } else {
+        "COVER"
+    }
+}
+
+/// The item as the artwork calls name it; none for what has no artwork
+/// to choose.
+fn target(item: ItemId) -> Result<Value> {
+    let (kind, uuid) = map::split(item).ok_or(Error::NotFound(item))?;
+    let name = match kind {
+        Kind::Movie => "movieId",
+        Kind::Show => "showId",
+        Kind::Episode => "episodeId",
+        Kind::Album => "albumId",
+        Kind::Artist => "personId",
+        Kind::Book => "bookId",
+        Kind::Podcast => "podcastId",
+        _ => return Err(Error::NotFound(item)),
+    };
+    Ok(json!({ name: uuid }))
+}
+
+impl IsterServer {
+    /// Whether the artwork of an item of this kind can be chosen.
+    pub fn has_artwork(item: ItemId) -> bool {
+        target(item).is_ok()
+    }
+
+    /// The pictures there are for the cover or the background of an item:
+    /// first the ones the server has, then what is offered besides.
+    pub async fn artwork(&self, item: ItemId, background: bool) -> Result<Vec<Candidate>> {
+        #[derive(Deserialize)]
+        struct Candidates {
+            current: Vec<Stored>,
+            remote: Vec<Offered>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            image_candidates: Candidates,
+        }
+        let variables = json!({ "target": target(item)?, "type": kind_of(background) });
+        let answer: Answer = self.query(queries::IMAGE_CANDIDATES, variables).await?;
+        let found = answer.image_candidates;
+        let known: Vec<String> = found.current.iter().filter_map(|image| image.source_uri.clone()).collect();
+        let stored = found.current.into_iter().map(|image| Candidate {
+            url: format!(
+                "{}/images/{}/download",
+                image.directory.serving_node.url.trim_end_matches('/'),
+                image.id
+            ),
+            key: format!("image:{}", image.id),
+            stored: true,
+            selected: image.selected,
+            width: None,
+            height: None,
+            language: image.language,
+        });
+        // What the server has already is listed once, as its own.
+        let offered = found
+            .remote
+            .into_iter()
+            .filter(|image| !known.contains(&image.source_uri))
+            .map(|image| Candidate {
+                key: format!("remote:{}", image.source_uri),
+                url: image.preview_url,
+                stored: false,
+                selected: false,
+                width: image.width,
+                height: image.height,
+                language: image.language,
+            });
+        Ok(stored.chain(offered).collect())
+    }
+
+    /// Has the picture with this [`Candidate::key`] show for the item;
+    /// one the server does not have yet is fetched first.
+    pub async fn choose_artwork(&self, item: ItemId, background: bool, key: &str) -> Result<()> {
+        let _: Value = match key.split_once(':') {
+            Some(("image", id)) => self.query(queries::SELECT_IMAGE, json!({ "id": id })).await?,
+            Some(("remote", source)) => {
+                let variables = json!({ "target": target(item)?, "type": kind_of(background), "source": source });
+                self.query(queries::SELECT_REMOTE_IMAGE, variables).await?
+            }
+            _ => return Err(Error::NotFound(item)),
+        };
+        Ok(())
+    }
+
+    /// Leaves the choice to the server again.
+    pub async fn reset_artwork(&self, item: ItemId, background: bool) -> Result<()> {
+        let variables = json!({ "target": target(item)?, "type": kind_of(background) });
+        let _: Value = self.query(queries::CLEAR_SELECTED_IMAGE, variables).await?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_is_named_by_its_kind() {
+        assert_eq!(target(map::id(Kind::Movie, "m1")).unwrap(), json!({ "movieId": "m1" }));
+        assert_eq!(target(map::id(Kind::Artist, "p1")).unwrap(), json!({ "personId": "p1" }));
+        assert!(target(map::id(Kind::Track, "t1")).is_err());
+        assert!(!IsterServer::has_artwork(map::id(Kind::Playlist, "x")));
+    }
+}

@@ -139,6 +139,69 @@ impl Bridge {
     }
 }
 
+/// A picture that could be the cover or the background of an item.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ArtworkChoice {
+    /// What to choose it by.
+    pub key: String,
+    /// Where it is: one the server has is named as the cover of an item
+    /// is, to fetch as such; another is an address on the web.
+    pub url: String,
+    /// Whether the server has it already.
+    pub stored: bool,
+    /// Whether who runs the server chose it.
+    pub selected: bool,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub language: Option<String>,
+}
+
+#[uniffi::export]
+impl Bridge {
+    /// Whether the artwork of this item can be chosen, by who runs an
+    /// Ister server.
+    pub fn has_artwork(&self, item: String) -> bool {
+        IsterServer::has_artwork(girens_model::ItemId::new(&item))
+    }
+
+    /// The pictures there are for the cover, or the background, of an item.
+    pub async fn artwork(&self, item: String, background: bool) -> Result<Vec<ArtworkChoice>, BridgeError> {
+        self.ister(move |server| async move {
+            Ok(server
+                .artwork(girens_model::ItemId::new(&item), background)
+                .await?
+                .into_iter()
+                .map(|one| ArtworkChoice {
+                    key: one.key,
+                    url: one.url,
+                    stored: one.stored,
+                    selected: one.selected,
+                    width: one.width,
+                    height: one.height,
+                    language: one.language,
+                })
+                .collect())
+        })
+        .await
+    }
+
+    /// Has the picture with this key show for the item.
+    pub async fn choose_artwork(&self, item: String, background: bool, key: String) -> Result<(), BridgeError> {
+        self.ister(move |server| async move {
+            server
+                .choose_artwork(girens_model::ItemId::new(&item), background, &key)
+                .await
+        })
+        .await
+    }
+
+    /// Leaves the choice of the picture to the server again.
+    pub async fn reset_artwork(&self, item: String, background: bool) -> Result<(), BridgeError> {
+        self.ister(move |server| async move { server.reset_artwork(girens_model::ItemId::new(&item), background).await })
+            .await
+    }
+}
+
 /// A podcast the directory knows, to follow by its feed.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FoundPodcast {

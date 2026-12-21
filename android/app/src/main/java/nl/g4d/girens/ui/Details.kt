@@ -67,6 +67,7 @@ import nl.g4d.girens.Core
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.filled.Add
 import nl.g4d.girens.R
+import nl.g4d.girens.core.AccountKind
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.CastMember
 import nl.g4d.girens.core.Item
@@ -195,7 +196,7 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
     // Who runs the server may have it stop following a podcast.
     var unfollows by remember { mutableStateOf(false) }
     val admin by produceState(false, item.id) {
-        value = item.id.startsWith("podcast-") && try {
+        value = model.account?.kind == AccountKind.ISTER && try {
             Core.bridge.isAdmin()
         } catch (err: BridgeException) {
             false
@@ -288,6 +289,12 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.play_history)) },
                         onClick = { menu = false; model.showsHistory = item },
+                    )
+                }
+                if (admin && Core.bridge.hasArtwork(item.id)) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.choose_artwork)) },
+                        onClick = { menu = false; model.choosesArtwork = item },
                     )
                 }
                 if (admin && item.id.startsWith("podcast-")) {
