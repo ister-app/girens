@@ -14,6 +14,7 @@ uniffi::setup_scaffolding!();
 mod error;
 pub mod host;
 mod library;
+mod player;
 mod session;
 mod types;
 
@@ -30,15 +31,24 @@ use girens_core::task::{self, MainHandle};
 
 pub use error::{BridgeError, HostError};
 pub use host::{Config, Device, KeyStore, SettingsStore};
+pub use player::{
+    Chapter, PlayerEvent, PlayerState, Skippable, Start, Stream, SubtitlePicture,
+    SubtitlePictures, Version,
+};
 pub use types::*;
 
 /// Something that happened without being asked for.
+// An event lives for one call, and its shape is what other languages see:
+// a box around the large ones would only be in the way.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum Event {
     /// A sentence to show the user, in the language of the user.
     Message { text: String },
     /// Something failed; time to check whether the server is still there.
     Failure,
+    /// The player reports something.
+    Player { event: PlayerEvent },
 }
 
 /// Who hears what happens. Called from the thread of the core: hand what
@@ -53,6 +63,7 @@ pub trait Listener: Send + Sync {
 #[derive(Default)]
 struct State {
     settings: Option<Rc<host::StoredSettings>>,
+    player: Option<girens_core::player::Player>,
     /// The servers plex.tv listed last, with their tokens.
     servers: Vec<girens_plex::myplex::Resource>,
     plex_login: Option<girens_plex::myplex::BrowserSignIn>,
@@ -127,7 +138,11 @@ impl Bridge {
                             text: text.to_owned(),
                         });
                     });
-                    girens_core::notify::connect_failure(move || listener.event(Event::Failure));
+                    girens_core::notify::connect_failure({
+                        let listener = listener.clone();
+                        move || listener.event(Event::Failure)
+                    });
+                    player::start(listener);
                     let _ = ready.send(task::main_handle());
                     // The thread lives as long as the process.
                     std::future::pending::<()>().await;

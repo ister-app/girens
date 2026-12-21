@@ -834,6 +834,7 @@ dependencies = [
  "girens-core",
  "girens-model",
  "girens-plex",
+ "libmpv2",
  "log",
  "pkg-config",
  "tokio",
