@@ -81,7 +81,7 @@ import nl.g4d.girens.core.Stream
 
 /** Where mpv draws the video. */
 @Composable
-private fun VideoSurface(modifier: Modifier = Modifier) {
+fun VideoSurface(modifier: Modifier = Modifier) {
     AndroidView(
         factory = { context ->
             SurfaceView(context).apply {
@@ -190,74 +190,6 @@ fun PlayerScreen(model: AppModel, playing: Playing) {
         onDispose { view.keepScreenOn = false }
     }
     if (video) VideoPlayer(model, playing) else SoundPlayer(model, playing)
-}
-
-@Composable
-private fun VideoPlayer(model: AppModel, playing: Playing) {
-    var controls by remember { mutableStateOf(true) }
-    var streams by remember { mutableStateOf(false) }
-    var sleeps by remember { mutableStateOf(false) }
-    // The controls leave by themselves while it plays.
-    LaunchedEffect(controls, playing.paused, playing.loading, streams) {
-        if (controls && !playing.paused && !playing.loading && !streams) {
-            delay(4000)
-            controls = false
-        }
-    }
-    Immersive(hidden = !controls)
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .clickable(remember { MutableInteractionSource() }, indication = null) { controls = !controls },
-    ) {
-        VideoSurface(Modifier.fillMaxSize())
-        // The picture of the item stays until the video has one of its own.
-        if (playing.loading) Cover(playing.item, Modifier.fillMaxSize(), art = playing.item.kind == Kind.MOVIE)
-        SubtitleOverlay(model.subtitles)
-        if (playing.loading && !controls) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
-        }
-        playing.skippable?.let { part ->
-            FilledTonalButton(
-                onClick = { model.act { Core.bridge.skipPart() } },
-                Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end = 24.dp, bottom = if (controls) 120.dp else 24.dp),
-            ) {
-                Text(stringResource(if (part == Skippable.INTRO) R.string.skip_intro else R.string.skip_credits))
-            }
-        }
-        AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
-            CompositionLocalProvider(LocalContentColor provides Color.White) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).safeDrawingPadding()) {
-                    Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = model::stop) { Icon(Icons.Default.Close, stringResource(R.string.stop)) }
-                        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                            Text(playing.item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                            playing.item.subtitle()?.let {
-                                Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        IconButton(onClick = { sleeps = true }) {
-                            Icon(
-                                painterResource(R.drawable.ic_sleep),
-                                stringResource(R.string.sleep_timer),
-                                tint = if (model.sleepAt != null) MaterialTheme.colorScheme.primaryContainer else Color.White,
-                            )
-                        }
-                        IconButton(onClick = { streams = true }) {
-                            Icon(painterResource(R.drawable.ic_subtitles), stringResource(R.string.options))
-                        }
-                    }
-                    Box(Modifier.align(Alignment.Center)) { Transport(model, playing, video = true) }
-                    Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        Timeline(model, playing)
-                    }
-                }
-            }
-        }
-    }
-    if (streams) StreamsDialog(model) { streams = false }
-    if (sleeps) SleepDialog(model) { sleeps = false }
 }
 
 /**
@@ -415,59 +347,6 @@ fun MiniPlayer(model: AppModel, playing: Playing, lowest: Boolean) {
             }
         }
     }
-}
-
-/** The audio and subtitle streams of what plays, to choose from. */
-@Composable
-private fun StreamsDialog(model: AppModel, onClose: () -> Unit) {
-    val state = model.player
-    val audio: List<Stream> = state?.audioStreams.orEmpty()
-    val subtitles: List<Stream> = state?.subtitleStreams.orEmpty()
-    AlertDialog(
-        onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (audio.size > 1) {
-                    Text(stringResource(R.string.audio), style = MaterialTheme.typography.titleSmall)
-                    for (stream in audio) {
-                        Choice(stream.title, stream.selected) { model.act { Core.bridge.setAudioStream(stream.id) } }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-                Text(stringResource(R.string.subtitles), style = MaterialTheme.typography.titleSmall)
-                Choice(stringResource(R.string.none), subtitles.none { it.selected }) {
-                    model.act { Core.bridge.setSubtitleStream(null) }
-                }
-                for (stream in subtitles) {
-                    Choice(stream.title, stream.selected) { model.act { Core.bridge.setSubtitleStream(stream.id) } }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.speed), style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (speed in SPEEDS) {
-                        FilterChip(
-                            selected = model.speed == speed,
-                            onClick = { model.act { Core.bridge.setSpeed(speed) } },
-                            label = { Text(if (speed == 1.0) stringResource(R.string.normal_speed) else speedName(speed)) },
-                        )
-                    }
-                }
-                if (state?.chapters.orEmpty().size > 1) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(stringResource(R.string.chapters), style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { model.act { Core.bridge.seekChapter(-1) } }) {
-                            Text(stringResource(R.string.previous_chapter))
-                        }
-                        TextButton(onClick = { model.act { Core.bridge.seekChapter(1) } }) {
-                            Text(stringResource(R.string.next_chapter))
-                        }
-                    }
-                }
-            }
-        },
-    )
 }
 
 /** Asks where to start something that was partly watched. */

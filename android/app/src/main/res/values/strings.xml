@@ -142,4 +142,10 @@
     <string name="watching_along">%1$d watching along</string>
     <string name="about">About</string>
     <string name="no_remote">This server cannot show what plays elsewhere.</string>
+    <string name="next_episode">Next episode</string>
+    <string name="fill_screen">Fill the screen</string>
+    <string name="fit_screen">Show the whole picture</string>
+    <string name="collapse">Make smaller</string>
+    <string name="following_now">Watching along</string>
+    <string name="brightness">Brightness</string>
 </resources>

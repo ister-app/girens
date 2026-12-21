@@ -886,6 +886,12 @@ impl Player {
         }
     }
 
+    /// Has the picture fill the screen, losing what does not fit, instead of
+    /// showing all of it between bars.
+    pub fn set_fill(&self, fill: bool) {
+        self.inner.set_mpv("panscan", if fill { 1.0 } else { 0.0 });
+    }
+
     /// Whether the sound goes to the receiver as it is, see
     /// [`Event::PassedThrough`].
     pub fn sound_passed_through(&self) -> bool {

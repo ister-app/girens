@@ -407,6 +407,12 @@ impl Bridge {
         self.player(move |player| player.set_speed(speed)).await
     }
 
+    /// Has the picture fill the screen, losing what does not fit, instead of
+    /// showing all of it between bars.
+    pub async fn set_video_fill(&self, fill: bool) -> Result<(), BridgeError> {
+        self.player(move |player| player.set_fill(fill)).await
+    }
+
     pub async fn set_muted(&self, muted: bool) -> Result<(), BridgeError> {
         self.player(move |player| player.set_muted(muted)).await
     }

@@ -141,4 +141,10 @@
     <string name="watching_along">%1$d kijken mee</string>
     <string name="about">Over</string>
     <string name="no_remote">Deze server kan niet tonen wat elders speelt.</string>
+    <string name="next_episode">Volgende aflevering</string>
+    <string name="fill_screen">Beeldvullend</string>
+    <string name="fit_screen">Hele beeld tonen</string>
+    <string name="collapse">Verkleinen</string>
+    <string name="following_now">Kijkt mee</string>
+    <string name="brightness">Helderheid</string>
 </resources>
