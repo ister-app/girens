@@ -418,7 +418,7 @@ impl IsterServer {
         }
     }
 
-    fn stream_token(&self) -> String {
+    pub(crate) fn stream_token(&self) -> String {
         self.inner
             .stream_token
             .read()

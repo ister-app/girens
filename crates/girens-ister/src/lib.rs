@@ -7,6 +7,7 @@
 pub mod auth;
 pub mod download;
 pub mod live;
+pub mod photos;
 mod map;
 mod queries;
 pub mod remote;

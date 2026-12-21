@@ -164,7 +164,7 @@ fun LibraryTopBar(model: AppModel) {
     TopAppBar(
         title = { Text(stringResource(R.string.library)) },
         actions = {
-            if (section == null) return@TopAppBar
+            if (section == null || model.inPhotos) return@TopAppBar
             IconButton(onClick = { model.searchIn(section) }) {
                 Icon(Icons.Default.Search, stringResource(R.string.search))
             }
@@ -236,11 +236,27 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
         ) {
             items(model.sections, key = { it.id }) { one ->
                 FilterChip(
-                    selected = one.id == section?.id,
-                    onClick = { model.librarySection = one },
+                    selected = one.id == section?.id && !model.inPhotos,
+                    onClick = {
+                        model.librarySection = one
+                        model.inPhotos = false
+                    },
                     label = { Text(one.title) },
                 )
             }
+            if (model.photoConfig?.available == true) {
+                item(key = "photos") {
+                    FilterChip(
+                        selected = model.inPhotos,
+                        onClick = { model.inPhotos = true },
+                        label = { Text(stringResource(R.string.photos)) },
+                    )
+                }
+            }
+        }
+        if (model.inPhotos) {
+            PhotosTab(model)
+            return@Column
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             for ((index, browsing) in listOf(false, true).withIndex()) {

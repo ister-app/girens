@@ -24,6 +24,11 @@ use crate::util::{id_file_name, id_from_file_name};
 const WIDTH: u32 = 200;
 const HEIGHT: u32 = 300;
 const MAX_DOWNLOADS: usize = 6;
+/// The folder, in that of a server, with the pictures of photos.
+const PHOTOS: &str = "photos";
+/// A picture of a photo is fetched again after this long: there are far
+/// more photos than covers, and most are looked at once.
+const PHOTO_KEPT: Duration = Duration::from_secs(45 * 24 * 60 * 60);
 /// The widths images are asked in when the interface names the size it
 /// paints them at: a few, so that a picture is fetched once for tiles that
 /// differ a little. They are the widths an Ister server keeps.
@@ -125,6 +130,13 @@ pub fn tidy(server: &Server) {
     runtime::spawn_blocking(move || {
         let keep = crate::sync::cover_keys_in(&dir);
         remove_unused(&dir, &keep, UNUSED_AFTER);
+        if let Ok(files) = std::fs::read_dir(dir.join(PHOTOS)) {
+            for file in files.flatten() {
+                if older_than(file.metadata().and_then(|file| file.modified()), PHOTO_KEPT) {
+                    let _ = std::fs::remove_file(file.path());
+                }
+            }
+        }
     });
 }
 
@@ -207,6 +219,25 @@ pub async fn fetch_sized(
     file: &Path,
 ) -> Result<(), String> {
     download(server.image_url(thumb, size.0, size.1), file).await
+}
+
+/// Where a picture of a photo is kept, or will be: in a folder of its own
+/// beside the covers. `picture` tells which of its pictures.
+pub fn photo_target(server: &Server, id: &str, picture: &str) -> PathBuf {
+    let safe = |text: &str| -> String {
+        text.chars()
+            .map(|letter| if letter.is_ascii_alphanumeric() || letter == '-' { letter } else { '_' })
+            .collect()
+    };
+    server
+        .cache_dir()
+        .join(PHOTOS)
+        .join(format!("{}@{}", safe(id), safe(picture)))
+}
+
+/// Makes sure what is at `url` is in `file`, downloading it when it is not.
+pub async fn fetch_url(url: String, file: &Path) -> Result<(), String> {
+    download(url, file).await
 }
 
 /// Makes sure the image `thumb` is in `file` (see [`target`]), downloading

@@ -656,7 +656,134 @@ pub const SET_SESSION_SHARING: &str = "mutation SetSessionSharing($queue: ID!, \
      $scope: RemoteControlScope, $users: [ID!]) { \
      setSessionSharing(playQueueId: $queue, controlScope: $scope, allowedUserIds: $users) }";
 
+macro_rules! photo {
+    () => {
+        "fragment PhotoF on Photo { id kind takenAt width height durationMs blurHash favorite \
+         nodeUrl mediaFileId hasPreview fileName trashedAt }"
+    };
+}
+macro_rules! photo_album {
+    () => {
+        "fragment PhotoAlbumF on PhotoAlbum { id name isOwner canContribute canManage photoCount \
+         owner { id name } cover { ...PhotoF } }"
+    };
+}
+
+/// Whether the server has photos, and what goes with them.
+pub const PHOTO_CONFIG: &str = document!(
+    "query PhotoConfig { photoConfig { available uploadNodeUrl placesEnabled trashRetentionDays } }"
+);
+
+/// How many photos each month holds, newest first.
+pub const PHOTO_BUCKETS: &str = document!(
+    "query PhotoBuckets($filter: PhotoFilterInput) { \
+     photoTimelineBuckets(filter: $filter) { month count } }"
+);
+
+/// The photos of one month.
+pub const PHOTO_TIMELINE: &str = document!(
+    "query PhotoTimeline($filter: PhotoFilterInput, $month: String!) { \
+     photoTimeline(filter: $filter, month: $month) { ...PhotoF } }",
+    photo
+);
+
+/// The newest photos, for a row.
+pub const RECENT_PHOTOS: &str = document!(
+    "query RecentPhotos($filter: PhotoFilterInput, $limit: Int) { \
+     recentPhotos(filter: $filter, limit: $limit) { ...PhotoF } }",
+    photo
+);
+
+/// All there is to tell about one photo.
+pub const PHOTO_DETAIL: &str = document!(
+    "query PhotoDetail($id: ID!) { photo(id: $id) { ...PhotoF \
+     takenAtOffsetMinutes folder sizeBytes mimeType make model lens fNumber exposureTime iso \
+     focalLength latitude longitude altitude canDelete \
+     place { id name state country } uploadedBy { id name } albums { id name } } }",
+    photo
+);
+
+pub const PHOTO_FOLDERS: &str = document!(
+    "query PhotoFolders($scope: PhotoScope) { \
+     photoFolders(scope: $scope) { directoryId path count cover { ...PhotoF } } }",
+    photo
+);
+
+pub const PHOTO_ALBUMS: &str = document!(
+    "query PhotoAlbums { photoAlbums { ...PhotoAlbumF } }",
+    photo_album,
+    photo
+);
+
+pub const PHOTO_PLACES: &str = document!(
+    "query PhotoPlaces($filter: PhotoFilterInput) { photoPlaces(filter: $filter) { count \
+     place { id name state country } cover { ...PhotoF } } }",
+    photo
+);
+
+pub const SET_PHOTO_FAVORITE: &str = document!(
+    "mutation SetPhotoFavorite($ids: [ID!]!, $favorite: Boolean!) { \
+     setPhotoFavorite(ids: $ids, favorite: $favorite) }"
+);
+
+pub const TRASH_PHOTOS: &str =
+    document!("mutation TrashPhotos($ids: [ID!]!) { trashPhotos(ids: $ids) }");
+
+pub const RESTORE_PHOTOS: &str =
+    document!("mutation RestorePhotos($ids: [ID!]!) { restorePhotos(ids: $ids) }");
+
+pub const PURGE_PHOTOS: &str =
+    document!("mutation PurgePhotos($ids: [ID!]) { purgePhotos(ids: $ids) }");
+
+pub const CREATE_PHOTO_ALBUM: &str = document!(
+    "mutation CreatePhotoAlbum($name: String!) { createPhotoAlbum(name: $name) { ...PhotoAlbumF } }",
+    photo_album,
+    photo
+);
+
+pub const RENAME_PHOTO_ALBUM: &str = document!(
+    "mutation RenamePhotoAlbum($id: ID!, $name: String!) { \
+     renamePhotoAlbum(id: $id, name: $name) { id } }"
+);
+
+pub const DELETE_PHOTO_ALBUM: &str =
+    document!("mutation DeletePhotoAlbum($id: ID!) { deletePhotoAlbum(id: $id) }");
+
+pub const SET_PHOTO_ALBUM_COVER: &str = document!(
+    "mutation SetPhotoAlbumCover($id: ID!, $photo: ID) { \
+     setPhotoAlbumCover(id: $id, photoId: $photo) { id } }"
+);
+
+pub const ADD_PHOTOS_TO_ALBUM: &str = document!(
+    "mutation AddPhotosToAlbum($album: ID!, $photos: [ID!]!) { \
+     addPhotosToAlbum(albumId: $album, photoIds: $photos) }"
+);
+
+pub const REMOVE_PHOTOS_FROM_ALBUM: &str = document!(
+    "mutation RemovePhotosFromAlbum($album: ID!, $photos: [ID!]!) { \
+     removePhotosFromAlbum(albumId: $album, photoIds: $photos) }"
+);
+
+
 pub const ALL: &[&str] = &[
+    PHOTO_CONFIG,
+    PHOTO_BUCKETS,
+    PHOTO_TIMELINE,
+    RECENT_PHOTOS,
+    PHOTO_DETAIL,
+    PHOTO_FOLDERS,
+    PHOTO_ALBUMS,
+    PHOTO_PLACES,
+    SET_PHOTO_FAVORITE,
+    TRASH_PHOTOS,
+    RESTORE_PHOTOS,
+    PURGE_PHOTOS,
+    CREATE_PHOTO_ALBUM,
+    RENAME_PHOTO_ALBUM,
+    DELETE_PHOTO_ALBUM,
+    SET_PHOTO_ALBUM_COVER,
+    ADD_PHOTOS_TO_ALBUM,
+    REMOVE_PHOTOS_FROM_ALBUM,
     ME,
     LIBRARIES,
     USER_SETTINGS,

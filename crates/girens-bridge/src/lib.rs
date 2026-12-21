@@ -17,6 +17,7 @@ mod downloads;
 mod error;
 pub mod host;
 mod library;
+mod photos;
 mod player;
 mod remote;
 mod session;
@@ -39,6 +40,10 @@ pub use host::{Config, Device, KeyStore, SettingsStore};
 pub use player::{
     Chapter, PlayerEvent, PlayerState, Skippable, Start, Stream, SubtitlePicture,
     SubtitlePictures, Version,
+};
+pub use photos::{
+    Photo, PhotoAlbum, PhotoConfig, PhotoFilter, PhotoFolder, PhotoInfo, PhotoKind, PhotoMonth,
+    PhotoPlace, PhotoScope,
 };
 pub use remote::{RemoteControl, RemoteDevice, RemoteSession, RemoteState};
 pub use types::*;

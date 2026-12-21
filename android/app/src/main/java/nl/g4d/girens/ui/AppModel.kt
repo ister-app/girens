@@ -24,6 +24,10 @@ import nl.g4d.girens.core.Event
 import nl.g4d.girens.core.Item
 import nl.g4d.girens.core.Kept
 import nl.g4d.girens.core.PlayerEvent
+import nl.g4d.girens.core.Photo
+import nl.g4d.girens.core.PhotoAlbum
+import nl.g4d.girens.core.PhotoConfig
+import nl.g4d.girens.core.PhotoFilter
 import nl.g4d.girens.core.PlayerState
 import nl.g4d.girens.core.RemoteState
 import nl.g4d.girens.core.Section
@@ -58,7 +62,12 @@ sealed interface Page {
     data class Settings(val part: SettingsPart) : Page
     /** What plays elsewhere, to control from here. */
     data class Remote(val session: String) : Page
+    /** Some of the photos: an album, a folder, a place, the favourites or the trash. */
+    data class Photos(val title: String, val filter: PhotoFilter, val album: PhotoAlbum? = null) : Page
 }
+
+/** The photos that are looked at one by one, and which of them shows. */
+data class PhotoViewer(val photos: List<Photo>, val index: Int, val album: PhotoAlbum? = null)
 
 enum class SettingsPart { Playback, Downloads, NowPlaying }
 
@@ -158,6 +167,28 @@ class AppModel : ViewModel() {
                 sleepAt = null
                 guarded { bridge.pause() }
             }
+        }
+    }
+
+    /** Whether the server has photos, and what goes with them. */
+    var photoConfig: PhotoConfig? by mutableStateOf(null)
+        private set
+
+    /** Whether the library tab shows the photos rather than a library. */
+    var inPhotos by mutableStateOf(false)
+
+    /** Counts up when photos were changed: marked, moved to the trash, put in an album. */
+    var photosVersion by mutableStateOf(0)
+        private set
+
+    /** The photos that fill the screen, when one was opened. */
+    var viewer: PhotoViewer? by mutableStateOf(null)
+
+    /** Changes photos and has whoever lists them ask again. */
+    fun changePhotos(work: suspend () -> Unit) {
+        act {
+            work()
+            photosVersion++
         }
     }
 
@@ -395,6 +426,13 @@ class AppModel : ViewModel() {
         homeVersion++
         refreshPlayer()
         refreshRemote()
+        inPhotos = false
+        viewer = null
+        photoConfig = try {
+            bridge.photoConfig()
+        } catch (err: BridgeException) {
+            null
+        }
         downloading = try {
             bridge.downloadsBusy()
         } catch (err: BridgeException) {
@@ -516,10 +554,14 @@ class AppModel : ViewModel() {
     }
 
     /** Whether there is something to go back to within the server. */
-    val canGoBack get() = playerOpen || pages.isNotEmpty() || tab != Tab.Home
+    val canGoBack get() = viewer != null || playerOpen || pages.isNotEmpty() || tab != Tab.Home
 
     /** One page back; `false` when the first page of Home is showing. */
     fun back(): Boolean {
+        if (viewer != null) {
+            viewer = null
+            return true
+        }
         if (playerOpen) {
             playerOpen = false
             return true

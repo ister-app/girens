@@ -40,29 +40,20 @@ private val pictures = object : LruCache<String, ImageBitmap>((Runtime.getRuntim
 }
 
 /** The file each picture was last found in, by what was asked: to show it at once the next time. */
-private val files = LruCache<String, String>(2000)
+private val files = LruCache<String, String>(4000)
 
-private fun asked(item: String, key: String, size: IntSize) = "$item|$key|${size.width}x${size.height}"
-
-/** The picture when it is in memory already: no frame without it then. */
-private fun remembered(item: String, key: String, size: IntSize): ImageBitmap? =
-    files.get(asked(item, key, size))?.let(pictures::get)
+private fun asked(key: String, size: IntSize) = "$key|${size.width}x${size.height}"
 
 /**
- * The picture `key` of `item` in a size that fits `size` pixels: the
- * server is asked for no more than is painted.
+ * Reads the picture in `file`, no larger than about twice `size`: a photo
+ * as the camera made it would not fit in memory many times.
  */
-private suspend fun picture(item: String, key: String, size: IntSize): ImageBitmap? {
-    val file = try {
-        Core.bridge.cover(item, key, size.width.toUInt(), size.height.toUInt())
-    } catch (err: BridgeException) {
-        null
-    } ?: return null
-    files.put(asked(item, key, size), file)
-    pictures.get(file)?.let { return it }
-    return withContext(Dispatchers.IO) {
-        BitmapFactory.decodeFile(file)?.asImageBitmap()?.also { pictures.put(file, it) }
-    }
+private fun decoded(file: String, size: IntSize): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file, bounds)
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= size.width * 2 && bounds.outHeight / (sample * 2) >= size.height * 2) sample *= 2
+    return BitmapFactory.decodeFile(file, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
 }
 
 /**
@@ -80,30 +71,62 @@ fun Cover(item: Item, modifier: Modifier = Modifier, art: Boolean = false) {
 
 /**
  * The picture `key` of whatever the server knows as `id`: an item, or
- * someone of its cast. `blur` is a BlurHash of it.
+ * someone of its cast. `blur` is a BlurHash of it. The server is asked for
+ * no more than is painted.
  */
 @Composable
 fun Picture(id: String, key: String?, modifier: Modifier = Modifier, blur: String? = null) {
+    FetchedPicture(key?.let { "$id|$it" }, blur, modifier) { size ->
+        Core.bridge.cover(id, key!!, size.width.toUInt(), size.height.toUInt())
+    }
+}
+
+/**
+ * A picture the core fetches into a file: `fetch` gives the file for the
+ * size it is painted at. `key` names the picture (nothing shows without
+ * one); `blur` is a BlurHash of it, shown until the picture is there.
+ */
+@Composable
+fun FetchedPicture(
+    key: String?,
+    blur: String?,
+    modifier: Modifier = Modifier,
+    scale: ContentScale = ContentScale.Crop,
+    plain: Boolean = false,
+    fetch: suspend (IntSize) -> String?,
+) {
     // How large the picture is painted: known after the first layout.
     var size by remember { mutableStateOf(IntSize.Zero) }
-    var bitmap by remember(id, key) { mutableStateOf<ImageBitmap?>(null) }
+    var bitmap by remember(key) { mutableStateOf<ImageBitmap?>(null) }
     // A picture that was in memory is there at once; one that had to be fetched fades in.
-    val shown = remember(id, key) { Animatable(0f) }
-    LaunchedEffect(id, key, size) {
+    val shown = remember(key) { Animatable(0f) }
+    LaunchedEffect(key, size) {
         if (key == null || size.width == 0 || size.height == 0) return@LaunchedEffect
-        val known = remembered(id, key, size)
+        val known = files.get(asked(key, size))?.let(pictures::get)
         if (known != null) {
             bitmap = known
             shown.snapTo(1f)
             return@LaunchedEffect
         }
-        val fetched = picture(id, key, size) ?: return@LaunchedEffect
+        val file = try {
+            fetch(size)
+        } catch (err: BridgeException) {
+            null
+        } ?: return@LaunchedEffect
+        files.put(asked(key, size), file)
+        val fetched = pictures.get(file)
+            ?: withContext(Dispatchers.IO) { decoded(file, size) }?.also { pictures.put(file, it) }
+            ?: return@LaunchedEffect
         val first = bitmap == null
         bitmap = fetched
         if (first) shown.animateTo(1f, tween(220)) else shown.snapTo(1f)
     }
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant).onSizeChanged { size = it }) {
-        if (blur != null && shown.value < 1f) {
+    Box(
+        modifier
+            .then(if (plain) Modifier else Modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+            .onSizeChanged { size = it },
+    ) {
+        if (blur != null && shown.value < 1f && !plain) {
             val colours = remember(blur) { blurred(blur) }
             if (colours != null) {
                 Image(
@@ -120,7 +143,7 @@ fun Picture(id: String, key: String?, modifier: Modifier = Modifier, blur: Strin
                 it,
                 contentDescription = null,
                 Modifier.fillMaxSize().graphicsLayer { alpha = shown.value },
-                contentScale = ContentScale.Crop,
+                contentScale = scale,
             )
         }
     }
