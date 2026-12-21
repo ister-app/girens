@@ -1,0 +1,279 @@
+//! What the bridge hands over: copies of what the core knows, in types
+//! every language has.
+
+use girens_model::model::{self, ItemKind};
+
+/// What an item is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Kind {
+    Movie,
+    Show,
+    Season,
+    Episode,
+    Artist,
+    Album,
+    Track,
+    Playlist,
+    Clip,
+    Photo,
+    Other,
+}
+
+impl From<ItemKind> for Kind {
+    fn from(kind: ItemKind) -> Self {
+        match kind {
+            ItemKind::Movie => Kind::Movie,
+            ItemKind::Show => Kind::Show,
+            ItemKind::Season => Kind::Season,
+            ItemKind::Episode => Kind::Episode,
+            ItemKind::Artist => Kind::Artist,
+            ItemKind::Album => Kind::Album,
+            ItemKind::Track => Kind::Track,
+            ItemKind::Playlist => Kind::Playlist,
+            ItemKind::Clip => Kind::Clip,
+            ItemKind::Photo => Kind::Photo,
+            ItemKind::Other => Kind::Other,
+        }
+    }
+}
+
+impl From<Kind> for ItemKind {
+    fn from(kind: Kind) -> Self {
+        match kind {
+            Kind::Movie => ItemKind::Movie,
+            Kind::Show => ItemKind::Show,
+            Kind::Season => ItemKind::Season,
+            Kind::Episode => ItemKind::Episode,
+            Kind::Artist => ItemKind::Artist,
+            Kind::Album => ItemKind::Album,
+            Kind::Track => ItemKind::Track,
+            Kind::Playlist => ItemKind::Playlist,
+            Kind::Clip => ItemKind::Clip,
+            Kind::Photo => ItemKind::Photo,
+            Kind::Other => ItemKind::Other,
+        }
+    }
+}
+
+/// A movie, show, season, episode, artist, album, track, playlist or clip.
+/// `kind` tells which fields are meaningful.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Item {
+    /// What the server calls the item; every call that is about an item
+    /// takes this.
+    pub id: String,
+    pub kind: Kind,
+    pub title: String,
+    pub summary: Option<String>,
+    pub year: Option<u32>,
+    /// The number of the episode, track or season.
+    pub index: Option<u32>,
+    /// The number of the season of an episode, or the disc of a track.
+    pub parent_index: Option<u32>,
+    pub duration_ms: Option<u64>,
+    /// Where to resume.
+    pub view_offset_ms: u64,
+    /// Played at least once, or for shows, seasons and albums: completely.
+    pub watched: bool,
+    /// 0–10; half of it are stars.
+    pub user_rating: Option<f32>,
+    /// `2020-01-02`.
+    pub originally_available_at: Option<String>,
+    /// The picture for a tile, to hand to `Bridge::cover`.
+    pub cover: Option<String>,
+    /// The picture for a background.
+    pub art: Option<String>,
+    pub parent_id: Option<String>,
+    pub parent_title: Option<String>,
+    pub grandparent_id: Option<String>,
+    pub grandparent_title: Option<String>,
+    /// How many playable items a show, season or album holds, and how many
+    /// of them were played.
+    pub leaf_count: Option<u32>,
+    pub viewed_leaf_count: Option<u32>,
+    pub child_count: Option<u32>,
+    /// `s01e02` for episodes.
+    pub season_episode: Option<String>,
+    pub genres: Vec<String>,
+    /// Whether the item itself can be played (as opposed to opened).
+    pub playable: bool,
+}
+
+impl From<&model::Item> for Item {
+    fn from(item: &model::Item) -> Self {
+        Self {
+            id: item.rating_key.to_string(),
+            kind: item.kind.into(),
+            title: item.title.clone(),
+            summary: item.summary.clone(),
+            year: item.year,
+            index: item.index,
+            parent_index: item.parent_index,
+            duration_ms: item.duration,
+            view_offset_ms: item.view_offset,
+            watched: item.is_watched(),
+            user_rating: item.user_rating,
+            originally_available_at: item.originally_available_at.clone(),
+            cover: item.cover().map(str::to_owned),
+            art: item.art.clone(),
+            parent_id: item.parent_rating_key.map(|id| id.to_string()),
+            parent_title: item.parent_title.clone(),
+            grandparent_id: item.grandparent_rating_key.map(|id| id.to_string()),
+            grandparent_title: item.grandparent_title.clone(),
+            leaf_count: item.leaf_count,
+            viewed_leaf_count: item.viewed_leaf_count,
+            child_count: item.child_count,
+            season_episode: item.season_episode(),
+            genres: item.genres.iter().map(|genre| genre.tag.clone()).collect(),
+            playable: item.kind.is_playable(),
+        }
+    }
+}
+
+pub(crate) fn items(items: &[model::Item]) -> Vec<Item> {
+    items.iter().map(Item::from).collect()
+}
+
+/// A part of a long list.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ItemPage {
+    pub items: Vec<Item>,
+    /// Position of the first item in the whole list.
+    pub offset: u32,
+    /// Size of the whole list.
+    pub total: u32,
+}
+
+impl From<girens_model::Page<model::Item>> for ItemPage {
+    fn from(page: girens_model::Page<model::Item>) -> Self {
+        Self {
+            items: items(&page.items),
+            offset: page.offset,
+            total: page.total,
+        }
+    }
+}
+
+/// A library of the server.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Section {
+    pub id: String,
+    pub title: String,
+    /// What it holds: movies, shows, artists or photos.
+    pub kind: Kind,
+}
+
+impl From<&model::LibrarySection> for Section {
+    fn from(section: &model::LibrarySection) -> Self {
+        Self {
+            id: section.key.to_string(),
+            title: section.title.clone(),
+            kind: section.kind.into(),
+        }
+    }
+}
+
+/// One way to sort a library.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Sort {
+    /// What to hand to `Bridge::section_items`, with `:desc` after it for
+    /// the other direction.
+    pub key: String,
+    pub title: String,
+    pub descending_by_default: bool,
+}
+
+impl From<&model::SortOption> for Sort {
+    fn from(sort: &model::SortOption) -> Self {
+        Self {
+            key: sort.key.clone(),
+            title: sort.title.clone(),
+            descending_by_default: sort.default_direction.as_deref() == Some("desc"),
+        }
+    }
+}
+
+/// How someone is signed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AccountKind {
+    /// At plex.tv.
+    Plex,
+    /// At a Plex server, by its address and a token.
+    Server,
+    /// At an Ister server.
+    Ister,
+}
+
+/// A profile of a Plex Home.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Profile {
+    pub id: String,
+    pub title: String,
+    /// Address of the avatar.
+    pub thumb: Option<String>,
+    /// Whether switching to it takes a PIN.
+    pub protected: bool,
+}
+
+impl From<&girens_core::store::Profile> for Profile {
+    fn from(profile: &girens_core::store::Profile) -> Self {
+        Self {
+            id: profile.uuid.clone(),
+            title: profile.title.clone(),
+            thumb: profile.thumb.clone(),
+            protected: profile.protected,
+        }
+    }
+}
+
+/// An account that is signed in on this device.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Account {
+    pub id: String,
+    pub kind: AccountKind,
+    pub name: String,
+    /// Address of the avatar.
+    pub thumb: Option<String>,
+    /// The profile in use, when the account has profiles.
+    pub profile_id: Option<String>,
+    /// Address of the server that was used last.
+    pub server_url: Option<String>,
+    /// Whether this is the account in use.
+    pub active: bool,
+}
+
+/// A server the account can use.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ServerChoice {
+    /// What to hand to `Bridge::connect_server`.
+    pub id: String,
+    pub name: String,
+    /// Whether it is the user's own, rather than shared by someone.
+    pub owned: bool,
+}
+
+/// The server that is connected.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ServerInfo {
+    /// The same for every user of the server, on every device.
+    pub id: String,
+    pub name: Option<String>,
+    /// Where it is, without what identifies the user.
+    pub host: String,
+    pub can_download: bool,
+    /// Whether what plays elsewhere can be seen and controlled.
+    pub can_remote: bool,
+    /// Whether the resolution to convert a video to can be chosen.
+    pub can_choose_resolution: bool,
+}
+
+/// A sign-in that waits for the user in the browser.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct BrowserLogin {
+    /// The page to open.
+    pub url: String,
+    /// For plex.tv: the code to type at `link_page` on another device, when
+    /// the browser is not on this one.
+    pub link_code: Option<String>,
+    pub link_page: Option<String>,
+}

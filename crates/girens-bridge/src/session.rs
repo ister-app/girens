@@ -1,0 +1,340 @@
+//! Who is signed in, and to which server.
+//!
+//! At start an application calls [`Bridge::prepare`], then
+//! [`Bridge::restore_account`] and [`Bridge::connect_stored_server`]; what
+//! these answer tells whether to show the library, a choice of servers or
+//! the page to sign in at.
+
+use girens_core::backend::Feature;
+use girens_core::session::Session;
+use girens_core::store;
+use girens_core::task;
+use girens_model::ItemId;
+
+use crate::types::{Account, AccountKind, BrowserLogin, Profile, ServerChoice, ServerInfo};
+use crate::{server, Bridge, BridgeError, STATE};
+
+fn account(stored: &store::Account, active: Option<&str>) -> Account {
+    Account {
+        id: stored.id.clone(),
+        kind: match stored.kind {
+            store::AccountKind::Plex => AccountKind::Plex,
+            store::AccountKind::Server => AccountKind::Server,
+            store::AccountKind::Ister => AccountKind::Ister,
+        },
+        name: stored.name.clone(),
+        thumb: stored.thumb.clone(),
+        profile_id: stored.profile.clone(),
+        server_url: stored.server.as_ref().map(|server| server.url.clone()),
+        active: active == Some(stored.id.as_str()),
+    }
+}
+
+/// What follows every connection: the copies of the user are looked up,
+/// what was watched without the server is told, and old covers go.
+fn after_connect() {
+    let session = Session::current();
+    let (Some(server), Some(user)) = (session.server(), session.user_key()) else {
+        return;
+    };
+    girens_core::covers::tidy(&server);
+    girens_core::sync::Sync::current().rescan(server.machine_identifier(), &user);
+    task::spawn_local(async move { girens_core::sync::push_progress(&server, &user).await });
+}
+
+#[uniffi::export]
+impl Bridge {
+    /// Hands over what earlier versions stored. Call it first, once.
+    pub async fn prepare(&self) -> Result<(), BridgeError> {
+        self.on_core(|| async {
+            Session::current().prepare().await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// The accounts that are signed in on this device.
+    pub async fn accounts(&self) -> Result<Vec<Account>, BridgeError> {
+        self.on_core(|| async {
+            let session = Session::current();
+            let active = session.account_id();
+            let accounts = session.accounts();
+            Ok(accounts
+                .iter()
+                .map(|stored| account(stored, active.as_deref()))
+                .collect())
+        })
+        .await
+    }
+
+    /// Signs in at plex.tv with what was kept of the last time, as the
+    /// profile that was active. `false`: the account in use is not one of
+    /// plex.tv, or there is none.
+    pub async fn restore_account(&self) -> Result<bool, BridgeError> {
+        self.on_core(|| async { Ok(Session::current().restore_account().await?) })
+            .await
+    }
+
+    /// Like [`Self::restore_account`], but as nobody yet: follow it with
+    /// [`Self::switch_profile`]. For when [`Self::asks_profile_at_start`].
+    pub async fn restore_account_to_choose(&self) -> Result<bool, BridgeError> {
+        self.on_core(|| async { Ok(Session::current().restore_account_to_choose().await?) })
+            .await
+    }
+
+    /// Whether to ask who is watching at start: the user wants that, and
+    /// there is more than one profile.
+    pub async fn asks_profile_at_start(&self) -> Result<bool, BridgeError> {
+        self.on_core(|| async { Ok(Session::current().asks_profile_at_start()) })
+            .await
+    }
+
+    /// Connects to the server the account in use used last. `false`: there
+    /// is none, or the active user has no token for it.
+    pub async fn connect_stored_server(&self) -> Result<bool, BridgeError> {
+        self.on_core(|| async {
+            let connected = Session::current().connect_stored_server().await?;
+            if connected {
+                after_connect();
+            }
+            Ok(connected)
+        })
+        .await
+    }
+
+    /// Signs in to a Plex server by its address and a token, and remembers
+    /// that as an account.
+    pub async fn connect_url(&self, url: String, token: String) -> Result<(), BridgeError> {
+        self.on_core(|| async {
+            Session::current().connect_url(url, token).await?;
+            after_connect();
+            Ok(())
+        })
+        .await
+    }
+
+    /// The servers the active profile can use; none without plex.tv.
+    pub async fn servers(&self) -> Result<Vec<ServerChoice>, BridgeError> {
+        self.on_core(|| async {
+            let servers = Session::current().servers().await?;
+            let choices = servers
+                .iter()
+                .map(|server| ServerChoice {
+                    id: server.client_identifier.clone(),
+                    name: server.name.clone(),
+                    owned: server.owned,
+                })
+                .collect();
+            STATE.with_borrow_mut(|state| state.servers = servers);
+            Ok(choices)
+        })
+        .await
+    }
+
+    /// Connects to one of [`Self::servers`].
+    pub async fn connect_server(&self, id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let known = STATE.with_borrow(|state| {
+                state
+                    .servers
+                    .iter()
+                    .find(|server| server.client_identifier == id)
+                    .cloned()
+            });
+            let Some(resource) = known else {
+                return Err(BridgeError::NotFound {
+                    message: format!("no server {id} was listed"),
+                });
+            };
+            Session::current().connect_resource(&resource).await?;
+            after_connect();
+            Ok(())
+        })
+        .await
+    }
+
+    /// The server that is connected, if any.
+    pub async fn server(&self) -> Result<Option<ServerInfo>, BridgeError> {
+        self.on_core(|| async {
+            Ok(Session::current().server().map(|server| ServerInfo {
+                id: server.machine_identifier().to_owned(),
+                name: server.friendly_name().map(str::to_owned),
+                host: server.host(),
+                can_download: server.supports(Feature::Downloads),
+                can_remote: server.supports(Feature::Remote),
+                can_choose_resolution: server.supports(Feature::TranscodeResolution),
+            }))
+        })
+        .await
+    }
+
+    /// Starts a sign-in at plex.tv through the browser. Open the page,
+    /// then ask [`Self::finish_plex_login`] every few seconds.
+    pub async fn start_plex_login(&self) -> Result<BrowserLogin, BridgeError> {
+        self.on_core(|| async {
+            let (url, sign_in) = Session::current().start_browser_login().await?;
+            let login = BrowserLogin {
+                url,
+                link_code: Some(sign_in.link_code().to_owned()),
+                link_page: Some(girens_plex::myplex::LINK_PAGE.to_owned()),
+            };
+            STATE.with_borrow_mut(|state| state.plex_login = Some(sign_in));
+            Ok(login)
+        })
+        .await
+    }
+
+    /// Whether the user has approved the sign-in at plex.tv by now; if so,
+    /// the account is signed in and in use.
+    pub async fn finish_plex_login(&self) -> Result<bool, BridgeError> {
+        self.on_core(|| async {
+            let Some(sign_in) = STATE.with_borrow(|state| state.plex_login.clone()) else {
+                return Err(BridgeError::NotConnected {
+                    message: "no sign-in at plex.tv was started".into(),
+                });
+            };
+            let signed_in = Session::current().finish_browser_login(&sign_in).await?;
+            if signed_in {
+                STATE.with_borrow_mut(|state| state.plex_login = None);
+            }
+            Ok(signed_in)
+        })
+        .await
+    }
+
+    /// The name of the Ister server at `address`, to tell the user what was
+    /// found there before signing in.
+    pub async fn find_ister(&self, address: String) -> Result<String, BridgeError> {
+        self.on_core(|| async { Ok(Session::current().find_ister(address).await?) })
+            .await
+    }
+
+    /// Prepares signing in to the Ister server at `address` in the browser.
+    /// Open the page and call [`Self::finish_ister_login`], which waits.
+    pub async fn start_ister_login(&self, address: String) -> Result<BrowserLogin, BridgeError> {
+        self.on_core(|| async {
+            let pending = Session::current().start_ister_login(address).await?;
+            let login = BrowserLogin {
+                url: pending.url.clone(),
+                link_code: None,
+                link_page: None,
+            };
+            STATE.with_borrow_mut(|state| state.ister_login = Some(pending));
+            Ok(login)
+        })
+        .await
+    }
+
+    /// Waits until the user has signed in to the Ister server in the
+    /// browser, then connects to it. [`Self::cancel_login`] ends the wait.
+    pub async fn finish_ister_login(&self) -> Result<(), BridgeError> {
+        let (done, answer) = tokio::sync::oneshot::channel();
+        self.main.invoke(move || {
+            let Some(pending) = STATE.with_borrow_mut(|state| state.ister_login.take()) else {
+                let _ = done.send(Err(BridgeError::NotConnected {
+                    message: "no sign-in to an Ister server was started".into(),
+                }));
+                return;
+            };
+            let waiting = task::spawn_local(async move {
+                let finished = Session::current().finish_ister_login(pending).await;
+                STATE.with_borrow_mut(|state| state.waiting = None);
+                if finished.is_ok() {
+                    after_connect();
+                }
+                let _ = done.send(finished.map_err(BridgeError::from));
+            });
+            STATE.with_borrow_mut(|state| state.waiting = Some(waiting));
+        });
+        answer.await.unwrap_or_else(|_| {
+            Err(BridgeError::Stopped {
+                message: "the sign-in was given up".into(),
+            })
+        })
+    }
+
+    /// Gives up a sign-in that waits for the browser.
+    pub async fn cancel_login(&self) -> Result<(), BridgeError> {
+        self.on_core(|| async {
+            let waiting = STATE.with_borrow_mut(|state| {
+                state.plex_login = None;
+                state.ister_login = None;
+                state.waiting.take()
+            });
+            if let Some(waiting) = waiting {
+                waiting.abort();
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// The profiles of the Plex Home of the account in use; none for an
+    /// account that has no profiles.
+    pub async fn profiles(&self) -> Result<Vec<Profile>, BridgeError> {
+        self.on_core(|| async {
+            let profiles = Session::current().profiles().await;
+            Ok(profiles.iter().map(Profile::from).collect())
+        })
+        .await
+    }
+
+    /// Continues as another profile of the Plex Home; `pin` for one that
+    /// is protected. The server is to be connected again after it.
+    pub async fn switch_profile(&self, id: String, pin: Option<String>) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let session = Session::current();
+            let profiles = session.profiles().await;
+            let Some(profile) = profiles.iter().find(|profile| profile.uuid == id) else {
+                return Err(BridgeError::NotFound {
+                    message: format!("no profile {id}"),
+                });
+            };
+            Ok(session.switch_profile(profile, pin).await?)
+        })
+        .await
+    }
+
+    /// Makes another account the one in use, not signed in yet: follow it
+    /// with what an application does at start.
+    pub async fn switch_account(&self, id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            Session::current().switch_account(&id);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Signs an account out: forgets it, its tokens and what was kept for
+    /// its users.
+    pub async fn remove_account(&self, id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            Session::current().remove_account(&id).await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// The file with the picture `picture` (the `cover` or `art` of an
+    /// item) of the item `item`, downloaded when it was not there yet, at
+    /// `scale` times the usual size (2 for a sharp screen). `None` when it
+    /// cannot be had; the reason is logged.
+    pub async fn cover(
+        &self,
+        item: String,
+        picture: String,
+        scale: u32,
+    ) -> Result<Option<String>, BridgeError> {
+        self.on_core(move || async move {
+            let server = server()?;
+            let scale = scale.clamp(1, 2);
+            let file = girens_core::covers::target(&server, ItemId::new(&item), &picture, scale);
+            if let Err(err) = girens_core::covers::fetch(&server, &picture, scale, &file).await {
+                log::warn!("Could not download the image for {item}: {err}");
+                return Ok(None);
+            }
+            Ok(Some(file.to_string_lossy().into_owned()))
+        })
+        .await
+    }
+}

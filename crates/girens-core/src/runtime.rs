@@ -45,3 +45,12 @@ where
 pub fn spawn_blocking(work: impl FnOnce() + Send + 'static) {
     drop(runtime().spawn_blocking(work));
 }
+
+/// Runs `work`, which may block, on a thread of its own and returns what it
+/// gives.
+pub async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    match runtime().spawn_blocking(work).await {
+        Ok(output) => output,
+        Err(error) => std::panic::resume_unwind(error.into_panic()),
+    }
+}

@@ -1,0 +1,38 @@
+[package]
+name = "girens-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "girens-core for interfaces in Swift, C# and other languages, from any thread"
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[features]
+# The generator of the bindings: `cargo run -p girens-bridge --features cli
+# --bin uniffi-bindgen -- generate --library <the built library> --language
+# swift --out-dir <dir>`.
+cli = ["uniffi/cli"]
+
+[dependencies]
+girens-core = { path = "../girens-core" }
+girens-model = { path = "../girens-model" }
+girens-plex = { path = "../girens-plex" }
+log = "0.4"
+tokio = { version = "1", features = ["sync"] }
+# The generator for C# (uniffi-bindgen-cs) follows UniFFI one version at a
+# time; this is the newest it knows.
+uniffi = "0.32"
+
+[build-dependencies]
+pkg-config = "0.3"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+wiremock = "0.6"
