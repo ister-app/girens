@@ -163,6 +163,12 @@ impl PlexWindow {
         pages.iter().find(|shown| shown.page == page).cloned()
     }
 
+    /// What the page in view shows, under its header bar.
+    pub fn page_content(&self) -> Option<gtk::Widget> {
+        let page = self.imp()._nav.visible_page()?;
+        page.child().and_downcast::<adw::ToolbarView>()?.content()
+    }
+
     /// Every page there is: the ones on top of each other now and the
     /// ones of the sidebar that were opened before.
     pub(super) fn all_pages(&self) -> Vec<Shown> {

@@ -116,11 +116,19 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
             let delay = Duration::from_secs(ACTIVATE_INTERVAL * index as u64);
             glib::timeout_add_local_once(delay, move || {
                 if let Some(window) = window.upgrade() {
-                    gtk::prelude::ActionGroupExt::activate_action(
-                        &window,
-                        &action,
-                        Some(&parameter),
-                    );
+                    // `-` stands for no parameter; an action of the page
+                    // itself, as `playlist.rename`, is told to what it shows.
+                    let parameter = (key != "-").then_some(&parameter);
+                    match (action.contains('.'), window.page_content()) {
+                        (true, Some(content)) => {
+                            let _ = gtk::prelude::WidgetExt::activate_action(
+                                &content, &action, parameter,
+                            );
+                        }
+                        _ => gtk::prelude::ActionGroupExt::activate_action(
+                            &window, &action, parameter,
+                        ),
+                    }
                 }
             });
         }

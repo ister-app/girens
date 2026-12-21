@@ -204,6 +204,18 @@ impl AlbumItem {
             .map(|(label, action, target)| (label.clone(), *action, target))
             .collect();
         menu.append_section(None, &section(&entries));
+        // On the page of a playlist: its place in it.
+        if let Some(entry) = track.playlist_item_id {
+            let entry = entry.as_str().to_variant();
+            menu.append_section(
+                None,
+                &section(&[
+                    (gettext("Move up"), "playlist.up", &entry),
+                    (gettext("Move down"), "playlist.down", &entry),
+                    (gettext("Remove from playlist"), "playlist.remove", &entry),
+                ]),
+            );
+        }
         menu.append_section(
             None,
             &section(&[if track.view_count == 0 {

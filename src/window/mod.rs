@@ -929,6 +929,19 @@ impl PlexWindow {
             window.open(Location::Search(typed));
         });
         plain("back", |window| window.go_back());
+        // A playlist was renamed, deleted or changed: what lists them
+        // shows it.
+        plain("playlists-changed", |window| {
+            for shown in window.all_pages() {
+                match &shown.view {
+                    navigation::PageView::Grid(view) if view.shows_playlists() => {
+                        view.show_playlists()
+                    }
+                    navigation::PageView::Home(view) => view.refresh(),
+                    _ => {}
+                }
+            }
+        });
         plain("play-pause", |window| {
             if let Some(player) = window.imp().player.get() {
                 player.play_pause();

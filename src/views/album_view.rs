@@ -5,9 +5,9 @@
 use girens_model::ItemId;
 use std::cell::{Cell, OnceCell, RefCell};
 
+use adw::prelude::*;
 use adw::subclass::prelude::*;
 use girens_model::model::Item;
-use gtk::prelude::*;
 use gtk::{gdk, gio, glib, CompositeTemplate};
 
 use super::row_list::{self, RowWidget};
@@ -411,6 +411,13 @@ impl AlbumHeader {
             entry.set_action_and_target_value(Some("win.sync-by-id"), Some(&key));
             menu.append_item(&entry);
         }
+        // A list that fills itself is the server's to change.
+        if !playlist.smart {
+            let own = gio::Menu::new();
+            own.append(Some(&gettext("Rename…")), Some("playlist.rename"));
+            own.append(Some(&gettext("Delete…")), Some("playlist.delete"));
+            menu.append_section(None, &own);
+        }
         imp._menu_button.set_menu_model(Some(&menu));
         imp._menu_button.set_visible(menu.n_items() > 0);
 
@@ -464,6 +471,16 @@ impl AlbumHeader {
 
 // The album page
 
+/// A change to a playlist.
+enum Edit {
+    /// Takes an entry off it.
+    Remove(ItemId),
+    /// Puts an entry after another one, or first.
+    Move(ItemId, Option<ItemId>),
+    Rename(String),
+    Delete,
+}
+
 mod imp {
     use super::*;
 
@@ -499,6 +516,7 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let _ = self.store.set(setup_music_list(&self._list_view));
+            self.obj().setup_playlist_actions();
         }
     }
 
@@ -539,11 +557,180 @@ impl AlbumView {
     /// Loads and shows the playlist with this rating key. Its items come
     /// in a page at a time, as a playlist can be very long.
     pub fn show_playlist(&self, rating_key: ItemId) {
+        self.load_playlist(rating_key, false);
+    }
+
+    /// What the menus of a playlist and of its rows do: `playlist.rename`,
+    /// `playlist.delete`, and with the id of an entry `playlist.up`,
+    /// `playlist.down` and `playlist.remove`.
+    fn setup_playlist_actions(&self) {
+        let group = gio::SimpleActionGroup::new();
+        let plain = |name: &str, run: fn(&Self)| {
+            let action = gio::SimpleAction::new(name, None);
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |_, _| run(&view)
+            ));
+            group.add_action(&action);
+        };
+        plain("rename", Self::ask_new_name);
+        plain("delete", Self::ask_to_delete);
+        let entry = |name: &str, run: fn(&Self, ItemId)| {
+            let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |_, parameter| {
+                    if let Some(entry) = parameter.and_then(|value| value.get::<String>()) {
+                        run(&view, ItemId::new(&entry));
+                    }
+                }
+            ));
+            group.add_action(&action);
+        };
+        entry("remove", |view, entry| view.edit(Edit::Remove(entry)));
+        entry("up", |view, entry| view.move_entry(entry, false));
+        entry("down", |view, entry| view.move_entry(entry, true));
+        self.insert_action_group("playlist", Some(&group));
+    }
+
+    /// The entries of the playlist, in the order they are listed.
+    fn entries(&self) -> Vec<ItemId> {
+        let store = self.imp().store.get().expect("set in constructed");
+        (0..store.n_items())
+            .filter_map(|position| store.item(position).and_downcast::<glib::BoxedAnyObject>())
+            .filter_map(|object| match &*object.borrow::<MusicRow>() {
+                MusicRow::Entry { item, .. } => item.playlist_item_id,
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Moves an entry one place up or down.
+    fn move_entry(&self, entry: ItemId, down: bool) {
+        let entries = self.entries();
+        let Some(place) = entries.iter().position(|known| *known == entry) else {
+            return;
+        };
+        // The server is told what the entry comes after.
+        let after = match (down, place) {
+            (true, place) if place + 1 < entries.len() => Some(entries[place + 1]),
+            (false, 1) => None,
+            (false, place) if place > 1 => Some(entries[place - 2]),
+            // It is at the end it is moved to already.
+            _ => return,
+        };
+        self.edit(Edit::Move(entry, after));
+    }
+
+    fn ask_new_name(&self) {
+        let name = gtk::Entry::builder()
+            .text(self.imp().title.label())
+            .activates_default(true)
+            .build();
+        let dialog = adw::AlertDialog::builder()
+            .heading(gettext("Rename Playlist"))
+            .extra_child(&name)
+            .close_response("cancel")
+            .default_response("rename")
+            .build();
+        dialog.add_responses(&[("cancel", &gettext("_Cancel")), ("rename", &gettext("_Rename"))]);
+        dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+        dialog.connect_response(
+            Some("rename"),
+            glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                #[weak]
+                name,
+                move |_, _| {
+                    let name = name.text().trim().to_owned();
+                    if !name.is_empty() {
+                        view.edit(Edit::Rename(name));
+                    }
+                }
+            ),
+        );
+        dialog.present(Some(self));
+        name.grab_focus();
+    }
+
+    fn ask_to_delete(&self) {
+        let dialog = adw::AlertDialog::builder()
+            .heading(gettext_f(
+                "Delete “{}”?",
+                &[self.imp().title.label().as_str()],
+            ))
+            .body(gettext(
+                "The playlist is removed from the server. What is on it stays in the library.",
+            ))
+            .close_response("cancel")
+            .default_response("cancel")
+            .build();
+        dialog.add_responses(&[("cancel", &gettext("_Cancel")), ("delete", &gettext("_Delete"))]);
+        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        dialog.connect_response(
+            Some("delete"),
+            glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |_, _| view.edit(Edit::Delete)
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    /// Has the server change the playlist, and shows it as it is then.
+    fn edit(&self, edit: Edit) {
+        let (Some(server), Some(playlist)) =
+            (Session::current().server(), self.imp().rating_key.get())
+        else {
+            return;
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            async move {
+                let deleted = matches!(edit, Edit::Delete);
+                let done = runtime::run(async move {
+                    match edit {
+                        Edit::Remove(entry) => server.remove_from_playlist(playlist, entry).await,
+                        Edit::Move(entry, after) => {
+                            server.move_in_playlist(playlist, entry, after).await
+                        }
+                        Edit::Rename(name) => server.rename_playlist(playlist, &name).await,
+                        Edit::Delete => server.delete_playlist(playlist).await,
+                    }
+                })
+                .await;
+                match done {
+                    Ok(()) => {
+                        if deleted {
+                            let _ = view.activate_action("win.back", None);
+                        } else {
+                            view.load_playlist(playlist, true);
+                        }
+                        let _ = view.activate_action("win.playlists-changed", None);
+                    }
+                    Err(err) => {
+                        crate::notify::failure(&gettext("Could not change the playlist"), &err)
+                    }
+                }
+            }
+        ));
+    }
+
+    /// Loads the playlist; `quietly` keeps what is shown until the new
+    /// state is in, as after a change to it.
+    fn load_playlist(&self, rating_key: ItemId, quietly: bool) {
         let imp = self.imp();
         imp.rating_key.set(Some(rating_key));
-        imp.title.set_label("");
         let store = imp.store.get().expect("set in constructed").clone();
-        row_list::replace_from(&store, 0, vec![MusicRow::Loading]);
+        if !quietly {
+            imp.title.set_label("");
+            row_list::replace_from(&store, 0, vec![MusicRow::Loading]);
+        }
         let Some(server) = Session::current().server() else {
             return;
         };
