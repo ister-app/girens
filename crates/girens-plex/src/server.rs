@@ -61,9 +61,9 @@ pub(crate) struct Envelope<T> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Items {
+pub(crate) struct Items {
     #[serde(default, rename = "Metadata")]
-    metadata: Vec<Item>,
+    pub(crate) metadata: Vec<Item>,
     offset: Option<u32>,
     total_size: Option<u32>,
 }

@@ -217,4 +217,11 @@
     <string name="scope_same">Whoever sees it</string>
     <string name="remove_from_queue">Take out of the queue</string>
     <string name="move">Move</string>
+    <string name="add_to_playlist">Add to playlist</string>
+    <string name="new_playlist">New playlist</string>
+    <string name="playlist_name">Name of the playlist</string>
+    <string name="added_to_playlist">Added to the playlist</string>
+    <string name="remove_from_playlist">Remove from playlist</string>
+    <string name="delete_playlist">Delete playlist</string>
+    <string name="delete_playlist_confirm">“%1$s” is deleted. What is in it stays in the library.</string>
 </resources>

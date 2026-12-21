@@ -529,6 +529,20 @@ impl Server {
         each!(self, server => server.move_in_play_queue(id, entry, after).await)
     }
 
+    /// Makes a playlist with `item` as the first in it.
+    pub async fn create_playlist(&self, name: &str, item: &Item) -> Result<ItemId> {
+        each!(self, server => server.create_playlist(name, item).await)
+    }
+
+    pub async fn delete_playlist(&self, playlist: ItemId) -> Result<()> {
+        each!(self, server => server.delete_playlist(playlist).await)
+    }
+
+    /// Takes an entry (see [`Item::playlist_item_id`]) out of a playlist.
+    pub async fn remove_from_playlist(&self, playlist: ItemId, entry: ItemId) -> Result<()> {
+        each!(self, server => server.remove_from_playlist(playlist, entry).await)
+    }
+
     /// Adds `item` to the end of a playlist.
     pub async fn add_to_playlist(&self, playlist: ItemId, item: &Item) -> Result<()> {
         each!(self, server => server.add_to_playlist(playlist, item).await)

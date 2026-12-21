@@ -216,4 +216,11 @@
     <string name="scope_same">Wie het mag zien</string>
     <string name="remove_from_queue">Uit de wachtrij halen</string>
     <string name="move">Verplaatsen</string>
+    <string name="add_to_playlist">Aan afspeellijst toevoegen</string>
+    <string name="new_playlist">Nieuwe afspeellijst</string>
+    <string name="playlist_name">Naam van de afspeellijst</string>
+    <string name="added_to_playlist">Toegevoegd aan de afspeellijst</string>
+    <string name="remove_from_playlist">Uit afspeellijst verwijderen</string>
+    <string name="delete_playlist">Afspeellijst verwijderen</string>
+    <string name="delete_playlist_confirm">“%1$s” wordt verwijderd. Wat erin staat blijft in de bibliotheek.</string>
 </resources>

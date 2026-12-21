@@ -135,6 +135,10 @@ pub struct Item {
     /// Only set for items that are part of a play queue.
     #[serde(rename = "playQueueItemID")]
     pub play_queue_item_id: Option<ItemId>,
+    /// Only set for the items of a playlist: what the server knows this
+    /// place in it by.
+    #[serde(rename = "playlistItemID")]
+    pub playlist_item_id: Option<ItemId>,
 
     /// Where the item begins in its file, in milliseconds: not at the
     /// start for an episode that shares its file with others.

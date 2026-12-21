@@ -4,7 +4,7 @@ use reqwest::Method;
 use crate::model::{Item, ItemKind, LibrarySection};
 pub use girens_model::PlayQueue;
 use girens_model::ItemId;
-use crate::server::{Envelope, LIBRARY_IDENTIFIER};
+use crate::server::{Envelope, Items, LIBRARY_IDENTIFIER};
 use crate::{PlexServer, Result};
 
 /// `video` or `audio`, as play queues want it.
@@ -136,6 +136,40 @@ impl PlexServer {
         )
         .await?;
         self.refresh_play_queue(id).await
+    }
+
+    /// Makes a playlist called `name` with `item` as the first in it.
+    pub async fn create_playlist(&self, name: &str, item: &Item) -> Result<ItemId> {
+        let uri = self.item_uri(&item.key);
+        let kind = if item.kind.is_audio() { "audio" } else { "video" };
+        let made: Envelope<Items> = self
+            .request(
+                Method::POST,
+                "/playlists",
+                &[("type", kind), ("title", name), ("smart", "0"), ("uri", uri.as_str())],
+            )
+            .await?;
+        made.container
+            .metadata
+            .first()
+            .map(|playlist| playlist.rating_key)
+            .ok_or(girens_model::Error::NotFound(item.rating_key))
+    }
+
+    pub async fn delete_playlist(&self, playlist: ItemId) -> Result<()> {
+        self.command(Method::DELETE, &format!("/playlists/{playlist}"), &[])
+            .await
+    }
+
+    /// Takes the entry `entry` (the `playlistItemID` of an item) out of a
+    /// playlist.
+    pub async fn remove_from_playlist(&self, playlist: ItemId, entry: ItemId) -> Result<()> {
+        self.command(
+            Method::DELETE,
+            &format!("/playlists/{playlist}/items/{entry}"),
+            &[],
+        )
+        .await
     }
 
     /// Adds `item` to the end of a playlist.

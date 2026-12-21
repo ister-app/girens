@@ -167,6 +167,45 @@ impl Bridge {
             .await
     }
 
+    /// Adds an item to the end of a playlist.
+    pub async fn add_to_playlist(&self, playlist: String, item: String) -> Result<(), BridgeError> {
+        self.ask(move |server| async move {
+            let item = server.item(ItemId::new(&item)).await?;
+            server.add_to_playlist(ItemId::new(&playlist), &item).await
+        })
+        .await
+    }
+
+    /// Makes a playlist called `name` with an item as the first in it;
+    /// gives the id of the playlist.
+    pub async fn create_playlist(&self, name: String, item: String) -> Result<String, BridgeError> {
+        self.ask(move |server| async move {
+            let item = server.item(ItemId::new(&item)).await?;
+            Ok(server.create_playlist(&name, &item).await?.to_string())
+        })
+        .await
+    }
+
+    pub async fn delete_playlist(&self, playlist: String) -> Result<(), BridgeError> {
+        self.ask(move |server| async move { server.delete_playlist(ItemId::new(&playlist)).await })
+            .await
+    }
+
+    /// Takes an item out of a playlist: `entry` is its
+    /// [`Item::playlist_entry`].
+    pub async fn remove_from_playlist(
+        &self,
+        playlist: String,
+        entry: String,
+    ) -> Result<(), BridgeError> {
+        self.ask(move |server| async move {
+            server
+                .remove_from_playlist(ItemId::new(&playlist), ItemId::new(&entry))
+                .await
+        })
+        .await
+    }
+
     /// `size` items of a playlist from position `offset`.
     pub async fn playlist_items(
         &self,

@@ -193,6 +193,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
     model.viewer?.let { PhotoViewerScreen(model, it) }
     if (playing != null && model.playerOpen) PlayerScreen(model, playing)
     ResumeDialog(model)
+    model.picksPlaylist?.let { PlaylistPicker(model, it) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

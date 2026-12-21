@@ -489,6 +489,14 @@ pub const ADD_PLAY_QUEUE_ITEM: &str = document!(
     file_brief
 );
 
+pub const CREATE_PLAYLIST: &str = "mutation CreatePlaylist($input: PlaylistInput!) { \
+     createPlaylist(input: $input) { id } }";
+
+pub const DELETE_PLAYLIST: &str = "mutation DeletePlaylist($id: ID!) { deletePlaylist(id: $id) }";
+
+pub const REMOVE_PLAYLIST_ITEM: &str = "mutation RemovePlaylistItem($playlist: ID!, $entry: ID!) { \
+     removePlaylistItem(playlistId: $playlist, playlistItemId: $entry) { id } }";
+
 pub const ADD_PLAYLIST_ITEM: &str = "mutation AddPlaylistItem($playlist: ID!, $id: ID!) { \
      addPlaylistItem(playlistId: $playlist, mediaId: $id) { id } }";
 
@@ -863,6 +871,9 @@ pub const ALL: &[&str] = &[
     ADD_PLAY_QUEUE_ITEM,
     MOVE_PLAY_QUEUE_ITEM,
     ADD_PLAYLIST_ITEM,
+    CREATE_PLAYLIST,
+    DELETE_PLAYLIST,
+    REMOVE_PLAYLIST_ITEM,
     UPDATE_PLAY_QUEUE,
     UPDATE_PLAY_QUEUE_PLAIN,
     KNOWS_VOLUME,

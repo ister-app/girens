@@ -628,13 +628,20 @@ private fun PhotoPlaces(model: AppModel) {
 
 /** Asks for a name. */
 @Composable
-fun NameDialog(title: String, initial: String, done: String, onClose: () -> Unit, onDone: (String) -> Unit) {
+fun NameDialog(
+    title: String,
+    initial: String,
+    done: String,
+    onClose: () -> Unit,
+    label: String = stringResource(R.string.album_name),
+    onDone: (String) -> Unit,
+) {
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
         text = {
-            OutlinedTextField(name, onValueChange = { name = it }, singleLine = true, label = { Text(stringResource(R.string.album_name)) })
+            OutlinedTextField(name, onValueChange = { name = it }, singleLine = true, label = { Text(label) })
         },
         confirmButton = {
             TextButton(

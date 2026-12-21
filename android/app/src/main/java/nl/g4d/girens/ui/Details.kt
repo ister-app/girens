@@ -63,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import nl.g4d.girens.Core
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Add
 import nl.g4d.girens.R
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.CastMember
@@ -161,6 +163,18 @@ private fun Summary(item: Item, modifier: Modifier = Modifier) {
 private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) {
     var menu by remember { mutableStateOf(false) }
     var elsewhere by remember { mutableStateOf(false) }
+    var deletes by remember { mutableStateOf(false) }
+    if (deletes) {
+        ConfirmDialog(
+            stringResource(R.string.delete_playlist),
+            stringResource(R.string.delete_playlist_confirm, item.title),
+            stringResource(R.string.delete),
+            onClose = { deletes = false },
+        ) {
+            model.change { Core.bridge.deletePlaylist(item.id) }
+            model.back()
+        }
+    }
     // Whether the user keeps this item on the device.
     val kept by produceState<Boolean?>(null, item.id, model.downloadsVersion) {
         value = try {
@@ -203,6 +217,12 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                     )
                 }
                 QueueChoices(model, item) { menu = false }
+                if (item.kind == Kind.PLAYLIST) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.delete_playlist)) },
+                        onClick = { menu = false; deletes = true },
+                    )
+                }
                 if (model.canDownload && item.kind != Kind.PLAYLIST && item.kind != Kind.ARTIST) {
                     val kept = kept == true
                     DropdownMenuItem(
@@ -245,15 +265,92 @@ private fun QueueChoices(model: AppModel, item: Item, done: () -> Unit) {
         text = { Text(stringResource(R.string.add_to_queue)) },
         onClick = { done(); model.act { Core.bridge.enqueue(item.id, false) } },
     )
+    if (item.kind == Kind.TRACK || item.kind == Kind.MOVIE || item.kind == Kind.EPISODE) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.add_to_playlist)) },
+            onClick = { done(); model.picksPlaylist = item },
+        )
+    }
+}
+
+/** The playlists there are, to add an item to one of; or a new one. */
+@Composable
+fun PlaylistPicker(model: AppModel, item: Item) {
+    val close = { model.picksPlaylist = null }
+    val playlists by produceState(emptyList<Item>(), item.id) {
+        // Sound goes with sound and video with video.
+        val sound = item.kind == Kind.TRACK
+        value = asked { Core.bridge.playlists() }.filter { it.playlistKind == null || (it.playlistKind == "audio") == sound }
+    }
+    var makes by remember { mutableStateOf(false) }
+    val added = stringResource(R.string.added_to_playlist)
+    if (makes) {
+        NameDialog(
+            stringResource(R.string.new_playlist),
+            "",
+            stringResource(R.string.create),
+            onClose = close,
+            label = stringResource(R.string.playlist_name),
+        ) { name ->
+            model.change {
+                Core.bridge.createPlaylist(name, item.id)
+                model.messages.tryEmit(added)
+            }
+        }
+        return
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.add_to_playlist)) },
+        confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } },
+        text = {
+            LazyColumn {
+                item {
+                    Row(Modifier.fillMaxWidth().clickable { makes = true }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Add, null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.new_playlist))
+                    }
+                }
+                items(playlists, key = { it.id }) { playlist ->
+                    Text(
+                        playlist.title,
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                close()
+                                model.change {
+                                    Core.bridge.addToPlaylist(playlist.id, item.id)
+                                    model.messages.tryEmit(added)
+                                }
+                            }
+                            .padding(vertical = 12.dp),
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** The menu at the end of a line of a list. */
 @Composable
-private fun LineMenu(model: AppModel, item: Item) {
+private fun LineMenu(model: AppModel, item: Item, playlist: Item? = null) {
     var menu by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
-        DropdownMenu(menu, onDismissRequest = { menu = false }) { QueueChoices(model, item) { menu = false } }
+        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            QueueChoices(model, item) { menu = false }
+            val entry = item.playlistEntry
+            if (playlist != null && entry != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.remove_from_playlist)) },
+                    onClick = {
+                        menu = false
+                        model.change { Core.bridge.removeFromPlaylist(playlist.id, entry) }
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -483,7 +580,7 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
                     Heading(stringResource(R.string.tracks))
                 }
                 items(held, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { track ->
-                    ItemLine(track, numbered = item.kind == Kind.ALBUM, menu = { LineMenu(model, track) }) {
+                    ItemLine(track, numbered = item.kind == Kind.ALBUM, menu = { LineMenu(model, track, item.takeIf { it.kind == Kind.PLAYLIST }) }) {
                         when {
                             item.kind == Kind.PLAYLIST -> model.playFromPlaylist(item, track)
                             track.playable -> model.play(track)

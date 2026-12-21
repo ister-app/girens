@@ -181,6 +181,17 @@ class AppModel : ViewModel() {
     var photosVersion by mutableStateOf(0)
         private set
 
+    /** The item a playlist is being chosen for, to add it to. */
+    var picksPlaylist: Item? by mutableStateOf(null)
+
+    /** Changes what the server holds (a playlist, say) and has the pages ask again. */
+    fun change(work: suspend () -> Unit) {
+        act {
+            work()
+            homeVersion++
+        }
+    }
+
     /** The photos that fill the screen, when one was opened. */
     var viewer: PhotoViewer? by mutableStateOf(null)
 

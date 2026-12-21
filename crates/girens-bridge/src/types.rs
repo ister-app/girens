@@ -87,6 +87,11 @@ pub struct Item {
     /// The picture for a background.
     pub art: Option<String>,
     pub art_blur: Option<String>,
+    /// For a playlist: `audio` or `video`, what it holds.
+    pub playlist_kind: Option<String>,
+    /// For an item of a playlist: its place in it, to hand to
+    /// `Bridge::remove_from_playlist`.
+    pub playlist_entry: Option<String>,
     pub parent_id: Option<String>,
     pub parent_title: Option<String>,
     pub grandparent_id: Option<String>,
@@ -122,6 +127,8 @@ impl From<&model::Item> for Item {
             cover_blur: item.cover_blur_hash().map(str::to_owned),
             art: item.art.clone(),
             art_blur: item.art_blur_hash.clone(),
+            playlist_kind: item.playlist_type.clone(),
+            playlist_entry: item.playlist_item_id.map(|id| id.to_string()),
             parent_id: item.parent_rating_key.map(|id| id.to_string()),
             parent_title: item.parent_title.clone(),
             grandparent_id: item.grandparent_rating_key.map(|id| id.to_string()),

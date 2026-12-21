@@ -939,7 +939,11 @@ impl IsterServer {
             .items
             .iter()
             .flatten()
-            .filter_map(|entry| context.entry(entry))
+            .filter_map(|entry| {
+                let mut item = context.entry(entry)?;
+                item.playlist_item_id = entry.id.as_deref().map(ItemId::new);
+                Some(item)
+            })
             .collect())
     }
 
@@ -1737,6 +1741,62 @@ impl IsterServer {
         });
         let answer: Answer = self.query(queries::MOVE_PLAY_QUEUE_ITEM, variables).await?;
         Ok(self.play_queue(&answer.move_play_queue_item))
+    }
+
+    /// Makes a playlist called `name` with `item` as the first in it. A
+    /// playlist is of one library: the one the item is in.
+    pub async fn create_playlist(&self, name: &str, item: &Item) -> Result<ItemId> {
+        #[derive(Deserialize)]
+        struct Libraries {
+            #[serde(default)]
+            libraries: Vec<wire::Library>,
+        }
+        #[derive(Deserialize)]
+        struct Made {
+            id: String,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            create_playlist: Made,
+        }
+        let wanted = match item.kind {
+            ItemKind::Movie => "MOVIE",
+            ItemKind::Episode => "SHOW",
+            ItemKind::Track => "MUSIC",
+            _ => return Err(Error::NotFound(item.rating_key)),
+        };
+        let answer: Libraries = self.query(queries::LIBRARIES, json!({})).await?;
+        let mut failed = Error::NotFound(item.rating_key);
+        // The item does not tell its library; the server refuses it for a
+        // playlist of another one.
+        for library in answer.libraries.iter().filter(|library| library.kind == wanted) {
+            let input = json!({ "input": { "name": name, "libraryId": library.id, "type": "MANUAL" } });
+            let made: Answer = self.query(queries::CREATE_PLAYLIST, input).await?;
+            let playlist = map::id(Kind::Playlist, &made.create_playlist.id);
+            match self.add_to_playlist(playlist, item).await {
+                Ok(()) => return Ok(playlist),
+                Err(err) => {
+                    failed = err;
+                    self.delete_playlist(playlist).await?;
+                }
+            }
+        }
+        Err(failed)
+    }
+
+    pub async fn delete_playlist(&self, playlist: ItemId) -> Result<()> {
+        let _: Value = self.query(queries::DELETE_PLAYLIST, by_id(playlist)?).await?;
+        Ok(())
+    }
+
+    /// Takes the entry `entry` (see [`Item::playlist_item_id`]) out of a
+    /// playlist.
+    pub async fn remove_from_playlist(&self, playlist: ItemId, entry: ItemId) -> Result<()> {
+        let (_, uuid) = map::split(playlist).ok_or(Error::NotFound(playlist))?;
+        let variables = json!({ "playlist": uuid, "entry": entry.as_str() });
+        let _: Value = self.query(queries::REMOVE_PLAYLIST_ITEM, variables).await?;
+        Ok(())
     }
 
     /// Adds `item` to the end of a playlist.
