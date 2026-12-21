@@ -1,5 +1,6 @@
 package nl.g4d.girens.ui
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -27,6 +28,7 @@ import nl.g4d.girens.core.ServerChoice
 import nl.g4d.girens.core.ServerInfo
 import nl.g4d.girens.core.Skippable
 import nl.g4d.girens.core.Start
+import nl.g4d.girens.core.SubtitlePictures
 
 /** Where the app is between starting and showing a server. */
 sealed interface Stage {
@@ -118,6 +120,37 @@ class AppModel : ViewModel() {
     /** The player with its queue and streams, renewed when they change. */
     var player: PlayerState? by mutableStateOf(null)
         private set
+
+    /** Whether what plays starts over when it ends. */
+    var repeat by mutableStateOf(false)
+        private set
+
+    /** How fast it plays, 1.0 being as it was made. */
+    var speed by mutableStateOf(1.0)
+        private set
+
+    /** The subtitles that are pictures, to draw over the video now. */
+    var subtitles: SubtitlePictures? by mutableStateOf(null)
+        private set
+
+    /** When playback pauses by itself, on the clock of `SystemClock.elapsedRealtime`. */
+    var sleepAt: Long? by mutableStateOf(null)
+        private set
+
+    private var sleep: Job? = null
+
+    /** Pauses what plays after so many minutes; `null` lets it play on. */
+    fun sleepIn(minutes: Int?) {
+        sleep?.cancel()
+        sleepAt = minutes?.let { SystemClock.elapsedRealtime() + it * 60_000L }
+        sleep = minutes?.let {
+            viewModelScope.launch {
+                delay(it * 60_000L)
+                sleepAt = null
+                guarded { bridge.pause() }
+            }
+        }
+    }
 
     /** Whether the player fills the screen. */
     var playerOpen by mutableStateOf(false)
@@ -479,10 +512,15 @@ class AppModel : ViewModel() {
             is PlayerEvent.Position -> playing = playing?.copy(positionMs = event.positionMs.toLong())
             is PlayerEvent.Skippable -> playing = playing?.copy(skippable = event.part)
             is PlayerEvent.QueueChanged, is PlayerEvent.StreamsChanged -> refreshPlayer()
+            is PlayerEvent.RepeatChanged -> repeat = event.repeat
+            is PlayerEvent.SpeedChanged -> speed = event.speed
+            is PlayerEvent.Subtitles -> subtitles = event.pictures
             is PlayerEvent.Stopped -> {
                 playing = null
                 playerOpen = false
                 asksResume = null
+                subtitles = null
+                sleepIn(null)
                 // What was watched moved on the start page.
                 homeVersion++
                 refreshPlayer()

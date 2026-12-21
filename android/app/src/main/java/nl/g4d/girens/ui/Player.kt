@@ -62,6 +62,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material3.LocalContentColor
+import android.os.Build
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.text.font.FontWeight
+import nl.g4d.girens.core.Kind
+import androidx.compose.material3.SliderDefaults
 import kotlinx.coroutines.delay
 import nl.g4d.girens.Core
 import nl.g4d.girens.R
@@ -116,6 +125,12 @@ private fun Timeline(model: AppModel, playing: Playing) {
                 val target = state.value
                 model.act { Core.bridge.seekTo(target.toLong().toULong()) }
             },
+            // Both players are dark: yellow for what was played, on white.
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primaryContainer,
+                activeTrackColor = MaterialTheme.colorScheme.primaryContainer,
+                inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+            ),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(clock(position.toLong()), style = MaterialTheme.typography.labelMedium)
@@ -128,8 +143,8 @@ private fun Timeline(model: AppModel, playing: Playing) {
 private fun Transport(model: AppModel, playing: Playing, video: Boolean) {
     val state = model.player
     Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+        if (video) Modifier.fillMaxWidth() else Modifier,
+        horizontalArrangement = Arrangement.spacedBy(if (video) 20.dp else 8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (video) {
@@ -181,6 +196,7 @@ fun PlayerScreen(model: AppModel, playing: Playing) {
 private fun VideoPlayer(model: AppModel, playing: Playing) {
     var controls by remember { mutableStateOf(true) }
     var streams by remember { mutableStateOf(false) }
+    var sleeps by remember { mutableStateOf(false) }
     // The controls leave by themselves while it plays.
     LaunchedEffect(controls, playing.paused, playing.loading, streams) {
         if (controls && !playing.paused && !playing.loading && !streams) {
@@ -196,6 +212,9 @@ private fun VideoPlayer(model: AppModel, playing: Playing) {
             .clickable(remember { MutableInteractionSource() }, indication = null) { controls = !controls },
     ) {
         VideoSurface(Modifier.fillMaxSize())
+        // The picture of the item stays until the video has one of its own.
+        if (playing.loading) Cover(playing.item, Modifier.fillMaxSize(), art = playing.item.kind == Kind.MOVIE)
+        SubtitleOverlay(model.subtitles)
         if (playing.loading && !controls) {
             CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         }
@@ -218,8 +237,15 @@ private fun VideoPlayer(model: AppModel, playing: Playing) {
                                 Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                             }
                         }
+                        IconButton(onClick = { sleeps = true }) {
+                            Icon(
+                                painterResource(R.drawable.ic_sleep),
+                                stringResource(R.string.sleep_timer),
+                                tint = if (model.sleepAt != null) MaterialTheme.colorScheme.primaryContainer else Color.White,
+                            )
+                        }
                         IconButton(onClick = { streams = true }) {
-                            Icon(painterResource(R.drawable.ic_subtitles), stringResource(R.string.subtitles))
+                            Icon(painterResource(R.drawable.ic_subtitles), stringResource(R.string.options))
                         }
                     }
                     Box(Modifier.align(Alignment.Center)) { Transport(model, playing, video = true) }
@@ -231,41 +257,128 @@ private fun VideoPlayer(model: AppModel, playing: Playing) {
         }
     }
     if (streams) StreamsDialog(model) { streams = false }
+    if (sleeps) SleepDialog(model) { sleeps = false }
 }
 
+/**
+ * The player of what only sounds: its cover before a blur of itself, what
+ * it is, the stars to rate it with and the buttons, with the queue and the
+ * sleep timer a press away.
+ */
 @Composable
 private fun SoundPlayer(model: AppModel, playing: Playing) {
-    Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton(onClick = { model.playerOpen = false }) {
-                    Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.close))
+    var queue by remember { mutableStateOf(false) }
+    var sleeps by remember { mutableStateOf(false) }
+    val item = playing.item
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val blurred = if (Build.VERSION.SDK_INT >= 31) Modifier.blur(60.dp) else Modifier
+        Cover(item, Modifier.fillMaxSize().then(blurred))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                // Beside each other where the screen is wider than high.
+                val wide = maxWidth > maxHeight
+                val top: @Composable () -> Unit = {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { model.playerOpen = false }) {
+                            Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.close))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { sleeps = true }) {
+                            Icon(
+                                painterResource(R.drawable.ic_sleep),
+                                stringResource(R.string.sleep_timer),
+                                tint = if (model.sleepAt != null) MaterialTheme.colorScheme.primaryContainer else Color.White,
+                            )
+                        }
+                        IconButton(onClick = { queue = true }) {
+                            Icon(painterResource(R.drawable.ic_queue), stringResource(R.string.queue))
+                        }
+                        IconButton(onClick = model::stop) { Icon(Icons.Default.Close, stringResource(R.string.stop)) }
+                    }
                 }
-                IconButton(onClick = model::stop) { Icon(Icons.Default.Close, stringResource(R.string.stop)) }
+                val cover: @Composable (Modifier) -> Unit = { modifier ->
+                    Cover(item, modifier.aspectRatio(1f).clip(RoundedCornerShape(20.dp)))
+                }
+                val controls: @Composable () -> Unit = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            item.grandparentTitle.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            item.title,
+                            Modifier.padding(vertical = 4.dp),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            item.parentTitle.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (item.kind == Kind.TRACK) RatingStars(model, item, Modifier.padding(top = 8.dp), light = true)
+                        Spacer(Modifier.height(8.dp))
+                        Timeline(model, playing)
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Toggle(R.drawable.ic_repeat, R.string.repeat, model.repeat) {
+                                model.act { Core.bridge.setRepeat(!model.repeat) }
+                            }
+                            Transport(model, playing, video = false)
+                            Toggle(R.drawable.ic_shuffle, R.string.shuffle, model.player?.shuffled == true) {
+                                model.act { Core.bridge.setShuffle(model.player?.shuffled != true) }
+                            }
+                        }
+                    }
+                }
+                if (wide) {
+                    Column {
+                        top()
+                        Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            cover(Modifier.fillMaxHeight())
+                            Spacer(Modifier.width(40.dp))
+                            Box(Modifier.weight(1f)) { controls() }
+                        }
+                    }
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        top()
+                        Spacer(Modifier.weight(1f))
+                        cover(Modifier.padding(horizontal = 32.dp).widthIn(max = 380.dp).fillMaxWidth())
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.padding(horizontal = 24.dp)) { controls() }
+                        Spacer(Modifier.height(24.dp))
+                    }
+                }
             }
-            Spacer(Modifier.weight(1f))
-            Cover(
-                playing.item,
-                Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)),
-            )
-            Spacer(Modifier.height(28.dp))
-            Text(playing.item.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull(playing.item.grandparentTitle, playing.item.parentTitle).joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(16.dp))
-            Timeline(model, playing)
-            Spacer(Modifier.height(8.dp))
-            Transport(model, playing, video = false)
-            Spacer(Modifier.weight(1f))
         }
+    }
+    if (queue) QueueSheet(model) { queue = false }
+    if (sleeps) SleepDialog(model) { sleeps = false }
+}
+
+/** A button that is on or off, like repeating and shuffling. */
+@Composable
+private fun Toggle(icon: Int, name: Int, on: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            painterResource(icon),
+            stringResource(name),
+            tint = if (on) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = 0.6f),
+        )
     }
 }
 
@@ -304,14 +417,6 @@ fun MiniPlayer(model: AppModel, playing: Playing, lowest: Boolean) {
     }
 }
 
-@Composable
-private fun StreamChoice(title: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected, onClick = onClick)
-        Text(title, Modifier.padding(end = 8.dp))
-    }
-}
-
 /** The audio and subtitle streams of what plays, to choose from. */
 @Composable
 private fun StreamsDialog(model: AppModel, onClose: () -> Unit) {
@@ -326,16 +431,39 @@ private fun StreamsDialog(model: AppModel, onClose: () -> Unit) {
                 if (audio.size > 1) {
                     Text(stringResource(R.string.audio), style = MaterialTheme.typography.titleSmall)
                     for (stream in audio) {
-                        StreamChoice(stream.title, stream.selected) { model.act { Core.bridge.setAudioStream(stream.id) } }
+                        Choice(stream.title, stream.selected) { model.act { Core.bridge.setAudioStream(stream.id) } }
                     }
                     Spacer(Modifier.height(12.dp))
                 }
                 Text(stringResource(R.string.subtitles), style = MaterialTheme.typography.titleSmall)
-                StreamChoice(stringResource(R.string.none), subtitles.none { it.selected }) {
+                Choice(stringResource(R.string.none), subtitles.none { it.selected }) {
                     model.act { Core.bridge.setSubtitleStream(null) }
                 }
                 for (stream in subtitles) {
-                    StreamChoice(stream.title, stream.selected) { model.act { Core.bridge.setSubtitleStream(stream.id) } }
+                    Choice(stream.title, stream.selected) { model.act { Core.bridge.setSubtitleStream(stream.id) } }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.speed), style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (speed in SPEEDS) {
+                        FilterChip(
+                            selected = model.speed == speed,
+                            onClick = { model.act { Core.bridge.setSpeed(speed) } },
+                            label = { Text(if (speed == 1.0) stringResource(R.string.normal_speed) else speedName(speed)) },
+                        )
+                    }
+                }
+                if (state?.chapters.orEmpty().size > 1) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(stringResource(R.string.chapters), style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { model.act { Core.bridge.seekChapter(-1) } }) {
+                            Text(stringResource(R.string.previous_chapter))
+                        }
+                        TextButton(onClick = { model.act { Core.bridge.seekChapter(1) } }) {
+                            Text(stringResource(R.string.next_chapter))
+                        }
+                    }
                 }
             }
         },

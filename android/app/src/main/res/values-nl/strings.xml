@@ -101,4 +101,15 @@
     <string name="watched">Bekeken</string>
     <string name="less">Minder</string>
     <string name="season_number">Seizoen %1$d</string>
+    <string name="repeat">Herhalen</string>
+    <string name="sleep_timer">Slaaptimer</string>
+    <string name="sleep_off">Uit</string>
+    <string name="sleep_minutes">%1$d minuten</string>
+    <string name="sleep_left">Pauzeert over %1$s</string>
+    <string name="speed">Snelheid</string>
+    <string name="chapters">Hoofdstukken</string>
+    <string name="previous_chapter">Vorig hoofdstuk</string>
+    <string name="next_chapter">Volgend hoofdstuk</string>
+    <string name="options">Geluid, ondertiteling en snelheid</string>
+    <string name="normal_speed">Normaal</string>
 </resources>

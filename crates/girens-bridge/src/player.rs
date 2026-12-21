@@ -144,8 +144,12 @@ impl From<&player::Event> for PlayerEvent {
                     pictures: pictures
                         .cues
                         .iter()
-                        .map(|(sheet_url, cue)| SubtitlePicture {
-                            sheet_url: sheet_url.clone(),
+                        .map(|(sheet, cue)| SubtitlePicture {
+                            // With what the server asks to hand it over.
+                            sheet_url: match crate::server() {
+                                Ok(server) => server.download_url(sheet),
+                                Err(_) => sheet.clone(),
+                            },
                             sheet_x: cue.sheet_x,
                             sheet_y: cue.sheet_y,
                             x: cue.x,

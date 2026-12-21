@@ -101,7 +101,7 @@ fun DetailsScreen(model: AppModel, opened: Item, padding: PaddingValues) {
 
 /** The stars the user gives an item; pressing the ones given takes them back. */
 @Composable
-fun RatingStars(model: AppModel, item: Item, modifier: Modifier = Modifier) {
+fun RatingStars(model: AppModel, item: Item, modifier: Modifier = Modifier, light: Boolean = false) {
     // Shown at once, and put right by the server when it refuses.
     var given by remember(item.id, item.userRating) { mutableStateOf(((item.userRating ?: 0f) / 2f).toInt()) }
     Row(modifier) {
@@ -122,7 +122,12 @@ fun RatingStars(model: AppModel, item: Item, modifier: Modifier = Modifier) {
                     }
                     .padding(4.dp)
                     .size(26.dp),
-                tint = if (star <= given) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                // On a dark picture (`light`) the stars are yellow on white.
+                tint = when {
+                    star > given -> if (light) Color.White.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
+                    light -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.primary
+                },
             )
         }
     }
