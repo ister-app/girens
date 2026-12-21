@@ -188,24 +188,35 @@ fn image_url(image: &wire::Image) -> String {
 }
 
 /// The image of one type to show: the one an admin chose, else the first.
-fn image(images: &[wire::Image], kind: &str) -> Option<String> {
+fn chosen<'a>(images: &'a [wire::Image], kind: &str) -> Option<&'a wire::Image> {
     let mut of_kind = images
         .iter()
         .filter(|image| image.kind.eq_ignore_ascii_case(kind));
     let first = of_kind.next()?;
-    let chosen = std::iter::once(first)
-        .chain(of_kind)
-        .find(|image| image.selected)
-        .unwrap_or(first);
-    Some(image_url(chosen))
+    Some(
+        std::iter::once(first)
+            .chain(of_kind)
+            .find(|image| image.selected)
+            .unwrap_or(first),
+    )
 }
 
 fn cover(images: &[wire::Image]) -> Option<String> {
-    image(images, "COVER")
+    chosen(images, "COVER").map(image_url)
 }
 
 fn background(images: &[wire::Image]) -> Option<String> {
-    image(images, "BACKGROUND")
+    chosen(images, "BACKGROUND").map(image_url)
+}
+
+/// The colours of the image [`cover`] gives.
+fn cover_blur(images: &[wire::Image]) -> Option<String> {
+    chosen(images, "COVER")?.blur_hash.clone()
+}
+
+/// The colours of the image [`background`] gives.
+fn background_blur(images: &[wire::Image]) -> Option<String> {
+    chosen(images, "BACKGROUND")?.blur_hash.clone()
 }
 
 impl Context {
@@ -438,7 +449,9 @@ impl Context {
             year: movie.release_year.filter(|year| *year > 0),
             user_rating: movie.rating.map(|rating| rating as f32),
             thumb: cover(&movie.images),
+            thumb_blur_hash: cover_blur(&movie.images),
             art: background(&movie.images),
+            art_blur_hash: background_blur(&movie.images),
             media: self.media(&movie.media_file),
             ..Item::default()
         };
@@ -462,7 +475,9 @@ impl Context {
             year: show.release_year.filter(|year| *year > 0),
             user_rating: show.rating.map(|rating| rating as f32),
             thumb: cover(&show.images),
+            thumb_blur_hash: cover_blur(&show.images),
             art: background(&show.images),
+            art_blur_hash: background_blur(&show.images),
             ..Item::default()
         };
         if let Some(seasons) = &show.seasons {
@@ -545,13 +560,25 @@ impl Context {
                 .map(|show| id(Kind::Show, &show.id)),
             grandparent_title: episode.show.as_ref().map(|show| show.name.clone()),
             grandparent_thumb: episode.show.as_ref().and_then(|show| cover(&show.images)),
+            grandparent_thumb_blur_hash: episode
+                .show
+                .as_ref()
+                .and_then(|show| cover_blur(&show.images)),
             user_rating: episode.rating.map(|rating| rating as f32),
             // A still of the episode, when there is one.
             thumb: background(&episode.images).or_else(|| cover(&episode.images)),
+            thumb_blur_hash: match background(&episode.images) {
+                Some(_) => background_blur(&episode.images),
+                None => cover_blur(&episode.images),
+            },
             art: episode
                 .show
                 .as_ref()
                 .and_then(|show| background(&show.images)),
+            art_blur_hash: episode
+                .show
+                .as_ref()
+                .and_then(|show| background_blur(&show.images)),
             media: self.media(&episode.media_file),
             ..Item::default()
         };
@@ -584,7 +611,9 @@ impl Context {
             kind: ItemKind::Artist,
             title: person.name.clone(),
             thumb: cover(&person.images),
+            thumb_blur_hash: cover_blur(&person.images),
             art: background(&person.images),
+            art_blur_hash: background_blur(&person.images),
             child_count: person.albums.as_ref().map(|albums| albums.len() as u32),
             ..Item::default()
         };
@@ -604,6 +633,7 @@ impl Context {
             year: album.release_year.filter(|year| *year > 0),
             user_rating: album.rating.map(|rating| rating as f32),
             thumb: cover(&album.images),
+            thumb_blur_hash: cover_blur(&album.images),
             parent_title: Some(album.artist.name.clone()),
             parent_rating_key: Some(id(Kind::Artist, &album.artist.id)),
             leaf_count: album.tracks.as_ref().map(|tracks| tracks.len() as u32),
@@ -625,6 +655,7 @@ impl Context {
             parent_rating_key: Some(id(Kind::Album, &track.album.id)),
             parent_thumb: cover.clone(),
             thumb: cover,
+            thumb_blur_hash: cover_blur(&track.album.images),
             grandparent_title: Some(track.artist.name.clone()),
             grandparent_rating_key: Some(id(Kind::Artist, &track.artist.id)),
             user_rating: track.rating.map(|rating| rating as f32),
@@ -652,6 +683,7 @@ impl Context {
             year: book.release_year.filter(|year| *year > 0),
             user_rating: book.rating.map(|rating| rating as f32),
             thumb: cover(&book.images),
+            thumb_blur_hash: cover_blur(&book.images),
             parent_title: book.author.as_ref().map(|author| author.name.clone()),
             leaf_count: Some(book.chapters.len() as u32),
             ..Item::default()
@@ -674,6 +706,7 @@ impl Context {
             parent_rating_key: Some(id(Kind::Book, &chapter.book.id)),
             parent_thumb: cover.clone(),
             thumb: cover,
+            thumb_blur_hash: cover_blur(&chapter.book.images),
             grandparent_title: chapter.author.as_ref().map(|author| author.name.clone()),
             media: self.media(&chapter.media_file[..chapter.media_file.len().min(1)]),
             ..Item::default()
@@ -697,6 +730,7 @@ impl Context {
             title: podcast.title.clone(),
             user_rating: podcast.rating.map(|rating| rating as f32),
             thumb: cover(&podcast.images),
+            thumb_blur_hash: cover_blur(&podcast.images),
             parent_title: podcast.author.clone().filter(|author| !author.is_empty()),
             leaf_count: episodes,
             ..Item::default()
@@ -719,6 +753,7 @@ impl Context {
             parent_rating_key: Some(id(Kind::Podcast, &episode.podcast.id)),
             parent_thumb: cover.clone(),
             thumb: cover,
+            thumb_blur_hash: cover_blur(&episode.podcast.images),
             grandparent_title: episode.podcast.author.clone(),
             media: self.media(&episode.media_file[..episode.media_file.len().min(1)]),
             ..Item::default()

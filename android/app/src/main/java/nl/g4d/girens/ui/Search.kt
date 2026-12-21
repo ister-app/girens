@@ -67,12 +67,15 @@ fun SearchField(query: String, onChange: (String) -> Unit) {
 fun SearchScreen(model: AppModel, query: String, padding: PaddingValues) {
     val section = model.searchSection
     var found by remember { mutableStateOf<List<Item>?>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
     LaunchedEffect(query, section?.id) {
         val text = query.trim()
         if (text.length < 2) {
             found = emptyList()
+            searching = false
             return@LaunchedEffect
         }
+        searching = true
         // Not for every letter that is typed.
         delay(300)
         found = try {
@@ -80,6 +83,7 @@ fun SearchScreen(model: AppModel, query: String, padding: PaddingValues) {
         } catch (err: BridgeException) {
             emptyList()
         }.distinctBy { it.id }.ifEmpty { null }
+        searching = false
     }
     val shown = found
     Column(Modifier.fillMaxSize().padding(padding)) {
@@ -102,7 +106,9 @@ fun SearchScreen(model: AppModel, query: String, padding: PaddingValues) {
                 )
             }
         }
-        if (shown == null) {
+        if (searching && shown.isNullOrEmpty()) {
+            SkeletonLines(8)
+        } else if (shown == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.nothing_found))
             }

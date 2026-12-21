@@ -27,6 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import nl.g4d.girens.Core
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import nl.g4d.girens.R
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.Item
@@ -61,33 +65,46 @@ private const val PAGE = 60
 @Composable
 fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, sort: String? = null) {
     val shown = Triple(section.id, sort, model.libraryVersion)
-    val items = remember(shown) { mutableStateListOf<Item>() }
-    var total by remember(shown) { mutableStateOf<Int?>(null) }
-    // How many items are wanted: grows as the end of the grid comes in view.
-    var wanted by remember(shown) { mutableStateOf(PAGE) }
+    // The library in pages of [PAGE], each asked for when one of its places
+    // comes in view: the grid is as long as the library from the start.
+    val pages = remember(shown) { mutableStateMapOf<Int, List<Item>>() }
+    val asked = remember(shown) { mutableSetOf<Int>() }
+    val total = remember(shown) { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(shown, wanted) {
-        while (items.size < wanted && (total == null || items.size < total!!)) {
-            val page = try {
-                Core.bridge.sectionItems(section.id, items.size.toUInt(), PAGE.toUInt(), sort)
+    fun want(page: Int) {
+        if (!asked.add(page)) return
+        scope.launch {
+            try {
+                val answer = Core.bridge.sectionItems(section.id, (page * PAGE).toUInt(), PAGE.toUInt(), sort)
+                pages[page] = answer.items
+                // A page that is not full is the last, whatever the server counted.
+                val end = page * PAGE + answer.items.size
+                val counted = answer.total.toInt()
+                total.value = when {
+                    answer.items.size < PAGE -> minOf(end, total.value ?: end)
+                    else -> maxOf(counted, end)
+                }
             } catch (err: BridgeException) {
-                model.messages.tryEmit(err.message.orEmpty())
-                total = total ?: items.size
-                return@LaunchedEffect
+                asked.remove(page)
+                if (total.value == null) {
+                    model.messages.tryEmit(err.message.orEmpty())
+                    total.value = 0
+                }
             }
-            items.addAll(page.items)
-            total = if (page.items.isEmpty()) items.size else page.total.toInt()
         }
     }
+    LaunchedEffect(shown) { want(0) }
 
-    val all = total
-    if (all == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        return
-    }
+    val all = total.value
     if (all == 0) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.empty)) }
         return
+    }
+    val ratio = when (section.kind) {
+        Kind.CLIP -> 16f / 9f
+        Kind.ARTIST, Kind.ALBUM, Kind.TRACK -> 1f
+        else -> 2f / 3f
     }
     LazyVerticalGrid(
         // Clips have wide pictures, which want more room than posters.
@@ -96,16 +113,23 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, sor
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        userScrollEnabled = all != null,
     ) {
-        itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
-            if (index >= items.size - 12 && items.size < all) {
-                LaunchedEffect(items.size) { wanted = items.size + PAGE }
-            }
-            ItemCard(item) { model.open(Page.Details(item)) }
-        }
-        if (items.size < all) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        // Until the server told how many there are: a screen of bones.
+        items(all ?: 24) { index ->
+            val page = index / PAGE
+            val held = pages[page]
+            val item = held?.getOrNull(index % PAGE)
+            when {
+                item != null -> ItemCard(item) { model.open(Page.Details(item)) }
+                held == null -> {
+                    // Not for places that only fly by.
+                    LaunchedEffect(shown, page) {
+                        delay(120)
+                        want(page)
+                    }
+                    SkeletonCard(ratio = item?.coverRatio() ?: ratio)
+                }
             }
         }
     }
@@ -266,18 +290,14 @@ private fun DiscoverScreen(model: AppModel, section: Section) {
             Discover(emptyList(), emptyList(), emptyList())
         }
     }
-    val (deck, added, lists) = Triple(onDeck, newest, own)
-    if (deck == null || added == null || lists == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        return
-    }
+    val lists = own
     val rows = listOf(
-        R.string.continue_watching to deck,
-        R.string.recently_added to added,
-        R.string.recently_played to lists.recentlyPlayed,
-        R.string.most_played to lists.mostPlayed,
-        R.string.highest_rated to lists.highestRated,
-    ).filter { it.second.isNotEmpty() }
+        R.string.continue_watching to onDeck,
+        R.string.recently_added to newest,
+        R.string.recently_played to lists?.recentlyPlayed,
+        R.string.most_played to lists?.mostPlayed,
+        R.string.highest_rated to lists?.highestRated,
+    ).filter { it.second?.isNotEmpty() != false }
     if (rows.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.nothing_to_discover))

@@ -200,7 +200,7 @@ object Playback {
     private suspend fun picture(playing: Item) {
         val key = playing.cover ?: return
         val bitmap = try {
-            Core.bridge.cover(playing.id, key, 2u)?.let { file ->
+            Core.bridge.cover(playing.id, key, 640u, 640u)?.let { file ->
                 withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file) }
             }
         } catch (err: BridgeException) {

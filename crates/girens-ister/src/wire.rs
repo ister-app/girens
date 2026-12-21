@@ -29,6 +29,9 @@ pub struct Image {
     pub kind: String,
     #[serde(default)]
     pub selected: bool,
+    /// A few colours of the image, to paint until it is there.
+    #[serde(default, rename = "blurHash")]
+    pub blur_hash: Option<String>,
     pub directory: Directory,
 }
 

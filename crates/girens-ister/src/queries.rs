@@ -11,7 +11,7 @@ macro_rules! document {
 
 macro_rules! image {
     () => {
-        "fragment Img on Image { id type selected directory { servingNode { url } } }"
+        "fragment Img on Image { id type selected blurHash directory { servingNode { url } } }"
     };
 }
 macro_rules! metadata {

@@ -81,8 +81,12 @@ pub struct Item {
     pub originally_available_at: Option<String>,
     /// The picture for a tile, to hand to `Bridge::cover`.
     pub cover: Option<String>,
+    /// A few colours of `cover` as a BlurHash, to paint until the picture
+    /// is there; when the server tells.
+    pub cover_blur: Option<String>,
     /// The picture for a background.
     pub art: Option<String>,
+    pub art_blur: Option<String>,
     pub parent_id: Option<String>,
     pub parent_title: Option<String>,
     pub grandparent_id: Option<String>,
@@ -115,7 +119,9 @@ impl From<&model::Item> for Item {
             user_rating: item.user_rating,
             originally_available_at: item.originally_available_at.clone(),
             cover: item.cover().map(str::to_owned),
+            cover_blur: item.cover_blur_hash().map(str::to_owned),
             art: item.art.clone(),
+            art_blur: item.art_blur_hash.clone(),
             parent_id: item.parent_rating_key.map(|id| id.to_string()),
             parent_title: item.parent_title.clone(),
             grandparent_id: item.grandparent_rating_key.map(|id| id.to_string()),

@@ -86,7 +86,12 @@ fun ItemCard(item: Item, modifier: Modifier = Modifier, onClick: () -> Unit) {
 
 /** A row of cards that scrolls sideways, under a heading. */
 @Composable
-fun ItemRow(title: String, items: List<Item>, cardWidth: Dp = 116.dp, onClick: (Item) -> Unit) {
+fun ItemRow(title: String, items: List<Item>?, cardWidth: Dp = 116.dp, onClick: (Item) -> Unit) {
+    // Not answered yet: the row is there already, in bones.
+    if (items == null) {
+        SkeletonRow(title, cardWidth)
+        return
+    }
     if (items.isEmpty()) return
     Column {
         Heading(title)

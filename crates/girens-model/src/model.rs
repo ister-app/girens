@@ -109,6 +109,11 @@ pub struct Item {
     pub composite: Option<String>,
     pub parent_thumb: Option<String>,
     pub grandparent_thumb: Option<String>,
+    /// A few colours of `thumb` as a BlurHash, to paint until the image is
+    /// there; when the server tells.
+    pub thumb_blur_hash: Option<String>,
+    pub art_blur_hash: Option<String>,
+    pub grandparent_thumb_blur_hash: Option<String>,
 
     pub parent_title: Option<String>,
     pub grandparent_title: Option<String>,
@@ -154,6 +159,17 @@ impl Item {
         match (self.leaf_count, self.viewed_leaf_count) {
             (Some(total), Some(viewed)) => total > 0 && viewed >= total,
             _ => self.view_count > 0,
+        }
+    }
+
+    /// The colours of the image [`Item::cover`] gives, as a BlurHash.
+    pub fn cover_blur_hash(&self) -> Option<&str> {
+        match self.kind {
+            ItemKind::Playlist if self.composite.is_some() => None,
+            ItemKind::Episode if self.grandparent_thumb.is_some() => {
+                self.grandparent_thumb_blur_hash.as_deref()
+            }
+            _ => self.thumb_blur_hash.as_deref(),
         }
     }
 

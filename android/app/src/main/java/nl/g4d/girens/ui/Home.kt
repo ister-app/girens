@@ -132,7 +132,7 @@ fun HomeScreen(model: AppModel, padding: PaddingValues) {
             WideRow(section.title, newest, onTitle = { model.showLibrary(section) }) { model.open(Page.Details(it)) }
         }
         item(key = "playlists") {
-            ItemRow(stringResource(R.string.playlists), playlists.orEmpty()) { model.open(Page.Details(it)) }
+            ItemRow(stringResource(R.string.playlists), playlists, cardWidth = 132.dp) { model.open(Page.Details(it)) }
         }
     }
 }
@@ -167,9 +167,10 @@ private fun WideRow(title: String, items: List<Item>?, onTitle: (() -> Unit)?, o
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
+            userScrollEnabled = items != null,
         ) {
             if (items == null) {
-                items(3) { Surface(Modifier.width(WIDE).height(206.dp), shape = wideCorner, color = MaterialTheme.colorScheme.surfaceContainer) {} }
+                items(3) { Box(Modifier.width(WIDE).height(206.dp).bone(wideCorner)) }
             } else {
                 items(items, key = { it.id }) { item -> WideCard(item) { onClick(item) } }
             }

@@ -359,20 +359,23 @@ impl Bridge {
     }
 
     /// The file with the picture `picture` (the `cover` or `art` of an
-    /// item) of the item `item`, downloaded when it was not there yet, at
-    /// `scale` times the usual size (2 for a sharp screen). `None` when it
-    /// cannot be had; the reason is logged.
+    /// item) of the item `item`, downloaded when it was not there yet, in
+    /// a size that fits `width` by `height` pixels on screen: a little
+    /// larger at most, so that it is sharp without fetching more than is
+    /// shown. `None` when it cannot be had; the reason is logged.
     pub async fn cover(
         &self,
         item: String,
         picture: String,
-        scale: u32,
+        width: u32,
+        height: u32,
     ) -> Result<Option<String>, BridgeError> {
         self.on_core(move || async move {
+            use girens_core::covers;
             let server = server()?;
-            let scale = scale.clamp(1, 2);
-            let file = girens_core::covers::target(&server, ItemId::new(&item), &picture, scale);
-            if let Err(err) = girens_core::covers::fetch(&server, &picture, scale, &file).await {
+            let size = covers::fitting(width, height);
+            let file = covers::target_sized(&server, ItemId::new(&item), &picture, size);
+            if let Err(err) = covers::fetch_sized(&server, &picture, size, &file).await {
                 log::warn!("Could not download the image for {item}: {err}");
                 return Ok(None);
             }

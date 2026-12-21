@@ -215,7 +215,7 @@ async fn an_application_signs_in_and_looks_around() {
     // A picture is a file in the cache of the server.
     let picture = show.cover.clone().expect("the show has a cover");
     let file = bridge
-        .cover(show.id.clone(), picture, 2)
+        .cover(show.id.clone(), picture, 200, 300)
         .await
         .unwrap()
         .expect("the cover was downloaded");

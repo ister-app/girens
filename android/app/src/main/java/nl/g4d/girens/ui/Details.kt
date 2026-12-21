@@ -259,7 +259,7 @@ private fun LineMenu(model: AppModel, item: Item) {
 
 @Composable
 private fun Loading() {
-    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    SkeletonLines(4, ratio = 16f / 9f)
 }
 
 /**

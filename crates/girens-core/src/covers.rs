@@ -24,6 +24,10 @@ use crate::util::{id_file_name, id_from_file_name};
 const WIDTH: u32 = 200;
 const HEIGHT: u32 = 300;
 const MAX_DOWNLOADS: usize = 6;
+/// The widths images are asked in when the interface names the size it
+/// paints them at: a few, so that a picture is fetched once for tiles that
+/// differ a little. They are the widths an Ister server keeps.
+const WIDTHS: [u32; 8] = [160, 240, 320, 480, 640, 960, 1280, 1920];
 
 /// A cover that is not shown for this long is removed from the disk.
 const UNUSED_AFTER: Duration = Duration::from_secs(180 * 24 * 60 * 60);
@@ -165,12 +169,54 @@ pub fn target(server: &Server, key: ItemId, thumb: &str, scale: u32) -> PathBuf 
     path
 }
 
+/// The size to ask an image in that is painted `width` by `height` pixels:
+/// the next of [`WIDTHS`], with the height that goes with it.
+pub fn fitting(width: u32, height: u32) -> (u32, u32) {
+    let width = width.max(1);
+    let fitting = WIDTHS
+        .iter()
+        .copied()
+        .find(|known| *known >= width)
+        .unwrap_or(WIDTHS[WIDTHS.len() - 1]);
+    let height = (u64::from(height) * u64::from(fitting)).div_ceil(u64::from(width));
+    (fitting, height.max(1) as u32)
+}
+
+/// Where the image `thumb` of the item `key` is kept, or will be, in a size
+/// [`fitting`] gave. Remembers it as the cover that was shown last for the
+/// item.
+pub fn target_sized(server: &Server, key: ItemId, thumb: &str, size: (u32, u32)) -> PathBuf {
+    let dir = server.cache_dir();
+    let name = format!(
+        "{}~{}@{}x{}",
+        name_start(key),
+        picture_id(thumb),
+        size.0,
+        size.1
+    );
+    let path = dir.join(name);
+    SHOWN.with_borrow_mut(|shown| shown.insert((dir, key), path.clone()));
+    path
+}
+
+/// Like [`fetch`], for a file of [`target_sized`].
+pub async fn fetch_sized(
+    server: &Server,
+    thumb: &str,
+    size: (u32, u32),
+    file: &Path,
+) -> Result<(), String> {
+    download(server.image_url(thumb, size.0, size.1), file).await
+}
+
 /// Makes sure the image `thumb` is in `file` (see [`target`]), downloading
 /// it when it is not. Nothing of this happens on the calling thread.
 pub async fn fetch(server: &Server, thumb: &str, scale: u32, file: &Path) -> Result<(), String> {
-    let url = server
-        .image_url(thumb, WIDTH * scale, HEIGHT * scale)
-        .to_string();
+    download(server.image_url(thumb, WIDTH * scale, HEIGHT * scale), file).await
+}
+
+/// Puts what is at `url` in `file`, unless it is there.
+async fn download(url: String, file: &Path) -> Result<(), String> {
     let file = file.to_path_buf();
     runtime::run(async move {
         // The same cover is often asked for twice at once (an item that is
@@ -227,6 +273,16 @@ pub fn shown(file: &Path, decoded: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_is_asked_in_the_next_width_that_is_kept() {
+        assert_eq!(fitting(160, 240), (160, 240));
+        assert_eq!(fitting(300, 450), (320, 480));
+        assert_eq!(fitting(1080, 608), (1280, 721));
+        // Nothing is kept larger than the last.
+        assert_eq!(fitting(4000, 2000), (1920, 960));
+        assert_eq!(fitting(0, 0), (160, 1));
+    }
 
     #[test]
     fn another_picture_of_an_item_is_another_file() {
