@@ -94,6 +94,9 @@ data class Playing(
     val skippable: Skippable? = null,
 )
 
+/** How near its end an item is when stopping there counts as having played it out. */
+private const val ENDING_MS = 8000L
+
 class AppModel : ViewModel() {
     private val bridge get() = Core.bridge
 
@@ -211,6 +214,9 @@ class AppModel : ViewModel() {
             ?: return
         reading = Reading(book, file)
     }
+
+    /** The last of a queue of music that ran out: what to suggest more after. */
+    var ended: Item? by mutableStateOf(null)
 
     /** The item whose times it was played are shown. */
     var showsHistory: Item? by mutableStateOf(null)
@@ -719,6 +725,7 @@ class AppModel : ViewModel() {
         when (event) {
             is PlayerEvent.Busy -> busy = event.busy
             is PlayerEvent.Loading -> {
+                ended = null
                 playing = Playing(event.item, video = playing?.video ?: false, loading = true)
                 if (event.item.isVideo()) playerOpen = true
             }
@@ -736,6 +743,14 @@ class AppModel : ViewModel() {
             is PlayerEvent.SpeedChanged -> speed = event.speed
             is PlayerEvent.Subtitles -> subtitles = event.pictures
             is PlayerEvent.Stopped -> {
+                // A queue of music that played to its end, and was not stopped: the
+                // last of it was nearly over and nothing came after.
+                val last = playing
+                val length = last?.item?.durationMs?.toLong() ?: 0L
+                ended = last?.item?.takeIf {
+                    !last.video && !last.loading && player?.hasNext != true &&
+                        length > 0 && last.positionMs >= length - ENDING_MS
+                }
                 playing = null
                 playerOpen = false
                 asksResume = null

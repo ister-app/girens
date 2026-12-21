@@ -149,6 +149,8 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                 bottomBar = {
                     Column {
                         if (playing != null && !model.playerOpen) MiniPlayer(model, playing, lowest = wide)
+                        val ended = model.ended
+                        if (playing == null && ended != null) QueueEnded(model, ended, lowest = wide)
                         if (!wide) {
                             NavigationBar {
                                 for (tab in Tab.entries) {
