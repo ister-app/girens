@@ -449,5 +449,5 @@ impl Server {
 
 /// A name for a conversion session that no other player uses.
 fn new_session() -> String {
-    gtk::glib::uuid_string_random().to_string()
+    crate::util::random_uuid()
 }

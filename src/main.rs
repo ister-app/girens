@@ -2,7 +2,6 @@
 #![allow(clippy::type_complexity)]
 
 mod application;
-mod backend;
 mod config;
 #[cfg(debug_assertions)]
 mod debug;
@@ -13,17 +12,16 @@ mod mpris;
 mod notify;
 mod player;
 mod remote;
-mod runtime;
 mod search_data;
 mod secrets;
 mod session;
-mod store;
 mod sync;
 mod util;
 mod views;
 mod window;
 
 use gettextrs::LocaleCategory;
+use girens_core::{backend, runtime, store};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
@@ -64,6 +62,11 @@ fn main() -> glib::ExitCode {
             return glib::ExitCode::FAILURE;
         }
     }
+
+    girens_core::host::set_paths(girens_core::host::Paths {
+        config_dir: glib::user_config_dir(),
+        cache_dir: glib::user_cache_dir(),
+    });
 
     glib::set_application_name("Girens");
     glib::set_prgname(Some("girens"));

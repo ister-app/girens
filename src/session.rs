@@ -916,11 +916,6 @@ impl Session {
     }
 }
 
-/// `$XDG_CONFIG_HOME/config`; see [`store`].
-pub fn config_file() -> std::path::PathBuf {
-    glib::user_config_dir().join("config")
-}
-
 /// The address of a Plex server as typed, as a URL: an address without
 /// `http://` or `https://` is taken to be plain HTTP, which is what a
 /// server on the local network speaks.

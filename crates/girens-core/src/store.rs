@@ -21,7 +21,6 @@ use girens_model::ItemId;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-#[cfg(test)]
 thread_local! {
     /// Lets a test use its own file.
     static TEST_FILE: std::cell::RefCell<Option<std::path::PathBuf>> =
@@ -38,18 +37,18 @@ thread_local! {
 
 /// Makes the calling test use `path` as the config file, or the real one
 /// again with `None`.
-#[cfg(test)]
+#[doc(hidden)]
 pub fn use_test_file(path: Option<std::path::PathBuf>) {
     TEST_FILE.set(path);
     CACHE.set(None);
 }
 
-fn config_file() -> std::path::PathBuf {
-    #[cfg(test)]
+/// The file the accounts are kept in.
+pub fn config_file() -> std::path::PathBuf {
     if let Some(path) = TEST_FILE.with_borrow(Clone::clone) {
         return path;
     }
-    crate::session::config_file()
+    crate::host::config_dir().join("config")
 }
 
 /// What the text of the file holds; `None` when it is not what Girens

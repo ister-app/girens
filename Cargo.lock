@@ -652,6 +652,7 @@ name = "girens"
 version = "3.1.0"
 dependencies = [
  "gettext-rs",
+ "girens-core",
  "girens-ister",
  "girens-model",
  "girens-plex",
@@ -670,6 +671,21 @@ dependencies = [
  "serde_json",
  "tokio",
  "wiremock",
+]
+
+[[package]]
+name = "girens-core"
+version = "3.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "girens-ister",
+ "girens-model",
+ "girens-plex",
+ "log",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

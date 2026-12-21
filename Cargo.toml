@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/girens-ister", "crates/girens-model", "crates/girens-plex", "search-provider"]
+members = [".", "crates/girens-core", "crates/girens-ister", "crates/girens-model", "crates/girens-plex", "search-provider"]
 resolver = "2"
 
 [workspace.package]
@@ -17,6 +17,7 @@ repository.workspace = true
 description = "Plex and Ister client for GNOME"
 
 [dependencies]
+girens-core = { path = "crates/girens-core" }
 girens-ister = { path = "crates/girens-ister" }
 girens-model = { path = "crates/girens-model" }
 girens-plex = { path = "crates/girens-plex" }
