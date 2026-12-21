@@ -160,6 +160,20 @@ private fun Summary(item: Item, modifier: Modifier = Modifier) {
 @Composable
 private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) {
     var menu by remember { mutableStateOf(false) }
+    var elsewhere by remember { mutableStateOf(false) }
+    // Whether the user keeps this item on the device.
+    val kept by produceState<Boolean?>(null, item.id, model.downloadsVersion) {
+        value = try {
+            Core.bridge.kept().any { it.id == item.id }
+        } catch (err: BridgeException) {
+            null
+        }
+    }
+    if (elsewhere) {
+        DeviceDialog(model, stringResource(R.string.play_on), onClose = { elsewhere = false }) { device ->
+            model.act { Core.bridge.playOn(device.id, item.id) }
+        }
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         val resumes = item.playable && item.viewOffsetMs > 0u
         MainButton(onClick = { model.play(item, start = if (resumes) Start.Resume else Start.Ask) }, Modifier.weight(1f)) {
@@ -189,6 +203,19 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                     )
                 }
                 QueueChoices(model, item) { menu = false }
+                if (model.canDownload && item.kind != Kind.PLAYLIST && item.kind != Kind.ARTIST) {
+                    val kept = kept == true
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (kept) R.string.stop_keeping else R.string.keep_offline)) },
+                        onClick = { menu = false; model.keep(item, !kept) },
+                    )
+                }
+                if (item.playable && model.remote?.devices.orEmpty().any { !it.own && it.online }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.play_on)) },
+                        onClick = { menu = false; elsewhere = true },
+                    )
+                }
                 if (item.isVideo() || item.kind == Kind.SHOW || item.kind == Kind.SEASON) {
                     DropdownMenuItem(
                         text = { Text(stringResource(if (item.watched) R.string.mark_unwatched else R.string.mark_watched)) },

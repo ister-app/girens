@@ -30,6 +30,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import nl.g4d.girens.Core
+import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.R
 
 /** What the user sets, and what there is to know about the server. */
@@ -42,6 +50,33 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         SettingsGroup {
             SettingsLine(
+                icon = { Icon(painterResource(R.drawable.ic_play), null) },
+                title = stringResource(R.string.playback),
+                about = null,
+                onClick = { model.open(Page.Settings(SettingsPart.Playback)) },
+            )
+            if (stage.server.canDownload) {
+                HorizontalDivider()
+                SettingsLine(
+                    icon = { Icon(painterResource(R.drawable.ic_download), null) },
+                    title = stringResource(R.string.downloads),
+                    about = stringResource(R.string.downloading).takeIf { model.downloading },
+                    onClick = { model.open(Page.Settings(SettingsPart.Downloads)) },
+                )
+            }
+            if (stage.server.canRemote) {
+                HorizontalDivider()
+                SettingsLine(
+                    icon = { Icon(painterResource(R.drawable.ic_queue), null) },
+                    title = stringResource(R.string.now_playing),
+                    about = null,
+                    onClick = { model.open(Page.Settings(SettingsPart.NowPlaying)) },
+                )
+            }
+        }
+        Spacer(Modifier.padding(top = 16.dp))
+        SettingsGroup {
+            SettingsLine(
                 icon = { Icon(painterResource(R.drawable.ic_server), null) },
                 title = stage.server.name ?: stringResource(R.string.server),
                 about = stage.server.host,
@@ -50,9 +85,7 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                 HorizontalDivider()
                 SettingsLine(icon = { Icon(Icons.Default.AccountCircle, null) }, title = account.name, about = null)
             }
-        }
-        Spacer(Modifier.padding(top = 16.dp))
-        SettingsGroup {
+            HorizontalDivider()
             SettingsLine(
                 icon = { Icon(painterResource(R.drawable.ic_server), null) },
                 title = stringResource(R.string.servers),
@@ -76,6 +109,90 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
+    }
+}
+
+@Composable
+fun SettingsPart.title() = stringResource(
+    when (this) {
+        SettingsPart.Playback -> R.string.playback
+        SettingsPart.Downloads -> R.string.downloads
+        SettingsPart.NowPlaying -> R.string.now_playing
+    },
+)
+
+/** A setting of the core, read once and written when the user changes it. */
+@Composable
+private fun rememberSetting(key: String): MutableState<String?> {
+    val value = remember(key) { mutableStateOf<String?>(null) }
+    LaunchedEffect(key) {
+        value.value = try {
+            Core.bridge.setting(key)
+        } catch (err: BridgeException) {
+            null
+        }
+    }
+    return value
+}
+
+/** How the video and sound of the server are played. */
+@Composable
+fun PlaybackSettings(model: AppModel, stage: Stage.Connected, padding: PaddingValues) {
+    var direct by rememberSetting("play-media-direct")
+    var resolution by rememberSetting("transcode-media-to-resolution")
+    var clips by rememberSetting("prefer-music-clips")
+    fun set(key: String, value: String) = model.act { Core.bridge.setSetting(key, value) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
+        SettingsGroup {
+            SettingsSwitch(stringResource(R.string.play_direct), stringResource(R.string.play_direct_about), direct == "true") {
+                direct = it.toString()
+                set("play-media-direct", it.toString())
+            }
+            HorizontalDivider()
+            SettingsSwitch(stringResource(R.string.prefer_clips), stringResource(R.string.prefer_clips_about), clips == "true") {
+                clips = it.toString()
+                set("prefer-music-clips", it.toString())
+            }
+        }
+        if (stage.server.canChooseResolution && direct != "true") {
+            Text(
+                stringResource(R.string.resolution),
+                Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            SettingsGroup {
+                for ((name, value) in RESOLUTIONS) {
+                    Choice(name, resolution == value) {
+                        resolution = value
+                        set("transcode-media-to-resolution", value)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The sizes the server can convert video to, as the desktop offers them. */
+private val RESOLUTIONS = listOf(
+    "1080p" to "1920x1080",
+    "720p" to "1280x720",
+    "480p" to "854x480",
+    "240p" to "427x240",
+)
+
+@Composable
+fun SettingsSwitch(title: String, about: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (about != null) {
+                Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Switch(on, onCheckedChange = onChange)
     }
 }
 

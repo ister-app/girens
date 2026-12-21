@@ -19,10 +19,13 @@ import nl.g4d.girens.core.Account
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.BrowserLogin
 import nl.g4d.girens.core.CastMember
+import nl.g4d.girens.core.DownloadEvent
 import nl.g4d.girens.core.Event
 import nl.g4d.girens.core.Item
+import nl.g4d.girens.core.Kept
 import nl.g4d.girens.core.PlayerEvent
 import nl.g4d.girens.core.PlayerState
+import nl.g4d.girens.core.RemoteState
 import nl.g4d.girens.core.Section
 import nl.g4d.girens.core.ServerChoice
 import nl.g4d.girens.core.ServerInfo
@@ -51,7 +54,13 @@ sealed interface Page {
     data class Details(val item: Item) : Page
     /** Someone of a cast, with what they are in. */
     data class Person(val member: CastMember) : Page
+    /** One of the pages behind the settings. */
+    data class Settings(val part: SettingsPart) : Page
+    /** What plays elsewhere, to control from here. */
+    data class Remote(val session: String) : Page
 }
+
+enum class SettingsPart { Playback, Downloads, NowPlaying }
 
 /** What plays, as the pages show it. */
 data class Playing(
@@ -149,6 +158,59 @@ class AppModel : ViewModel() {
                 sleepAt = null
                 guarded { bridge.pause() }
             }
+        }
+    }
+
+    /** What plays elsewhere and which other players there are. */
+    var remote: RemoteState? by mutableStateOf(null)
+        private set
+
+    /** Whether copies are being fetched. */
+    var downloading by mutableStateOf(false)
+        private set
+
+    /** How far the copy of each item is, from 0 to 1; absent when not known. */
+    val downloadProgress = mutableStateMapOf<String, Float>()
+
+    /** Counts up when what is kept on this device changed. */
+    var downloadsVersion by mutableStateOf(0)
+        private set
+
+    private suspend fun refreshRemote() {
+        remote = try {
+            bridge.remoteState()
+        } catch (err: BridgeException) {
+            null
+        }
+    }
+
+    /** Keeps an item on this device, or no longer. */
+    fun keep(item: Item, keep: Boolean) {
+        act {
+            if (keep) {
+                bridge.keep(Kept(item.id, converted = false, onlyUnwatched = false, maxItems = null))
+            } else {
+                bridge.stopKeeping(item.id)
+            }
+            bridge.runDownloads()
+            downloadsVersion++
+        }
+    }
+
+    private fun hear(event: DownloadEvent) {
+        when (event) {
+            is DownloadEvent.Busy -> {
+                downloading = event.busy
+                if (!event.busy) downloadProgress.clear()
+                downloadsVersion++
+            }
+            is DownloadEvent.Progress -> event.fraction?.let { downloadProgress[event.id] = it.toFloat() }
+            is DownloadEvent.Ended -> {
+                downloadProgress.remove(event.item.id)
+                downloadsVersion++
+            }
+            is DownloadEvent.ListChanged -> downloadsVersion++
+            else -> {}
         }
     }
 
@@ -332,12 +394,21 @@ class AppModel : ViewModel() {
         stage = now
         homeVersion++
         refreshPlayer()
+        refreshRemote()
+        downloading = try {
+            bridge.downloadsBusy()
+        } catch (err: BridgeException) {
+            false
+        }
         sections = try {
             bridge.sections()
         } catch (err: BridgeException) {
             emptyList()
         }
     }
+
+    /** Whether the server lets the user keep copies on this device. */
+    val canDownload get() = connectedTo?.server?.canDownload == true
 
     /** The account whose server is connected. */
     val account get() = accounts.firstOrNull { it.active }
@@ -491,6 +562,8 @@ class AppModel : ViewModel() {
         when (event) {
             is Event.Message -> messages.tryEmit(event.text)
             is Event.Player -> hear(event.event)
+            is Event.Downloads -> hear(event.event)
+            is Event.RemoteChanged -> refreshRemote()
             else -> {}
         }
     }

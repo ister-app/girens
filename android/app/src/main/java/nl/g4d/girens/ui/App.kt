@@ -136,6 +136,8 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                         page is Page.Person -> BackBar(model) {
                             Text(page.member.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        page is Page.Settings -> BackBar(model) { Text(page.part.title()) }
+                        page is Page.Remote -> BackBar(model) { Text(stringResource(R.string.now_playing)) }
                         model.tab == Tab.Home -> HomeTopBar(model, stage)
                         model.tab == Tab.Search -> TopAppBar(title = { SearchField(model.query) { model.query = it } })
                         model.tab == Tab.Library -> LibraryTopBar(model)
@@ -167,6 +169,12 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                         is Page.Library -> LibraryScreen(model, page.section, padding)
                         is Page.Details -> DetailsScreen(model, page.item, padding)
                         is Page.Person -> PersonScreen(model, page.member, padding)
+                        is Page.Settings -> when (page.part) {
+                            SettingsPart.Playback -> PlaybackSettings(model, stage, padding)
+                            SettingsPart.Downloads -> DownloadsScreen(model, padding)
+                            SettingsPart.NowPlaying -> NowPlayingScreen(model, padding)
+                        }
+                        is Page.Remote -> RemoteScreen(model, page.session, padding)
                         null -> when (model.tab) {
                             Tab.Home -> HomeScreen(model, padding)
                             Tab.Search -> SearchScreen(model, model.query, padding)
