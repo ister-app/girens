@@ -20,6 +20,9 @@ pub enum Location {
     /// What is in an album of photos.
     PhotoAlbum(ItemId),
     Photo(ItemId),
+    /// What someone of a cast is in: what the server knows them by, and
+    /// their name.
+    Person(String, String),
     Player,
 }
 
@@ -72,6 +75,8 @@ pub enum PageView {
     Album(views::AlbumView),
     Downloads(views::DownloadsView),
     Photo(views::PhotoView),
+    /// Tiles and no more, as on the page of a person.
+    Tiles(views::List),
     Player,
 }
 
@@ -94,6 +99,7 @@ impl PageView {
                     view.show(key);
                 }
             }
+            PageView::Tiles(view) => view.update_item(item),
             PageView::Downloads(_) | PageView::Photo(_) | PageView::Player => {}
         }
     }
@@ -105,6 +111,7 @@ impl PageView {
             PageView::Grid(view) => view.set_cover_width(width(30)),
             PageView::Search(view) => view.set_cover_width(width(30)),
             PageView::Downloads(view) => view.set_cover_width(width(30)),
+            PageView::Tiles(view) => view.set_cover_width(width(30)),
             _ => {}
         }
     }
@@ -116,6 +123,11 @@ pub struct Shown {
     pub page: adw::NavigationPage,
     pub location: Location,
     pub view: PageView,
+}
+
+/// The server in use.
+fn imp_server(window: &PlexWindow) -> Option<crate::backend::Server> {
+    window.imp().session.server()
 }
 
 impl PlexWindow {
@@ -432,6 +444,30 @@ impl PlexWindow {
                 view.show(*key);
                 let (page, ..) = self.wrap(&view, Ok(gettext("Photo")), Vec::new(), false);
                 (page, PageView::Photo(view))
+            }
+            Location::Person(id, name) => {
+                let view = views::List::default();
+                view.set_grid_mode();
+                view.set_cover_width(self.cover_width(30));
+                view.set_placeholders(12, views::Shape::Poster);
+                if let Some(server) = imp_server(self) {
+                    let id = id.clone();
+                    glib::spawn_future_local(glib::clone!(
+                        #[weak]
+                        view,
+                        async move {
+                            match runtime::run(async move { server.person_credits(&id).await }).await {
+                                Ok(items) => view.set_items(items),
+                                Err(err) => {
+                                    view.clear();
+                                    crate::notify::failure(&crate::messages::load_item(), &err);
+                                }
+                            }
+                        }
+                    ));
+                }
+                let (page, ..) = self.wrap(&view, Ok(name.clone()), Vec::new(), true);
+                (page, PageView::Tiles(view))
             }
             Location::Search(_) => return self.search_page(),
             Location::Player => return self.player_page(),

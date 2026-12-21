@@ -165,3 +165,14 @@ button.row-heading > box > label {
   opacity: 0.55;
   margin: 14px 12px 4px 12px;
 }
+
+/* The stars to rate something with: close together, as one thing. */
+.rating-stars {
+  margin-left: -7px;
+}
+
+.rating-stars > button {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+}

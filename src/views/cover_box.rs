@@ -214,9 +214,11 @@ fn present(item: &Item, in_show_view: bool) -> Presentation {
     };
 
     let action = match item.kind {
-        ItemKind::Episode | ItemKind::Movie | ItemKind::Clip | ItemKind::Track => {
+        ItemKind::Episode | ItemKind::Clip | ItemKind::Track => {
             Some(("win.play-item", item.rating_key))
         }
+        // A film has a page, as a show has: what it is about and who is in it.
+        ItemKind::Movie => Some(("win.show-show-by-id", item.rating_key)),
         ItemKind::Playlist => Some(("win.show-playlist-by-id", item.rating_key)),
         ItemKind::Photo if item.is_photo_album() => {
             Some(("win.show-photo-album-by-id", item.rating_key))
@@ -254,7 +256,7 @@ fn present(item: &Item, in_show_view: bool) -> Presentation {
     }
 }
 
-fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
+pub fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     // Labels are passed translated: xgettext only finds literal
     // `gettext("…")` calls.
@@ -562,10 +564,10 @@ mod tests {
     }
 
     #[test]
-    fn a_movie_plays_and_shows_its_year() {
+    fn a_movie_opens_its_page_and_shows_its_year() {
         let tile = present(&item(ItemKind::Movie), false);
         assert_eq!((tile.title.as_str(), tile.subtitle.as_deref()), ("Title", Some("2020")));
-        assert_eq!(tile.action, Some(("win.play-item", "1".into())));
+        assert_eq!(tile.action, Some(("win.show-show-by-id", "1".into())));
         assert_eq!(tile.image, Some(("1".into(), "/own".into())));
     }
 

@@ -107,6 +107,11 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
             ) else {
                 continue;
             };
+            // A second word makes a pair of the two, as `show-person` takes.
+            let parameter = match parts.next() {
+                Some(second) => (key.as_str(), second).to_variant(),
+                None => key.to_variant(),
+            };
             let window = window.downgrade();
             let delay = Duration::from_secs(ACTIVATE_INTERVAL * index as u64);
             glib::timeout_add_local_once(delay, move || {
@@ -114,7 +119,7 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                     gtk::prelude::ActionGroupExt::activate_action(
                         &window,
                         &action,
-                        Some(&key.to_variant()),
+                        Some(&parameter),
                     );
                 }
             });

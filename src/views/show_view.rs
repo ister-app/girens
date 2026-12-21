@@ -5,13 +5,14 @@ use girens_model::ItemId;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 
+use adw::prelude::*;
 use adw::subclass::prelude::*;
 use girens_model::model::{Item, ItemKind};
-use gtk::prelude::*;
 use gtk::{gdk, gio, glib, CompositeTemplate};
 
+use super::extras;
 use super::row_list::{self, RowWidget};
-use super::ShowViewItem;
+use super::{List, ShowViewItem};
 use crate::i18n::ngettext_f;
 use crate::session::Session;
 use crate::{images, runtime, util};
@@ -22,6 +23,8 @@ enum Row {
     /// Shown while the episodes are fetched.
     Loading,
     Episode(Box<Item>),
+    /// Who is in it and what is like it; the last row.
+    Footer,
 }
 
 mod imp {
@@ -50,6 +53,23 @@ mod imp {
         pub _season_scrolled_window: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub _season_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _rating_bin: TemplateChild<adw::Bin>,
+        #[template_child]
+        pub _more_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub _footer: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _cast_heading: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub _cast_scroller: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub _cast_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _related_heading: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub _related_list: TemplateChild<List>,
+        pub extras_task: RefCell<Option<glib::JoinHandle<()>>>,
         pub store: OnceCell<gio::ListStore>,
         pub rating_key: Cell<Option<ItemId>>,
         /// Episodes of the seasons that were looked at, by rating key of the
@@ -68,6 +88,7 @@ mod imp {
         type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
+            List::ensure_type();
             klass.bind_template();
         }
 
@@ -81,11 +102,13 @@ mod imp {
             self.parent_constructed();
             let view = self.obj();
             let header = self._header.get();
+            let footer = self._footer.get();
             let store = row_list::setup(
                 &self._list_view,
                 move |row: &Row, previous: Option<gtk::Widget>| match row {
                     Row::Header => RowWidget::shared(&header),
                     Row::Loading => row_list::loading_row(),
+                    Row::Footer => RowWidget::shared(&footer),
                     Row::Episode(episode) => match previous.and_downcast::<ShowViewItem>() {
                         Some(item) => {
                             item.set_episode(episode);
@@ -157,6 +180,20 @@ impl ShowView {
             imp._season_box.remove(&button);
         }
         imp._season_scrolled_window.set_visible(false);
+        imp._rating_bin.set_child(gtk::Widget::NONE);
+        imp._more_button.set_menu_model(gtk::gio::MenuModel::NONE);
+        imp._shuffle_button.set_visible(true);
+        for part in [
+            imp._cast_heading.upcast_ref::<gtk::Widget>(),
+            imp._cast_scroller.upcast_ref(),
+            imp._related_heading.upcast_ref(),
+            imp._related_list.upcast_ref(),
+        ] {
+            part.set_visible(false);
+        }
+        if let Some(task) = imp.extras_task.take() {
+            task.abort();
+        }
         row_list::restart(
             &imp._list_view,
             self.store(),
@@ -181,7 +218,14 @@ impl ShowView {
                 let loaded = {
                     let server = server.clone();
                     runtime::run(async move {
-                        tokio::try_join!(server.item(rating_key), server.children(rating_key))
+                        let item = server.item(rating_key).await?;
+                        // A film is all there is of it.
+                        let children = if item.kind == ItemKind::Movie {
+                            Vec::new()
+                        } else {
+                            server.children(rating_key).await?
+                        };
+                        Ok::<_, girens_model::Error>((item, children))
                     })
                     .await
                 };
@@ -203,6 +247,7 @@ impl ShowView {
                     }
                 };
                 view.fill(&show, children);
+                view.load_extras(&show);
                 if let Some(thumb) = show.thumb.as_deref() {
                     if let Some(texture) = images::cover(&server, show.rating_key, thumb).await {
                         view.imp()._cover_image.set_paintable(Some(&texture));
@@ -235,6 +280,24 @@ impl ShowView {
         ]));
         imp._description_label
             .set_text(show.summary.as_deref().unwrap_or_default());
+        imp._rating_bin
+            .set_child(Some(&extras::stars(show.rating_key, show.user_rating)));
+        imp._more_button
+            .set_menu_model(Some(&super::cover_box::menu(show, true)));
+
+        if show.kind == ItemKind::Movie {
+            let length = show
+                .duration
+                .filter(|duration| *duration > 0)
+                .map(super::album_view::playing_time);
+            imp._subtitle_label.set_text(&util::detail_line([
+                show.year.map(|year| year.to_string()),
+                length,
+            ]));
+            imp._shuffle_button.set_visible(false);
+            row_list::replace_from(self.store(), 1, vec![Row::Footer]);
+            return;
+        }
 
         if children.iter().all(|child| child.kind == ItemKind::Episode) {
             self.show_episodes(&children);
@@ -318,10 +381,43 @@ impl ShowView {
         imp.season_task.replace(Some(task));
     }
 
+    /// Fetches who is in it and what is like it, for under the episodes.
+    fn load_extras(&self, show: &Item) {
+        let imp = self.imp();
+        let Some(server) = Session::current().server() else {
+            return;
+        };
+        let key = show.rating_key;
+        let task = glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            async move {
+                // The page is as good without them: a failure is not told.
+                let (cast, related) = runtime::run(async move {
+                    tokio::join!(server.cast(key), server.related(key, 16))
+                })
+                .await;
+                let imp = view.imp();
+                let cast = cast.unwrap_or_default();
+                extras::fill_cast(&imp._cast_box, &cast);
+                imp._cast_heading.set_visible(!cast.is_empty());
+                imp._cast_scroller.set_visible(!cast.is_empty());
+                let related = related.unwrap_or_default();
+                imp._related_heading.set_visible(!related.is_empty());
+                imp._related_list.set_visible(!related.is_empty());
+                imp._related_list.set_items(related);
+            }
+        ));
+        if let Some(previous) = imp.extras_task.replace(Some(task)) {
+            previous.abort();
+        }
+    }
+
     fn show_episodes(&self, episodes: &[Item]) {
         let rows = episodes
             .iter()
             .map(|episode| Row::Episode(Box::new(episode.clone())))
+            .chain([Row::Footer])
             .collect();
         // The header stays; only the episodes are exchanged.
         row_list::replace_from(self.store(), 1, rows);
