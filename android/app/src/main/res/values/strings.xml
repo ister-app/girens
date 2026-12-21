@@ -270,4 +270,13 @@
     <string name="forget_play">Forget this time</string>
     <string name="slideshow">Slideshow</string>
     <string name="stop_slideshow">Stop the slideshow</string>
+    <string name="no_devices">No devices yet.</string>
+    <string name="device_name">Name of the device</string>
+    <string name="remove_device">Remove this device?</string>
+    <string name="remove_device_about">%1$s is no longer listed until it signs in again.</string>
+    <string name="remove_this_device_about">%1$s is the device you are using now. It is listed again as soon as it plays something.</string>
+    <string name="project_website">Website of the project</string>
+    <string name="report_a_problem">Report a problem</string>
+    <string name="sources">Sources</string>
+    <string name="sources_about">The server takes descriptions and pictures from these.</string>
 </resources>

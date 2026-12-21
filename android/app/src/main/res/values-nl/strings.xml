@@ -269,4 +269,13 @@
     <string name="forget_play">Deze keer vergeten</string>
     <string name="slideshow">Diavoorstelling</string>
     <string name="stop_slideshow">Diavoorstelling stoppen</string>
+    <string name="no_devices">Nog geen apparaten.</string>
+    <string name="device_name">Naam van het apparaat</string>
+    <string name="remove_device">Dit apparaat verwijderen?</string>
+    <string name="remove_device_about">%1$s staat niet meer in de lijst tot het zich opnieuw aanmeldt.</string>
+    <string name="remove_this_device_about">%1$s is het apparaat dat je nu gebruikt. Het staat er weer bij zodra het iets afspeelt.</string>
+    <string name="project_website">Website van het project</string>
+    <string name="report_a_problem">Een probleem melden</string>
+    <string name="sources">Bronnen</string>
+    <string name="sources_about">De server haalt hier beschrijvingen en afbeeldingen vandaan.</string>
 </resources>

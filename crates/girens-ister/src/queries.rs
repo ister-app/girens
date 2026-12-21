@@ -632,8 +632,8 @@ macro_rules! sharing {
 }
 
 pub const REGISTER_DEVICE: &str = document!(
-    "mutation RegisterDevice($device: ID!, $name: String!) { \
-     registerDevice(deviceId: $device, name: $name, platform: LINUX) { ...Device } }",
+    "mutation RegisterDevice($device: ID!, $name: String!, $platform: DevicePlatform!) { \
+     registerDevice(deviceId: $device, name: $name, platform: $platform) { ...Device } }",
     device
 );
 
@@ -888,7 +888,10 @@ pub const TRACK_PLAYBACK_HISTORY: &str = document!(
 pub const DELETE_WATCH_STATUS: &str =
     document!("mutation DeleteWatchStatus($id: ID!) { deleteWatchStatus(id: $id) }");
 
+pub const ATTRIBUTIONS: &str = document!("query Attributions { attributions { name url notice license } }");
+
 pub const ALL: &[&str] = &[
+    ATTRIBUTIONS,
     TRACK_PLAYBACK_HISTORY,
     ACCOUNT_SETTINGS,
     UPDATE_ACCOUNT_SETTINGS,

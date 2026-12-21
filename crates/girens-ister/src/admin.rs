@@ -221,4 +221,26 @@ impl IsterServer {
         let answer: Answer = self.query(queries::SERVER_ACTIVITY, json!({})).await?;
         Ok(answer.server_activity_snapshot)
     }
+
+    /// Where the server got what it tells about films, music and books:
+    /// to name them, as they ask.
+    pub async fn attributions(&self) -> Result<Vec<Attribution>> {
+        #[derive(Deserialize)]
+        struct Answer {
+            attributions: Vec<Attribution>,
+        }
+        let answer: Answer = self.query(queries::ATTRIBUTIONS, json!({})).await?;
+        Ok(answer.attributions)
+    }
+}
+
+/// A source of descriptions or pictures the server uses.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Attribution {
+    pub name: String,
+    pub url: Option<String>,
+    /// What the source wants said about its use.
+    pub notice: Option<String>,
+    /// The licence of what it gave, where that matters.
+    pub license: Option<String>,
 }

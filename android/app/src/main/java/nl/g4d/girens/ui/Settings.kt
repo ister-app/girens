@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -107,6 +108,22 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                     onClick = { model.open(Page.Settings(SettingsPart.NowPlaying)) },
                 )
             }
+            if (model.account?.kind == nl.g4d.girens.core.AccountKind.ISTER) {
+                HorizontalDivider()
+                SettingsLine(
+                    icon = { Icon(painterResource(R.drawable.ic_server), null) },
+                    title = stringResource(R.string.devices),
+                    about = null,
+                    onClick = { model.open(Page.Settings(SettingsPart.Devices)) },
+                )
+            }
+            HorizontalDivider()
+            SettingsLine(
+                icon = { Icon(Icons.Default.Info, null) },
+                title = stringResource(R.string.about),
+                about = null,
+                onClick = { model.open(Page.Settings(SettingsPart.About)) },
+            )
         }
         if (admin) {
             Spacer(Modifier.padding(top = 16.dp))
@@ -168,6 +185,8 @@ fun SettingsPart.title() = stringResource(
         SettingsPart.Sharing -> R.string.sharing_settings
         SettingsPart.Downloads -> R.string.downloads
         SettingsPart.NowPlaying -> R.string.now_playing
+        SettingsPart.Devices -> R.string.devices
+        SettingsPart.About -> R.string.about
         SettingsPart.Server -> R.string.admin_server
         SettingsPart.Users -> R.string.admin_users
         SettingsPart.Activity -> R.string.admin_activity

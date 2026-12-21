@@ -461,7 +461,19 @@ impl IsterServer {
         struct Answer {
             register_device: Device,
         }
-        let variables = json!({ "device": self.own_device()?, "name": name });
+        // What this is built for is what it runs on.
+        let platform = if cfg!(target_os = "android") {
+            "ANDROID"
+        } else if cfg!(target_os = "windows") {
+            "WINDOWS"
+        } else if cfg!(target_os = "macos") {
+            "MACOS"
+        } else if cfg!(target_os = "ios") {
+            "IOS"
+        } else {
+            "LINUX"
+        };
+        let variables = json!({ "device": self.own_device()?, "name": name, "platform": platform });
         let answer: Answer = self.query(queries::REGISTER_DEVICE, variables).await?;
         Ok(answer.register_device)
     }
