@@ -56,6 +56,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -652,12 +656,22 @@ fun NameDialog(
     label: String = stringResource(R.string.album_name),
     onDone: (String) -> Unit,
 ) {
-    var name by remember { mutableStateOf(initial) }
+    // The whole name is selected: typing replaces it, an arrow key goes on from it.
+    var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    val name = field.text
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
         text = {
-            OutlinedTextField(name, onValueChange = { name = it }, singleLine = true, label = { Text(label) })
+            OutlinedTextField(
+                field,
+                onValueChange = { field = it },
+                Modifier.focusRequester(focus),
+                singleLine = true,
+                label = { Text(label) },
+            )
         },
         confirmButton = {
             TextButton(

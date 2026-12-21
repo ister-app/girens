@@ -204,7 +204,7 @@
     <string name="hide_matching_about">Laat ondertitels uit als ze in de taal zijn die je hoort.</string>
     <string name="auto_skip_intro">Intro\'s overslaan</string>
     <string name="auto_skip_intro_about">Ga zonder vragen voorbij een intro.</string>
-    <string name="move_up">Hoger</string>
+    <string name="move_up">Omhoog</string>
     <string name="search_language">Zoek een taal</string>
     <string name="sharing_settings">Delen en privacy</string>
     <string name="now_playing_visibility">Wie ziet wat je afspeelt</string>
@@ -284,4 +284,5 @@
     <string name="unfollow_podcast">Niet meer volgen</string>
     <string name="unfollow_podcast_about">De server vergeet %1$s en de afleveringen, voor iedereen.</string>
     <string name="podcast_episodes">Afleveringen</string>
+    <string name="move_down">Omlaag</string>
 </resources>

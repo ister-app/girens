@@ -161,6 +161,25 @@ impl PlexServer {
             .await
     }
 
+    /// Gives a playlist another name.
+    pub async fn rename_playlist(&self, playlist: ItemId, name: &str) -> Result<()> {
+        self.command(Method::PUT, &format!("/playlists/{playlist}"), &[("title", name)])
+            .await
+    }
+
+    /// Puts the entry `entry` of a playlist right after the entry `after`,
+    /// or first when there is none.
+    pub async fn move_in_playlist(&self, playlist: ItemId, entry: ItemId, after: Option<ItemId>) -> Result<()> {
+        let after = after.map(|after| after.to_string());
+        let params: Vec<(&str, &str)> = after.iter().map(|after| ("after", after.as_str())).collect();
+        self.command(
+            Method::PUT,
+            &format!("/playlists/{playlist}/items/{entry}/move"),
+            &params,
+        )
+        .await
+    }
+
     /// Takes the entry `entry` (the `playlistItemID` of an item) out of a
     /// playlist.
     pub async fn remove_from_playlist(&self, playlist: ItemId, entry: ItemId) -> Result<()> {

@@ -1802,6 +1802,47 @@ impl IsterServer {
         Ok(())
     }
 
+    /// Gives a playlist another name. Only one the user fills by hand: the
+    /// rule of one that fills itself is not ours to send back.
+    pub async fn rename_playlist(&self, playlist: ItemId, name: &str) -> Result<()> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Brief {
+            #[serde(rename = "type")]
+            kind: String,
+            library_id: String,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            playlist_by_id: Option<Brief>,
+        }
+        let (_, uuid) = map::split(playlist).ok_or(Error::NotFound(playlist))?;
+        let answer: Answer = self.query(queries::PLAYLIST_BRIEF, json!({ "id": uuid })).await?;
+        let brief = answer.playlist_by_id.ok_or(Error::NotFound(playlist))?;
+        if brief.kind != "MANUAL" {
+            return Err(Error::Server("a playlist that fills itself cannot be renamed here".into()));
+        }
+        let input = json!({ "name": name, "libraryId": brief.library_id, "type": brief.kind });
+        let _: Value = self
+            .query(queries::UPDATE_PLAYLIST, json!({ "id": uuid, "input": input }))
+            .await?;
+        Ok(())
+    }
+
+    /// Puts the entry `entry` of a playlist right after the entry `after`,
+    /// or first when there is none.
+    pub async fn move_in_playlist(&self, playlist: ItemId, entry: ItemId, after: Option<ItemId>) -> Result<()> {
+        let (_, uuid) = map::split(playlist).ok_or(Error::NotFound(playlist))?;
+        let variables = json!({
+            "playlist": uuid,
+            "entry": entry.as_str(),
+            "after": after.map(|after| after.as_str().to_owned()),
+        });
+        let _: Value = self.query(queries::MOVE_PLAYLIST_ITEM, variables).await?;
+        Ok(())
+    }
+
     /// Takes the entry `entry` (see [`Item::playlist_item_id`]) out of a
     /// playlist.
     pub async fn remove_from_playlist(&self, playlist: ItemId, entry: ItemId) -> Result<()> {

@@ -538,6 +538,15 @@ impl Server {
         each!(self, server => server.delete_playlist(playlist).await)
     }
 
+    pub async fn rename_playlist(&self, playlist: ItemId, name: &str) -> Result<()> {
+        each!(self, server => server.rename_playlist(playlist, name).await)
+    }
+
+    /// Puts an entry of a playlist right after another, or first.
+    pub async fn move_in_playlist(&self, playlist: ItemId, entry: ItemId, after: Option<ItemId>) -> Result<()> {
+        each!(self, server => server.move_in_playlist(playlist, entry, after).await)
+    }
+
     /// Takes an entry (see [`Item::playlist_item_id`]) out of a playlist.
     pub async fn remove_from_playlist(&self, playlist: ItemId, entry: ItemId) -> Result<()> {
         each!(self, server => server.remove_from_playlist(playlist, entry).await)

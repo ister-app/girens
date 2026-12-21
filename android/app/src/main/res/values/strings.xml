@@ -205,7 +205,7 @@
     <string name="hide_matching_about">Leave subtitles off when they would be in the language you hear.</string>
     <string name="auto_skip_intro">Skip intros</string>
     <string name="auto_skip_intro_about">Go past an intro without asking.</string>
-    <string name="move_up">Higher</string>
+    <string name="move_up">Move up</string>
     <string name="search_language">Search a language</string>
     <string name="sharing_settings">Sharing and privacy</string>
     <string name="now_playing_visibility">Who sees what you play</string>
@@ -285,4 +285,5 @@
     <string name="unfollow_podcast">Stop following</string>
     <string name="unfollow_podcast_about">The server forgets %1$s and its episodes, for everyone.</string>
     <string name="podcast_episodes">Episodes</string>
+    <string name="move_down">Move down</string>
 </resources>

@@ -901,7 +901,22 @@ pub const SUBSCRIBE_PODCAST: &str =
 pub const UNSUBSCRIBE_PODCAST: &str =
     document!("mutation UnsubscribePodcast($id: ID!) { unsubscribePodcast(id: $id) }");
 
+pub const PLAYLIST_BRIEF: &str =
+    document!("query PlaylistBrief($id: ID!) { playlistById(id: $id) { id name type libraryId } }");
+
+pub const UPDATE_PLAYLIST: &str = document!(
+    "mutation UpdatePlaylist($id: ID!, $input: PlaylistInput!) { updatePlaylist(id: $id, input: $input) { id } }"
+);
+
+pub const MOVE_PLAYLIST_ITEM: &str = document!(
+    "mutation MovePlaylistItem($playlist: ID!, $entry: ID!, $after: ID) { \
+     movePlaylistItem(playlistId: $playlist, playlistItemId: $entry, afterPlaylistItemId: $after) { id } }"
+);
+
 pub const ALL: &[&str] = &[
+    PLAYLIST_BRIEF,
+    UPDATE_PLAYLIST,
+    MOVE_PLAYLIST_ITEM,
     SEARCH_PODCAST_DIRECTORY,
     SUBSCRIBE_PODCAST,
     UNSUBSCRIBE_PODCAST,

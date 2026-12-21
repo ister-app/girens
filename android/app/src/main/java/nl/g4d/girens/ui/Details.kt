@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -175,6 +176,22 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
             model.back()
         }
     }
+    var renames by remember { mutableStateOf(false) }
+    if (renames) {
+        NameDialog(
+            title = stringResource(R.string.rename),
+            initial = item.title,
+            done = stringResource(R.string.rename),
+            onClose = { renames = false },
+            label = stringResource(R.string.playlist_name),
+        ) { name ->
+            renames = false
+            model.change {
+                Core.bridge.renamePlaylist(item.id, name)
+                model.renamed(item, name)
+            }
+        }
+    }
     // Who runs the server may have it stop following a podcast.
     var unfollows by remember { mutableStateOf(false) }
     val admin by produceState(false, item.id) {
@@ -242,6 +259,12 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                     )
                 }
                 QueueChoices(model, item) { menu = false }
+                if (item.kind == Kind.PLAYLIST && !item.smart) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.rename)) },
+                        onClick = { menu = false; renames = true },
+                    )
+                }
                 if (item.kind == Kind.PLAYLIST) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.delete_playlist)) },
@@ -371,7 +394,13 @@ fun PlaylistPicker(model: AppModel, item: Item) {
 
 /** The menu at the end of a line of a list. */
 @Composable
-private fun LineMenu(model: AppModel, item: Item, playlist: Item? = null) {
+private fun LineMenu(
+    model: AppModel,
+    item: Item,
+    playlist: Item? = null,
+    onUp: (() -> Unit)? = null,
+    onDown: (() -> Unit)? = null,
+) {
     var menu by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
@@ -382,6 +411,12 @@ private fun LineMenu(model: AppModel, item: Item, playlist: Item? = null) {
                     text = { Text(stringResource(R.string.play_history)) },
                     onClick = { menu = false; model.showsHistory = item },
                 )
+            }
+            if (onUp != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.move_up)) }, onClick = { menu = false; onUp() })
+            }
+            if (onDown != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.move_down)) }, onClick = { menu = false; onDown() })
             }
             val entry = item.playlistEntry
             if (playlist != null && entry != null) {
@@ -634,8 +669,18 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
                         ),
                     )
                 }
-                items(held, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { track ->
-                    ItemLine(track, numbered = item.kind == Kind.ALBUM, menu = { LineMenu(model, track, item.takeIf { it.kind == Kind.PLAYLIST }) }) {
+                // The same track can be in a playlist twice: there its place tells them apart.
+                itemsIndexed(held, key = { _, it -> it.playlistEntry ?: it.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { index, track ->
+                    val playlist = item.takeIf { it.kind == Kind.PLAYLIST }
+                    // In a playlist the user fills, a line can go up or down one place.
+                    val entry = track.playlistEntry.takeIf { playlist != null && !item.smart }
+                    val up = entry?.takeIf { index > 0 }?.let {
+                        { model.change { Core.bridge.moveInPlaylist(item.id, it, held.getOrNull(index - 2)?.playlistEntry) } }
+                    }
+                    val down = entry?.let { held.getOrNull(index + 1)?.playlistEntry }?.let { after ->
+                        { model.change { Core.bridge.moveInPlaylist(item.id, entry, after) } }
+                    }
+                    ItemLine(track, numbered = item.kind == Kind.ALBUM, menu = { LineMenu(model, track, playlist, up, down) }) {
                         when {
                             item.kind == Kind.PLAYLIST -> model.playFromPlaylist(item, track)
                             track.playable -> model.play(track)

@@ -92,6 +92,9 @@ pub struct Item {
     /// For an item of a playlist: its place in it, to hand to
     /// `Bridge::remove_from_playlist`.
     pub playlist_entry: Option<String>,
+    /// Whether a playlist fills itself by a rule: such a one cannot be
+    /// renamed or put in another order here.
+    pub smart: bool,
     pub parent_id: Option<String>,
     pub parent_title: Option<String>,
     pub grandparent_id: Option<String>,
@@ -129,6 +132,7 @@ impl From<&model::Item> for Item {
             art_blur: item.art_blur_hash.clone(),
             playlist_kind: item.playlist_type.clone(),
             playlist_entry: item.playlist_item_id.map(|id| id.to_string()),
+            smart: item.smart,
             parent_id: item.parent_rating_key.map(|id| id.to_string()),
             parent_title: item.parent_title.clone(),
             grandparent_id: item.grandparent_rating_key.map(|id| id.to_string()),

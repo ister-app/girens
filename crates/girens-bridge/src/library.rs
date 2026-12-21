@@ -191,6 +191,28 @@ impl Bridge {
             .await
     }
 
+    pub async fn rename_playlist(&self, playlist: String, name: String) -> Result<(), BridgeError> {
+        self.ask(move |server| async move { server.rename_playlist(ItemId::new(&playlist), &name).await })
+            .await
+    }
+
+    /// Puts an item of a playlist right after another, or first without
+    /// one: both by their [`Item::playlist_entry`].
+    pub async fn move_in_playlist(
+        &self,
+        playlist: String,
+        entry: String,
+        after: Option<String>,
+    ) -> Result<(), BridgeError> {
+        self.ask(move |server| async move {
+            let after = after.as_deref().map(ItemId::new);
+            server
+                .move_in_playlist(ItemId::new(&playlist), ItemId::new(&entry), after)
+                .await
+        })
+        .await
+    }
+
     /// Takes an item out of a playlist: `entry` is its
     /// [`Item::playlist_entry`].
     pub async fn remove_from_playlist(

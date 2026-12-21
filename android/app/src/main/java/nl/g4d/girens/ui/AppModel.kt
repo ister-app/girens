@@ -615,6 +615,12 @@ class AppModel : ViewModel() {
         pages.add(page)
     }
 
+    /** Has the page of `item` show its new name. */
+    fun renamed(item: Item, name: String) {
+        val at = pages.indexOfLast { it is Page.Details && it.item.id == item.id }
+        if (at >= 0) pages[at] = Page.Details(item.copy(title = name))
+    }
+
     /** To a tab; to its first page when it is showing already. */
     fun select(to: Tab) {
         if (to == tab) pages.clear() else tab = to
