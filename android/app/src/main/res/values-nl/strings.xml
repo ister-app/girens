@@ -331,4 +331,11 @@
     </plurals>
     <string name="backup_last_run">Laatst gedraaid %1$s</string>
     <string name="backup_now">Nu back-up maken</string>
+    <string name="session_sharing">Wie dit mag bedienen</string>
+    <string name="session_sharing_default">Zoals ingesteld bij delen en privacy</string>
+    <string name="session_sharing_everyone">Iedereen</string>
+    <string name="session_sharing_nobody">Alleen ik</string>
+    <string name="session_sharing_people">Deze mensen</string>
+    <string name="add_to_session">Toevoegen aan wat elders speelt</string>
+    <string name="added_to_session">Toegevoegd aan de wachtrij daar</string>
 </resources>

@@ -325,6 +325,13 @@ private fun QueueChoices(model: AppModel, item: Item, done: () -> Unit) {
         text = { Text(stringResource(R.string.add_to_queue)) },
         onClick = { done(); model.act { Core.bridge.enqueue(item.id, false) } },
     )
+    // Something plays elsewhere: its queue can take this too.
+    if (item.playable && model.remote?.sessions.orEmpty().any { !it.own }) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.add_to_session)) },
+            onClick = { done(); model.addsToSession = item },
+        )
+    }
     if (item.kind == Kind.TRACK || item.kind == Kind.MOVIE || item.kind == Kind.EPISODE) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.add_to_playlist)) },

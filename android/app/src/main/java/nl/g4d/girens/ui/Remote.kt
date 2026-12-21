@@ -33,6 +33,19 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import nl.g4d.girens.SleepPrefs
+import nl.g4d.girens.core.SharePerson
+import nl.g4d.girens.core.SessionQueue
+import nl.g4d.girens.core.Item
+import nl.g4d.girens.core.ControlScope
+import nl.g4d.girens.core.BridgeException
+import nl.g4d.girens.core.AccountKind
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -253,5 +266,146 @@ fun RemoteScreen(model: AppModel, id: String, padding: PaddingValues) {
         if (session.canFetch) {
             TextButton(onClick = { model.act { Core.bridge.fetch(id) } }) { Text(stringResource(R.string.bring_here)) }
         }
+        // Who may control this session of the user, whatever goes for the others.
+        var shares by remember { mutableStateOf(false) }
+        if (session.ownUser && model.account?.kind == AccountKind.ISTER) {
+            TextButton(onClick = { shares = true }) { Text(stringResource(R.string.session_sharing)) }
+        }
+        if (shares) SessionSharingDialog(model, id) { shares = false }
+        // What its player has in its queue: a tap goes there.
+        val queue by produceState<SessionQueue?>(null, id, session.title) {
+            value = try {
+                Core.bridge.sessionQueue(id)
+            } catch (err: BridgeException) {
+                null
+            }
+        }
+        val items = queue?.items.orEmpty()
+        if (items.size > 1) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+                Text(
+                    stringResource(R.string.queue),
+                    Modifier.padding(top = 8.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                for ((index, item) in items.withIndex()) {
+                    val plays = queue?.playing?.toInt() == index
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = session.controllable && !plays) {
+                                model.act { Core.bridge.sessionSkipTo(id, index.toUInt()) }
+                            }
+                            .padding(vertical = 6.dp),
+                    ) {
+                        Text(
+                            item.title,
+                            color = if (plays) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        item.subtitle()?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
+}
+
+/**
+ * Who may control one session: as the settings say, everyone, nobody but
+ * the user, or the people that are ticked.
+ */
+@Composable
+private fun SessionSharingDialog(model: AppModel, id: String, onClose: () -> Unit) {
+    val people by produceState(emptyList<SharePerson>(), id) {
+        value = try {
+            Core.bridge.sharingSettings()?.people.orEmpty()
+        } catch (err: BridgeException) {
+            emptyList()
+        }
+    }
+    // What was chosen is not told back: the dialog starts at what the settings say.
+    var scope by remember { mutableStateOf<ControlScope?>(null) }
+    val chosen = remember { mutableStateListOf<String>() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.session_sharing)) },
+        confirmButton = {
+            TextButton(onClick = {
+                onClose()
+                model.act { Core.bridge.setSessionSharing(id, scope, chosen.toList()) }
+            }) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Choice(stringResource(R.string.session_sharing_default), scope == null) { scope = null }
+                Choice(stringResource(R.string.session_sharing_everyone), scope == ControlScope.EVERYONE) { scope = ControlScope.EVERYONE }
+                Choice(stringResource(R.string.session_sharing_nobody), scope == ControlScope.NOBODY) { scope = ControlScope.NOBODY }
+                if (people.isNotEmpty()) {
+                    Choice(stringResource(R.string.session_sharing_people), scope == ControlScope.PEOPLE) { scope = ControlScope.PEOPLE }
+                }
+                if (scope == ControlScope.PEOPLE) {
+                    for (person in people) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                if (!chosen.remove(person.id)) chosen.add(person.id)
+                            }.padding(start = 24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(person.id in chosen, onCheckedChange = { if (it) chosen.add(person.id) else chosen.remove(person.id) })
+                            Text(person.name)
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** The sessions there are, to add an item to the queue of one. */
+@Composable
+fun SessionPicker(model: AppModel, item: Item) {
+    val close = { model.addsToSession = null }
+    val sessions = model.remote?.sessions.orEmpty().filter { !it.own }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.add_to_session)) },
+        confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (sessions.isEmpty()) Text(stringResource(R.string.nothing_playing))
+                for (session in sessions) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                close()
+                                model.act {
+                                    Core.bridge.addToSession(session.id, item.id)
+                                    model.messages.tryEmit(SleepPrefs.text(R.string.added_to_session))
+                                }
+                            }
+                            .padding(vertical = 10.dp),
+                    ) {
+                        Text(session.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            session.about(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+    )
 }

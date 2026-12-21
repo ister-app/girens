@@ -35,6 +35,14 @@ pub struct RemoteSession {
     pub can_fetch: bool,
 }
 
+/// The queue of the player of a session.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SessionQueue {
+    pub items: Vec<crate::types::Item>,
+    /// Which of them plays.
+    pub playing: Option<u32>,
+}
+
 /// Another player of the user.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct RemoteDevice {
@@ -162,6 +170,86 @@ impl Bridge {
             };
             link.control(&session, control);
             Ok(())
+        })
+        .await
+    }
+
+    /// What the player of a session has in its queue, and which of it
+    /// plays. Nothing when the queue of that session is not known.
+    pub async fn session_queue(&self, session_id: String) -> Result<SessionQueue, BridgeError> {
+        self.on_core(move || async move {
+            let link = link()?;
+            let session = session(&link, &session_id)?;
+            if !link.knows_queue(&session) {
+                return Ok(SessionQueue { items: Vec::new(), playing: None });
+            }
+            let Some(queue) = link.queue_of(&session).await else {
+                return Ok(SessionQueue { items: Vec::new(), playing: None });
+            };
+            let queue = queue?;
+            let entry = link.entry_of(&session);
+            let playing = entry
+                .and_then(|entry| queue.items.iter().position(|item| item.play_queue_item_id == Some(entry)))
+                .map(|index| index as u32);
+            Ok(SessionQueue {
+                items: crate::types::items(&queue.items),
+                playing,
+            })
+        })
+        .await
+    }
+
+    /// Has the player of a session go to the item at `index` of its queue,
+    /// as [`Self::session_queue`] listed it.
+    pub async fn session_skip_to(&self, session_id: String, index: u32) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let link = link()?;
+            let session = session(&link, &session_id)?;
+            let Some(queue) = link.queue_of(&session).await else {
+                return Ok(());
+            };
+            if let Some(item) = queue?.items.get(index as usize) {
+                link.skip_to(&session, item);
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Adds an item to the end of the queue of a session.
+    pub async fn add_to_session(&self, session_id: String, item_id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let link = link()?;
+            let session = session(&link, &session_id)?;
+            Ok(link.add_to_queue(&session, ItemId::new(&item_id)).await?)
+        })
+        .await
+    }
+
+    /// Who may control one session of the user, whatever is set for the
+    /// others: everyone, nobody or the people named. Without a scope it
+    /// follows the settings again. Only an Ister server has this.
+    pub async fn set_session_sharing(
+        &self,
+        session_id: String,
+        scope: Option<crate::account::ControlScope>,
+        people: Vec<String>,
+    ) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            use crate::account::ControlScope;
+            let link = link()?;
+            let session = session(&link, &session_id)?;
+            let Some(server) = link.server() else {
+                return Err(BridgeError::failed("this server does not share a session by itself"));
+            };
+            let scope = scope.map(|scope| match scope {
+                ControlScope::Nobody => "PRIVATE",
+                ControlScope::Everyone => "EVERYONE",
+                ControlScope::People => "ALLOWLIST",
+                ControlScope::WhoeverSees => "SAME_AS_NOW_PLAYING",
+            });
+            let queue = session.queue_id();
+            Ok(girens_core::runtime::run(async move { server.set_session_sharing(queue, scope, &people).await }).await?)
         })
         .await
     }

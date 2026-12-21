@@ -582,3 +582,44 @@ async fn see_and_take_back_plays_on_a_real_server() {
     server.delete_play(&plays[0].id).await.unwrap();
     assert_eq!(server.playback_history(track.rating_key).await.unwrap().len(), before);
 }
+
+/// Plays an album as a player of its own for a while, so that another
+/// player has a session to look at, add to and steer. Prints what it is
+/// told and what its queue holds at the end.
+#[tokio::test]
+#[ignore = "needs ISTER_URL, ISTER_USER and ISTER_PASSWORD; holds a session for ISTER_HOLD seconds"]
+async fn hold_a_session_on_a_real_server() {
+    use girens_ister::remote::Report;
+
+    let Some(server) = connect().await else {
+        return;
+    };
+    let seconds: u64 = std::env::var("ISTER_HOLD").ok().and_then(|text| text.parse().ok()).unwrap_or(60);
+    server.register_device("Girens test").await.unwrap();
+    let sections = server.sections().await.unwrap();
+    let music = sections.iter().find(|section| section.key.as_str().starts_with("artist-")).unwrap();
+    let album = server.section_newest(music.key, 1).await.unwrap().remove(0);
+    let tracks = server.children(album.rating_key).await.unwrap();
+    let queue = server.create_play_queue(&tracks[0], None, false).await.unwrap();
+    let playing = queue.items[queue.selected_index().unwrap()].clone();
+    println!("holding {} of {} items as {}", playing.title, queue.items.len(), queue.id);
+    let mut commands = server.watch_commands(queue.id).await;
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    let mut at = 0;
+    while std::time::Instant::now() < end {
+        let report = Report {
+            volume: Some(50),
+            repeat: None,
+            sampled: Some(std::time::Instant::now()),
+        };
+        let _ = server.update_timeline(&playing, at, PlaybackState::Playing, None, &report).await;
+        at += 3000;
+        let wait = tokio::time::timeout(std::time::Duration::from_secs(3), commands.next()).await;
+        if let Ok(update) = wait {
+            println!("told: {update:?}");
+        }
+    }
+    let after = server.refresh_play_queue(queue.id).await.unwrap();
+    println!("the queue at the end: {:?}", after.items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>());
+    let _ = server.update_timeline(&playing, at, PlaybackState::Stopped, None, &Report::default()).await;
+}

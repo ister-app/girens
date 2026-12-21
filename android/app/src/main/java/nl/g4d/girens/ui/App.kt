@@ -208,6 +208,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
     ResumeDialog(model)
     model.picksPlaylist?.let { PlaylistPicker(model, it) }
     model.showsHistory?.let { HistorySheet(model, it) }
+    model.addsToSession?.let { SessionPicker(model, it) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

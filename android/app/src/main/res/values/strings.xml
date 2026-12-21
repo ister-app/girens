@@ -332,4 +332,11 @@
     </plurals>
     <string name="backup_last_run">Last run %1$s</string>
     <string name="backup_now">Back up now</string>
+    <string name="session_sharing">Who may control this</string>
+    <string name="session_sharing_default">As set in sharing and privacy</string>
+    <string name="session_sharing_everyone">Everyone</string>
+    <string name="session_sharing_nobody">Only me</string>
+    <string name="session_sharing_people">These people</string>
+    <string name="add_to_session">Add to what plays elsewhere</string>
+    <string name="added_to_session">Added to its queue</string>
 </resources>
