@@ -4,6 +4,7 @@
 //! provider; what it answers is turned into the items of `girens-model`,
 //! under the same operations as the Plex client has.
 
+pub mod account;
 pub mod auth;
 pub mod download;
 pub mod live;

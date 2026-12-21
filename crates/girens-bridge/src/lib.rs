@@ -16,6 +16,7 @@ mod android;
 mod downloads;
 mod error;
 pub mod host;
+mod account;
 mod library;
 mod photos;
 mod player;
@@ -34,6 +35,7 @@ use girens_core::backend::Server;
 use girens_core::session::Session;
 use girens_core::task::{self, MainHandle};
 
+pub use account::{AccountSettings, ControlScope, SharePerson, SharingSettings, VisibleScope};
 pub use downloads::{DownloadEvent, Kept};
 pub use error::{BridgeError, HostError};
 pub use host::{Config, Device, KeyStore, SettingsStore};

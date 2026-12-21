@@ -69,7 +69,7 @@ sealed interface Page {
 /** The photos that are looked at one by one, and which of them shows. */
 data class PhotoViewer(val photos: List<Photo>, val index: Int, val album: PhotoAlbum? = null)
 
-enum class SettingsPart { Playback, Downloads, NowPlaying }
+enum class SettingsPart { Playback, Language, Sharing, Downloads, NowPlaying }
 
 /** What plays, as the pages show it. */
 data class Playing(

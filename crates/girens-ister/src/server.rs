@@ -426,6 +426,20 @@ impl IsterServer {
             .unwrap_or_default()
     }
 
+    /// Takes over what the user changed for the account, for what is
+    /// played and shown from now on.
+    pub(crate) fn settings_changed(&self, saved: &crate::account::Settings) {
+        let mut context = self
+            .inner
+            .context
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        context.settings.preferred_audio_languages = saved.preferred_audio_languages.clone();
+        context.settings.preferred_subtitle_languages = saved.preferred_subtitle_languages.clone();
+        context.settings.hide_subtitles_matching_audio = saved.hide_subtitles_matching_audio;
+        context.settings.auto_skip_intro = saved.auto_skip_intro;
+    }
+
     fn context(&self) -> Context {
         self.inner
             .context

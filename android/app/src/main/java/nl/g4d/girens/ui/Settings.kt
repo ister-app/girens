@@ -38,6 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import nl.g4d.girens.Core
 import nl.g4d.girens.core.BridgeException
+import androidx.compose.runtime.produceState
+import nl.g4d.girens.core.AccountSettings
 import nl.g4d.girens.R
 
 /** What the user sets, and what there is to know about the server. */
@@ -47,6 +49,14 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
     }
+    // Only a server that keeps settings with the account has these pages.
+    val account by produceState<AccountSettings?>(null, stage.server.id) {
+        value = try {
+            Core.bridge.accountSettings()
+        } catch (err: BridgeException) {
+            null
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         SettingsGroup {
             SettingsLine(
@@ -55,6 +65,22 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                 about = null,
                 onClick = { model.open(Page.Settings(SettingsPart.Playback)) },
             )
+            if (account != null) {
+                HorizontalDivider()
+                SettingsLine(
+                    icon = { Icon(painterResource(R.drawable.ic_subtitles), null) },
+                    title = stringResource(R.string.language_settings),
+                    about = null,
+                    onClick = { model.open(Page.Settings(SettingsPart.Language)) },
+                )
+                HorizontalDivider()
+                SettingsLine(
+                    icon = { Icon(Icons.Default.AccountCircle, null) },
+                    title = stringResource(R.string.sharing_settings),
+                    about = null,
+                    onClick = { model.open(Page.Settings(SettingsPart.Sharing)) },
+                )
+            }
             if (stage.server.canDownload) {
                 HorizontalDivider()
                 SettingsLine(
@@ -116,6 +142,8 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
 fun SettingsPart.title() = stringResource(
     when (this) {
         SettingsPart.Playback -> R.string.playback
+        SettingsPart.Language -> R.string.language_settings
+        SettingsPart.Sharing -> R.string.sharing_settings
         SettingsPart.Downloads -> R.string.downloads
         SettingsPart.NowPlaying -> R.string.now_playing
     },

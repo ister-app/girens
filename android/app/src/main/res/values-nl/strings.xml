@@ -193,4 +193,25 @@
     <string name="info_exposure">Belichting</string>
     <string name="info_uploaded_by">Toegevoegd door</string>
     <string name="folder">Map</string>
+    <string name="language_settings">Taal en ondertiteling</string>
+    <string name="language_applies">Deze horen bij je account op deze server en gelden op elk apparaat.</string>
+    <string name="spoken_languages">Gesproken taal</string>
+    <string name="spoken_hint">De eerste die een video heeft wordt afgespeeld.</string>
+    <string name="subtitle_languages">Ondertiteling</string>
+    <string name="subtitle_hint">Zonder taal worden ondertitels niet vanzelf getoond.</string>
+    <string name="add_language">Taal toevoegen</string>
+    <string name="no_preference">Geen voorkeur</string>
+    <string name="hide_matching">Geen ondertitels in de gesproken taal</string>
+    <string name="hide_matching_about">Laat ondertitels uit als ze in de taal zijn die je hoort.</string>
+    <string name="auto_skip_intro">Intro\'s overslaan</string>
+    <string name="auto_skip_intro_about">Ga zonder vragen voorbij een intro.</string>
+    <string name="move_up">Hoger</string>
+    <string name="search_language">Zoek een taal</string>
+    <string name="sharing_settings">Delen en privacy</string>
+    <string name="now_playing_visibility">Wie ziet wat je afspeelt</string>
+    <string name="remote_control_sharing">Wie je afspelen mag bedienen</string>
+    <string name="scope_everyone">Iedereen op deze server</string>
+    <string name="scope_people">Bepaalde mensen</string>
+    <string name="scope_private">Alleen ik</string>
+    <string name="scope_same">Wie het mag zien</string>
 </resources>

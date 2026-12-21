@@ -194,4 +194,25 @@
     <string name="info_exposure">Exposure</string>
     <string name="info_uploaded_by">Added by</string>
     <string name="folder">Folder</string>
+    <string name="language_settings">Language and subtitles</string>
+    <string name="language_applies">These go with your account on this server, to every device.</string>
+    <string name="spoken_languages">Spoken language</string>
+    <string name="spoken_hint">The first that a video has is played.</string>
+    <string name="subtitle_languages">Subtitles</string>
+    <string name="subtitle_hint">Without a language no subtitles show by themselves.</string>
+    <string name="add_language">Add a language</string>
+    <string name="no_preference">No preference</string>
+    <string name="hide_matching">No subtitles in the spoken language</string>
+    <string name="hide_matching_about">Leave subtitles off when they would be in the language you hear.</string>
+    <string name="auto_skip_intro">Skip intros</string>
+    <string name="auto_skip_intro_about">Go past an intro without asking.</string>
+    <string name="move_up">Higher</string>
+    <string name="search_language">Search a language</string>
+    <string name="sharing_settings">Sharing and privacy</string>
+    <string name="now_playing_visibility">Who sees what you play</string>
+    <string name="remote_control_sharing">Who may control your playback</string>
+    <string name="scope_everyone">Everyone on this server</string>
+    <string name="scope_people">Certain people</string>
+    <string name="scope_private">Only me</string>
+    <string name="scope_same">Whoever sees it</string>
 </resources>

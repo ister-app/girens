@@ -172,6 +172,8 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                         is Page.Person -> PersonScreen(model, page.member, padding)
                         is Page.Settings -> when (page.part) {
                             SettingsPart.Playback -> PlaybackSettings(model, stage, padding)
+                            SettingsPart.Language -> LanguageSettings(model, padding)
+                            SettingsPart.Sharing -> SharingSettingsScreen(model, padding)
                             SettingsPart.Downloads -> DownloadsScreen(model, padding)
                             SettingsPart.NowPlaying -> NowPlayingScreen(model, padding)
                         }

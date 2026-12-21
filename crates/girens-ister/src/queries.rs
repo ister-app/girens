@@ -765,7 +765,29 @@ pub const REMOVE_PHOTOS_FROM_ALBUM: &str = document!(
 );
 
 
+macro_rules! account_settings {
+    () => {
+        "fragment AccountF on UserSettings { preferredAudioLanguages preferredSubtitleLanguages \
+         directPlay transcode maxVideoHeight autoSkipIntro hideSubtitlesMatchingAudio }"
+    };
+}
+
+/// All the user chose for the account, to change it.
+pub const ACCOUNT_SETTINGS: &str = document!(
+    "query AccountSettings { userSettings { ...AccountF } }",
+    account_settings
+);
+
+pub const UPDATE_ACCOUNT_SETTINGS: &str = document!(
+    "mutation UpdateAccountSettings($input: UserSettingsInput!) { \
+     updateUserSettings(input: $input) { ...AccountF } }",
+    account_settings
+);
+
+
 pub const ALL: &[&str] = &[
+    ACCOUNT_SETTINGS,
+    UPDATE_ACCOUNT_SETTINGS,
     PHOTO_CONFIG,
     PHOTO_BUCKETS,
     PHOTO_TIMELINE,
