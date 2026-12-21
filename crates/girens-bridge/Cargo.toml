@@ -22,6 +22,7 @@ cli = ["uniffi/cli"]
 
 [dependencies]
 girens-core = { path = "../girens-core" }
+girens-ister = { path = "../girens-ister" }
 girens-model = { path = "../girens-model" }
 girens-plex = { path = "../girens-plex" }
 libmpv2 = { version = "7", features = ["render"] }

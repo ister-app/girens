@@ -8,7 +8,9 @@
 //! sections | deck | items <section> | children <id> | search <text>
 //! play <id> | pause | resume | seek <ms> | next | stop | volume <0-100>
 //! keep <id> | unkeep <id> | sync | offline | play-offline <id>
+//! sessions | follow | unfollow | send-pause | send-play | send-seek <ms>
 //! state                    what plays, and the queue
+//! quit                     say goodbye to the server before leaving
 //! wait <seconds>
 //! ```
 //!
@@ -21,7 +23,7 @@ use std::sync::{Arc, Mutex};
 
 use girens_bridge::{
     Bridge, BridgeError, Config, Device, Event, HostError, Item, KeyStore, Kind, Listener,
-    PlayerEvent, SettingsStore, Start,
+    PlayerEvent, RemoteControl, SettingsStore, Start,
 };
 
 #[derive(Default)]
@@ -74,6 +76,7 @@ impl Listener for Print {
             } if position_ms % 5000 >= 1000 => {}
             Event::Player { event } => println!("player: {event:?}"),
             Event::Downloads { event } => println!("downloads: {event:?}"),
+            Event::RemoteChanged => {}
         }
     }
 }
@@ -151,6 +154,45 @@ async fn run(bridge: &Bridge, command: &str, rest: &[&str]) -> Result<(), Bridge
             .iter()
             .for_each(|item| println!("{}", line(item))),
         "play-offline" => bridge.play_offline(first).await?,
+        "sessions" => {
+            let remote = bridge.remote_state().await?;
+            for session in &remote.sessions {
+                println!(
+                    "session {}: {:?} on {:?}, paused {}, at {} ms, own {}, followed by {}",
+                    session.id,
+                    session.title,
+                    session.device_name,
+                    session.paused,
+                    session.position_ms,
+                    session.own,
+                    session.followers,
+                );
+            }
+            let devices: Vec<_> = remote.devices.iter().map(|device| &device.name).collect();
+            println!("devices: {devices:?}, following {:?}", remote.following);
+        }
+        // The first session that is not of this player.
+        "follow" | "send-pause" | "send-play" | "send-seek" => {
+            let remote = bridge.remote_state().await?;
+            let Some(other) = remote.sessions.iter().find(|session| !session.own) else {
+                println!("nothing plays elsewhere");
+                return Ok(());
+            };
+            let id = other.id.clone();
+            match command {
+                "follow" => bridge.follow(id).await?,
+                "send-pause" => bridge.remote_control(id, RemoteControl::Pause).await?,
+                "send-play" => bridge.remote_control(id, RemoteControl::Play).await?,
+                _ => {
+                    let position_ms = first.parse().unwrap_or(0);
+                    bridge
+                        .remote_control(id, RemoteControl::Seek { position_ms })
+                        .await?;
+                }
+            }
+        }
+        "unfollow" => bridge.stop_following().await?,
+        "quit" => bridge.shutdown().await?,
         "state" => {
             let state = bridge.player_state().await?;
             println!(

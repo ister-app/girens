@@ -12,7 +12,7 @@ use girens_core::task;
 use girens_model::ItemId;
 
 use crate::types::{Account, AccountKind, BrowserLogin, Profile, ServerChoice, ServerInfo};
-use crate::{server, Bridge, BridgeError, STATE};
+use crate::{reset_for_user_change, server, Bridge, BridgeError, STATE};
 
 fn account(stored: &store::Account, active: Option<&str>) -> Account {
     Account {
@@ -39,6 +39,9 @@ fn after_connect() {
     };
     girens_core::covers::tidy(&server);
     girens_core::sync::Sync::current().rescan(server.machine_identifier(), &user);
+    if let Some(link) = girens_core::remote::Link::current() {
+        link.attach();
+    }
     task::spawn_local(async move { girens_core::sync::push_progress(&server, &user).await });
 }
 
@@ -106,6 +109,7 @@ impl Bridge {
     /// that as an account.
     pub async fn connect_url(&self, url: String, token: String) -> Result<(), BridgeError> {
         self.on_core(|| async {
+            reset_for_user_change();
             Session::current().connect_url(url, token).await?;
             after_connect();
             Ok(())
@@ -146,6 +150,7 @@ impl Bridge {
                     message: format!("no server {id} was listed"),
                 });
             };
+            reset_for_user_change();
             Session::current().connect_resource(&resource).await?;
             after_connect();
             Ok(())
@@ -237,6 +242,7 @@ impl Bridge {
                 return;
             };
             let waiting = task::spawn_local(async move {
+                reset_for_user_change();
                 let finished = Session::current().finish_ister_login(pending).await;
                 STATE.with_borrow_mut(|state| state.waiting = None);
                 if finished.is_ok() {
@@ -290,6 +296,7 @@ impl Bridge {
                     message: format!("no profile {id}"),
                 });
             };
+            reset_for_user_change();
             Ok(session.switch_profile(profile, pin).await?)
         })
         .await
@@ -299,6 +306,7 @@ impl Bridge {
     /// with what an application does at start.
     pub async fn switch_account(&self, id: String) -> Result<(), BridgeError> {
         self.on_core(move || async move {
+            reset_for_user_change();
             Session::current().switch_account(&id);
             Ok(())
         })
@@ -309,7 +317,11 @@ impl Bridge {
     /// its users.
     pub async fn remove_account(&self, id: String) -> Result<(), BridgeError> {
         self.on_core(move || async move {
-            Session::current().remove_account(&id).await;
+            let session = Session::current();
+            if session.account_id().as_deref() == Some(id.as_str()) {
+                reset_for_user_change();
+            }
+            session.remove_account(&id).await;
             Ok(())
         })
         .await

@@ -252,11 +252,17 @@ pub(crate) fn start(listener: std::sync::Arc<dyn Listener>) {
             },
         });
     });
-    player.connect(move |event| {
-        listener.event(Event::Player {
-            event: PlayerEvent::from(event),
-        });
+    player.connect({
+        let listener = listener.clone();
+        move |event| {
+            listener.event(Event::Player {
+                event: PlayerEvent::from(event),
+            });
+        }
     });
+    // Before anything connects: the link ties itself to the server then.
+    let link = girens_core::remote::Link::start(&player);
+    link.connect_changed(move || listener.event(Event::RemoteChanged));
     STATE.with_borrow_mut(|state| state.player = Some(player));
 }
 

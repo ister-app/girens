@@ -222,6 +222,26 @@ async fn an_application_signs_in_and_looks_around() {
     assert!(file.starts_with(&*home.join("cache").join(&server.id).to_string_lossy()));
     assert_eq!(std::fs::read(&file).unwrap(), b"picture");
 
+    // Nothing plays, nothing is kept and no other player is known yet.
+    let player = bridge.player_state().await.unwrap();
+    assert!(player.current.is_none() && !player.playing && player.queue.is_empty());
+    assert_eq!(player.volume, 40);
+    assert!(bridge.kept().await.unwrap().is_empty());
+    assert!(bridge.offline_items().await.unwrap().is_empty());
+    assert!(!bridge.is_downloaded(show.id.clone()).await.unwrap());
+    assert!(!bridge.downloads_busy().await.unwrap());
+    assert!(matches!(
+        bridge.play_offline(show.id.clone()).await,
+        Err(BridgeError::NotFound { .. })
+    ));
+    let remote = bridge.remote_state().await.unwrap();
+    assert!(remote.sessions.is_empty() && remote.following.is_none());
+    assert!(!remote.can_follow && !remote.can_move);
+    assert!(matches!(
+        bridge.follow("nothing".into()).await,
+        Err(BridgeError::NotFound { .. })
+    ));
+
     // Calls come from any thread, many at once.
     let threads: Vec<_> = (0..8)
         .map(|_| {
@@ -252,7 +272,12 @@ async fn an_application_signs_in_and_looks_around() {
     assert!(bridge.server().await.unwrap().is_none());
     assert!(keys.0.lock().unwrap().is_empty());
 
+    // Leaving tells the server, which has nothing to hear now.
+    bridge.shutdown().await.unwrap();
+
     // Nothing of this was worth telling the user.
-    assert!(heard.0.lock().unwrap().is_empty());
+    let heard = heard.0.lock().unwrap();
+    let told = |event: &Event| matches!(event, Event::Message { .. } | Event::Failure);
+    assert!(!heard.iter().any(told), "{heard:?}");
     let _ = std::fs::remove_dir_all(&home);
 }

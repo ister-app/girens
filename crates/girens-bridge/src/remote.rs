@@ -1,0 +1,216 @@
+//! What plays on other players, controlling them, and playing along.
+//!
+//! A Plex server shows the players of the account and lets them be
+//! controlled; an Ister server also lets a player play along with another
+//! one, also of someone else who shares it.
+
+use girens_core::remote::Link;
+use girens_ister::remote::{Control, PlayState, Repeat, Session};
+use girens_model::ItemId;
+
+use crate::{Bridge, BridgeError};
+
+/// Something that plays on a player, here or elsewhere.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RemoteSession {
+    /// What to hand to the calls that are about this session.
+    pub id: String,
+    pub title: Option<String>,
+    pub user_name: Option<String>,
+    pub device_name: Option<String>,
+    pub paused: bool,
+    pub position_ms: u64,
+    pub duration_ms: Option<u64>,
+    /// 0–100, when the player tells.
+    pub volume: Option<i32>,
+    /// Whether the user here may control it.
+    pub controllable: bool,
+    /// How many players play along with it.
+    pub followers: u32,
+    /// Whether it is what plays here.
+    pub own: bool,
+    /// Whether it is of the user here, on whichever device.
+    pub own_user: bool,
+    /// Whether what it plays can go on here instead.
+    pub can_fetch: bool,
+}
+
+/// Another player of the user.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RemoteDevice {
+    pub id: String,
+    pub name: String,
+    pub platform: String,
+    pub online: bool,
+    /// Whether it is this device.
+    pub own: bool,
+}
+
+/// What there is besides this player.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RemoteState {
+    /// Whether the server in use knows other players at all.
+    pub available: bool,
+    /// Whether sessions can be played along with.
+    pub can_follow: bool,
+    pub sessions: Vec<RemoteSession>,
+    pub devices: Vec<RemoteDevice>,
+    /// The session this player plays along with.
+    pub following: Option<String>,
+    /// Whether something plays here that can go on elsewhere.
+    pub can_move: bool,
+}
+
+/// What to have another player do.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum RemoteControl {
+    Play,
+    Pause,
+    Next,
+    Previous,
+    Seek { position_ms: u64 },
+    /// 0–100.
+    Volume { volume: i32 },
+    /// Whether what plays there starts over when it ends.
+    Repeat { repeat: bool },
+    Stop,
+}
+
+fn link() -> Result<Link, BridgeError> {
+    Link::current().ok_or_else(BridgeError::not_connected)
+}
+
+fn session(link: &Link, id: &str) -> Result<Session, BridgeError> {
+    link.sessions()
+        .into_iter()
+        .find(|session| session.queue == id)
+        .ok_or_else(|| BridgeError::NotFound {
+            message: format!("nothing plays as {id} any more"),
+        })
+}
+
+#[uniffi::export]
+impl Bridge {
+    /// What plays elsewhere and which other players there are, as the
+    /// server told last. `Event::RemoteChanged` says when to ask again.
+    pub async fn remote_state(&self) -> Result<RemoteState, BridgeError> {
+        self.on_core(|| async {
+            let link = link()?;
+            let own_device = link.own_device();
+            let sessions = link
+                .sessions()
+                .iter()
+                .map(|session| RemoteSession {
+                    id: session.queue.clone(),
+                    title: session.title.clone(),
+                    user_name: session.user_name.clone(),
+                    device_name: session.device_name.clone(),
+                    paused: session.play_state == PlayState::Paused,
+                    position_ms: session.progress,
+                    duration_ms: session.duration,
+                    volume: session.volume,
+                    controllable: session.controllable,
+                    followers: session.follower_count,
+                    own: link.is_own(session),
+                    own_user: link.is_own_user(session),
+                    can_fetch: link.can_fetch(session),
+                })
+                .collect();
+            let devices = link
+                .devices()
+                .into_iter()
+                .map(|device| RemoteDevice {
+                    own: Some(&device.id) == own_device.as_ref(),
+                    id: device.id,
+                    name: device.name,
+                    platform: device.platform,
+                    online: device.online,
+                })
+                .collect();
+            Ok(RemoteState {
+                available: Link::tied(),
+                can_follow: link.shares(),
+                sessions,
+                devices,
+                following: link.following().map(|queue| queue.to_string()),
+                can_move: link.leads(),
+            })
+        })
+        .await
+    }
+
+    /// Has the player of a session do something. Whether it did shows in
+    /// what the session is next; a refusal comes as a message.
+    pub async fn remote_control(
+        &self,
+        session_id: String,
+        control: RemoteControl,
+    ) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let link = link()?;
+            let session = session(&link, &session_id)?;
+            let control = match control {
+                RemoteControl::Play => Control::Play,
+                RemoteControl::Pause => Control::Pause,
+                RemoteControl::Next => Control::Next,
+                RemoteControl::Previous => Control::Previous,
+                RemoteControl::Seek { position_ms } => Control::Seek(position_ms),
+                RemoteControl::Volume { volume } => Control::Volume(volume),
+                RemoteControl::Repeat { repeat: true } => Control::Repeat(Repeat::One),
+                RemoteControl::Repeat { repeat: false } => Control::Repeat(Repeat::None),
+                RemoteControl::Stop => Control::Stop,
+            };
+            link.control(&session, control);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Plays an item on another device of the user.
+    pub async fn play_on(&self, device_id: String, item_id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            link()?.play_on(&device_id, ItemId::new(&item_id));
+            Ok(())
+        })
+        .await
+    }
+
+    /// Has what plays here go on on another device of the user.
+    pub async fn move_to(&self, device_id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            link()?.move_to(&device_id);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Has what a session plays go on here instead.
+    pub async fn fetch(&self, session_id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let link = link()?;
+            link.fetch(&session(&link, &session_id)?);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Plays along with a session: this player then plays what that one
+    /// plays, where it is.
+    pub async fn follow(&self, session_id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let link = link()?;
+            let session = session(&link, &session_id)?;
+            link.follow(session.queue_id());
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn stop_following(&self) -> Result<(), BridgeError> {
+        self.on_core(|| async {
+            link()?.stop_following();
+            Ok(())
+        })
+        .await
+    }
+}

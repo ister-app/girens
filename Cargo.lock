@@ -832,6 +832,7 @@ name = "girens-bridge"
 version = "3.1.0"
 dependencies = [
  "girens-core",
+ "girens-ister",
  "girens-model",
  "girens-plex",
  "libmpv2",

@@ -16,6 +16,7 @@ mod error;
 pub mod host;
 mod library;
 mod player;
+mod remote;
 mod session;
 mod types;
 
@@ -37,6 +38,7 @@ pub use player::{
     Chapter, PlayerEvent, PlayerState, Skippable, Start, Stream, SubtitlePicture,
     SubtitlePictures, Version,
 };
+pub use remote::{RemoteControl, RemoteDevice, RemoteSession, RemoteState};
 pub use types::*;
 
 /// Something that happened without being asked for.
@@ -53,6 +55,8 @@ pub enum Event {
     Player { event: PlayerEvent },
     /// The run that fetches copies for offline use reports something.
     Downloads { event: DownloadEvent },
+    /// What plays elsewhere, or which other players there are, changed.
+    RemoteChanged,
 }
 
 /// Who hears what happens. Called from the thread of the core: hand what
@@ -173,6 +177,38 @@ impl Bridge {
         })
         .await
     }
+}
+
+#[uniffi::export]
+impl Bridge {
+    /// For when the application closes: tells the server where playback
+    /// stopped, and the players that play along that it is over. Waits a
+    /// few seconds at most.
+    pub async fn shutdown(&self) -> Result<(), BridgeError> {
+        self.on_core(|| async {
+            if let Some(link) = girens_core::remote::Link::current() {
+                link.farewell().await;
+            }
+            player::player().shutdown().await;
+            Ok(())
+        })
+        .await
+    }
+}
+
+/// Clears away what belongs to whoever was active, on the thread of the
+/// core: playback, the tie to other players and a run of downloads. For
+/// when another server, profile or account takes over.
+fn reset_for_user_change() {
+    // The play queue and a conversion belong to the session that started
+    // them.
+    player::player().stop();
+    if let Some(link) = girens_core::remote::Link::current() {
+        link.detach();
+    }
+    let sync = girens_core::sync::Sync::current();
+    sync.cancel();
+    sync.forget();
 }
 
 impl Bridge {
