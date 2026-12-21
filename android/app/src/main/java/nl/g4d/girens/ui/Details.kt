@@ -551,7 +551,11 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) { MusicHead(model, item, padding.calculateTopPadding()) }
         item(key = "about", span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Actions(model, item, Modifier.fillMaxWidth())
+                // A book without chapters has nothing to play: it is read.
+                if (!item.id.startsWith("book-") || (item.leafCount ?: 1u) > 0u) {
+                    Actions(model, item, Modifier.fillMaxWidth())
+                }
+                BookReading(model, item)
                 val facts = listOfNotNull(
                     item.originallyAvailableAt ?: item.year?.toString(),
                     item.genres.take(3).joinToString(", ").ifEmpty { null },

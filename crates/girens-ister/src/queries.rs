@@ -80,6 +80,14 @@ macro_rules! book {
          images { ...Img } chapters { id } }"
     };
 }
+macro_rules! book_read {
+    () => {
+        "fragment BookRead on Book { ...BookF seriesIndex series { id name readingDirection } \
+         epubFiles { id format pageCount mediaOverlays directory { servingNode { url } } } \
+         watchStatus { watched readingLocation readingProgress } \
+         progress { mode progress finished } metadata { ...Meta } }"
+    };
+}
 macro_rules! chapter {
     () => {
         "fragment ChapterF on Chapter { id number author { id name } \
@@ -241,6 +249,36 @@ pub const BOOKS: &str = document!(
     book,
     image
 );
+
+pub const BOOK_TO_READ: &str = document!(
+    "query BookToRead($id: ID) { bookById(id: $id) { ...BookRead } }",
+    book_read,
+    book,
+    image,
+    metadata
+);
+
+pub const SERIES_LIST: &str = document!(
+    "query SeriesList($library: ID, $page: Int, $size: Int) { \
+     series(libraryId: $library, page: $page, size: $size) { totalElements \
+     content { id name startYear readingDirection cover { ...Img } } } }",
+    image
+);
+
+pub const SERIES: &str = document!(
+    "query Series($id: ID) { seriesById(id: $id) { id name startYear readingDirection \
+     cover { ...Img } metadata { ...Meta } books { ...BookRead } } }",
+    book_read,
+    book,
+    image,
+    metadata
+);
+
+pub const UPDATE_READING_PROGRESS: &str = "mutation UpdateReadingProgress($book: ID!, $location: String!, \
+     $progress: Float!) { updateReadingProgress(bookId: $book, location: $location, progress: $progress) { id } }";
+
+pub const SET_SERIES_DIRECTION: &str = "mutation SetSeriesDirection($series: ID!, $direction: ReadingDirection) { \
+     setSeriesReadingDirection(seriesId: $series, direction: $direction) }";
 
 pub const BOOK: &str = document!(
     "query Book($id: ID) { bookById(id: $id) { ...BookF chapters { ...ChapterF } } }",
@@ -849,6 +887,11 @@ pub const ALL: &[&str] = &[
     TRACK,
     BOOKS,
     BOOK,
+    BOOK_TO_READ,
+    SERIES_LIST,
+    SERIES,
+    UPDATE_READING_PROGRESS,
+    SET_SERIES_DIRECTION,
     CHAPTER,
     PODCASTS,
     PODCAST,

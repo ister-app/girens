@@ -201,7 +201,7 @@ fn chosen<'a>(images: &'a [wire::Image], kind: &str) -> Option<&'a wire::Image> 
     )
 }
 
-fn cover(images: &[wire::Image]) -> Option<String> {
+pub(crate) fn cover(images: &[wire::Image]) -> Option<String> {
     chosen(images, "COVER").map(image_url)
 }
 
@@ -210,7 +210,7 @@ fn background(images: &[wire::Image]) -> Option<String> {
 }
 
 /// The colours of the image [`cover`] gives.
-fn cover_blur(images: &[wire::Image]) -> Option<String> {
+pub(crate) fn cover_blur(images: &[wire::Image]) -> Option<String> {
     chosen(images, "COVER")?.blur_hash.clone()
 }
 
@@ -250,6 +250,12 @@ impl Context {
     /// Each field comes from the best description that has it: a
     /// description in the language of the user may lack a title, as that of
     /// an episode whose title was never translated.
+    /// Gives `item` the title, the description and the like of the
+    /// metadata in the language the user reads.
+    pub(crate) fn describe_as(&self, item: &mut Item, all: &[wire::Metadata]) {
+        self.describe(item, all);
+    }
+
     fn describe(&self, item: &mut Item, all: &[wire::Metadata]) {
         let ordered = self.metadata(all);
         let first = |field: fn(&wire::Metadata) -> Option<&str>| {

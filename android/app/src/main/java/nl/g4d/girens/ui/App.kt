@@ -139,6 +139,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                         page is Page.Settings -> BackBar(model) { Text(page.part.title()) }
                         page is Page.Remote -> BackBar(model) { Text(stringResource(R.string.now_playing)) }
                         page is Page.Photos -> BackBar(model) { Text(page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        page is Page.Series -> BackBar(model) { Text(page.series.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         model.tab == Tab.Home -> HomeTopBar(model, stage)
                         model.tab == Tab.Search -> TopAppBar(title = { SearchField(model.query) { model.query = it } })
                         model.tab == Tab.Library -> LibraryTopBar(model)
@@ -179,6 +180,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                         }
                         is Page.Remote -> RemoteScreen(model, page.session, padding)
                         is Page.Photos -> PhotosPage(model, page, padding)
+                        is Page.Series -> SeriesScreen(model, page.series, padding)
                         null -> when (model.tab) {
                             Tab.Home -> HomeScreen(model, padding)
                             Tab.Search -> SearchScreen(model, model.query, padding)
@@ -191,6 +193,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
         }
     }
     model.viewer?.let { PhotoViewerScreen(model, it) }
+    model.reading?.let { ReaderScreen(model, it) }
     if (playing != null && model.playerOpen) PlayerScreen(model, playing)
     ResumeDialog(model)
     model.picksPlaylist?.let { PlaylistPicker(model, it) }

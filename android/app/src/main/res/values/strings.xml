@@ -224,4 +224,14 @@
     <string name="remove_from_playlist">Remove from playlist</string>
     <string name="delete_playlist">Delete playlist</string>
     <string name="delete_playlist_confirm">“%1$s” is deleted. What is in it stays in the library.</string>
+    <string name="right_to_left">Read from right to left</string>
+    <string name="read">Read</string>
+    <string name="read_on">Read on (%1$d%%)</string>
+    <string name="contents">Contents</string>
+    <string name="chapter_of">Chapter %1$d of %2$d</string>
+    <string name="chapter_number">Chapter %1$d</string>
+    <string name="page_of">Page %1$d of %2$d</string>
+    <string name="smaller_text">Smaller text</string>
+    <string name="larger_text">Larger text</string>
+    <string name="cannot_read">This book cannot be opened.</string>
 </resources>

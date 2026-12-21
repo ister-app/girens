@@ -449,7 +449,7 @@ impl IsterServer {
         context.settings.auto_skip_intro = saved.auto_skip_intro;
     }
 
-    fn context(&self) -> Context {
+    pub(crate) fn context(&self) -> Context {
         self.inner
             .context
             .read()
@@ -561,9 +561,11 @@ impl IsterServer {
                 }
                 let answer: Answer = self.query(queries::BOOKS, variables).await?;
                 let mut books = page(answer.books, offset, |book| context.book(book));
-                // Only what can be listened to: Girens does not show books
-                // to read.
-                books.items.retain(|book| book.leaf_count.unwrap_or(0) > 0);
+                // Only what can be listened to, unless the app has a reader
+                // for the others.
+                if !crate::books::shows_books_to_read() {
+                    books.items.retain(|book| book.leaf_count.unwrap_or(0) > 0);
+                }
                 Ok(books)
             }
             Kind::Podcast => {

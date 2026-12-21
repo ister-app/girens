@@ -164,7 +164,7 @@ fun LibraryTopBar(model: AppModel) {
     TopAppBar(
         title = { Text(stringResource(R.string.library)) },
         actions = {
-            if (section == null || model.inPhotos) return@TopAppBar
+            if (section == null || model.inPhotos || model.inComics != null) return@TopAppBar
             IconButton(onClick = { model.searchIn(section) }) {
                 Icon(Icons.Default.Search, stringResource(R.string.search))
             }
@@ -236,19 +236,33 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
         ) {
             items(model.sections, key = { it.id }) { one ->
                 FilterChip(
-                    selected = one.id == section?.id && !model.inPhotos,
+                    selected = one.id == section?.id && !model.inPhotos && model.inComics == null,
                     onClick = {
                         model.librarySection = one
                         model.inPhotos = false
+                        model.inComics = null
                     },
                     label = { Text(one.title) },
+                )
+            }
+            items(model.comicLibraries, key = { "comics-${it.id}" }) { comics ->
+                FilterChip(
+                    selected = model.inComics?.id == comics.id,
+                    onClick = {
+                        model.inComics = comics
+                        model.inPhotos = false
+                    },
+                    label = { Text(comics.title) },
                 )
             }
             if (model.photoConfig?.available == true) {
                 item(key = "photos") {
                     FilterChip(
                         selected = model.inPhotos,
-                        onClick = { model.inPhotos = true },
+                        onClick = {
+                            model.inPhotos = true
+                            model.inComics = null
+                        },
                         label = { Text(stringResource(R.string.photos)) },
                     )
                 }
@@ -256,6 +270,10 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
         }
         if (model.inPhotos) {
             PhotosTab(model)
+            return@Column
+        }
+        model.inComics?.let {
+            ComicsTab(model, it)
             return@Column
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {

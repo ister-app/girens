@@ -1,0 +1,328 @@
+//! Books to read and comics of an Ister server: what there is to read of
+//! a book, the series of a comic library, the pages of a comic and the
+//! files of an epub. Another server has none of this.
+
+use std::future::Future;
+
+use girens_ister::books as wire;
+use girens_ister::IsterServer;
+use girens_model::ItemId;
+
+use crate::error::BridgeError;
+use crate::types::Item;
+use crate::{server, Bridge};
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum BookFormat {
+    Epub,
+    /// A comic: an archive of pictures.
+    Cbz,
+    /// The server makes pictures of its pages.
+    Pdf,
+    Other,
+}
+
+/// A file of a book that can be read.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct BookFile {
+    pub id: String,
+    /// The node that hands out what is in it; goes back in with the id.
+    pub node_url: String,
+    pub format: BookFormat,
+    pub pages: Option<u32>,
+    /// Whether an epub comes with someone reading it aloud.
+    pub read_aloud: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct BookInfo {
+    pub item: Item,
+    pub series_id: Option<String>,
+    pub series: Option<String>,
+    pub series_index: Option<f64>,
+    pub files: Vec<BookFile>,
+    /// Whether it has chapters to listen to.
+    pub listens: bool,
+    /// Where the user is, as the reader that wrote it down put it.
+    pub location: Option<String>,
+    /// How far the user is in the whole book, 0 to 1.
+    pub progress: Option<f64>,
+    pub finished: bool,
+    pub right_to_left: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ComicLibrary {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ComicSeries {
+    pub id: String,
+    pub title: String,
+    pub year: Option<u32>,
+    /// What to hand to `Bridge::cover` as the picture, with the id.
+    pub cover: Option<String>,
+    pub cover_blur: Option<String>,
+    pub summary: Option<String>,
+    pub right_to_left: bool,
+    /// The volumes in order; empty in a list of series.
+    pub books: Vec<BookInfo>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ComicSeriesPage {
+    pub series: Vec<ComicSeries>,
+    pub total: u32,
+}
+
+/// One document of an epub, in reading order.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct EpubChapter {
+    /// What a reading position names it by.
+    pub id: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct EpubEntry {
+    pub title: String,
+    pub path: String,
+    pub fragment: Option<String>,
+    pub depth: u32,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct EpubBook {
+    pub title: Option<String>,
+    pub chapters: Vec<EpubChapter>,
+    pub contents: Vec<EpubEntry>,
+}
+
+fn book(book: wire::Book) -> BookInfo {
+    let (series_id, series) = book.series.unzip();
+    BookInfo {
+        item: Item::from(&book.item),
+        series_id,
+        series,
+        series_index: book.series_index,
+        files: book
+            .files
+            .into_iter()
+            .map(|file| BookFile {
+                id: file.id,
+                node_url: file.node_url,
+                format: match file.format {
+                    wire::Format::Epub => BookFormat::Epub,
+                    wire::Format::Cbz => BookFormat::Cbz,
+                    wire::Format::Pdf => BookFormat::Pdf,
+                    wire::Format::Other => BookFormat::Other,
+                },
+                pages: file.pages,
+                read_aloud: file.read_aloud,
+            })
+            .collect(),
+        listens: book.listens,
+        location: book.location,
+        progress: book.fraction,
+        finished: book.finished,
+        right_to_left: book.right_to_left,
+    }
+}
+
+fn series(series: wire::Series) -> ComicSeries {
+    ComicSeries {
+        id: series.id,
+        title: series.name,
+        year: series.year,
+        cover: series.cover,
+        cover_blur: series.cover_blur,
+        summary: series.summary,
+        right_to_left: series.right_to_left,
+        books: series.books.into_iter().map(book).collect(),
+    }
+}
+
+impl Bridge {
+    /// Asks the connected server about its books, off the thread of the
+    /// core. Only an Ister server has them to read.
+    async fn books<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
+    where
+        T: Send + 'static,
+        Ask: FnOnce(IsterServer) -> Asking + Send + 'static,
+        Asking: Future<Output = girens_model::Result<T>> + Send + 'static,
+    {
+        self.on_core(move || async move {
+            let server = server()?;
+            let Some(ister) = server.as_ister().cloned() else {
+                return Err(BridgeError::failed("this server has no books to read"));
+            };
+            Ok(girens_core::runtime::run(ask(ister)).await?)
+        })
+        .await
+    }
+
+    fn reads_books(&self) -> impl Future<Output = Result<bool, BridgeError>> + '_ {
+        self.on_core(|| async { Ok(server()?.as_ister().is_some()) })
+    }
+}
+
+#[uniffi::export]
+impl Bridge {
+    /// What there is to read of the book `item` and where the user is in
+    /// it; nothing for what is not a book of an Ister server.
+    pub async fn book_info(&self, item: String) -> Result<Option<BookInfo>, BridgeError> {
+        if !item.starts_with("book-") || !self.reads_books().await? {
+            return Ok(None);
+        }
+        self.books(move |server| async move {
+            Ok(Some(book(server.book_to_read(ItemId::new(&item)).await?)))
+        })
+        .await
+    }
+
+    /// The libraries of comics, which are browsed by series. None on a
+    /// server that has no comics.
+    pub async fn comic_libraries(&self) -> Result<Vec<ComicLibrary>, BridgeError> {
+        if !self.reads_books().await? {
+            return Ok(Vec::new());
+        }
+        self.books(|server| async move {
+            Ok(server
+                .comic_libraries()
+                .await?
+                .into_iter()
+                .map(|(id, title)| ComicLibrary { id, title })
+                .collect())
+        })
+        .await
+    }
+
+    /// `size` series of a comic library from position `offset`.
+    pub async fn comic_series(
+        &self,
+        library: String,
+        offset: u32,
+        size: u32,
+    ) -> Result<ComicSeriesPage, BridgeError> {
+        self.books(move |server| async move {
+            let (found, total) = server.comic_series(&library, offset, size).await?;
+            Ok(ComicSeriesPage {
+                series: found.into_iter().map(series).collect(),
+                total,
+            })
+        })
+        .await
+    }
+
+    /// A series with its volumes.
+    pub async fn comic_series_details(&self, id: String) -> Result<ComicSeries, BridgeError> {
+        self.books(move |server| async move { Ok(series(server.series(&id).await?)) })
+            .await
+    }
+
+    /// Writes down where the user is in the book `item`: `location` as the
+    /// reader puts it, `progress` of the whole book from 0 to 1.
+    pub async fn set_reading_progress(
+        &self,
+        item: String,
+        location: String,
+        progress: f64,
+    ) -> Result<(), BridgeError> {
+        self.books(move |server| async move {
+            server
+                .set_reading_progress(ItemId::new(&item), &location, progress)
+                .await
+        })
+        .await
+    }
+
+    /// Has the pages of a series turn from right to left or not, for this
+    /// user on all their devices; nothing leaves it to the series.
+    pub async fn set_comic_direction(
+        &self,
+        series: String,
+        right_to_left: Option<bool>,
+    ) -> Result<(), BridgeError> {
+        self.books(move |server| async move {
+            server.set_series_direction(&series, right_to_left).await
+        })
+        .await
+    }
+
+    /// How many pages the comic in a file has.
+    pub async fn comic_pages(&self, file: String, node_url: String) -> Result<u32, BridgeError> {
+        self.books(move |server| async move {
+            Ok(server.comic_manifest(&node_url, &file).await?.pages())
+        })
+        .await
+    }
+
+    /// Makes sure the picture of page `index` (from 0) of a comic is on
+    /// the device, no wider than `width` (0 for as it is), and says where.
+    pub async fn comic_page(
+        &self,
+        file: String,
+        node_url: String,
+        index: u32,
+        width: u32,
+    ) -> Result<Option<String>, BridgeError> {
+        self.on_core(move || async move {
+            use girens_core::covers;
+            let server = server()?;
+            let Some(ister) = server.as_ister() else {
+                return Ok(None);
+            };
+            let width = Some(width).filter(|width| *width > 0);
+            let name = format!("page{index}w{}", width.unwrap_or(0));
+            let target = covers::photo_target(&server, &file, &name);
+            let url = ister.comic_page_url(&node_url, &file, index, width);
+            if let Err(err) = covers::fetch_url(url, &target).await {
+                log::warn!("Could not download page {index} of the comic {file}: {err}");
+                return Ok(None);
+            }
+            Ok(Some(target.to_string_lossy().into_owned()))
+        })
+        .await
+    }
+
+    /// What the epub in a file is made of.
+    pub async fn epub_open(&self, file: String, node_url: String) -> Result<EpubBook, BridgeError> {
+        self.books(move |server| async move {
+            let (package, contents) = server.epub_package(&node_url, &file).await?;
+            Ok(EpubBook {
+                title: package.title,
+                chapters: package
+                    .chapters
+                    .into_iter()
+                    .map(|chapter| EpubChapter {
+                        id: chapter.id,
+                        path: chapter.path,
+                    })
+                    .collect(),
+                contents: contents
+                    .into_iter()
+                    .map(|entry| EpubEntry {
+                        title: entry.title,
+                        path: entry.path,
+                        fragment: entry.fragment,
+                        depth: entry.depth,
+                    })
+                    .collect(),
+            })
+        })
+        .await
+    }
+
+    /// One file out of an epub: a chapter, a picture, a style sheet.
+    pub async fn epub_resource(
+        &self,
+        file: String,
+        node_url: String,
+        path: String,
+    ) -> Result<Vec<u8>, BridgeError> {
+        self.books(move |server| async move { server.epub_resource(&node_url, &file, &path).await })
+            .await
+    }
+}

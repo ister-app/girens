@@ -17,6 +17,7 @@ mod downloads;
 mod error;
 pub mod host;
 mod account;
+mod books;
 mod library;
 mod photos;
 mod player;
@@ -35,6 +36,10 @@ use girens_core::backend::Server;
 use girens_core::session::Session;
 use girens_core::task::{self, MainHandle};
 
+pub use books::{
+    BookFile, BookFormat, BookInfo, ComicLibrary, ComicSeries, ComicSeriesPage, EpubBook, EpubChapter,
+    EpubEntry,
+};
 pub use account::{AccountSettings, ControlScope, SharePerson, SharingSettings, VisibleScope};
 pub use downloads::{DownloadEvent, Kept};
 pub use error::{BridgeError, HostError};
@@ -126,6 +131,8 @@ impl Bridge {
             });
         }
         let _ = DEVICE.set(device);
+        // The apps on the bridge have a reader.
+        girens_ister::books::show_books_to_read(true);
         girens_core::host::set_platform(girens_core::host::Platform {
             config_dir: config.config_dir.into(),
             cache_dir: config.cache_dir.into(),

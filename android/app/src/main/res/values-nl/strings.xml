@@ -223,4 +223,14 @@
     <string name="remove_from_playlist">Uit afspeellijst verwijderen</string>
     <string name="delete_playlist">Afspeellijst verwijderen</string>
     <string name="delete_playlist_confirm">“%1$s” wordt verwijderd. Wat erin staat blijft in de bibliotheek.</string>
+    <string name="right_to_left">Van rechts naar links lezen</string>
+    <string name="read">Lezen</string>
+    <string name="read_on">Verder lezen (%1$d%%)</string>
+    <string name="contents">Inhoud</string>
+    <string name="chapter_of">Hoofdstuk %1$d van %2$d</string>
+    <string name="chapter_number">Hoofdstuk %1$d</string>
+    <string name="page_of">Pagina %1$d van %2$d</string>
+    <string name="smaller_text">Kleinere tekst</string>
+    <string name="larger_text">Grotere tekst</string>
+    <string name="cannot_read">Dit boek kan niet worden geopend.</string>
 </resources>

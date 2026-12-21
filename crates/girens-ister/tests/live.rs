@@ -361,3 +361,109 @@ async fn devices_commands_and_playing_along_on_a_real_server() {
     server.remove_device(&own).await.unwrap();
     assert!(!server.devices().await.unwrap().iter().any(|device| device.id == own));
 }
+
+#[tokio::test]
+#[ignore = "needs ISTER_URL, ISTER_USER and ISTER_PASSWORD; writes down where a book is read"]
+async fn read_books_and_comics_on_a_real_server() {
+    use girens_ister::books::{Book, Format};
+
+    let Some(server) = connect().await else {
+        return;
+    };
+
+    async fn look_at(server: &IsterServer, book: &Book) {
+        println!(
+            "  {} (series {:?} #{:?}): listens {}, at {:?} ({:?}), finished {}, rtl {}",
+            book.item.title,
+            book.series.as_ref().map(|series| &series.1),
+            book.series_index,
+            book.listens,
+            book.location,
+            book.fraction,
+            book.finished,
+            book.right_to_left,
+        );
+        for file in &book.files {
+            match file.format {
+                Format::Epub => {
+                    let (package, contents) = server.epub_package(&file.node_url, &file.id).await.unwrap();
+                    println!(
+                        "    epub {:?}: {} chapters, {} lines of contents, read aloud {}",
+                        package.title,
+                        package.chapters.len(),
+                        contents.len(),
+                        file.read_aloud
+                    );
+                    let first = package.chapters.first().expect("a book has a chapter");
+                    let text = server.epub_resource(&file.node_url, &file.id, &first.path).await.unwrap();
+                    assert!(!text.is_empty());
+                    for entry in contents.iter().take(3) {
+                        assert!(package.chapters.iter().any(|chapter| chapter.path == entry.path));
+                        println!("      {}{} -> {}", "  ".repeat(entry.depth as usize), entry.title, entry.path);
+                    }
+                }
+                Format::Cbz | Format::Pdf => {
+                    let manifest = server.comic_manifest(&file.node_url, &file.id).await.unwrap();
+                    println!("    comic {}: {} pages ({:?} known)", manifest.format, manifest.pages(), file.pages);
+                    assert!(manifest.pages() > 0);
+                    let small = server.comic_page_url(&file.node_url, &file.id, 0, Some(320));
+                    let page = girens_model::net::download(&small).await.unwrap();
+                    let whole = server.comic_page_url(&file.node_url, &file.id, 0, None);
+                    let whole = girens_model::net::download(&whole).await.unwrap();
+                    println!("      page 1: {} bytes small, {} bytes whole", page.len(), whole.len());
+                    assert!(!page.is_empty() && !whole.is_empty());
+                }
+                Format::Other => println!("    a file that cannot be read"),
+            }
+        }
+    }
+
+    girens_ister::books::show_books_to_read(true);
+    let mut read = 0;
+    for section in server.sections().await.unwrap() {
+        if !section.key.as_str().starts_with("book-") {
+            continue;
+        }
+        let authors = server.section_items(section.key, 0, 50, None).await.unwrap();
+        println!("{}: {} books", section.title, authors.items.len());
+        {
+            for album in authors.items {
+                let book = server.book_to_read(album.rating_key).await.unwrap();
+                look_at(&server, &book).await;
+                if book.files.iter().any(|file| file.format == Format::Epub) && read == 0 {
+                    let location = "ister:v1;spine=test;block=3;pct=0.250000";
+                    server.set_reading_progress(album.rating_key, location, 0.25).await.unwrap();
+                    let again = server.book_to_read(album.rating_key).await.unwrap();
+                    assert_eq!(again.location.as_deref(), Some(location));
+                    assert_eq!(again.fraction, Some(0.25));
+                    read += 1;
+                }
+            }
+        }
+    }
+    println!("{read} book read");
+
+    for (library, name) in server.comic_libraries().await.unwrap() {
+        let (series, total) = server.comic_series(&library, 0, 50).await.unwrap();
+        println!("{name}: {} of {total} series", series.len());
+        for brief in &series {
+            let whole = server.series(&brief.id).await.unwrap();
+            println!(
+                " {} ({:?}): {} volumes, cover {}, rtl {}",
+                whole.name,
+                whole.year,
+                whole.books.len(),
+                whole.cover.is_some(),
+                whole.right_to_left
+            );
+            for book in &whole.books {
+                look_at(&server, book).await;
+            }
+        }
+        if let Some(first) = series.first() {
+            server.set_series_direction(&first.id, Some(true)).await.unwrap();
+            assert!(server.series(&first.id).await.unwrap().right_to_left);
+            server.set_series_direction(&first.id, None).await.unwrap();
+        }
+    }
+}

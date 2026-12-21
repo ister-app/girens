@@ -16,6 +16,11 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import nl.g4d.girens.Core
 import nl.g4d.girens.core.Account
+import nl.g4d.girens.core.BookFile
+import nl.g4d.girens.core.BookFormat
+import nl.g4d.girens.core.BookInfo
+import nl.g4d.girens.core.ComicLibrary
+import nl.g4d.girens.core.ComicSeries
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.BrowserLogin
 import nl.g4d.girens.core.CastMember
@@ -64,9 +69,15 @@ sealed interface Page {
     data class Remote(val session: String) : Page
     /** Some of the photos: an album, a folder, a place, the favourites or the trash. */
     data class Photos(val title: String, val filter: PhotoFilter, val album: PhotoAlbum? = null) : Page
+
+    /** A series of comics with its volumes. */
+    data class Series(val series: ComicSeries) : Page
 }
 
 /** The photos that are looked at one by one, and which of them shows. */
+/** A book that is being read, and the file of it that is open. */
+data class Reading(val book: BookInfo, val file: BookFile)
+
 data class PhotoViewer(val photos: List<Photo>, val index: Int, val album: PhotoAlbum? = null)
 
 enum class SettingsPart { Playback, Language, Sharing, Downloads, NowPlaying }
@@ -180,6 +191,24 @@ class AppModel : ViewModel() {
     /** Counts up when photos were changed: marked, moved to the trash, put in an album. */
     var photosVersion by mutableStateOf(0)
         private set
+
+    /** The libraries of comics of the server, which are browsed by series. */
+    var comicLibraries: List<ComicLibrary> by mutableStateOf(emptyList())
+        private set
+
+    /** The library of comics the library tab shows, rather than a library of items. */
+    var inComics: ComicLibrary? by mutableStateOf(null)
+
+    /** The book that fills the screen, while one is read. */
+    var reading: Reading? by mutableStateOf(null)
+
+    /** Opens what there is to read of a book: the text rather than the pictures of its pages. */
+    fun read(book: BookInfo) {
+        val file = book.files.firstOrNull { it.format == BookFormat.EPUB }
+            ?: book.files.firstOrNull { it.format != BookFormat.OTHER }
+            ?: return
+        reading = Reading(book, file)
+    }
 
     /** The item a playlist is being chosen for, to add it to. */
     var picksPlaylist: Item? by mutableStateOf(null)
@@ -439,6 +468,13 @@ class AppModel : ViewModel() {
         refreshRemote()
         inPhotos = false
         viewer = null
+        inComics = null
+        reading = null
+        comicLibraries = try {
+            bridge.comicLibraries()
+        } catch (err: BridgeException) {
+            emptyList()
+        }
         photoConfig = try {
             bridge.photoConfig()
         } catch (err: BridgeException) {
@@ -565,10 +601,14 @@ class AppModel : ViewModel() {
     }
 
     /** Whether there is something to go back to within the server. */
-    val canGoBack get() = viewer != null || playerOpen || pages.isNotEmpty() || tab != Tab.Home
+    val canGoBack get() = reading != null || viewer != null || playerOpen || pages.isNotEmpty() || tab != Tab.Home
 
     /** One page back; `false` when the first page of Home is showing. */
     fun back(): Boolean {
+        if (reading != null) {
+            reading = null
+            return true
+        }
         if (viewer != null) {
             viewer = null
             return true
