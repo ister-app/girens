@@ -1,5 +1,5 @@
-//! Network requests run on a small tokio runtime; the UI awaits their
-//! results on the GLib main loop.
+//! Network requests run on a small tokio runtime; the interface awaits
+//! their results on its main loop.
 
 use std::future::Future;
 use std::sync::OnceLock;
@@ -19,7 +19,7 @@ fn runtime() -> &'static Runtime {
 }
 
 /// Runs `future` on the network runtime and returns its output to the caller,
-/// which is typically a future spawned with `glib::spawn_future_local`.
+/// which is typically a future spawned with [`crate::task::spawn_local`].
 /// Dropping the returned future cancels the work.
 pub async fn run<F>(future: F) -> F::Output
 where
@@ -38,4 +38,10 @@ where
         Ok(output) => output,
         Err(error) => std::panic::resume_unwind(error.into_panic()),
     }
+}
+
+/// Runs `work`, which may block, on a thread of its own, without waiting
+/// for it.
+pub fn spawn_blocking(work: impl FnOnce() + Send + 'static) {
+    drop(runtime().spawn_blocking(work));
 }

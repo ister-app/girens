@@ -9,6 +9,7 @@
 #![allow(clippy::type_complexity)]
 
 pub mod backend;
+pub mod covers;
 #[cfg(debug_assertions)]
 pub mod debug;
 pub mod host;
@@ -17,6 +18,7 @@ pub mod notify;
 pub mod player;
 pub mod remote;
 pub mod runtime;
+pub mod search_data;
 pub mod secrets;
 pub mod session;
 pub mod store;

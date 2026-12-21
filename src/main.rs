@@ -12,14 +12,13 @@ mod messages;
 mod mpris;
 mod notify;
 mod player;
-mod search_data;
 mod secrets;
 mod util;
 mod views;
 mod window;
 
 use gettextrs::LocaleCategory;
-use girens_core::{backend, remote, runtime, session, store, sync};
+use girens_core::{backend, remote, runtime, search_data, session, store, sync};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 

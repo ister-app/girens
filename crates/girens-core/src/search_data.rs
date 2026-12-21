@@ -1,19 +1,18 @@
-//! Writes the list of shows, artists and albums that the GNOME Shell search
-//! provider (`search-provider/`) searches. The format is the one the Python
+//! Writes the list of shows, artists and albums that the search of the
+//! desktop offers (for GNOME Shell: `search-provider/`). The format is the one the Python
 //! version used.
 
 use girens_model::model::{Item, ItemKind};
-use crate::backend::Server;
-use gtk::glib;
 use serde_json::{json, Map, Value};
 
-use crate::runtime;
+use crate::backend::Server;
+use crate::{runtime, task};
 
 const PAGE_SIZE: u32 = 500;
 
 /// `$XDG_CONFIG_HOME/search_provider_data`
 fn data_file() -> std::path::PathBuf {
-    glib::user_config_dir().join("search_provider_data")
+    crate::host::config_dir().join("search_provider_data")
 }
 
 fn entry(item: &Item) -> Value {
@@ -92,7 +91,7 @@ pub fn clear() {
 /// Rebuilds the file for `user` of `server` in the background, unless it is
 /// recent.
 pub fn refresh(server: Server, user: String) {
-    glib::spawn_future_local(async move {
+    task::spawn_local(async move {
         let written = runtime::run(async move {
             if is_fresh(&server, &user).await {
                 return Ok(());
