@@ -176,3 +176,8 @@ button.row-heading > box > label {
   min-height: 30px;
   padding: 0;
 }
+
+/* A tile whose picture is not there yet, or that has none. */
+.tile-empty {
+  background-color: alpha(currentColor, 0.08);
+}

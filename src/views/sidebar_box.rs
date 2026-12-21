@@ -19,6 +19,8 @@ pub enum Destination {
     /// The items with an offline copy.
     Downloads,
     Section(LibrarySection),
+    /// The comics of a library of an Ister server, by its id and name.
+    Comics(String, String),
 }
 
 const PLAYER_ROW: i32 = 0;
@@ -141,7 +143,12 @@ impl SidebarBox {
     /// Rebuilds the list: Player (hidden until a video plays), Home,
     /// Playlists, Downloads (with `downloads`, for a server that has any)
     /// and one row per movie, show and music library.
-    pub fn set_sections(&self, sections: &[LibrarySection], downloads: bool) {
+    pub fn set_sections(
+        &self,
+        sections: &[LibrarySection],
+        comics: &[(String, String)],
+        downloads: bool,
+    ) {
         let imp = self.imp();
         imp._section_list.remove_all();
         let destinations = RefCell::new(Vec::new());
@@ -172,6 +179,13 @@ impl SidebarBox {
                 _ => continue,
             };
             add(&section.title, icon, Destination::Section(section.clone()));
+        }
+        for (id, title) in comics {
+            add(
+                title,
+                "girens-comic-symbolic",
+                Destination::Comics(id.clone(), title.clone()),
+            );
         }
         let first_own = destinations.borrow().len();
         add(
@@ -276,6 +290,7 @@ impl SidebarBox {
                     | (Destination::Downloads, Destination::Downloads)
                     | (Destination::Player, Destination::Player) => true,
                     (Destination::Section(a), Destination::Section(b)) => a.uuid == b.uuid,
+                    (Destination::Comics(a, _), Destination::Comics(b, _)) => a == b,
                     _ => false,
                 })
         });

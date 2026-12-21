@@ -14,6 +14,8 @@ mod cover_box;
 mod discover_view;
 pub mod extras;
 pub mod ister;
+pub mod epub;
+pub mod reading;
 mod downloads_view;
 mod list;
 mod loading_view;

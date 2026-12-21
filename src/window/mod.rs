@@ -893,6 +893,7 @@ impl PlexWindow {
         add("add-to-playlist-by-id", |window, key| {
             views::playlist_dialog::present(window, key)
         });
+        add("read-by-id", |window, key| window.open(Location::Read(key)));
         add("history-by-id", |window, key| {
             views::ister::present_history(window, key)
         });
@@ -981,6 +982,18 @@ impl PlexWindow {
             move |_, parameter| {
                 if let Some((id, name)) = parameter.and_then(|value| value.get::<(String, String)>()) {
                     window.open(Location::Person(id, name));
+                }
+            }
+        ));
+        self.add_action(&action);
+
+        let action = gio::SimpleAction::new("show-series", Some(glib::VariantTy::STRING));
+        action.connect_activate(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, parameter| {
+                if let Some(id) = parameter.and_then(|value| value.get::<String>()) {
+                    window.open(Location::Series(id));
                 }
             }
         ));

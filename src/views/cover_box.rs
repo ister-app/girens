@@ -474,6 +474,9 @@ impl CoverBox {
         // tile shows what kind of thing it is.
         imp._placeholder_image.set_icon_name(Some(match item.kind {
             ItemKind::Show | ItemKind::Season | ItemKind::Episode => "video-display-symbolic",
+            ItemKind::Album if item.rating_key.as_str().starts_with("book-") => {
+                "girens-book-symbolic"
+            }
             ItemKind::Artist | ItemKind::Album | ItemKind::Track => "audio-x-generic-symbolic",
             ItemKind::Playlist => "view-list-symbolic",
             ItemKind::Photo => "image-x-generic-symbolic",

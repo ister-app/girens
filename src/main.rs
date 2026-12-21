@@ -61,6 +61,8 @@ fn main() -> glib::ExitCode {
     }
 
     host::init();
+    // The app has a reader: the lists hold the books that are only read too.
+    girens_ister::books::show_books_to_read(true);
 
     glib::set_application_name("Girens");
     glib::set_prgname(Some("girens"));

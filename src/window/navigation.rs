@@ -23,6 +23,12 @@ pub enum Location {
     /// What someone of a cast is in: what the server knows them by, and
     /// their name.
     Person(String, String),
+    /// The series of a library of comics, by its id and name.
+    Comics(String, String),
+    /// A series of comics with its volumes.
+    Series(String),
+    /// The reader of a book or a comic.
+    Read(ItemId),
     Player,
 }
 
@@ -34,6 +40,7 @@ impl Location {
             Location::Playlists => Destination::Playlists,
             Location::Downloads => Destination::Downloads,
             Location::Section(section) => Destination::Section(section.clone()),
+            Location::Comics(id, title) => Destination::Comics(id.clone(), title.clone()),
             Location::Player => Destination::Player,
             _ => return None,
         })
@@ -46,6 +53,7 @@ impl Location {
             | (Location::Playlists, Location::Playlists)
             | (Location::Downloads, Location::Downloads) => true,
             (Location::Section(one), Location::Section(other)) => one.uuid == other.uuid,
+            (Location::Comics(one, _), Location::Comics(other, _)) => one == other,
             _ => false,
         }
     }
@@ -58,6 +66,7 @@ impl From<Destination> for Location {
             Destination::Playlists => Location::Playlists,
             Destination::Downloads => Location::Downloads,
             Destination::Section(section) => Location::Section(section),
+            Destination::Comics(id, title) => Location::Comics(id, title),
             Destination::Player => Location::Player,
         }
     }
@@ -77,6 +86,8 @@ pub enum PageView {
     Photo(views::PhotoView),
     /// Tiles and no more, as on the page of a person.
     Tiles(views::List),
+    /// A page that looks after itself.
+    Plain,
     Player,
 }
 
@@ -100,7 +111,7 @@ impl PageView {
                 }
             }
             PageView::Tiles(view) => view.update_item(item),
-            PageView::Downloads(_) | PageView::Photo(_) | PageView::Player => {}
+            PageView::Downloads(_) | PageView::Photo(_) | PageView::Plain | PageView::Player => {}
         }
     }
 
@@ -450,6 +461,24 @@ impl PlexWindow {
                 view.show(*key);
                 let (page, ..) = self.wrap(&view, Ok(gettext("Photo")), Vec::new(), false);
                 (page, PageView::Photo(view))
+            }
+            Location::Comics(id, title) => {
+                let view = views::reading::comics_page(id);
+                let (page, ..) = self.wrap(&view, Ok(title.clone()), Vec::new(), true);
+                (page, PageView::Plain)
+            }
+            Location::Series(id) => {
+                let title = gtk::Label::new(None);
+                let view = views::reading::series_page(id, &title);
+                let (page, ..) = self.wrap(&view, Err(title), Vec::new(), true);
+                (page, PageView::Plain)
+            }
+            Location::Read(book) => {
+                let title = gtk::Label::new(None);
+                let tools = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+                let view = views::reading::reader_page(*book, &title, &tools);
+                let (page, ..) = self.wrap(&view, Err(title), vec![tools.upcast()], false);
+                (page, PageView::Plain)
             }
             Location::Person(id, name) => {
                 let view = views::List::default();

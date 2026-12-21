@@ -338,6 +338,14 @@ impl AlbumHeader {
             ]),
         );
 
+        // A book may be there to read as well as to listen to, or only to
+        // read.
+        if album.rating_key.as_str().starts_with("book-") {
+            imp._cover_placeholder
+                .set_icon_name(Some("girens-book-symbolic"));
+            header.offer_reading(album.rating_key, tracks > 0);
+        }
+
         // On its own page the album is what the page is about: its artist is
         // one click away and playing it is the obvious thing to do.
         if link_to_artist {
@@ -439,6 +447,54 @@ impl AlbumHeader {
         let image = playlist.composite.clone().or_else(|| playlist.thumb.clone());
         header.load_cover(playlist.rating_key, image);
         header
+    }
+
+    /// Adds a button that opens the reader, when the server has the book
+    /// `key` to read. A book with nothing to listen to (`listens`) is not
+    /// offered to play.
+    fn offer_reading(&self, key: ItemId, listens: bool) {
+        let Some(server) = super::ister::server() else {
+            return;
+        };
+        let imp = self.imp();
+        imp._play_button.set_visible(listens);
+        imp._shuffle_button.set_visible(listens);
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = header)]
+            self,
+            async move {
+                let book = runtime::run(async move { server.book_to_read(key).await }).await;
+                let Ok(book) = book else {
+                    return;
+                };
+                if book.files.is_empty() {
+                    return;
+                }
+                let imp = header.imp();
+                let label = match book.fraction.filter(|read| *read > 0.0 && !book.finished) {
+                    Some(read) => gettext_f("Read on · {}%", &[&format!("{:.0}", read * 100.0)]),
+                    None => gettext("Read"),
+                };
+                let read = gtk::Button::builder()
+                    .child(
+                        &adw::ButtonContent::builder()
+                            .icon_name("girens-book-symbolic")
+                            .label(label)
+                            .build(),
+                    )
+                    .css_classes(["pill"])
+                    .action_name("win.read-by-id")
+                    .action_target(&key.as_str().to_variant())
+                    .build();
+                // Reading is what a book without sound is for.
+                if !listens {
+                    read.add_css_class("suggested-action");
+                }
+                if let Some(buttons) = imp._play_button.parent().and_downcast::<gtk::Box>() {
+                    buttons.insert_child_after(&read, Some(&imp._play_button.get()));
+                }
+            }
+        ));
     }
 
     /// Fills in the title, the line below it and what the buttons play.

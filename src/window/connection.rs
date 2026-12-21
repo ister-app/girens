@@ -495,15 +495,27 @@ impl PlexWindow {
         if let Some(link) = crate::remote::Link::current() {
             link.attach();
         }
-        let sections = {
+        let (sections, comics) = {
             let server = server.clone();
-            runtime::run(async move { server.sections().await }).await
+            runtime::run(async move {
+                // Comics are browsed by series, and only Ister has them.
+                let comics = async {
+                    match server.as_ister() {
+                        Some(ister) => ister.comic_libraries().await.unwrap_or_default(),
+                        None => Vec::new(),
+                    }
+                };
+                tokio::join!(server.sections(), comics)
+            })
+            .await
         };
         match sections {
-            Ok(sections) => imp._sidebar_box.set_sections(&sections, downloads),
+            Ok(sections) => imp
+                ._sidebar_box
+                .set_sections(&sections, &comics, downloads),
             Err(err) => {
                 crate::notify::failure(&crate::i18n::gettext("Could not load the libraries"), &err);
-                imp._sidebar_box.set_sections(&[], downloads);
+                imp._sidebar_box.set_sections(&[], &comics, downloads);
             }
         }
         // Until plex.tv has answered, this server is the only one known.
