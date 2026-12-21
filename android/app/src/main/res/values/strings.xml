@@ -268,4 +268,6 @@
     <string name="never_played">Not played yet.</string>
     <string name="not_finished">not to the end</string>
     <string name="forget_play">Forget this time</string>
+    <string name="slideshow">Slideshow</string>
+    <string name="stop_slideshow">Stop the slideshow</string>
 </resources>

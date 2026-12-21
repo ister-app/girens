@@ -38,6 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,6 +86,9 @@ private fun moment(takenAt: String): String = try {
     takenAt
 }
 
+/** How long a photo stays up in a slideshow. */
+private const val SLIDE_MS = 5000L
+
 /**
  * Photos one by one over the whole screen: a swipe goes to the next, two
  * fingers or a double tap look closer, a tap hides what is around it.
@@ -110,6 +116,25 @@ fun PhotoViewerScreen(model: AppModel, viewer: PhotoViewer) {
     val favorite = hearts[photo.id] ?: photo.favorite
     val album = viewer.album
     Immersive(hidden = !bars)
+
+    // A slideshow: every photo stays up for a while, a video plays out.
+    var slides by remember { mutableStateOf(false) }
+    var played by remember { mutableStateOf<String?>(null) }
+    val view = LocalView.current
+    DisposableEffect(slides) {
+        view.keepScreenOn = slides
+        onDispose { view.keepScreenOn = false }
+    }
+    LaunchedEffect(slides, pager.currentPage, playing) {
+        if (!slides || playing != null) return@LaunchedEffect
+        if (photo.kind == PhotoKind.VIDEO && photo.videoFile != null && played != photo.id) {
+            played = photo.id
+            playing = photo.id
+            return@LaunchedEffect
+        }
+        delay(if (played == photo.id) 1500 else SLIDE_MS)
+        if (pager.currentPage >= photos.lastIndex) slides = false else pager.animateScrollToPage(pager.currentPage + 1)
+    }
 
     /** Leaves the photo that shows out, after it went somewhere else. */
     fun drop() {
@@ -145,6 +170,17 @@ fun PhotoViewerScreen(model: AppModel, viewer: PhotoViewer) {
                             Text(moment(photo.takenAt), style = MaterialTheme.typography.titleSmall, maxLines = 1)
                             if (photo.kind == PhotoKind.LIVE) {
                                 Text(stringResource(R.string.live_photo), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        if (photos.size > 1) {
+                            IconButton(onClick = {
+                                slides = !slides
+                                if (slides) bars = false
+                            }) {
+                                Icon(
+                                    painterResource(if (slides) R.drawable.ic_pause else R.drawable.ic_play),
+                                    stringResource(if (slides) R.string.stop_slideshow else R.string.slideshow),
+                                )
                             }
                         }
                         if (!photo.trashed && album != null && (album.canManage || album.canContribute)) {

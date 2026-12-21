@@ -267,4 +267,6 @@
     <string name="never_played">Nog niet afgespeeld.</string>
     <string name="not_finished">niet tot het einde</string>
     <string name="forget_play">Deze keer vergeten</string>
+    <string name="slideshow">Diavoorstelling</string>
+    <string name="stop_slideshow">Diavoorstelling stoppen</string>
 </resources>
