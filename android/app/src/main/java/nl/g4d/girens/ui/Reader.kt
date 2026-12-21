@@ -492,6 +492,12 @@ private fun marked(fragment: String?): String =
                 "if(r.top<130||r.bottom>window.innerHeight-110)e.scrollIntoView({block:'center',behavior:'smooth'});}"
         }) + "})()"
 
+/** Which of the sentences that are read aloud is at a place on the screen; -1 for none. */
+private fun spokenAt(spoken: List<EpubSpoken>, x: Float, y: Float): String =
+    "(function(){var ids=${org.json.JSONArray(spoken.map { it.fragment })};" +
+        "var e=document.elementFromPoint($x,$y);" +
+        "while(e){if(e.id){var i=ids.indexOf(e.id);if(i>=0)return i}e=e.parentElement}return -1})()"
+
 /** Which of the sentences that are read aloud is the first on the screen. */
 private suspend fun WebView.firstSpoken(spoken: List<EpubSpoken>): Int = suspendCancellableCoroutine { waiting ->
     val ids = org.json.JSONArray(spoken.map { it.fragment })
@@ -645,6 +651,8 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
     var spoken by remember { mutableStateOf<List<EpubSpoken>?>(null) }
     var speaking by remember { mutableStateOf(false) }
     var sentence by remember { mutableIntStateOf(-1) }
+    // Counts the times the user chose a sentence to go on from.
+    var from by remember { mutableIntStateOf(0) }
     val voice = remember { Voice() }
     DisposableEffect(Unit) {
         onDispose { voice.release() }
@@ -666,7 +674,7 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
         position.spoken = fragment
         web?.evaluateJavascript(marked(fragment), null)
     }
-    LaunchedEffect(speaking, spoken) {
+    LaunchedEffect(speaking, spoken, from) {
         web?.keepScreenOn = speaking
         if (!speaking) {
             voice.pause()
@@ -720,7 +728,22 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
                     isHorizontalScrollBarEnabled = false
                     val taps = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
                         override fun onSingleTapConfirmed(event: MotionEvent): Boolean {
-                            bars = !bars
+                            val lines = spoken
+                            if (!speaking || lines.isNullOrEmpty()) {
+                                bars = !bars
+                                return false
+                            }
+                            // While it reads aloud, a tap on a sentence goes on from there.
+                            val density = resources.displayMetrics.density
+                            evaluateJavascript(spokenAt(lines, event.x / density, event.y / density)) { answer ->
+                                val index = answer?.toIntOrNull() ?: -1
+                                if (index in lines.indices && speaking) {
+                                    sentence = index
+                                    from++
+                                } else {
+                                    bars = !bars
+                                }
+                            }
                             return false
                         }
                     })
