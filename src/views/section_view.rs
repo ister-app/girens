@@ -270,6 +270,19 @@ impl SectionView {
         self.imp().folder.set(None);
     }
 
+    /// Loads the library that is shown again, as after something was added
+    /// to it or taken from it.
+    pub fn reload(&self) {
+        if let Some(section) = self.imp().section.take() {
+            self.show_section(&section);
+        }
+    }
+
+    /// The library that is shown.
+    pub fn section(&self) -> Option<LibrarySection> {
+        self.imp().section.borrow().clone()
+    }
+
     /// Shows a library, with the sort order used last time.
     pub fn show_section(&self, section: &LibrarySection) {
         let imp = self.imp();

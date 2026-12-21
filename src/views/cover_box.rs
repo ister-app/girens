@@ -340,6 +340,13 @@ pub fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
             item.rating_key,
         );
     }
+    if item.rating_key.as_str().starts_with("podcast-") && super::ister::server().is_some() {
+        add(
+            &gettext("Unfollow…"),
+            "win.unfollow-podcast-by-id",
+            item.rating_key,
+        );
+    }
     if super::ister::has_history(item.rating_key) {
         add(
             &gettext("Play history…"),
@@ -476,6 +483,9 @@ impl CoverBox {
             ItemKind::Show | ItemKind::Season | ItemKind::Episode => "video-display-symbolic",
             ItemKind::Album if item.rating_key.as_str().starts_with("book-") => {
                 "girens-book-symbolic"
+            }
+            _ if item.rating_key.as_str().starts_with("podcast-") => {
+                "audio-input-microphone-symbolic"
             }
             ItemKind::Artist | ItemKind::Album | ItemKind::Track => "audio-x-generic-symbolic",
             ItemKind::Playlist => "view-list-symbolic",

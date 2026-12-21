@@ -421,7 +421,17 @@ impl PlexWindow {
                         )
                     }
                 ));
-                let tools = vec![view.take_controls()];
+                let mut tools = vec![view.take_controls()];
+                // Podcasts of an Ister server are followed from here.
+                if section.key.as_str().starts_with("podcast-") && views::ister::server().is_some()
+                {
+                    let follow = gtk::Button::builder()
+                        .icon_name("list-add-symbolic")
+                        .tooltip_text(gettext("Follow a Podcast"))
+                        .action_name("win.follow-podcast")
+                        .build();
+                    tools.push(follow.upcast());
+                }
                 view.show_section(section);
                 let (page, ..) = self.wrap(&view, Err(view.title_label()), tools, true);
                 (page, PageView::Grid(view))

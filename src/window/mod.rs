@@ -894,6 +894,20 @@ impl PlexWindow {
             views::playlist_dialog::present(window, key)
         });
         add("read-by-id", |window, key| window.open(Location::Read(key)));
+        add("unfollow-podcast-by-id", |window, key| {
+            views::podcasts::ask_unfollow(window, key)
+        });
+        // The podcast is no more: its page goes, and the lists ask again.
+        add("podcast-gone", |window, key| {
+            let on_it = matches!(
+                window.visible().map(|shown| shown.location),
+                Some(Location::Album(shown) | Location::Artist(shown)) if shown == key
+            );
+            if on_it {
+                window.go_back();
+            }
+            let _ = gtk::prelude::WidgetExt::activate_action(window, "win.library-changed", None);
+        });
         add("history-by-id", |window, key| {
             views::ister::present_history(window, key)
         });
@@ -952,6 +966,18 @@ impl PlexWindow {
             window.open(Location::Search(typed));
         });
         plain("back", |window| window.go_back());
+        plain("follow-podcast", |window| views::podcasts::present_find(window));
+        // Something was added to a library or taken from it: the pages
+        // that list one ask again.
+        plain("library-changed", |window| {
+            for shown in window.all_pages() {
+                match &shown.view {
+                    navigation::PageView::Grid(view) => view.reload(),
+                    navigation::PageView::Home(view) => view.refresh(),
+                    _ => {}
+                }
+            }
+        });
         // A playlist was renamed, deleted or changed: what lists them
         // shows it.
         plain("playlists-changed", |window| {

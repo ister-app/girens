@@ -333,7 +333,15 @@ impl AlbumHeader {
             album,
             &util::detail_line([
                 album.year.map(|year| year.to_string()),
-                (tracks > 0).then(|| song_count(tracks)),
+                (tracks > 0).then(|| {
+                    if album.rating_key.as_str().starts_with("podcast-") {
+                        ngettext_f("{} episode", "{} episodes", tracks)
+                    } else if album.rating_key.as_str().starts_with("book-") {
+                        ngettext_f("{} chapter", "{} chapters", tracks)
+                    } else {
+                        song_count(tracks)
+                    }
+                }),
                 (duration > 0).then(|| playing_time(duration)),
             ]),
         );
@@ -343,6 +351,11 @@ impl AlbumHeader {
         if album.rating_key.as_str().starts_with("book-") {
             imp._cover_placeholder
                 .set_icon_name(Some("girens-book-symbolic"));
+        } else if album.rating_key.as_str().starts_with("podcast-") {
+            imp._cover_placeholder
+                .set_icon_name(Some("audio-input-microphone-symbolic"));
+        }
+        if album.rating_key.as_str().starts_with("book-") {
             header.offer_reading(album.rating_key, tracks > 0);
         }
 
@@ -384,6 +397,13 @@ impl AlbumHeader {
             add(
                 &gettext("Play on another device…"),
                 "win.play-on-by-id",
+                album.rating_key,
+            );
+        }
+        if album.rating_key.as_str().starts_with("podcast-") && super::ister::server().is_some() {
+            add(
+                &gettext("Unfollow…"),
+                "win.unfollow-podcast-by-id",
                 album.rating_key,
             );
         }
