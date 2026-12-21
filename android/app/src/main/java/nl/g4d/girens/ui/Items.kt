@@ -140,7 +140,7 @@ fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = nu
             val title = if (item.kind == Kind.EPISODE && item.index != null) "${item.index}. ${item.title}" else item.title
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val under = when (item.kind) {
-                Kind.EPISODE -> item.durationMs?.let { "${it.toLong() / 60000} min" }
+                Kind.EPISODE -> item.durationMs?.let { minutes(it.toLong()) }
                 Kind.TRACK -> if (numbered) null else item.subtitle()
                 else -> item.subtitle()
             }
@@ -177,3 +177,6 @@ fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = nu
         menu?.invoke()
     }
 }
+
+/** A length in whole minutes: rounded, and never the "0 min" of a short clip. */
+fun minutes(ms: Long): String = "${((ms + 30_000) / 60_000).coerceAtLeast(1)} min"

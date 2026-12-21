@@ -2,6 +2,8 @@ package nl.g4d.girens.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -9,6 +11,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -89,6 +93,7 @@ import nl.g4d.girens.core.BookFile
 import nl.g4d.girens.core.BookFormat
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.EpubBook
+import nl.g4d.girens.core.EpubSpoken
 import java.io.ByteArrayInputStream
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -393,14 +398,115 @@ private class EpubPosition(var chapter: Int, var within: Float, var block: Int?,
 
     /** The block that was at the top when it was last looked at. */
     var seen: Int = 0
+
+    /** The sentence that is being read aloud, to mark again in a chapter that just opened. */
+    var spoken: String? = null
 }
 
-private fun styleOf(text: Color, back: Color, link: Color, percent: Int): String =
+/**
+ * The sound of a book that is read aloud. It plays from a place in a file
+ * and is asked where it is; when to stop or go on is for whoever knows the
+ * sentences.
+ */
+private class Voice {
+    private var player: MediaPlayer? = null
+    private var url: String? = null
+
+    /** Whether the file was played to its end. */
+    @Volatile
+    var ended = false
+        private set
+
+    val at: Long get() = player?.currentPosition?.toLong() ?: 0
+
+    /** Plays `from` from `begin` on; false when that cannot be played. */
+    suspend fun play(from: String, begin: Long): Boolean {
+        ended = false
+        val going = player
+        if (going != null && url == from) {
+            // The next sentence mostly starts where the last one stopped.
+            if (kotlin.math.abs(going.currentPosition - begin) > 400) seek(going, begin)
+            if (!going.isPlaying) going.start()
+            return true
+        }
+        release()
+        val made = MediaPlayer()
+        made.setAudioAttributes(
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+        )
+        val ready = suspendCancellableCoroutine { waiting ->
+            made.setOnPreparedListener { if (waiting.isActive) waiting.resume(true) }
+            made.setOnErrorListener { _, _, _ ->
+                if (waiting.isActive) waiting.resume(false) else ended = true
+                true
+            }
+            waiting.invokeOnCancellation { made.release() }
+            try {
+                made.setDataSource(from)
+                made.prepareAsync()
+            } catch (err: Exception) {
+                if (waiting.isActive) waiting.resume(false)
+            }
+        }
+        if (!ready) {
+            made.release()
+            return false
+        }
+        made.setOnCompletionListener { ended = true }
+        player = made
+        url = from
+        if (begin > 0) seek(made, begin)
+        made.start()
+        return true
+    }
+
+    private suspend fun seek(player: MediaPlayer, to: Long) = suspendCancellableCoroutine { waiting ->
+        player.setOnSeekCompleteListener { if (waiting.isActive) waiting.resume(Unit) }
+        player.seekTo(to, MediaPlayer.SEEK_CLOSEST)
+    }
+
+    fun pause() {
+        try {
+            player?.takeIf { it.isPlaying }?.pause()
+        } catch (err: IllegalStateException) {
+            release()
+        }
+    }
+
+    fun release() {
+        player?.release()
+        player = null
+        url = null
+    }
+}
+
+/** Marks the sentence that is being read aloud, and brings it on the screen; null marks none. */
+private fun marked(fragment: String?): String =
+    "(function(){var o=document.querySelectorAll('.girens-spoken');" +
+        "for(var i=0;i<o.length;i++)o[i].classList.remove('girens-spoken');" +
+        (if (fragment == null) {
+            ""
+        } else {
+            "var e=document.getElementById(${org.json.JSONObject.quote(fragment)});if(e){e.classList.add('girens-spoken');" +
+                "var r=e.getBoundingClientRect();" +
+                "if(r.top<130||r.bottom>window.innerHeight-110)e.scrollIntoView({block:'center',behavior:'smooth'});}"
+        }) + "})()"
+
+/** Which of the sentences that are read aloud is the first on the screen. */
+private suspend fun WebView.firstSpoken(spoken: List<EpubSpoken>): Int = suspendCancellableCoroutine { waiting ->
+    val ids = org.json.JSONArray(spoken.map { it.fragment })
+    val script = "(function(){var ids=$ids;for(var i=0;i<ids.length;i++){var e=document.getElementById(ids[i]);" +
+        "if(e&&e.getBoundingClientRect().bottom>130)return i;}return 0;})()"
+    evaluateJavascript(script) { answer -> if (waiting.isActive) waiting.resume(answer?.toIntOrNull() ?: 0) }
+}
+
+private fun styleOf(text: Color, back: Color, link: Color, mark: Color, onMark: Color, percent: Int): String =
     "html{font-size:$percent% !important;background:${hex(back)} !important;scroll-padding-top:112px}" +
         "body{background:${hex(back)} !important;color:${hex(text)} !important;" +
         "margin:0 !important;padding:112px 20px 96px !important;line-height:1.55;overflow-wrap:break-word}" +
         "p,div,span,li,td,th,h1,h2,h3,h4,h5,h6,blockquote{color:${hex(text)} !important;background-color:transparent !important}" +
         "a,a *{color:${hex(link)} !important}" +
+        ".girens-spoken,.girens-spoken *{background-color:${hex(mark)} !important;color:${hex(onMark)} !important}" +
         "img,svg,video{max-width:100% !important;height:auto !important}"
 
 /** Puts the style of the reader in a chapter before it is shown, so that it never shows without. */
@@ -485,7 +591,7 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
     Immersive(hidden = !bars)
 
     val colors = MaterialTheme.colorScheme
-    val style = styleOf(colors.onSurface, colors.surface, colors.primary, percent)
+    val style = styleOf(colors.onSurface, colors.surface, colors.primary, colors.primaryContainer, colors.onPrimaryContainer, percent)
     position.style = style
 
     /** Opens a chapter at its start, at a place in it or at a part of it. */
@@ -533,6 +639,68 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
         }
     }
     LaunchedEffect(chapter, web) { web?.loadUrl(address(chapters[chapter].path, position.fragment)) }
+
+    // Reading aloud: the sentences of this chapter that come with sound (null
+    // while that is being asked), whether they are being read, and which one.
+    var spoken by remember { mutableStateOf<List<EpubSpoken>?>(null) }
+    var speaking by remember { mutableStateOf(false) }
+    var sentence by remember { mutableIntStateOf(-1) }
+    val voice = remember { Voice() }
+    DisposableEffect(Unit) {
+        onDispose { voice.release() }
+    }
+    // A book is read aloud to someone who looks at it.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { speaking = false }
+    LaunchedEffect(chapter) {
+        spoken = null
+        sentence = -1
+        spoken = chapters[chapter].readAloud?.let { path ->
+            try {
+                Core.bridge.epubReadAloud(file.id, file.nodeUrl, path)
+            } catch (err: BridgeException) {
+                null
+            }
+        }.orEmpty()
+    }
+    fun mark(fragment: String?) {
+        position.spoken = fragment
+        web?.evaluateJavascript(marked(fragment), null)
+    }
+    LaunchedEffect(speaking, spoken) {
+        web?.keepScreenOn = speaking
+        if (!speaking) {
+            voice.pause()
+            mark(null)
+            return@LaunchedEffect
+        }
+        val lines = spoken ?: return@LaunchedEffect
+        if (lines.isEmpty()) {
+            // A chapter nobody reads: the reading stops at it.
+            speaking = false
+            return@LaunchedEffect
+        }
+        // What else plays has to be quiet for it.
+        model.act { Core.bridge.pause() }
+        var index = sentence.takeIf { it in lines.indices } ?: (web?.firstSpoken(lines) ?: 0)
+        while (index < lines.size) {
+            val line = lines[index]
+            sentence = index
+            mark(line.fragment)
+            if (!voice.play(line.audioUrl, line.beginMs.toLong())) {
+                speaking = false
+                return@LaunchedEffect
+            }
+            val end = line.endMs.toLong()
+            while (!voice.ended && (end <= 0 || voice.at < end)) delay(40)
+            index++
+        }
+        sentence = -1
+        if (chapter < chapters.lastIndex) {
+            open(chapter + 1)
+        } else {
+            speaking = false
+        }
+    }
     LaunchedEffect(style) { web?.evaluateJavascript(restyle(style), null) }
     DisposableEffect(Unit) {
         onDispose { web?.destroy() }
@@ -603,6 +771,7 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
                         }
 
                         override fun onPageFinished(view: WebView, url: String?) {
+                            position.spoken?.let { view.evaluateJavascript(marked(it), null) }
                             settle(view, 8)
                         }
 
@@ -663,6 +832,14 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
                     fun size(to: Int) {
                         percent = to.coerceIn(70, 220)
                         kept.edit().putInt("text", percent).apply()
+                    }
+                    if (chapters.any { it.readAloud != null }) {
+                        IconButton(onClick = { speaking = !speaking }, enabled = speaking || spoken?.isNotEmpty() == true) {
+                            Icon(
+                                painterResource(if (speaking) R.drawable.ic_pause else R.drawable.ic_play),
+                                stringResource(if (speaking) R.string.pause_reading_aloud else R.string.read_aloud),
+                            )
+                        }
                     }
                     IconButton(onClick = { size(percent - 10) }, enabled = percent > 70) {
                         Icon(painterResource(R.drawable.ic_remove), stringResource(R.string.smaller_text))

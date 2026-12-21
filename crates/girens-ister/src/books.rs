@@ -390,6 +390,13 @@ impl IsterServer {
         girens_model::net::download(&self.epub_resource_url(node_url, file, path)).await
     }
 
+    /// Which sound reads which sentence of a chapter, from the media overlay
+    /// at `path` in the epub.
+    pub async fn epub_read_aloud(&self, node_url: &str, file: &str, path: &str) -> Result<Vec<epub::Spoken>> {
+        let bytes = self.epub_resource(node_url, file, path).await?;
+        Ok(epub::read_aloud(path, &String::from_utf8_lossy(&bytes)))
+    }
+
     /// What the epub in the file `file` is made of, with its table of
     /// contents.
     pub async fn epub_package(&self, node_url: &str, file: &str) -> Result<(epub::Package, Vec<epub::Entry>)> {

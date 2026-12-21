@@ -83,6 +83,21 @@ pub struct EpubChapter {
     /// What a reading position names it by.
     pub id: String,
     pub path: String,
+    /// The file to ask [`Bridge::epub_read_aloud`] with, when the chapter
+    /// comes with someone reading it aloud.
+    pub read_aloud: Option<String>,
+}
+
+/// A sentence of a chapter and the sound that reads it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct EpubSpoken {
+    /// The id of the sentence in the chapter.
+    pub fragment: String,
+    /// Where the sound is to be played from.
+    pub audio_url: String,
+    pub begin_ms: u64,
+    /// 0 when the sentence runs to the end of the sound.
+    pub end_ms: u64,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -299,6 +314,7 @@ impl Bridge {
                     .map(|chapter| EpubChapter {
                         id: chapter.id,
                         path: chapter.path,
+                        read_aloud: chapter.read_aloud,
                     })
                     .collect(),
                 contents: contents
@@ -311,6 +327,29 @@ impl Bridge {
                     })
                     .collect(),
             })
+        })
+        .await
+    }
+
+    /// Which sound reads which sentence of a chapter: `path` is the
+    /// chapter's `read_aloud`.
+    pub async fn epub_read_aloud(
+        &self,
+        file: String,
+        node_url: String,
+        path: String,
+    ) -> Result<Vec<EpubSpoken>, BridgeError> {
+        self.books(move |server| async move {
+            let spoken = server.epub_read_aloud(&node_url, &file, &path).await?;
+            Ok(spoken
+                .into_iter()
+                .map(|one| EpubSpoken {
+                    audio_url: server.epub_resource_url(&node_url, &file, &one.audio),
+                    fragment: one.fragment,
+                    begin_ms: one.begin_ms,
+                    end_ms: one.end_ms,
+                })
+                .collect())
         })
         .await
     }

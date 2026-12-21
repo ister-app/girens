@@ -11,6 +11,22 @@ pub struct Chapter {
     pub id: String,
     /// Where it is in the epub, from its root.
     pub path: String,
+    /// The file that says which sound reads which sentence of it, when the
+    /// book comes with someone reading it aloud.
+    pub read_aloud: Option<String>,
+}
+
+/// A piece of a chapter, a sentence mostly, and the sound that reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spoken {
+    /// The id of the piece in the chapter.
+    pub fragment: String,
+    /// The sound file, from the root of the epub.
+    pub audio: String,
+    /// Where in that file the piece starts and ends, in milliseconds. An
+    /// end of 0 is the end of the file.
+    pub begin_ms: u64,
+    pub end_ms: u64,
 }
 
 /// A line of the table of contents.
@@ -107,6 +123,7 @@ pub fn package(path: &str, text: &str) -> Result<Package, String> {
         path: String,
         kind: &'a str,
         nav: bool,
+        overlay: Option<&'a str>,
     }
     let listed: Vec<Listed> = named(root, "manifest")
         .flat_map(|manifest| named(manifest, "item"))
@@ -115,6 +132,7 @@ pub fn package(path: &str, text: &str) -> Result<Package, String> {
                 id: item.attribute("id")?,
                 path: resolve(path, item.attribute("href")?).0,
                 kind: item.attribute("media-type").unwrap_or_default(),
+                overlay: item.attribute("media-overlay"),
                 nav: item
                     .attribute("properties")
                     .is_some_and(|properties| properties.split_whitespace().any(|one| one == "nav")),
@@ -135,6 +153,10 @@ pub fn package(path: &str, text: &str) -> Result<Package, String> {
             Some(Chapter {
                 id: id.to_owned(),
                 path: item.path.clone(),
+                read_aloud: item
+                    .overlay
+                    .and_then(|overlay| listed.iter().find(|item| item.id == overlay))
+                    .map(|overlay| overlay.path.clone()),
             })
         })
         .collect();
@@ -229,6 +251,54 @@ fn ncx_points(path: &str, above: Node, depth: u32, entries: &mut Vec<Entry>) {
         }
         ncx_points(path, point, depth + 1, entries);
     }
+}
+
+/// Which sound reads which piece of a chapter, from the media overlay at
+/// `path`. A piece without a place in the text or without sound is left
+/// out.
+pub fn read_aloud(path: &str, text: &str) -> Vec<Spoken> {
+    let Ok(document) = parsed(text) else {
+        return Vec::new();
+    };
+    document
+        .descendants()
+        .filter(|node| node.is_element() && node.tag_name().name() == "par")
+        .filter_map(|par| {
+            let part = |name: &str| {
+                par.descendants()
+                    .find(|node| node.is_element() && node.tag_name().name() == name)
+            };
+            let audio = part("audio")?;
+            let fragment = resolve(path, part("text")?.attribute("src")?).1?;
+            Some(Spoken {
+                fragment,
+                audio: resolve(path, audio.attribute("src")?).0,
+                begin_ms: clock(audio.attribute("clipBegin")),
+                end_ms: clock(audio.attribute("clipEnd")),
+            })
+        })
+        .collect()
+}
+
+/// A time as a media overlay writes it (`1234ms`, `12.5s`, `1.5min`,
+/// `0.5h`, `mm:ss.f` or `hh:mm:ss.f`), in milliseconds.
+fn clock(value: Option<&str>) -> u64 {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return 0;
+    };
+    let number = |text: &str| text.trim().parse::<f64>().unwrap_or(0.0);
+    let seconds = if let Some(ms) = value.strip_suffix("ms") {
+        number(ms) / 1000.0
+    } else if let Some(minutes) = value.strip_suffix("min") {
+        number(minutes) * 60.0
+    } else if let Some(hours) = value.strip_suffix('h') {
+        number(hours) * 3600.0
+    } else if let Some(seconds) = value.strip_suffix('s') {
+        number(seconds)
+    } else {
+        value.split(':').fold(0.0, |total, part| total * 60.0 + number(part))
+    };
+    (seconds.max(0.0) * 1000.0).round() as u64
 }
 
 /// Where `href`, written in the file at `from`, points: the path from the
@@ -418,5 +488,62 @@ mod tests {
     fn a_path_is_encoded_part_by_part() {
         assert_eq!(encoded("OEBPS/text/one first.xhtml"), "OEBPS/text/one%20first.xhtml");
         assert_eq!(encoded("é.xhtml"), "%C3%A9.xhtml");
+    }
+
+    #[test]
+    fn a_chapter_knows_the_file_that_reads_it_aloud() {
+        let package = package(
+            "OEBPS/content.opf",
+            r#"<package xmlns="http://www.idpf.org/2007/opf"><manifest>
+            <item id="one" href="one.xhtml" media-type="application/xhtml+xml" media-overlay="one_s"/>
+            <item id="one_s" href="smil/one.smil" media-type="application/smil+xml"/>
+            <item id="two" href="two.xhtml" media-type="application/xhtml+xml"/>
+            </manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>"#,
+        )
+        .unwrap();
+        assert_eq!(package.chapters[0].read_aloud.as_deref(), Some("OEBPS/smil/one.smil"));
+        assert_eq!(package.chapters[1].read_aloud, None);
+    }
+
+    #[test]
+    fn the_sentences_of_a_media_overlay_come_with_their_sound() {
+        let spoken = read_aloud(
+            "OEBPS/smil/one.smil",
+            r#"<smil xmlns="http://www.w3.org/ns/SMIL" xmlns:epub="http://www.idpf.org/2007/ops"><body>
+            <seq epub:textref="../one.xhtml">
+            <par><text src="../one.xhtml#s1"/><audio src="../audio/one.mp3" clipBegin="0:00:01.500" clipEnd="3.25s"/></par>
+            <par><text src="../one.xhtml"/><audio src="../audio/one.mp3" clipBegin="4s" clipEnd="5s"/></par>
+            <par><text src="../one.xhtml#s3"/></par>
+            <seq><par><text src="../one.xhtml#s4"/><audio src="../audio/two.mp3" clipBegin="250ms"/></par></seq>
+            </seq></body></smil>"#,
+        );
+        assert_eq!(
+            spoken,
+            vec![
+                Spoken {
+                    fragment: "s1".into(),
+                    audio: "OEBPS/audio/one.mp3".into(),
+                    begin_ms: 1500,
+                    end_ms: 3250,
+                },
+                Spoken {
+                    fragment: "s4".into(),
+                    audio: "OEBPS/audio/two.mp3".into(),
+                    begin_ms: 250,
+                    end_ms: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_times_of_a_media_overlay_are_read_in_every_form() {
+        assert_eq!(clock(Some("1:02:03.5")), 3_723_500);
+        assert_eq!(clock(Some("02:03")), 123_000);
+        assert_eq!(clock(Some("1.5min")), 90_000);
+        assert_eq!(clock(Some("0.5h")), 1_800_000);
+        assert_eq!(clock(Some(" 12.5s ")), 12_500);
+        assert_eq!(clock(Some("nonsense")), 0);
+        assert_eq!(clock(None), 0);
     }
 }

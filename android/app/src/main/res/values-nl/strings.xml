@@ -231,6 +231,8 @@
     <string name="page_of">Pagina %1$d van %2$d</string>
     <string name="smaller_text">Kleinere tekst</string>
     <string name="larger_text">Grotere tekst</string>
+    <string name="read_aloud">Voorlezen</string>
+    <string name="pause_reading_aloud">Voorlezen pauzeren</string>
     <string name="cannot_read">Dit boek kan niet worden geopend.</string>
     <string name="admin_server">Server en bibliotheken</string>
     <string name="admin_users">Gebruikers</string>

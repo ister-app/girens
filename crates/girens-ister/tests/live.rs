@@ -394,6 +394,17 @@ async fn read_books_and_comics_on_a_real_server() {
                         contents.len(),
                         file.read_aloud
                     );
+                    for chapter in package.chapters.iter().filter(|chapter| chapter.read_aloud.is_some()) {
+                        let path = chapter.read_aloud.as_deref().unwrap();
+                        let spoken = server.epub_read_aloud(&file.node_url, &file.id, path).await.unwrap();
+                        println!(
+                            "      {} is read aloud in {} pieces, the first {:?}",
+                            chapter.id,
+                            spoken.len(),
+                            spoken.first().map(|one| (&one.fragment, &one.audio, one.begin_ms, one.end_ms))
+                        );
+                        assert!(!spoken.is_empty());
+                    }
                     let first = package.chapters.first().expect("a book has a chapter");
                     let text = server.epub_resource(&file.node_url, &file.id, &first.path).await.unwrap();
                     assert!(!text.is_empty());

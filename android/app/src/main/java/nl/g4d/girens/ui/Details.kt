@@ -392,7 +392,7 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 Text(item.title + year, style = MaterialTheme.typography.headlineSmall)
                 val facts = listOfNotNull(
                     item.subtitle().takeIf { item.kind == Kind.EPISODE || item.kind == Kind.SEASON },
-                    item.durationMs?.takeIf { item.isVideo() }?.let { "${it.toLong() / 60000} min" },
+                    item.durationMs?.takeIf { item.isVideo() }?.let { minutes(it.toLong()) },
                     item.genres.take(3).joinToString(", ").ifEmpty { null },
                     stringResource(R.string.watched).takeIf { item.watched },
                 ).joinToString(" · ")
