@@ -2,6 +2,10 @@ package nl.g4d.girens.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -80,6 +84,31 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
+        }
+    }
+}
+
+/** The library tab: the libraries of the server to choose from, and one of them. */
+@Composable
+fun LibraryTab(model: AppModel, padding: PaddingValues) {
+    val section = model.librarySection ?: model.sections.firstOrNull()
+    Column(Modifier.fillMaxSize().padding(padding)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(model.sections, key = { it.id }) { one ->
+                FilterChip(
+                    selected = one.id == section?.id,
+                    onClick = { model.librarySection = one },
+                    label = { Text(one.title) },
+                )
+            }
+        }
+        if (section == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.empty)) }
+        } else {
+            LibraryScreen(model, section, PaddingValues(0.dp))
         }
     }
 }

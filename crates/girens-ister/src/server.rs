@@ -450,16 +450,22 @@ impl IsterServer {
     pub async fn recently_added(&self) -> Result<Vec<Item>> {
         let mut items = Vec::new();
         for section in self.sections().await? {
-            let newest = match map::split(section.key) {
-                Some((Kind::Artist, _)) => {
-                    self.albums(Some(section.key), None, 0, 20, Some("addedAt:desc"))
-                        .await?
-                }
-                _ => self.section_items(section.key, 0, 20, Some("addedAt:desc")).await?,
-            };
-            items.extend(newest.items);
+            items.extend(self.section_newest(section.key, 20).await?);
         }
         Ok(items)
+    }
+
+    /// The `size` newest of a library; of music its albums, which are
+    /// what is added to it.
+    pub async fn section_newest(&self, section: ItemId, size: u32) -> Result<Vec<Item>> {
+        let newest = match map::split(section) {
+            Some((Kind::Artist, _)) => {
+                self.albums(Some(section), None, 0, size, Some("addedAt:desc"))
+                    .await?
+            }
+            _ => self.section_items(section, 0, size, Some("addedAt:desc")).await?,
+        };
+        Ok(newest.items)
     }
 
     pub async fn on_deck(&self) -> Result<Vec<Item>> {

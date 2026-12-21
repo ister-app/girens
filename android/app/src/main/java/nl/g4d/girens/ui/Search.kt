@@ -42,7 +42,9 @@ private val searched = listOf(Kind.MOVIE, Kind.SHOW, Kind.EPISODE, Kind.ARTIST, 
 @Composable
 fun SearchField(query: String, onChange: (String) -> Unit) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // The keyboard comes for an empty field only: coming back from a result
+    // is for looking at the others.
+    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
     TextField(
         query,
         onValueChange = onChange,

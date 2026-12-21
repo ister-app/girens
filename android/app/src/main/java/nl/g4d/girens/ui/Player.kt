@@ -271,9 +271,10 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
 
 /** The bar at the bottom of the pages that shows what plays. */
 @Composable
-fun MiniPlayer(model: AppModel, playing: Playing) {
-    Surface(tonalElevation = 6.dp, modifier = Modifier.clickable { model.playerOpen = true }) {
-        Column(Modifier.navigationBarsPadding()) {
+fun MiniPlayer(model: AppModel, playing: Playing, lowest: Boolean) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.clickable { model.playerOpen = true }) {
+        // Above the bar with the tabs that bar keeps clear of the system.
+        Column(if (lowest) Modifier.navigationBarsPadding() else Modifier) {
             val duration = playing.item.durationMs?.toLong() ?: 0L
             if (duration > 0) {
                 LinearProgressIndicator(

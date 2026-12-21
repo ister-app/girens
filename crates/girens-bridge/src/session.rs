@@ -70,6 +70,37 @@ impl Bridge {
         .await
     }
 
+    /// Whether the account `id` can be reached now: its server answers, or
+    /// plex.tv does for an account of plex.tv. Any answer counts, also one
+    /// that refuses.
+    pub async fn account_reachable(&self, id: String) -> Result<bool, BridgeError> {
+        self.on_core(move || async move {
+            let accounts = Session::current().accounts();
+            let Some(stored) = accounts.iter().find(|stored| stored.id == id) else {
+                return Ok(false);
+            };
+            let url = match &stored.server {
+                // An address is kept as the user typed it.
+                Some(server) => girens_ister::auth::with_scheme(&server.url),
+                None => "https://plex.tv/api/v2/ping".to_owned(),
+            };
+            let Ok(client) = girens_model::net::client_builder()
+                .timeout(std::time::Duration::from_secs(6))
+                .build()
+            else {
+                return Ok(false);
+            };
+            // Requests are made where the network is waited for.
+            let answer = girens_core::runtime::run(async move { client.get(url).send().await });
+            if let Err(err) = answer.await.as_ref() {
+                log::info!("An account does not answer: {err}");
+                return Ok(false);
+            }
+            Ok(true)
+        })
+        .await
+    }
+
     /// Signs in at plex.tv with what was kept of the last time, as the
     /// profile that was active. `false`: the account in use is not one of
     /// plex.tv, or there is none.

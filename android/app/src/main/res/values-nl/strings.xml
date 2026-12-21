@@ -55,4 +55,24 @@
     <string name="channel_working">Bezig</string>
     <string name="notification_sign_in">Wachten op de aanmelding in de browser</string>
     <string name="channel_playing">Speelt nu</string>
+    <string name="home">Home</string>
+    <string name="library">Bibliotheek</string>
+    <string name="settings">Instellingen</string>
+    <string name="servers">Servers</string>
+    <string name="add_server">Server toevoegen…</string>
+    <string name="to_servers">Terug naar serveroverzicht</string>
+    <string name="remove">Verwijderen</string>
+    <string name="remove_server_title">%1$s verwijderen?</string>
+    <string name="remove_server_text">De server en de bewaarde aanmelding op dit apparaat worden vergeten. Op de server zelf verandert niets.</string>
+    <string name="reachable">Bereikbaar</string>
+    <string name="unreachable">Niet bereikbaar</string>
+    <string name="kind_plex">Plex-account</string>
+    <string name="kind_server">Plex-server</string>
+    <string name="kind_ister">Ister-server</string>
+    <string name="in_use">In gebruik</string>
+    <string name="no_servers_yet">Voeg een server toe om te beginnen.</string>
+    <string name="server">Server</string>
+    <string name="version">Versie %1$s</string>
+    <string name="all_of">Alles</string>
+    <string name="servers_of_account">Andere server van dit account</string>
 </resources>

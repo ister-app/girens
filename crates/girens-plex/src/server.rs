@@ -329,6 +329,14 @@ impl PlexServer {
         })
     }
 
+    /// The `size` newest of a library; of one with `music` its albums,
+    /// which are what is added to it.
+    pub async fn section_newest(&self, section: ItemId, music: bool, size: u32) -> Result<Vec<Item>> {
+        let list = if music { "albums" } else { "all" };
+        let path = format!("/library/sections/{section}/{list}");
+        Ok(self.page(&path, 0, size, Some("addedAt:desc")).await?.items)
+    }
+
     pub async fn section_albums(&self, section: ItemId) -> Result<Vec<Item>> {
         self.items(&format!("/library/sections/{section}/albums"), &[])
             .await

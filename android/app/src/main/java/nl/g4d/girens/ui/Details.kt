@@ -112,7 +112,7 @@ private fun Header(model: AppModel, item: Item) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val resumes = item.playable && item.viewOffsetMs > 0u
-            Button(onClick = { model.play(item, start = if (resumes) Start.Resume else Start.Ask) }) {
+            MainButton(onClick = { model.play(item, start = if (resumes) Start.Resume else Start.Ask) }) {
                 Icon(painterResource(R.drawable.ic_play), contentDescription = null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(

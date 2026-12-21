@@ -188,6 +188,23 @@ impl Server {
         each!(self, server => server.section_items(section, offset, size, sort).await)
     }
 
+    /// The `size` newest of the library `section`, whose kind is `kind`.
+    pub async fn section_newest(
+        &self,
+        section: ItemId,
+        kind: ItemKind,
+        size: u32,
+    ) -> Result<Vec<Item>> {
+        match self {
+            Server::Plex(server) => {
+                server
+                    .section_newest(section, kind == ItemKind::Artist, size)
+                    .await
+            }
+            Server::Ister(server) => server.section_newest(section, size).await,
+        }
+    }
+
     pub async fn section_albums(&self, section: ItemId) -> Result<Vec<Item>> {
         each!(self, server => server.section_albums(section).await)
     }

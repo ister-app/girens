@@ -1,0 +1,108 @@
+package nl.g4d.girens.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+
+// The yellow of the armchair in the icon, and what goes with it.
+private val Yellow = Color(0xFFE9C320)
+private val OnYellow = Color(0xFF241A00)
+
+private val Light = lightColorScheme(
+    // Yellow does not read on a light page: what is written or drawn in
+    // the main colour is a dark gold, what is filled with it is yellow.
+    primary = Color(0xFF7A5F00),
+    onPrimary = Color.White,
+    primaryContainer = Yellow,
+    onPrimaryContainer = OnYellow,
+    inversePrimary = Yellow,
+    secondary = Color(0xFF6A5D2F),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFF8E7A0),
+    onSecondaryContainer = Color(0xFF221B00),
+    tertiary = Color(0xFF486548),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFC9EBC6),
+    onTertiaryContainer = Color(0xFF042109),
+    background = Color(0xFFFFFBF3),
+    onBackground = Color(0xFF1E1B13),
+    surface = Color(0xFFFFFBF3),
+    onSurface = Color(0xFF1E1B13),
+    surfaceVariant = Color(0xFFEBE2CC),
+    onSurfaceVariant = Color(0xFF4C4634),
+    surfaceTint = Color(0xFF7A5F00),
+    outline = Color(0xFF7E7661),
+    outlineVariant = Color(0xFFCFC6B0),
+    surfaceDim = Color(0xFFE0D9CC),
+    surfaceBright = Color(0xFFFFFBF3),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFAF3E5),
+    surfaceContainer = Color(0xFFF4EDDF),
+    surfaceContainerHigh = Color(0xFFEEE8DA),
+    surfaceContainerHighest = Color(0xFFE9E2D4),
+)
+
+private val Dark = darkColorScheme(
+    primary = Yellow,
+    onPrimary = OnYellow,
+    primaryContainer = Yellow,
+    onPrimaryContainer = OnYellow,
+    inversePrimary = Color(0xFF7A5F00),
+    secondary = Color(0xFFD6C68E),
+    onSecondary = Color(0xFF393005),
+    secondaryContainer = Color(0xFF51461A),
+    onSecondaryContainer = Color(0xFFF8E7A0),
+    tertiary = Color(0xFFAECFAB),
+    onTertiary = Color(0xFF1A361D),
+    tertiaryContainer = Color(0xFF304D32),
+    onTertiaryContainer = Color(0xFFC9EBC6),
+    background = Color(0xFF15130C),
+    onBackground = Color(0xFFE9E2D4),
+    surface = Color(0xFF15130C),
+    onSurface = Color(0xFFE9E2D4),
+    surfaceVariant = Color(0xFF4C4634),
+    onSurfaceVariant = Color(0xFFCFC6B0),
+    surfaceTint = Yellow,
+    outline = Color(0xFF98907C),
+    outlineVariant = Color(0xFF4C4634),
+    surfaceDim = Color(0xFF15130C),
+    surfaceBright = Color(0xFF3C3930),
+    surfaceContainerLowest = Color(0xFF100E07),
+    surfaceContainerLow = Color(0xFF1E1B13),
+    surfaceContainer = Color(0xFF222017),
+    surfaceContainerHigh = Color(0xFF2D2A21),
+    surfaceContainerHighest = Color(0xFF38352B),
+)
+
+/** The colours of Girens, light or dark as the system is. */
+@Composable
+fun GirensTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+}
+
+/** The button for what a page is mainly for, in the yellow of Girens. */
+@Composable
+fun MainButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick,
+        modifier,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+        content = content,
+    )
+}

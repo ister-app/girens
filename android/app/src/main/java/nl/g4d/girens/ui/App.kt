@@ -2,53 +2,46 @@ package nl.g4d.girens.ui
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import nl.g4d.girens.R
-
-@Composable
-fun GirensTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val colors = when {
-        android.os.Build.VERSION.SDK_INT >= 31 ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
-    MaterialTheme(colorScheme = colors, content = content)
-}
 
 /** Hides the bars of the system for as long as `hidden`. */
 @Composable
@@ -63,7 +56,6 @@ fun Immersive(hidden: Boolean) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App(model: AppModel, openBrowser: (String) -> Unit) {
     val snackbar = remember { SnackbarHostState() }
@@ -73,57 +65,127 @@ fun App(model: AppModel, openBrowser: (String) -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         when (val stage = model.stage) {
             Stage.Starting -> StartingScreen()
+            Stage.Servers -> ServersScreen(model)
             Stage.SignIn -> SignInScreen(model)
             is Stage.Waiting -> WaitingScreen(model, stage, openBrowser)
             is Stage.ChooseServer -> ChooseServerScreen(model, stage)
-            Stage.Unreachable -> UnreachableScreen(model)
-            is Stage.Connected -> Pages(model, stage, snackbar)
+            is Stage.Connected -> Shell(model, stage, snackbar)
         }
         if (model.stage !is Stage.Connected) {
-            Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) }
+            BackHandler(enabled = model.canLeaveOverview) { model.leaveOverview() }
+            Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) }
         }
     }
 }
 
+@Composable
+private fun TabIcon(tab: Tab) {
+    when (tab) {
+        Tab.Home -> Icon(Icons.Default.Home, null)
+        Tab.Search -> Icon(Icons.Default.Search, null)
+        Tab.Library -> Icon(painterResource(R.drawable.ic_library), null)
+        Tab.Settings -> Icon(Icons.Default.Settings, null)
+    }
+}
+
+@Composable
+private fun tabName(tab: Tab) = stringResource(
+    when (tab) {
+        Tab.Home -> R.string.home
+        Tab.Search -> R.string.search
+        Tab.Library -> R.string.library
+        Tab.Settings -> R.string.settings
+    },
+)
+
+/**
+ * A server: its four tabs, in a bar at the bottom of a narrow screen and
+ * in a rail at the side of a wide one, with what plays above the bar.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Pages(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHostState) {
+private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHostState) {
     val page = model.pages.lastOrNull()
     val playing = model.playing
-    var query by rememberQuery()
-    BackHandler(enabled = model.playerOpen || model.pages.isNotEmpty()) { model.back() }
+    val kept = rememberSaveableStateHolder()
+    BackHandler(enabled = model.canGoBack) { model.back() }
 
-    Scaffold(
-        topBar = {
-            if (page == null) {
-                HomeTopBar(model, stage)
-            } else {
-                TopAppBar(
-                    title = {
-                        when (page) {
-                            is Page.Library -> Text(page.section.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            is Page.Details -> {}
-                            Page.Search -> SearchField(query) { query = it }
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { model.back() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
-                        }
-                    },
-                )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 600.dp
+        Row {
+            if (wide) {
+                NavigationRail {
+                    for (tab in Tab.entries) {
+                        NavigationRailItem(
+                            selected = model.tab == tab,
+                            onClick = { model.select(tab) },
+                            icon = { TabIcon(tab) },
+                            label = { Text(tabName(tab)) },
+                        )
+                    }
+                }
             }
-        },
-        bottomBar = { if (playing != null && !model.playerOpen) MiniPlayer(model, playing) },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        when (page) {
-            null -> HomeScreen(model, padding)
-            is Page.Library -> LibraryScreen(model, page.section, padding)
-            is Page.Details -> DetailsScreen(model, page.item, padding)
-            Page.Search -> SearchScreen(model, query, padding)
+            Scaffold(
+                Modifier.weight(1f),
+                topBar = {
+                    when {
+                        page is Page.Library -> BackBar(model) {
+                            Text(page.section.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        page is Page.Details -> BackBar(model) {}
+                        model.tab == Tab.Home -> HomeTopBar(model, stage)
+                        model.tab == Tab.Search -> TopAppBar(title = { SearchField(model.query) { model.query = it } })
+                        else -> TopAppBar(title = { Text(tabName(model.tab)) })
+                    }
+                },
+                bottomBar = {
+                    Column {
+                        if (playing != null && !model.playerOpen) MiniPlayer(model, playing, lowest = wide)
+                        if (!wide) {
+                            NavigationBar {
+                                for (tab in Tab.entries) {
+                                    NavigationBarItem(
+                                        selected = model.tab == tab,
+                                        onClick = { model.select(tab) },
+                                        icon = { TabIcon(tab) },
+                                        label = { Text(tabName(tab), maxLines = 1) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                snackbarHost = { SnackbarHost(snackbar) },
+            ) { padding ->
+                // Each page keeps where it was scrolled to while another shows.
+                kept.SaveableStateProvider("${model.tab}/${model.pages.size}/${page.hashCode()}") {
+                    when (page) {
+                        is Page.Library -> LibraryScreen(model, page.section, padding)
+                        is Page.Details -> DetailsScreen(model, page.item, padding)
+                        null -> when (model.tab) {
+                            Tab.Home -> HomeScreen(model, padding)
+                            Tab.Search -> SearchScreen(model, model.query, padding)
+                            Tab.Library -> LibraryTab(model, padding)
+                            Tab.Settings -> SettingsScreen(model, stage, padding)
+                        }
+                    }
+                }
+            }
         }
     }
     if (playing != null && model.playerOpen) PlayerScreen(model, playing)
     ResumeDialog(model)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BackBar(model: AppModel, title: @Composable () -> Unit) {
+    TopAppBar(
+        title = title,
+        navigationIcon = {
+            IconButton(onClick = { model.back() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+            }
+        },
+    )
 }

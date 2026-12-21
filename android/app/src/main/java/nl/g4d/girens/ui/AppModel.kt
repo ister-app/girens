@@ -3,6 +3,7 @@ package nl.g4d.girens.ui
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -13,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import nl.g4d.girens.Core
+import nl.g4d.girens.core.Account
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.BrowserLogin
 import nl.g4d.girens.core.Event
@@ -32,16 +34,18 @@ sealed interface Stage {
     /** Signing in through the browser; `plex` tells where. */
     data class Waiting(val login: BrowserLogin, val plex: Boolean) : Stage
     data class ChooseServer(val servers: List<ServerChoice>) : Stage
-    /** The server that was used last does not answer. */
-    data object Unreachable : Stage
+    /** The servers that are signed in on this device, to choose from. */
+    data object Servers : Stage
     data class Connected(val server: ServerInfo) : Stage
 }
 
-/** A page of the app, above the start page. */
+/** The parts of a server, each with pages of its own above it. */
+enum class Tab { Home, Search, Library, Settings }
+
+/** A page above the first one of a tab. */
 sealed interface Page {
     data class Library(val section: Section) : Page
     data class Details(val item: Item) : Page
-    data object Search : Page
 }
 
 /** What plays, as the pages show it. */
@@ -64,7 +68,33 @@ class AppModel : ViewModel() {
     var busy by mutableStateOf(false)
         private set
 
-    val pages = mutableStateListOf<Page>()
+    /** The servers that are signed in, as the overview lists them. */
+    var accounts: List<Account> by mutableStateOf(emptyList())
+        private set
+
+    /** Whether each of them answers; absent while that is being asked. */
+    val reachable = mutableStateMapOf<String, Boolean>()
+
+    /** The server that is connected, also while the overview is in front. */
+    private var connectedTo: Stage.Connected? = null
+
+    var tab by mutableStateOf(Tab.Home)
+        private set
+
+    private val stacks = Tab.entries.associateWith { mutableStateListOf<Page>() }
+
+    /** The pages above the first one of the tab that shows. */
+    val pages get() = stacks.getValue(tab)
+
+    /** The libraries of the server. */
+    var sections: List<Section> by mutableStateOf(emptyList())
+        private set
+
+    /** The library the library tab shows; the first one while `null`. */
+    var librarySection: Section? by mutableStateOf(null)
+
+    /** What is being searched for. */
+    var query by mutableStateOf("")
 
     var playing: Playing? by mutableStateOf(null)
         private set
@@ -116,18 +146,114 @@ class AppModel : ViewModel() {
     private suspend fun start() {
         try {
             bridge.prepare()
+            loadAccounts()
+            if (accounts.none { it.active }) {
+                stage = if (accounts.isEmpty()) Stage.SignIn else Stage.Servers
+                return
+            }
             bridge.restoreAccount()
             if (bridge.connectStoredServer()) {
                 connected()
                 return
             }
         } catch (err: BridgeException.Network) {
-            stage = Stage.Unreachable
+            messages.tryEmit(err.message.orEmpty())
+            toOverview()
             return
         } catch (err: BridgeException) {
-            // Signing in again is what is left.
+            // Choosing or signing in again is what is left.
         }
         chooseOrSignIn()
+    }
+
+    private suspend fun loadAccounts() {
+        accounts = try {
+            bridge.accounts()
+        } catch (err: BridgeException) {
+            emptyList()
+        }
+    }
+
+    /** Asks each server whether it answers, for the overview. */
+    private fun checkReachable() {
+        reachable.clear()
+        for (account in accounts) {
+            viewModelScope.launch {
+                reachable[account.id] = try {
+                    bridge.accountReachable(account.id)
+                } catch (err: BridgeException) {
+                    false
+                }
+            }
+        }
+    }
+
+    /** To the overview of the servers; what is connected stays so. */
+    fun toOverview() {
+        viewModelScope.launch {
+            loadAccounts()
+            stage = if (accounts.isEmpty()) Stage.SignIn else Stage.Servers
+            checkReachable()
+        }
+    }
+
+    /** Where going back from the overview or from adding a server leads. */
+    private val behindOverview: Stage?
+        get() {
+            val server = connectedTo
+            return when {
+                stage == Stage.Servers -> server
+                stage == Stage.SignIn && accounts.isNotEmpty() -> Stage.Servers
+                stage is Stage.ChooseServer -> server ?: Stage.Servers.takeIf { accounts.size > 1 }
+                else -> null
+            }
+        }
+
+    val canLeaveOverview get() = behindOverview != null
+
+    /** Away from the overview or from adding a server, to where one was. */
+    fun leaveOverview() {
+        behindOverview?.let { stage = it }
+    }
+
+    fun addServer() {
+        stage = Stage.SignIn
+    }
+
+    /** Opens one of the servers of the overview. */
+    fun openAccount(account: Account) {
+        val server = connectedTo
+        if (account.active && server != null) {
+            stage = server
+            return
+        }
+        stage = Stage.Starting
+        viewModelScope.launch {
+            forget()
+            guarded { bridge.switchAccount(account.id) }
+            start()
+        }
+    }
+
+    /** Forgets a server and its sign-in on this device. */
+    fun removeAccount(account: Account) {
+        viewModelScope.launch {
+            if (account.active) forget()
+            guarded { bridge.removeAccount(account.id) }
+            toOverview()
+        }
+    }
+
+    /** Nothing is connected any more, or is about not to be. */
+    private fun forget() {
+        connectedTo = null
+        playing = null
+        playerOpen = false
+        sections = emptyList()
+        librarySection = null
+        query = ""
+        stacks.values.forEach { it.clear() }
+        tab = Tab.Home
     }
 
     private suspend fun chooseOrSignIn() {
@@ -136,25 +262,34 @@ class AppModel : ViewModel() {
         } catch (err: BridgeException) {
             emptyList()
         }
+        loadAccounts()
         stage = when {
             servers.size == 1 -> return connect(servers.first().id)
             servers.isNotEmpty() -> Stage.ChooseServer(servers)
+            accounts.isNotEmpty() -> Stage.Servers
             else -> Stage.SignIn
         }
+        if (stage == Stage.Servers) checkReachable()
     }
 
     private suspend fun connected() {
         val server = bridge.server() ?: return chooseOrSignIn()
-        pages.clear()
-        stage = Stage.Connected(server)
+        forget()
+        loadAccounts()
+        val now = Stage.Connected(server)
+        connectedTo = now
+        stage = now
         homeVersion++
         refreshPlayer()
+        sections = try {
+            bridge.sections()
+        } catch (err: BridgeException) {
+            emptyList()
+        }
     }
 
-    fun retry() {
-        stage = Stage.Starting
-        viewModelScope.launch { start() }
-    }
+    /** The account whose server is connected. */
+    val account get() = accounts.firstOrNull { it.active }
 
     fun connect(server: String) {
         viewModelScope.launch {
@@ -213,15 +348,7 @@ class AppModel : ViewModel() {
     }
 
     fun signOut() {
-        viewModelScope.launch {
-            guarded {
-                bridge.accounts().firstOrNull { it.active }?.let { bridge.removeAccount(it.id) }
-            }
-            playing = null
-            playerOpen = false
-            pages.clear()
-            start()
-        }
+        account?.let(::removeAccount)
     }
 
     /** Something on the server changed that pages show. */
@@ -233,13 +360,33 @@ class AppModel : ViewModel() {
         pages.add(page)
     }
 
-    /** One page back; `false` when the start page is showing. */
+    /** To a tab; to its first page when it is showing already. */
+    fun select(to: Tab) {
+        if (to == tab) pages.clear() else tab = to
+    }
+
+    /** The library tab with this library. */
+    fun showLibrary(section: Section) {
+        librarySection = section
+        tab = Tab.Library
+        pages.clear()
+    }
+
+    /** Whether there is something to go back to within the server. */
+    val canGoBack get() = playerOpen || pages.isNotEmpty() || tab != Tab.Home
+
+    /** One page back; `false` when the first page of Home is showing. */
     fun back(): Boolean {
         if (playerOpen) {
             playerOpen = false
             return true
         }
-        return pages.removeLastOrNull() != null
+        if (pages.removeLastOrNull() != null) return true
+        if (tab != Tab.Home) {
+            tab = Tab.Home
+            return true
+        }
+        return false
     }
 
     fun play(item: Item, shuffle: Boolean = false, start: Start = Start.Ask) {

@@ -54,6 +54,24 @@ impl Bridge {
         .await
     }
 
+    /// The `size` newest of the library `section` of kind `kind`; of a
+    /// library with music its albums.
+    pub async fn section_newest(
+        &self,
+        section: String,
+        kind: Kind,
+        size: u32,
+    ) -> Result<Vec<Item>, BridgeError> {
+        self.ask(move |server| async move {
+            Ok(items(
+                &server
+                    .section_newest(ItemId::new(&section), kind.into(), size)
+                    .await?,
+            ))
+        })
+        .await
+    }
+
     pub async fn item(&self, id: String) -> Result<Item, BridgeError> {
         self.ask(move |server| async move { Ok(Item::from(&server.item(ItemId::new(&id)).await?)) })
             .await

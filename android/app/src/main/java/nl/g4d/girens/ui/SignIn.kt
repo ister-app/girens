@@ -58,22 +58,12 @@ fun StartingScreen() {
 }
 
 @Composable
-fun UnreachableScreen(model: AppModel) {
-    Centered {
-        Text(stringResource(R.string.could_not_connect), textAlign = TextAlign.Center)
-        Button(onClick = model::retry) { Text(stringResource(R.string.retry)) }
-        TextButton(onClick = model::otherServer) { Text(stringResource(R.string.other_server)) }
-        TextButton(onClick = model::signOut) { Text(stringResource(R.string.sign_out)) }
-    }
-}
-
-@Composable
 fun SignInScreen(model: AppModel) {
     var address by rememberSaveable { mutableStateOf("") }
     Centered {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(12.dp))
-        Button(onClick = model::signInPlex, Modifier.fillMaxWidth(), enabled = !model.busy) {
+        MainButton(onClick = model::signInPlex, Modifier.fillMaxWidth(), enabled = !model.busy) {
             Text(stringResource(R.string.sign_in_plex))
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
@@ -93,6 +83,9 @@ fun SignInScreen(model: AppModel) {
             enabled = address.isNotBlank() && !model.busy,
         ) { Text(stringResource(R.string.sign_in_ister)) }
         if (model.busy) CircularProgressIndicator()
+        if (model.accounts.isNotEmpty()) {
+            TextButton(onClick = { model.leaveOverview() }) { Text(stringResource(R.string.cancel)) }
+        }
     }
 }
 
@@ -125,6 +118,6 @@ fun ChooseServerScreen(model: AppModel, stage: Stage.ChooseServer) {
             ListItem(onClick = { model.connect(server.id) }, enabled = !model.busy) { Text(server.name) }
         }
         if (model.busy) CircularProgressIndicator()
-        TextButton(onClick = model::signOut) { Text(stringResource(R.string.sign_out)) }
+        TextButton(onClick = model::toOverview) { Text(stringResource(R.string.to_servers)) }
     }
 }

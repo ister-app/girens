@@ -35,7 +35,7 @@ pub struct WellKnown {
 /// `http` for this computer and for what is only known at home (a bare IP
 /// address, a name without a dot or one that ends in `.local` and the
 /// like), `https` for anything else, unless the address says which.
-fn with_scheme(address: &str) -> String {
+pub fn with_scheme(address: &str) -> String {
     let address = address.trim().trim_end_matches('/');
     if address.contains("://") {
         return address.to_owned();
