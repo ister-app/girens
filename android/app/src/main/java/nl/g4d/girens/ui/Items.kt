@@ -43,7 +43,7 @@ fun ItemCard(item: Item, modifier: Modifier = Modifier, onClick: () -> Unit) {
                 item,
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(if (item.isSquare()) 1f else 2f / 3f)
+                    .aspectRatio(item.coverRatio())
                     .clip(corner),
             )
             if (item.watched) {
@@ -125,10 +125,9 @@ fun ItemLine(item: Item, numbered: Boolean, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            val wide = item.kind == Kind.EPISODE || item.kind == Kind.CLIP
             Cover(
                 item,
-                Modifier.height(56.dp).aspectRatio(if (wide) 16f / 9f else if (item.isSquare()) 1f else 2f / 3f).clip(corner),
+                Modifier.height(56.dp).aspectRatio(if (item.kind == Kind.EPISODE) 16f / 9f else item.coverRatio()).clip(corner),
             )
             Spacer(Modifier.width(12.dp))
         }

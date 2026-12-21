@@ -95,7 +95,7 @@ private fun Header(model: AppModel, item: Item) {
         Row(verticalAlignment = Alignment.Bottom) {
             Cover(
                 item,
-                Modifier.width(132.dp).aspectRatio(if (item.isSquare()) 1f else 2f / 3f).clip(RoundedCornerShape(10.dp)),
+                Modifier.width(if (item.kind == Kind.CLIP) 168.dp else 132.dp).aspectRatio(item.coverRatio()).clip(RoundedCornerShape(10.dp)),
             )
             Spacer(Modifier.width(16.dp))
             Column {

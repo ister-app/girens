@@ -15,6 +15,13 @@ fun Item.isVideo() = kind == Kind.MOVIE || kind == Kind.EPISODE || kind == Kind.
 /** Whether the picture of the item is square, like the sleeve of an album. */
 fun Item.isSquare() = kind == Kind.ARTIST || kind == Kind.ALBUM || kind == Kind.TRACK || kind == Kind.PLAYLIST
 
+/** Width over height of the picture of the item. */
+fun Item.coverRatio() = when {
+    isSquare() -> 1f
+    kind == Kind.CLIP -> 16f / 9f
+    else -> 2f / 3f
+}
+
 /** What to write under the title in a list or on a card. */
 fun Item.subtitle(): String? = when (kind) {
     Kind.EPISODE -> listOfNotNull(grandparentTitle, seasonEpisode).joinToString(" · ").ifEmpty { null }

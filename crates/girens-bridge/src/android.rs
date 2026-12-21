@@ -60,7 +60,46 @@ pub(crate) fn mpv_created(mpv: Arc<Mpv>) {
     if let Some((width, height)) = video.size {
         set(&mpv, "android-surface-size", format!("{width}x{height}").as_str());
     }
+    match authorities() {
+        Ok(file) => set(&mpv, "tls-ca-file", file.to_string_lossy().as_ref()),
+        Err(err) => log::warn!("mpv has no certificate authorities to check with: {err}"),
+    }
+    // `GIRENS_MPV_LOG_FILE` has mpv write down what it does.
+    if let Ok(file) = std::env::var("GIRENS_MPV_LOG_FILE") {
+        set(&mpv, "msg-level", "all=v");
+        set(&mpv, "log-file", file.as_str());
+    }
     video.mpv = Some(mpv);
+}
+
+/// The certificate authorities Android trusts, in one file: mpv fetches
+/// over HTTPS itself and takes them in no other form. Written anew for
+/// every start, as an update of Android can change them.
+fn authorities() -> std::io::Result<std::path::PathBuf> {
+    let mut bundle = Vec::new();
+    for dir in std::env::var("SSL_CERT_DIR").unwrap_or_default().split(':') {
+        let Ok(files) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for file in files.flatten() {
+            if let Ok(authority) = std::fs::read(file.path()) {
+                bundle.extend_from_slice(&authority);
+                bundle.push(b'\n');
+            }
+        }
+        // The second directory holds the same ones for older Androids.
+        if !bundle.is_empty() {
+            break;
+        }
+    }
+    if bundle.is_empty() {
+        return Err(std::io::Error::other("none were found"));
+    }
+    let dir = girens_core::host::cache_dir();
+    std::fs::create_dir_all(&dir)?;
+    let file = dir.join("authorities.pem");
+    std::fs::write(&file, bundle)?;
+    Ok(file)
 }
 
 fn set(mpv: &Mpv, name: &str, value: impl libmpv2::SetData) {

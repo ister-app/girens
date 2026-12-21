@@ -26,6 +26,7 @@ import nl.g4d.girens.Core
 import nl.g4d.girens.R
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.Item
+import nl.g4d.girens.core.Kind
 import nl.g4d.girens.core.Section
 
 private const val PAGE = 60
@@ -62,7 +63,8 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues) {
         return
     }
     LazyVerticalGrid(
-        GridCells.Adaptive(104.dp),
+        // Clips have wide pictures, which want more room than posters.
+        GridCells.Adaptive(if (section.kind == Kind.CLIP) 156.dp else 104.dp),
         Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

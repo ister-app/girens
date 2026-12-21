@@ -1851,6 +1851,11 @@ fn create_mpv() -> Result<Mpv, libmpv2::Error> {
             init.set_property("ao", "audiotrack,opensles")?;
         }
         init.set_property("keep-open", "yes")?;
+        // What does not play is not handed to youtube-dl: it is an address
+        // of the server with the token in it. Where mpv finds no such
+        // program it also tries to start one, which on Android takes file
+        // descriptors of the application along and ends it.
+        init.set_property("ytdl", "no")?;
         init.set_property("cache", "yes")?;
         // Decode on the GPU where that is known to work, else in software.
         init.set_property("hwdec", "auto-safe")?;
