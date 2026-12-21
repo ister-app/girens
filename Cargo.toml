@@ -26,7 +26,6 @@ glib = { version = "0.22", features = ["log"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_6"] }
 gettext-rs = { version = "0.9", features = ["gettext-system"] }
 libmpv2 = { version = "7", features = ["render"] }
-libmpv2-sys = "4"
 libloading = "0.9"
 log = "0.4"
 libsecret = "0.9"

@@ -95,7 +95,8 @@ pub fn spawn_local(future: impl Future<Output = ()> + 'static) -> JoinHandle {
 
 /// Waits for `duration`.
 pub async fn sleep(duration: Duration) {
-    crate::runtime::run(tokio::time::sleep(duration)).await;
+    // The timer is made on the network runtime: the main loop has none.
+    crate::runtime::run(async move { tokio::time::sleep(duration).await }).await;
 }
 
 /// Whether a timer goes on; see [`every`].
@@ -191,6 +192,17 @@ mod tests {
         while !done() {
             assert!(started.elapsed() < Duration::from_secs(20), "nothing happened");
             sleep(Duration::from_millis(2)).await;
+        }
+    }
+
+    #[test]
+    fn waiting_works_on_a_main_loop_that_is_not_tokio() {
+        let mut wait = Box::pin(sleep(Duration::from_millis(1)));
+        let mut context = Context::from_waker(Waker::noop());
+        let started = std::time::Instant::now();
+        while wait.as_mut().poll(&mut context).is_pending() {
+            assert!(started.elapsed() < Duration::from_secs(20), "nothing happened");
+            std::thread::sleep(Duration::from_millis(1));
         }
     }
 

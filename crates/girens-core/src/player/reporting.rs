@@ -3,8 +3,6 @@
 
 use girens_model::model::ItemKind;
 use girens_model::PlaybackState;
-use gtk::glib;
-use gtk::prelude::*;
 
 use super::{Inner, Playing};
 use crate::runtime;
@@ -67,7 +65,7 @@ impl Inner {
             return;
         };
         let session = playing.session.clone();
-        glib::spawn_future_local(async move {
+        crate::task::spawn_local(async move {
             let result = runtime::run(async move {
                 server
                     .update_timeline(&item, position, playback, session.as_deref(), &report)
@@ -91,7 +89,7 @@ impl Inner {
             return;
         };
         let loading = playing.loading.clone();
-        glib::spawn_future_local(async move {
+        crate::task::spawn_local(async move {
             let result =
                 runtime::run(
                     async move { server.end_stream(&loading, &session).await },
@@ -132,7 +130,7 @@ impl Inner {
         ) else {
             return;
         };
-        glib::spawn_future_local(async move {
+        crate::task::spawn_local(async move {
             let result =
                 runtime::run(
                     async move { server.keep_stream(&loading, &session).await },

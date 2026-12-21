@@ -9,9 +9,12 @@
 #![allow(clippy::type_complexity)]
 
 pub mod backend;
+#[cfg(debug_assertions)]
+pub mod debug;
 pub mod host;
 pub mod i18n;
 pub mod notify;
+pub mod player;
 pub mod runtime;
 pub mod secrets;
 pub mod session;

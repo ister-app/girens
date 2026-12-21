@@ -5,7 +5,6 @@ use std::rc::Rc;
 
 use girens_model::model::StreamKind;
 use girens_model::ItemId;
-use gtk::glib;
 
 use super::{EndAction, Event, Inner, SubtitlePictures};
 use crate::runtime;
@@ -142,7 +141,7 @@ impl Inner {
             return;
         };
         let (inner, server) = (self.clone(), server.clone());
-        glib::spawn_future_local(async move {
+        crate::task::spawn_local(async move {
             let fetched =
                 runtime::run(async move { server.picture_subtitles(&key).await }).await;
             let pictures = match fetched {
@@ -246,7 +245,7 @@ impl Inner {
         let Some(part) = loading.parts().next().cloned() else {
             return;
         };
-        glib::spawn_future_local(async move {
+        crate::task::spawn_local(async move {
             let key = loading.rating_key;
             let updated = runtime::run(async move {
                 match (kind, stream_id) {
