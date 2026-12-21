@@ -256,4 +256,6 @@
     <string name="transcodes">Converting</string>
     <string name="queues_waiting">Waiting</string>
     <string name="recent_failures">Recent failures</string>
+    <string name="sign_in_on_phone">Sign in in Girens on your phone first</string>
+    <string name="artists">Artists</string>
 </resources>

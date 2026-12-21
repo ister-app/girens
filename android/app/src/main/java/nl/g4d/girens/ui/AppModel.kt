@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import nl.g4d.girens.Core
 import nl.g4d.girens.core.Account
 import nl.g4d.girens.core.AccountKind
@@ -307,7 +308,20 @@ class AppModel : ViewModel() {
 
     init {
         viewModelScope.launch { Core.events.collect(::hear) }
-        viewModelScope.launch { start() }
+        viewModelScope.launch {
+            // A car may have connected before the app came on screen: what
+            // plays for it is not to be connected anew.
+            val there = Core.connecting.withLock {
+                val there = try {
+                    bridge.server() != null
+                } catch (err: BridgeException) {
+                    false
+                }
+                if (!there) start()
+                there
+            }
+            if (there) connected()
+        }
     }
 
     /** Does `work`, and tells the user when it fails. */

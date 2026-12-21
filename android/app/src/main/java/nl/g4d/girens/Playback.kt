@@ -12,9 +12,11 @@ import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaDescription
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +45,7 @@ object Playback {
     private var paused = false
     private var positionMs = 0L
     private var hasNext = false
+    private var queueIndex = -1L
     /** The position the session was last told, and when. */
     private var told = 0L
     private var toldAt = 0L
@@ -103,8 +106,13 @@ object Playback {
                 override fun onSkipToPrevious() = act { Core.bridge.previous() }
                 override fun onSeekTo(position: Long) = act { Core.bridge.seekTo(position.toULong()) }
                 override fun onStop() = act { Core.bridge.stop() }
+                override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) = act { Shelf.play(mediaId) }
+                override fun onPlayFromSearch(query: String?, extras: Bundle?) = act { Shelf.playSearched(query) }
+                override fun onSkipToQueueItem(id: Long) = act { Core.bridge.playIndex(id.toUInt()) }
             })
             setSessionActivity(openApp())
+            // Before anything plays a car asks what the session can do.
+            setPlaybackState(PlaybackState.Builder().setActions(ALWAYS).setState(PlaybackState.STATE_NONE, 0, 0f).build())
         }
         application.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, application.getString(R.string.channel_playing), NotificationManager.IMPORTANCE_LOW)
@@ -112,6 +120,21 @@ object Playback {
         scope.launch {
             Core.events.collect { event -> if (event is Event.Player) hear(event.event) }
         }
+    }
+
+    /** What a browser of media controls the session by. */
+    val token: MediaSession.Token get() = session.sessionToken
+
+    /** Tells whoever browses that there is nothing to play before the user signed in. */
+    fun needsSignIn() {
+        if (item != null) return
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(ALWAYS)
+                .setState(PlaybackState.STATE_ERROR, 0, 0f)
+                .setErrorMessage(context.getString(R.string.sign_in_on_phone))
+                .build()
+        )
     }
 
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
@@ -150,13 +173,30 @@ object Playback {
         }
     }
 
-    /** Whether there is something after what plays. */
+    /** What is after what plays, also for a car to show and pick from. */
     private suspend fun queue() {
-        hasNext = try {
-            Core.bridge.playerState().hasNext
+        val state = try {
+            Core.bridge.playerState()
         } catch (err: BridgeException) {
-            false
+            null
         }
+        hasNext = state?.hasNext == true
+        queueIndex = state?.queueIndex?.toLong() ?: -1
+        val queued = state?.queue.orEmpty()
+        // A long queue does not fit in the message that carries it: what is around what plays does.
+        val from = (queueIndex.toInt() - 20).coerceAtLeast(0)
+        session.setQueue(
+            queued.drop(from).take(120).mapIndexed { index, queued ->
+                MediaSession.QueueItem(
+                    MediaDescription.Builder()
+                        .setMediaId("play:${queued.id}")
+                        .setTitle(queued.title)
+                        .setSubtitle(queued.grandparentTitle ?: queued.parentTitle)
+                        .build(),
+                    (from + index).toLong(),
+                )
+            }
+        )
     }
 
     private fun begin(playing: Item) {
@@ -178,7 +218,8 @@ object Playback {
         item = null
         interrupted = false
         session.isActive = false
-        session.setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_STOPPED, 0, 0f).build())
+        session.setQueue(null)
+        session.setPlaybackState(PlaybackState.Builder().setActions(ALWAYS).setState(PlaybackState.STATE_STOPPED, 0, 0f).build())
         audio.abandonAudioFocusRequest(focus)
         context.unregisterReceiver(noisy)
         shown = false
@@ -217,12 +258,14 @@ object Playback {
         if (item == null) return
         told = positionMs
         toldAt = SystemClock.elapsedRealtime()
-        var actions = PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+        var actions = ALWAYS or PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM or
+            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_STOP or PlaybackState.ACTION_SKIP_TO_PREVIOUS
         if (hasNext) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(actions)
+                .setActiveQueueItemId(queueIndex)
                 .setState(
                     if (paused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING,
                     positionMs,
@@ -253,4 +296,7 @@ object Playback {
     }
 
     const val CHANNEL = "playing"
+
+    /** What can be asked of the session whether or not something plays. */
+    private const val ALWAYS = PlaybackState.ACTION_PLAY_FROM_MEDIA_ID or PlaybackState.ACTION_PLAY_FROM_SEARCH
 }

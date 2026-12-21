@@ -6,7 +6,10 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import nl.g4d.girens.core.Android
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import nl.g4d.girens.core.Bridge
+import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.Config
 import nl.g4d.girens.core.Event
 import nl.g4d.girens.core.Listener
@@ -21,6 +24,26 @@ object Core {
         extraBufferCapacity = 512,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
+
+    /** One at a time finds out whether a server is connected, and connects. */
+    val connecting = Mutex()
+
+    /**
+     * Whether a server is connected, after connecting to the one that was
+     * used last when none is: for what starts without the app on screen,
+     * like a car that browses.
+     */
+    suspend fun connected(): Boolean = connecting.withLock {
+        try {
+            if (bridge.server() != null) return true
+            bridge.prepare()
+            if (bridge.accounts().none { it.active }) return false
+            bridge.restoreAccount()
+            bridge.connectStoredServer()
+        } catch (err: BridgeException) {
+            false
+        }
+    }
 
     /** What the core reports; it comes from the thread of the core. */
     val events: SharedFlow<Event> = heard

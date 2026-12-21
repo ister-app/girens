@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Only in a debug build: browses the shelves of a car from adb, see BrowseProbe. -->
+        <receiver
+            android:name=".BrowseProbe"
+            android:exported="true" />
+    </application>
+</manifest>

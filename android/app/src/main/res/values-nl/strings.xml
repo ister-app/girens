@@ -255,4 +255,6 @@
     <string name="transcodes">Omzetten</string>
     <string name="queues_waiting">In de wachtrij</string>
     <string name="recent_failures">Recent mislukt</string>
+    <string name="sign_in_on_phone">Meld je eerst aan in Girens op je telefoon</string>
+    <string name="artists">Artiesten</string>
 </resources>
