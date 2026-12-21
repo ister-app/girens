@@ -57,5 +57,6 @@ class GirensApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Core.start(this)
+        Playback.start(this)
     }
 }

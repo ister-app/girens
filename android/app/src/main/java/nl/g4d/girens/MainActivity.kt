@@ -1,6 +1,11 @@
 package nl.g4d.girens
 
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
@@ -22,6 +27,30 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             GirensTheme { App(model, ::openBrowser) }
+            // What plays shows in a notification, with which it can also
+            // be controlled; Android wants the user to agree to those.
+            val plays = model.playing != null
+            LaunchedEffect(plays) { if (plays) askForNotifications() }
+        }
+    }
+
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    /** Once: whoever says no is not asked again. */
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val preferences = getSharedPreferences("asked", MODE_PRIVATE)
+        if (preferences.getBoolean("notifications", false)) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        preferences.edit().putBoolean("notifications", true).apply()
+        notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Sound plays on behind the screen; a film nobody sees waits.
+        if (model.playing?.video == true && !isChangingConfigurations) {
+            model.act { Core.bridge.pause() }
         }
     }
 

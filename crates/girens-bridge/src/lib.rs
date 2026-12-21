@@ -137,6 +137,8 @@ impl Bridge {
         let thread = std::thread::Builder::new().name("girens-core".into());
         thread
             .spawn(move || {
+                #[cfg(target_os = "android")]
+                android::attach_core_thread();
                 task::block_on(async move {
                     let settings = host::StoredSettings::new(settings);
                     STATE.with_borrow_mut(|state| state.settings = Some(settings.clone()));

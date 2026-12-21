@@ -38,6 +38,18 @@ static VIDEO: Mutex<Video> = Mutex::new(Video {
     surface: None,
 });
 
+/// Ties the thread of the core to the Java VM for as long as it lives. mpv
+/// calls Android from whichever thread asks it something (pausing the
+/// sound, for one) and keeps what it got to do so; a thread that others
+/// tie and untie as they need it leaves mpv with something that is gone.
+pub(crate) fn attach_core_thread() {
+    let attached = jni::JavaVM::singleton()
+        .and_then(|vm| vm.attach_current_thread(|_env| -> Result<(), jni::errors::Error> { Ok(()) }));
+    if let Err(err) = attached {
+        log::warn!("The core is not tied to the Java VM: {err}");
+    }
+}
+
 /// Called when the player made mpv, which may be after the interface made
 /// its surface.
 pub(crate) fn mpv_created(mpv: Arc<Mpv>) {

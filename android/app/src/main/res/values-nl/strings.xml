@@ -54,4 +54,5 @@
     <string name="error_unauthorized">De server accepteerde de aanmelding niet.</string>
     <string name="channel_working">Bezig</string>
     <string name="notification_sign_in">Wachten op de aanmelding in de browser</string>
+    <string name="channel_playing">Speelt nu</string>
 </resources>

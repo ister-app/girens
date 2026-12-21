@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -272,7 +273,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
 @Composable
 fun MiniPlayer(model: AppModel, playing: Playing) {
     Surface(tonalElevation = 6.dp, modifier = Modifier.clickable { model.playerOpen = true }) {
-        Column {
+        Column(Modifier.navigationBarsPadding()) {
             val duration = playing.item.durationMs?.toLong() ?: 0L
             if (duration > 0) {
                 LinearProgressIndicator(
