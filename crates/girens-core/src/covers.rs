@@ -211,6 +211,28 @@ pub fn target_sized(server: &Server, key: ItemId, thumb: &str, size: (u32, u32))
     path
 }
 
+/// A picture of the item `key` that was fetched before and is still in
+/// the folder `dir`, for when the server is not there: `thumb` in any
+/// size, or else any picture of the item. The largest there is.
+pub fn kept(dir: &Path, key: ItemId, thumb: &str) -> Option<PathBuf> {
+    let of_item = format!("{}~", name_start(key));
+    let of_picture = format!("{of_item}{}", picture_id(thumb));
+    let mut found: Vec<(bool, u64, PathBuf)> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name().into_string().ok()?;
+            if !name.starts_with(&of_item) {
+                return None;
+            }
+            let size = entry.metadata().ok()?.len();
+            (size > 0).then(|| (name.starts_with(&of_picture), size, entry.path()))
+        })
+        .collect();
+    found.sort();
+    found.pop().map(|(_, _, path)| path)
+}
+
 /// Like [`fetch`], for a file of [`target_sized`].
 pub async fn fetch_sized(
     server: &Server,

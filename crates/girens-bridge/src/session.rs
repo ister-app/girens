@@ -372,7 +372,14 @@ impl Bridge {
     ) -> Result<Option<String>, BridgeError> {
         self.on_core(move || async move {
             use girens_core::covers;
-            let server = server()?;
+            let Ok(server) = server() else {
+                // Without a server there is what was fetched before, of the
+                // one that was used last.
+                let kept = Session::current().machine_identifier().and_then(|machine| {
+                    covers::kept(&girens_core::host::cache_dir_of(&machine), ItemId::new(&item), &picture)
+                });
+                return Ok(kept.map(|file| file.to_string_lossy().into_owned()));
+            };
             let size = covers::fitting(width, height);
             let file = covers::target_sized(&server, ItemId::new(&item), &picture, size);
             if let Err(err) = covers::fetch_sized(&server, &picture, size, &file).await {
