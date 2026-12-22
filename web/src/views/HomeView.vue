@@ -3,7 +3,7 @@
 // library what came last, and the playlists.
 import { computed, shallowRef, watch } from "vue";
 import { bridge } from "@/core/bridge";
-import type { Item } from "@/core/bridge";
+import type { Item, Section } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
@@ -38,6 +38,44 @@ watch(
     { immediate: true },
 );
 
+// Which rows had something the last time, by server: those keep their place
+// while they load. One that never had anything is not held a place for, so
+// that it does not show and go again. The first time every row is held one.
+const KNOWN = "girens.home.";
+const rowsKey = computed(() => KNOWN + (session.serverKey ?? ""));
+const known = computed<string[] | undefined>(() => {
+    try {
+        return JSON.parse(localStorage.getItem(rowsKey.value) ?? "null") ?? undefined;
+    } catch {
+        return undefined;
+    }
+});
+
+function place(row: string, shape: Shape, answered: boolean): Shape | undefined {
+    if (answered) return undefined;
+    return !known.value || known.value.includes(row) ? shape : undefined;
+}
+
+type Shape = "poster" | "square" | "wide";
+
+function shapeOfSection(section: Section): Shape {
+    if (section.id.startsWith("book-")) return "poster";
+    if (["artist", "album", "track", "photo"].includes(section.kind)) return "square";
+    return "wide";
+}
+
+// Once everything answered: what to hold a place for next time.
+watch(
+    () => !deck.loading.value && !playlists.loading.value && asking.value === 0,
+    (done) => {
+        if (!done || !session.serverKey) return;
+        const rows = session.sections.filter((section) => newest.value[section.id]?.length).map((section) => section.id);
+        if (deck.value.value?.length) rows.push("deck");
+        if (playlists.value.value?.length) rows.push("playlists");
+        localStorage.setItem(rowsKey.value, JSON.stringify(rows));
+    },
+);
+
 const nothing = computed(
     () =>
         !deck.value.value?.length &&
@@ -55,23 +93,35 @@ function reload(): void {
     <div class="home">
         <h1 class="visually-hidden">{{ t("Home") }}</h1>
         <PageState
-            v-if="nothing"
+            v-if="nothing && !(waiting && (!known || known.length))"
             :loading="waiting"
             :error="deck.error.value"
             :empty="t('There is nothing here yet')"
             @retry="reload"
         />
-        <ItemShelf :title="t('Continue watching')" :items="deck.value.value ?? []" wide @changed="reload" />
+        <ItemShelf
+            :title="t('Continue watching')"
+            :items="deck.value.value ?? []"
+            :waiting="place('deck', 'wide', deck.value.value !== undefined || !deck.loading.value)"
+            wide
+            @changed="reload"
+        />
         <ItemShelf
             v-for="section in session.sections"
             :key="section.id"
             :title="section.title"
             :items="newest[section.id] ?? []"
             :to="{ name: 'library', params: { id: section.id } }"
+            :waiting="place(section.id, shapeOfSection(section), newest[section.id] !== undefined)"
             wide
             @changed="reload"
         />
-        <ItemShelf :title="t('Playlists')" :items="playlists.value.value ?? []" :to="{ name: 'playlists' }" />
+        <ItemShelf
+            :title="t('Playlists')"
+            :items="playlists.value.value ?? []"
+            :to="{ name: 'playlists' }"
+            :waiting="place('playlists', 'square', playlists.value.value !== undefined || !playlists.loading.value)"
+        />
     </div>
 </template>
 

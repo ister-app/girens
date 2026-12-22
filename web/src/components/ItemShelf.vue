@@ -13,6 +13,11 @@ defineProps<{
     wide?: boolean;
     /** Where the heading leads, when there is more of this. */
     to?: RouteLocationRaw;
+    /**
+     * The shape of the tiles to hold the place of the row with while its
+     * items are not there yet, so that what is below it does not jump.
+     */
+    waiting?: "poster" | "square" | "wide";
 }>();
 const emit = defineEmits<{ changed: [] }>();
 const row = ref<HTMLElement>();
@@ -24,7 +29,7 @@ function scroll(direction: number): void {
 </script>
 
 <template>
-    <section v-if="items.length" class="shelf">
+    <section v-if="items.length || waiting" class="shelf" :aria-busy="!items.length || undefined">
         <header>
             <h2>
                 <RouterLink v-if="to" class="on" :to="to">{{ title }} <ChevronRight :size="18" /></RouterLink>
@@ -40,7 +45,14 @@ function scroll(direction: number): void {
                 </button>
             </div>
         </header>
-        <div ref="row" class="row">
+        <div v-if="!items.length" class="row" aria-hidden="true">
+            <div v-for="place in 8" :key="place" class="place" :class="waiting">
+                <div class="picture" />
+                <div class="line" />
+                <div class="line short" />
+            </div>
+        </div>
+        <div v-else ref="row" class="row">
             <ItemTile
                 v-for="item in items"
                 :key="item.id"
@@ -118,6 +130,27 @@ header {
 
 .row > :deep(.square) {
     width: var(--shelf-height);
+}
+
+/* A place kept for a tile: as large as one, with its two lines of text. */
+.place .picture {
+    height: var(--shelf-height);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+}
+
+.place .line {
+    height: calc(var(--text-s) * 1.3 - 6px);
+    margin: calc(var(--gap-2) + 3px) 2px 3px;
+    width: 70%;
+    border-radius: 4px;
+    background: var(--surface-2);
+}
+
+.place .line.short {
+    height: calc(var(--text-xs) * 1.5 - 6px);
+    margin-top: 6px;
+    width: 40%;
 }
 
 @media (max-width: 700px) {
