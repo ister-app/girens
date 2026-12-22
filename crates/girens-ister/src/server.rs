@@ -1977,7 +1977,15 @@ impl IsterServer {
             }
             // A book or a podcast plays from the chosen chapter or episode
             // on; a chapter or an episode plays within it.
-            Some(Kind::Book) => json!({ "sourceType": "BOOK", "sourceId": source, "startId": start }),
+            Some(Kind::Book) => {
+                // Without a chosen chapter the book goes on where the
+                // user was; the server would start at the first.
+                let start = match start {
+                    Some(start) => Some(start.to_owned()),
+                    None => self.resume_chapter(source).await,
+                };
+                json!({ "sourceType": "BOOK", "sourceId": source, "startId": start })
+            }
             Some(Kind::Chapter) => {
                 let book = item.parent_rating_key.and_then(uuid);
                 json!({ "sourceType": "BOOK", "sourceId": book, "startId": source })
@@ -1996,6 +2004,19 @@ impl IsterServer {
         };
         input["shuffle"] = json!(shuffle);
         Ok(input)
+    }
+
+    /// The chapter of the book `uuid` the user was in; `None` for a book
+    /// that was not begun or was heard to the end, or when the server
+    /// does not tell.
+    async fn resume_chapter(&self, uuid: &str) -> Option<String> {
+        let answer: Value = self
+            .query(queries::BOOK_RESUME, json!({ "id": uuid }))
+            .await
+            .ok()?;
+        answer["bookById"]["resumeChapter"]["id"]
+            .as_str()
+            .map(str::to_owned)
     }
 
     /// Queue with everything in a library, which the server only plays in

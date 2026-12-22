@@ -500,8 +500,12 @@ impl SectionView {
         imp.folder.set(None);
         imp._section_controll_box.set_visible(true);
         // Photos are not played one after the other.
-        let playable = section.kind != ItemKind::Photo;
-        imp._play_button.set_visible(playable);
+        // Nor are all books or all podcasts.
+        let followed = section.key.as_str().starts_with("book-") || section.key.as_str().starts_with("podcast-");
+        let playable = section.kind != ItemKind::Photo && !followed;
+        // An Ister server plays a whole library only in a random order.
+        imp._play_button
+            .set_visible(playable && super::ister::server().is_none());
         imp._shuffle_button.set_visible(playable);
 
         let of = imp.of.get();

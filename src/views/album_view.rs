@@ -80,7 +80,11 @@ pub fn playing_time(milliseconds: u64) -> String {
 /// several discs.
 pub fn album_rows(album: &Item, tracks: &[Item], link_to_artist: bool) -> Vec<MusicRow> {
     let mut tracks: Vec<&Item> = tracks.iter().collect();
-    tracks.sort_by_key(|track| (track.parent_index.unwrap_or(1), track.index.unwrap_or(0)));
+    // The episodes of a podcast stay in the order of the server, which
+    // is the one the user chose; not all of them have a number.
+    if !album.rating_key.as_str().starts_with("podcast") {
+        tracks.sort_by_key(|track| (track.parent_index.unwrap_or(1), track.index.unwrap_or(0)));
+    }
     let several_discs = tracks
         .iter()
         .any(|track| track.parent_index.unwrap_or(1) != 1);
@@ -513,6 +517,12 @@ impl AlbumHeader {
         imp._shuffle_button.set_action_target_value(Some(&target));
         imp._shuffle_button
             .set_action_name(Some("win.shuffle-by-id"));
+        // A podcast or a book is followed in its order; the server
+        // refuses to shuffle one.
+        let key = target.str().unwrap_or_default();
+        if key.starts_with("podcast") || key.starts_with("book-") {
+            imp._shuffle_button.set_visible(false);
+        }
     }
 
     /// Puts the cover over the text in a window too narrow for both.

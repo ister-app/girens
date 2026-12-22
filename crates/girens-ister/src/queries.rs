@@ -656,6 +656,9 @@ pub const END_PLAYBACK: &str =
 
 /// How far the user is in each book that was read or listened to lately,
 /// as a whole. A server from before it told that refuses the question.
+pub const BOOK_RESUME: &str =
+    "query BookResume($id: ID) { bookById(id: $id) { resumeChapter { id } } }";
+
 pub const BOOK_PROGRESS: &str = "query BookProgress($library: ID) { recentlyWatched(libraryId: $library) { \
      chapter { book { id progress { progress finished } } } \
      book { id progress { progress finished } } } }";
@@ -1096,6 +1099,7 @@ pub const ALL: &[&str] = &[
     UPDATE_PLAY_QUEUE,
     UPDATE_PLAY_QUEUE_PLAIN,
     KNOWS_VOLUME,
+    BOOK_RESUME,
     BOOK_PROGRESS,
     END_PLAYBACK,
     NOW_PLAYING_PLAIN,
