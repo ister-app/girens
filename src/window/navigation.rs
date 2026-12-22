@@ -459,9 +459,9 @@ impl PlexWindow {
                 view.connect_play(glib::clone!(
                     #[weak(rename_to = window)]
                     self,
-                    move |section, sort, shuffle| {
+                    move |section, of, sort, shuffle| {
                         window.play(
-                            PlayTarget::Section { section, sort },
+                            PlayTarget::Section { section, of, sort },
                             shuffle,
                             StartMode::Ask,
                         )

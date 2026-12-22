@@ -592,6 +592,50 @@ impl IsterServer {
         }
     }
 
+    /// Like [`Self::section_items`], of the items of the kind `of` in the
+    /// library: the albums or tracks of one with music, the episodes of one
+    /// with series.
+    pub async fn section_items_of(
+        &self,
+        section: ItemId,
+        of: Option<ItemKind>,
+        offset: u32,
+        size: u32,
+        sort: Option<&str>,
+    ) -> Result<Page<Item>> {
+        let (kind, library) = map::split(section).ok_or(Error::NotFound(section))?;
+        let context = self.context();
+        match (kind, of) {
+            (Kind::Artist, Some(ItemKind::Album)) => {
+                self.albums(Some(section), None, offset, size, sort).await
+            }
+            (Kind::Artist, Some(ItemKind::Track)) => {
+                #[derive(Deserialize)]
+                struct Answer {
+                    tracks: Option<wire::Page<wire::Track>>,
+                }
+                let variables = paging(Some(library), offset, size, sort);
+                let answer: Answer = self.query(queries::TRACKS, variables).await?;
+                Ok(page(answer.tracks, offset, |track| context.track(track)))
+            }
+            (Kind::Show, Some(ItemKind::Episode)) => {
+                #[derive(Deserialize)]
+                struct Answer {
+                    episodes: Option<wire::Page<wire::Episode>>,
+                }
+                // By name they are all over the place: the newest first,
+                // unless the user wants otherwise.
+                let sort = sort.or(Some("addedAt:desc"));
+                let variables = paging(Some(library), offset, size, sort);
+                let answer: Answer = self.query(queries::EPISODES, variables).await?;
+                Ok(page(answer.episodes, offset, |episode| {
+                    context.episode(episode)
+                }))
+            }
+            _ => self.section_items(section, offset, size, sort).await,
+        }
+    }
+
     async fn albums(
         &self,
         section: Option<ItemId>,
@@ -642,17 +686,26 @@ impl IsterServer {
 
     /// The orders a library can be shown in, named as Plex names them so
     /// that the interface knows what to call them.
-    pub async fn section_sorts(&self, _section: ItemId) -> Result<Vec<SortOption>> {
+    pub async fn section_sorts(
+        &self,
+        _section: ItemId,
+        of: Option<ItemKind>,
+    ) -> Result<Vec<SortOption>> {
         let option = |key: &str, title: &str, direction: &str| SortOption {
             key: key.to_owned(),
             title: title.to_owned(),
             default_direction: Some(direction.to_owned()),
         };
-        Ok(vec![
+        let mut options = vec![
             option("titleSort", "Title", "asc"),
             option("originallyAvailableAt", "Release year", "desc"),
             option("addedAt", "Date added", "desc"),
-        ])
+        ];
+        // The order they come in when none is asked for goes first.
+        if of == Some(ItemKind::Episode) {
+            options.rotate_right(1);
+        }
+        Ok(options)
     }
 
     // Items
@@ -1646,6 +1699,7 @@ impl IsterServer {
     pub async fn create_section_play_queue(
         &self,
         section: &LibrarySection,
+        _of: Option<ItemKind>,
         _sort: Option<&str>,
         _shuffle: bool,
     ) -> Result<PlayQueue> {

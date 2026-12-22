@@ -98,7 +98,7 @@ async fn sections_and_sorts() {
         assert!(sections.iter().any(|section| section.kind == kind));
     }
 
-    let sorts = server.section_sorts(1.into()).await.unwrap();
+    let sorts = server.section_sorts(1.into(), None).await.unwrap();
     assert!(sorts.iter().any(|sort| sort.key == "titleSort"));
 }
 
@@ -131,6 +131,62 @@ async fn the_rows_of_a_music_library_are_sorted_albums() {
     assert!(!found.recently_played.is_empty());
     assert!(!found.most_played.is_empty());
     assert!(!found.highest_rated.is_empty());
+}
+
+#[tokio::test]
+async fn a_music_library_can_be_browsed_by_album() {
+    let (mock, server) = connect().await;
+    for (at, answer) in [("all", "section_artist_albums"), ("sorts", "section_artist_sorts")] {
+        Mock::given(method("GET"))
+            .and(path(format!("/library/sections/5/{at}")))
+            .and(query_param("type", "9"))
+            .respond_with(fixture(answer))
+            .expect(1)
+            .mount(&mock)
+            .await;
+    }
+    let of = Some(ItemKind::Album);
+    assert!(!server.section_sorts(5.into(), of).await.unwrap().is_empty());
+    let albums = server
+        .section_items_of(5.into(), of, 0, 20, Some("titleSort:asc"))
+        .await
+        .unwrap();
+    assert!(!albums.items.is_empty());
+    assert!(albums.items.iter().all(|item| item.kind == ItemKind::Album));
+}
+
+#[tokio::test]
+async fn a_library_plays_by_what_it_is_browsed_by() {
+    let (mock, server) = connect().await;
+    let queue = r#"{"MediaContainer": {"playQueueID": 7, "Metadata": []}}"#;
+    let section = girens_model::model::LibrarySection {
+        key: 5.into(),
+        uuid: "uuid".into(),
+        title: "Music".into(),
+        kind: ItemKind::Artist,
+    };
+    for (of, sort, filter) in [
+        (None, None, ""),
+        (None, Some("addedAt:desc"), "?sort=addedAt:desc"),
+        (Some(ItemKind::Track), None, "?type=10"),
+        (Some(ItemKind::Track), Some("titleSort:asc"), "?type=10&sort=titleSort:asc"),
+    ] {
+        let uri = format!(
+            "server://{}/com.plexapp.plugins.library/library/sections/5/all{filter}",
+            server.machine_identifier()
+        );
+        Mock::given(method("POST"))
+            .and(path("/playQueues"))
+            .and(query_param("uri", uri))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(queue, "application/json"))
+            .expect(1)
+            .mount(&mock)
+            .await;
+        server
+            .create_section_play_queue(&section, of, sort, false)
+            .await
+            .unwrap();
+    }
 }
 
 #[tokio::test]

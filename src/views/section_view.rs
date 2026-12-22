@@ -4,7 +4,7 @@ use girens_model::ItemId;
 use std::cell::{Cell, RefCell};
 
 use adw::subclass::prelude::*;
-use girens_model::model::{ItemKind, LibrarySection};
+use girens_model::model::{ItemKind, LibrarySection, SortOption};
 use gtk::prelude::*;
 use gtk::{glib, CompositeTemplate};
 
@@ -15,10 +15,10 @@ use crate::{runtime, store};
 
 const PAGE_SIZE: u32 = 100;
 
-/// Translated name of a sort key; unknown keys are shown as they are.
-fn sort_label(key: &str) -> String {
+/// Translated name of a way to sort; unknown ones as the server calls them.
+fn sort_label(sort: &SortOption) -> String {
     // Each name is a literal `gettext` call so that it is extracted.
-    match key {
+    match sort.key.as_str() {
         "addedAt" => gettext("Added at"),
         "lastViewedAt" => gettext("Last viewed at"),
         "originallyAvailableAt" => gettext("Originally available at"),
@@ -29,9 +29,24 @@ fn sort_label(key: &str) -> String {
         "userRating" => gettext("User rating"),
         "mediaHeight" => gettext("Media height"),
         "duration" => gettext("Duration"),
-        other => other.to_owned(),
+        _ => sort.title.clone(),
     }
 }
+
+/// What the items of a kind are called together.
+fn kind_label(kind: ItemKind) -> String {
+    match kind {
+        ItemKind::Artist => gettext("Artists"),
+        ItemKind::Album => gettext("Albums"),
+        ItemKind::Track => gettext("Tracks"),
+        ItemKind::Episode => gettext("Episodes"),
+        _ => gettext("Shows"),
+    }
+}
+
+/// Hears the library to play, what it is browsed by, its order and whether
+/// to shuffle.
+type OnPlay = Box<dyn Fn(LibrarySection, Option<ItemKind>, Option<String>, bool)>;
 
 mod imp {
     use super::*;
@@ -57,9 +72,14 @@ mod imp {
         pub _order_image: TemplateChild<gtk::Image>,
         #[template_child]
         pub _load_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _kind_box: TemplateChild<gtk::Box>,
 
         /// `None` while the playlists or an album of photos are shown.
         pub section: RefCell<Option<LibrarySection>>,
+        /// The kind of items the library is browsed by; `None` for what it
+        /// holds itself.
+        pub of: Cell<Option<ItemKind>>,
         /// The album of photos that is shown, by rating key.
         pub folder: Cell<Option<ItemId>>,
         pub sort_keys: RefCell<Vec<String>>,
@@ -72,7 +92,7 @@ mod imp {
         pub playlists: Cell<bool>,
         pub updating_sorts: Cell<bool>,
         pub task: RefCell<Option<glib::JoinHandle<()>>>,
-        pub on_play: RefCell<Option<Box<dyn Fn(LibrarySection, Option<String>, bool)>>>,
+        pub on_play: RefCell<Option<OnPlay>>,
     }
 
     #[glib::object_subclass]
@@ -144,7 +164,7 @@ mod imp {
                             return;
                         };
                         if let Some(callback) = imp.on_play.borrow().as_ref() {
-                            callback(section, view.sort_parameter(), shuffle);
+                            callback(section, imp.of.get(), view.sort_parameter(), shuffle);
                         }
                     }
                 ));
@@ -188,9 +208,12 @@ impl SectionView {
         self.imp()._title_label.get()
     }
 
-    /// Called with the library, its sort order and whether to shuffle when
-    /// the play or shuffle button is used.
-    pub fn connect_play(&self, callback: impl Fn(LibrarySection, Option<String>, bool) + 'static) {
+    /// Called with the library, the kind it is browsed by, its sort order
+    /// and whether to shuffle when the play or shuffle button is used.
+    pub fn connect_play(
+        &self,
+        callback: impl Fn(LibrarySection, Option<ItemKind>, Option<String>, bool) + 'static,
+    ) {
         self.imp().on_play.replace(Some(Box::new(callback)));
     }
 
@@ -204,6 +227,7 @@ impl SectionView {
         let imp = self.imp();
         self.reset("");
         imp.section.replace(None);
+        imp._kind_box.set_visible(false);
         imp.playlists.set(false);
         imp.folder.set(Some(rating_key));
         imp._section_controll_box.set_visible(false);
@@ -283,7 +307,57 @@ impl SectionView {
         self.imp().section.borrow().clone()
     }
 
-    /// Shows a library, with the sort order used last time.
+    /// Offers what `section` can be browsed by, with the one used last
+    /// time chosen.
+    fn set_kinds(&self, section: &LibrarySection) {
+        let imp = self.imp();
+        while let Some(button) = imp._kind_box.first_child() {
+            imp._kind_box.remove(&button);
+        }
+        let kinds = section.browse_kinds();
+        imp._kind_box.set_visible(!kinds.is_empty());
+        let user = Session::current().user_key().unwrap_or_default();
+        let last = store::section_view(&user, &section.uuid).filter(|kind| kinds.contains(kind));
+        imp.of.set(last);
+        let mut first: Option<gtk::ToggleButton> = None;
+        for kind in kinds {
+            // What the library holds itself needs no telling apart.
+            let of = Some(*kind).filter(|kind| *kind != section.kind);
+            let button = gtk::ToggleButton::builder()
+                .label(kind_label(*kind))
+                .build();
+            button.set_group(first.as_ref());
+            button.set_active(of == last);
+            button.connect_toggled(glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |button| {
+                    if button.is_active() {
+                        view.browse_by(of);
+                    }
+                }
+            ));
+            imp._kind_box.append(&button);
+            first.get_or_insert(button);
+        }
+    }
+
+    /// The user picked something else to browse the library by.
+    fn browse_by(&self, of: Option<ItemKind>) {
+        let imp = self.imp();
+        let Some(section) = imp.section.borrow().clone() else {
+            return;
+        };
+        if imp.of.replace(of) == of {
+            return;
+        }
+        if let Some(user) = Session::current().user_key() {
+            store::set_section_view(&user, &section.uuid, of);
+        }
+        self.open(&section);
+    }
+
+    /// Shows a library, by what it was browsed by last time.
     pub fn show_section(&self, section: &LibrarySection) {
         let imp = self.imp();
         if imp
@@ -294,6 +368,13 @@ impl SectionView {
         {
             return;
         }
+        self.set_kinds(section);
+        self.open(section);
+    }
+
+    /// Shows a library from its start, with the sort order used last time.
+    fn open(&self, section: &LibrarySection) {
+        let imp = self.imp();
         self.reset(&section.title);
         imp.section.replace(Some(section.clone()));
         imp.playlists.set(false);
@@ -304,8 +385,10 @@ impl SectionView {
         imp._play_button.set_visible(playable);
         imp._shuffle_button.set_visible(playable);
 
+        let of = imp.of.get();
+        imp._section_flow.set_stills(of == Some(ItemKind::Episode));
         let user = Session::current().user_key().unwrap_or_default();
-        let (sort, direction) = match store::section_sort(&user, &section.uuid) {
+        let (sort, direction) = match store::section_sort(&user, &store::sort_name(&section.uuid, of)) {
             Some((sort, direction)) => (Some(sort), direction),
             None => (None, "desc".to_owned()),
         };
@@ -322,9 +405,9 @@ impl SectionView {
             #[weak(rename_to = view)]
             self,
             async move {
-                let sorts = runtime::run(async move { server.section_sorts(key).await }).await;
+                let sorts = runtime::run(async move { server.section_sorts(key, of).await }).await;
                 match sorts {
-                    Ok(sorts) => view.set_sorts(sorts.into_iter().map(|sort| sort.key).collect()),
+                    Ok(sorts) => view.set_sorts(sorts),
                     Err(err) => crate::notify::failure(&crate::messages::load_sorts(), &err),
                 }
                 view.load_more();
@@ -333,9 +416,19 @@ impl SectionView {
         imp.task.replace(Some(task));
     }
 
-    fn set_sorts(&self, keys: Vec<String>) {
+    fn set_sorts(&self, sorts: Vec<SortOption>) {
         let imp = self.imp();
-        let labels: Vec<String> = keys.iter().map(|key| sort_label(key)).collect();
+        // Without an order of the user it is the first one, as the menu
+        // then says.
+        if imp.sort.borrow().is_none() {
+            if let Some(first) = sorts.first() {
+                imp.sort.replace(Some(first.key.clone()));
+                imp.descending.set(first.default_direction.as_deref() == Some("desc"));
+                self.update_order_image();
+            }
+        }
+        let labels: Vec<String> = sorts.iter().map(sort_label).collect();
+        let keys: Vec<String> = sorts.into_iter().map(|sort| sort.key).collect();
         let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         let active = imp
             .sort
@@ -375,7 +468,8 @@ impl SectionView {
         if let Some(sort) = imp.sort.borrow().as_ref() {
             let direction = if imp.descending.get() { "desc" } else { "asc" };
             if let Some(user) = Session::current().user_key() {
-                store::set_section_sort(&user, &section.uuid, sort, direction);
+                let name = store::sort_name(&section.uuid, imp.of.get());
+                store::set_section_sort(&user, &name, sort, direction);
             }
         }
         self.reset(&section.title);
@@ -399,6 +493,7 @@ impl SectionView {
         imp.loading.set(true);
         imp._load_box.set_visible(true);
         let sort = self.sort_parameter();
+        let of = imp.of.get();
 
         let task = glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
@@ -408,7 +503,13 @@ impl SectionView {
                     match (section, folder) {
                         (Some(section), _) => {
                             server
-                                .section_items(section.key, offset, PAGE_SIZE, sort.as_deref())
+                                .section_items_of(
+                                    section.key,
+                                    of,
+                                    offset,
+                                    PAGE_SIZE,
+                                    sort.as_deref(),
+                                )
                                 .await
                         }
                         (None, Some(folder)) => {
@@ -453,6 +554,7 @@ impl SectionView {
         let imp = self.imp();
         self.reset(&gettext("Playlists"));
         imp.section.replace(None);
+        imp._kind_box.set_visible(false);
         imp.folder.set(None);
         imp.playlists.set(true);
         imp._section_controll_box.set_visible(false);

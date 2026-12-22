@@ -59,9 +59,11 @@ pub enum PlayTarget {
     Item(ItemId),
     /// A playlist, starting at one of its items; both by rating key.
     PlaylistItem { playlist: ItemId, item: ItemId },
-    /// A whole library in the given sort order.
+    /// A whole library in the given sort order, by the items of the kind
+    /// `of` when it is browsed by those.
     Section {
         section: LibrarySection,
+        of: Option<ItemKind>,
         sort: Option<String>,
     },
 }
@@ -500,8 +502,8 @@ impl Player {
                 // Each with what the queue is made of, for the page of that
                 // to tell that it is playing.
                 match target {
-                    PlayTarget::Section { section, sort } => server
-                        .create_section_play_queue(&section, sort.as_deref(), shuffle)
+                    PlayTarget::Section { section, of, sort } => server
+                        .create_section_play_queue(&section, of, sort.as_deref(), shuffle)
                         .await
                         .map(|queue| (queue, None, None)),
                     PlayTarget::PlaylistItem { playlist, item } => {

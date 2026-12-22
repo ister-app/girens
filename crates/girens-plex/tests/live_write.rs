@@ -176,7 +176,7 @@ async fn play_queue_and_transcode_decision() {
     let sections = server.sections().await.unwrap();
     let section = sections.iter().find(|s| s.kind == ItemKind::Movie).unwrap();
     let section_queue = server
-        .create_section_play_queue(section, Some("titleSort:asc"), true)
+        .create_section_play_queue(section, None, Some("titleSort:asc"), true)
         .await
         .unwrap();
     assert!(!section_queue.items.is_empty());

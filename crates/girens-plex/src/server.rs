@@ -309,8 +309,23 @@ impl PlexServer {
         size: u32,
         sort: Option<&str>,
     ) -> Result<Page<Item>> {
-        self.page(&format!("/library/sections/{section}/all"), offset, size, sort)
-            .await
+        self.section_items_of(section, None, offset, size, sort).await
+    }
+
+    /// Like [`Self::section_items`], of the items of the kind `of` in the
+    /// section, such as the albums of a library with music.
+    pub async fn section_items_of(
+        &self,
+        section: ItemId,
+        of: Option<ItemKind>,
+        offset: u32,
+        size: u32,
+        sort: Option<&str>,
+    ) -> Result<Page<Item>> {
+        let kind = of.and_then(ItemKind::search_type).map(|kind| kind.to_string());
+        let filter: Vec<(&str, &str)> = kind.iter().map(|kind| ("type", kind.as_str())).collect();
+        let path = format!("/library/sections/{section}/all");
+        self.page_of(&path, offset, size, sort, &filter).await
     }
 
     /// `size` items of the list at `path`, from `offset`.
@@ -454,9 +469,16 @@ impl PlexServer {
             .await
     }
 
-    pub async fn section_sorts(&self, section: ItemId) -> Result<Vec<SortOption>> {
+    /// The ways a section can be sorted, or what it holds of the kind `of`.
+    pub async fn section_sorts(
+        &self,
+        section: ItemId,
+        of: Option<ItemKind>,
+    ) -> Result<Vec<SortOption>> {
+        let kind = of.and_then(ItemKind::search_type).map(|kind| kind.to_string());
+        let filter: Vec<(&str, &str)> = kind.iter().map(|kind| ("type", kind.as_str())).collect();
         let envelope: Envelope<Directories<SortOption>> = self
-            .get(&format!("/library/sections/{section}/sorts"), &[])
+            .get(&format!("/library/sections/{section}/sorts"), &filter)
             .await?;
         Ok(envelope.container.directory)
     }

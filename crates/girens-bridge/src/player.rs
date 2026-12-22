@@ -9,7 +9,7 @@ use girens_core::player::{self, Player, StartMode};
 use girens_model::model::{self, SegmentKind, StreamKind};
 use girens_model::ItemId;
 
-use crate::types::{items, Item};
+use crate::types::{items, Item, Kind};
 use crate::{Bridge, BridgeError, Event, Listener, STATE};
 
 /// Where to start an item.
@@ -316,10 +316,12 @@ impl Bridge {
         .await
     }
 
-    /// Plays a whole library, in the order `sort` or that of the server.
+    /// Plays a whole library, in the order `sort` or that of the server;
+    /// browsed by `of`, that order is one of those.
     pub async fn play_section(
         &self,
         section: String,
+        of: Option<Kind>,
         sort: Option<String>,
         shuffle: bool,
     ) -> Result<(), BridgeError> {
@@ -334,7 +336,11 @@ impl Bridge {
                     message: format!("no library {section}"),
                 });
             };
-            let target = player::PlayTarget::Section { section, sort };
+            let target = player::PlayTarget::Section {
+                section,
+                of: of.map(Into::into),
+                sort,
+            };
             player().play(target, shuffle, StartMode::Ask);
             Ok(())
         })

@@ -115,7 +115,7 @@ async fn run(bridge: &Bridge, command: &str, rest: &[&str]) -> Result<(), Bridge
         }
         "deck" => bridge.on_deck().await?.iter().for_each(|item| println!("{}", line(item))),
         "items" => {
-            let page = bridge.section_items(first, 0, 20, None).await?;
+            let page = bridge.section_items(first, None, 0, 20, None).await?;
             println!("{} of {}", page.items.len(), page.total);
             page.items.iter().for_each(|item| println!("{}", line(item)));
         }

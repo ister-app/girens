@@ -69,10 +69,14 @@ private class Listing {
     val total = mutableStateOf<Int?>(null)
 }
 
-/** A library as a grid of covers, fetched a page at a time. */
+/**
+ * A library as a grid of covers, or a list when it is browsed by its
+ * tracks, fetched a page at a time. `of` is the kind of items to show when
+ * that is not what the library holds itself.
+ */
 @Composable
-fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, sort: String? = null) {
-    val shown = Triple(section.id, sort, model.libraryVersion)
+fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, of: Kind? = null, sort: String? = null) {
+    val shown = listOf(section.id, of, sort, model.libraryVersion)
     // The library in pages of [PAGE], each asked for when one of its places
     // comes in view: the grid is as long as the library from the start.
     // What was fetched is kept for when the user comes back to the library.
@@ -88,7 +92,7 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, sor
         if (!asked.add(page)) return
         scope.launch {
             try {
-                val answer = Core.bridge.sectionItems(section.id, (page * PAGE).toUInt(), PAGE.toUInt(), sort)
+                val answer = Core.bridge.sectionItems(section.id, of, (page * PAGE).toUInt(), PAGE.toUInt(), sort)
                 pages[page] = answer.items
                 // A page that is not full is the last, whatever the server counted.
                 val end = page * PAGE + answer.items.size
@@ -116,20 +120,24 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, sor
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.empty)) }
         return
     }
+    // Tracks are told apart by their names: a line each.
+    val lines = of == Kind.TRACK
+    val wide = section.kind == Kind.CLIP || of == Kind.EPISODE
     val ratio = when {
-        section.kind == Kind.CLIP -> 16f / 9f
+        wide -> 16f / 9f
         // Books come as albums, with a cover that stands upright.
         section.id.startsWith("book-") -> 2f / 3f
         section.kind == Kind.ARTIST || section.kind == Kind.ALBUM || section.kind == Kind.TRACK -> 1f
         else -> 2f / 3f
     }
     LazyVerticalGrid(
-        // Clips have wide pictures, which want more room than posters.
-        GridCells.Adaptive(if (section.kind == Kind.CLIP) 156.dp else 104.dp),
+        // Clips and episodes have wide pictures, which want more room than posters.
+        GridCells.Adaptive(if (lines) 340.dp else if (wide) 156.dp else 104.dp),
         Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        // A line keeps its own distance.
+        contentPadding = PaddingValues(if (lines) 0.dp else 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (lines) 0.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (lines) 0.dp else 12.dp),
         userScrollEnabled = all != null,
     ) {
         // Until the server told how many there are: a screen of bones.
@@ -138,20 +146,33 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, sor
             val held = pages[page]
             val item = held?.getOrNull(index % PAGE)
             when {
-                item != null -> ItemCard(item) { model.open(Page.Details(item)) }
+                item != null && lines -> ItemLine(item, numbered = false, menu = { LineMenu(model, item) }) { model.play(item) }
+                item != null -> ItemCard(item, still = true) { model.open(Page.Details(item)) }
                 held == null -> {
                     // Not for places that only fly by.
                     LaunchedEffect(shown, page) {
                         delay(120)
                         want(page)
                     }
-                    SkeletonCard(ratio = item?.coverRatio() ?: ratio)
+                    if (lines) SkeletonLine() else SkeletonCard(ratio = ratio)
                 }
             }
         }
     }
 }
 
+
+/** What the items of this kind are called together. */
+@Composable
+private fun Kind.shownTitle() = stringResource(
+    when (this) {
+        Kind.ARTIST -> R.string.artists
+        Kind.ALBUM -> R.string.albums
+        Kind.TRACK -> R.string.tracks
+        Kind.EPISODE -> R.string.episodes
+        else -> R.string.shows
+    },
+)
 
 /** The name of an order to sort by: ours for the ones every server has. */
 @Composable
@@ -171,9 +192,10 @@ private fun Sort.shownTitle() = when (key) {
 fun LibraryTopBar(model: AppModel) {
     val section = model.librarySection ?: model.sections.firstOrNull()
     var menu by remember { mutableStateOf(false) }
-    val sorts by produceState(emptyList<Sort>(), section?.id) {
+    val of = section?.let(model::browsedBy)
+    val sorts by produceState(emptyList<Sort>(), section?.id, of) {
         value = try {
-            section?.let { Core.bridge.sectionSorts(it.id) }.orEmpty()
+            section?.let { Core.bridge.sectionSorts(it.id, of) }.orEmpty()
         } catch (err: BridgeException) {
             emptyList()
         }
@@ -204,7 +226,7 @@ fun LibraryTopBar(model: AppModel) {
                 Icon(painterResource(R.drawable.ic_shuffle), stringResource(R.string.shuffle_library))
             }
             if (model.browsing && sorts.isNotEmpty()) {
-                val current = model.sorts[section.uuid]
+                val current = model.sortOf(section)
                 IconButton(onClick = { menu = true }) {
                     Icon(painterResource(R.drawable.ic_sort), stringResource(R.string.sort))
                 }
@@ -250,17 +272,8 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
     // Which of the two views was used last on this server.
     val kept = LocalContext.current.getSharedPreferences("views", Context.MODE_PRIVATE)
     LaunchedEffect(server) { model.browsing = kept.getBoolean("browsing-$server", false) }
-    // The order the library was browsed in last.
-    LaunchedEffect(section?.uuid) {
-        val uuid = section?.uuid ?: return@LaunchedEffect
-        if (uuid !in model.sorts) {
-            try {
-                Core.bridge.sectionSort(uuid)?.let { model.sorts[uuid] = it }
-            } catch (err: BridgeException) {
-                // The order of the server then.
-            }
-        }
-    }
+    // What the library was browsed by last, and in which order.
+    LaunchedEffect(section?.uuid, section?.let(model::browsedBy)) { section?.let { model.recallView(it) } }
     Column(Modifier.fillMaxSize().padding(padding)) {
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -324,7 +337,26 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
             section == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.empty))
             }
-            model.browsing -> LibraryScreen(model, section, PaddingValues(0.dp), model.sorts[section.uuid])
+            // Until it is known what to browse it by there is nothing to ask for.
+            model.browsing && section.uuid !in model.views -> Unit
+            model.browsing -> {
+                if (section.kinds.isNotEmpty()) {
+                    val by = model.browsedBy(section) ?: section.kind
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(section.kinds) { kind ->
+                            FilterChip(
+                                selected = kind == by,
+                                onClick = { model.browseBy(section, kind) },
+                                label = { Text(kind.shownTitle()) },
+                            )
+                        }
+                    }
+                }
+                LibraryScreen(model, section, PaddingValues(0.dp), model.browsedBy(section), model.sortOf(section))
+            }
             else -> DiscoverScreen(model, section)
         }
     }

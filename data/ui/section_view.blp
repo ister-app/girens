@@ -51,6 +51,18 @@ template $section_view : Adw.Bin {
         }
       }
 
+      // What the library is browsed by, when there is something to choose.
+      Box _kind_box {
+        halign: center;
+        margin-top: 6;
+        margin-bottom: 6;
+        visible: false;
+
+        styles [
+          "linked",
+        ]
+      }
+
       $list _section_flow {}
     }
 

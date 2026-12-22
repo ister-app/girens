@@ -62,6 +62,7 @@ mod imp {
         /// of them were wider than tall.
         pub sampled: Cell<(u32, u32)>,
         pub in_show_view: Cell<bool>,
+        pub stills: Cell<bool>,
         pub on_end_reached: RefCell<Option<Box<dyn Fn()>>>,
     }
 
@@ -80,6 +81,7 @@ mod imp {
                 wide: Cell::new(false),
                 sampled: Cell::new((0, 0)),
                 in_show_view: Cell::new(false),
+                stills: Cell::new(false),
                 on_end_reached: RefCell::default(),
             }
         }
@@ -132,6 +134,7 @@ mod imp {
                     };
                     let width = list.imp().cover_width.get();
                     cover.set_in_show_view(list.imp().in_show_view.get());
+                    cover.set_stills(list.imp().stills.get());
                     let entry = entry.borrow::<Entry>();
                     match &*entry {
                         Entry::Item(item) => cover.set_item(item, width, list.imp().wide.get()),
@@ -375,6 +378,13 @@ impl List {
     /// own name and picture. Applies to the items set from now on.
     pub fn set_in_show_view(&self, in_show_view: bool) {
         self.imp().in_show_view.set(in_show_view);
+    }
+
+    /// Among many episodes of the same shows, tiles present an episode by
+    /// its own picture, under the name of its show. Applies to the items
+    /// set from now on.
+    pub fn set_stills(&self, stills: bool) {
+        self.imp().stills.set(stills);
     }
 
     /// Called when the user scrolls to the end of a grid.

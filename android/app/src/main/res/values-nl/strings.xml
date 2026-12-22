@@ -94,6 +94,8 @@
     <string name="related">Verwant</string>
     <string name="tracks">Nummers</string>
     <string name="albums">Albums</string>
+    <string name="shows">Series</string>
+    <string name="episodes">Afleveringen</string>
     <string name="seasons">Seizoenen</string>
     <string name="description">Beschrijving</string>
     <string name="appears_in">Te zien in</string>

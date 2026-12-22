@@ -188,6 +188,20 @@ impl Server {
         each!(self, server => server.section_items(section, offset, size, sort).await)
     }
 
+    /// Like [`Self::section_items`], of the items of the kind `of` in the
+    /// library, one of its [`LibrarySection::browse_kinds`]; `None` is what
+    /// the library holds itself.
+    pub async fn section_items_of(
+        &self,
+        section: ItemId,
+        of: Option<ItemKind>,
+        offset: u32,
+        size: u32,
+        sort: Option<&str>,
+    ) -> Result<Page<Item>> {
+        each!(self, server => server.section_items_of(section, of, offset, size, sort).await)
+    }
+
     /// The `size` newest of the library `section`, whose kind is `kind`.
     pub async fn section_newest(
         &self,
@@ -260,8 +274,13 @@ impl Server {
         each!(self, server => server.section_albums(section).await)
     }
 
-    pub async fn section_sorts(&self, section: ItemId) -> Result<Vec<SortOption>> {
-        each!(self, server => server.section_sorts(section).await)
+    /// The ways a library can be sorted when it is browsed by the kind `of`.
+    pub async fn section_sorts(
+        &self,
+        section: ItemId,
+        of: Option<ItemKind>,
+    ) -> Result<Vec<SortOption>> {
+        each!(self, server => server.section_sorts(section, of).await)
     }
 
     // Items
@@ -486,10 +505,11 @@ impl Server {
     pub async fn create_section_play_queue(
         &self,
         section: &LibrarySection,
+        of: Option<ItemKind>,
         sort: Option<&str>,
         shuffle: bool,
     ) -> Result<PlayQueue> {
-        each!(self, server => server.create_section_play_queue(section, sort, shuffle).await)
+        each!(self, server => server.create_section_play_queue(section, of, sort, shuffle).await)
     }
 
     pub async fn refresh_play_queue(&self, id: ItemId) -> Result<PlayQueue> {

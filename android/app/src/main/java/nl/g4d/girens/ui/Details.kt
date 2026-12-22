@@ -408,7 +408,7 @@ fun PlaylistPicker(model: AppModel, item: Item) {
 
 /** The menu at the end of a line of a list. */
 @Composable
-private fun LineMenu(
+fun LineMenu(
     model: AppModel,
     item: Item,
     playlist: Item? = null,

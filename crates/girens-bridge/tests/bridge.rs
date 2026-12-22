@@ -197,7 +197,7 @@ async fn an_application_signs_in_and_looks_around() {
     assert!(sections.iter().any(|section| section.kind == Kind::Movie));
     assert!(!bridge.on_deck().await.unwrap().is_empty());
     let page = bridge
-        .section_items("1".into(), 0, 3, None)
+        .section_items("1".into(), None, 0, 3, None)
         .await
         .unwrap();
     assert!(page.total > 3);

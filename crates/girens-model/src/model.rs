@@ -345,6 +345,19 @@ pub struct LibrarySection {
     pub kind: ItemKind,
 }
 
+impl LibrarySection {
+    /// What the library can be browsed by, what it holds itself first:
+    /// music also by its albums and tracks, series also by their episodes.
+    /// Of any other library there is only one thing to list.
+    pub fn browse_kinds(&self) -> &'static [ItemKind] {
+        match self.kind {
+            ItemKind::Artist => &[ItemKind::Artist, ItemKind::Album, ItemKind::Track],
+            ItemKind::Show => &[ItemKind::Show, ItemKind::Episode],
+            _ => &[],
+        }
+    }
+}
+
 /// One entry of a section's sort menu.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]

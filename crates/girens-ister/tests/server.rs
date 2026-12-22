@@ -293,6 +293,49 @@ async fn only_the_libraries_girens_shows_are_listed() {
 }
 
 #[tokio::test]
+async fn a_library_can_be_browsed_by_what_its_items_hold() {
+    let mock = serve(300).await;
+    let (server, _) = connect(&mock).await;
+    let sections = server.sections().await.unwrap();
+    let music = sections.iter().find(|one| one.kind == ItemKind::Artist).unwrap();
+    assert_eq!(music.browse_kinds(), [ItemKind::Artist, ItemKind::Album, ItemKind::Track]);
+    let shows = sections.iter().find(|one| one.kind == ItemKind::Show).unwrap();
+    assert_eq!(shows.browse_kinds(), [ItemKind::Show, ItemKind::Episode]);
+    for (section, kind) in [(music, ItemKind::Album), (music, ItemKind::Track)] {
+        let page = server
+            .section_items_of(section.key, Some(kind), 0, 50, None)
+            .await
+            .unwrap();
+        assert!(!page.items.is_empty());
+        assert!(page.items.iter().all(|item| item.kind == kind));
+    }
+
+    // Episodes come newest first, as long as the user wants no other order.
+    let episode: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/Episode.json")).unwrap();
+    let answer = json!({"data": {"episodes": {
+        "totalElements": 1, "content": [episode["data"]["episodeById"]],
+    }}});
+    Mock::given(method("POST"))
+        .and(path("/api/graphql"))
+        .and(body_partial_json(json!({"variables": {
+            "library": shows.uuid, "sorting": "DATE_CREATED", "order": "DESCENDING",
+        }})))
+        .and(body_string_contains("query Episodes("))
+        .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+        .expect(1)
+        .with_priority(1)
+        .mount(&mock)
+        .await;
+    let page = server
+        .section_items_of(shows.key, Some(ItemKind::Episode), 0, 50, None)
+        .await
+        .unwrap();
+    assert_eq!(page.items[0].kind, ItemKind::Episode);
+    assert_eq!(page.total, 1);
+}
+
+#[tokio::test]
 async fn a_library_is_asked_for_by_page_and_order() {
     let mock = serve(300).await;
     let (server, _) = connect(&mock).await;

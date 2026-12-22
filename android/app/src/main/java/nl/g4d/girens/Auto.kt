@@ -168,7 +168,7 @@ object Shelf {
     )
 
     private suspend fun all(section: String): List<MediaItem> =
-        Core.bridge.sectionItems(section, 0u, MOST, null).items.filter { it.hasSound() }.map { entry(it, null) }
+        Core.bridge.sectionItems(section, null, 0u, MOST, null).items.filter { it.hasSound() }.map { entry(it, null) }
 
     private fun shelf(id: String, title: String) =
         MediaItem(MediaDescription.Builder().setMediaId(id).setTitle(title).build(), MediaItem.FLAG_BROWSABLE)
@@ -203,7 +203,7 @@ object Shelf {
             // Nobody answers a question on the road: go on where it was left.
             "play", "item" -> bridge.play(rest, false, Start.Resume)
             "list" -> rest.split('|', limit = 2).takeIf { it.size == 2 }?.let { bridge.playPlaylistItem(it[0], it[1]) }
-            "shuffle" -> bridge.playSection(rest, null, true)
+            "shuffle" -> bridge.playSection(rest, null, null, true)
         }
     }
 
@@ -216,7 +216,7 @@ object Shelf {
         when {
             item != null -> bridge.play(item.id, false, Start.Resume)
             bridge.playerState().current != null -> bridge.resume()
-            else -> bridge.sections().firstOrNull { it.isMusic() }?.let { bridge.playSection(it.id, null, true) }
+            else -> bridge.sections().firstOrNull { it.isMusic() }?.let { bridge.playSection(it.id, null, null, true) }
         }
     }
 }

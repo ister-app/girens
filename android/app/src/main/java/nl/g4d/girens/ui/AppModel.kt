@@ -32,6 +32,7 @@ import nl.g4d.girens.core.CastMember
 import nl.g4d.girens.core.DownloadEvent
 import nl.g4d.girens.core.Event
 import nl.g4d.girens.core.Item
+import nl.g4d.girens.core.Kind
 import nl.g4d.girens.core.Kept
 import nl.g4d.girens.core.PlayerEvent
 import nl.g4d.girens.core.Photo
@@ -140,8 +141,11 @@ class AppModel : ViewModel() {
     /** Whether the library tab shows the whole library, not what to discover. */
     var browsing by mutableStateOf(false)
 
-    /** The order each library is browsed in, by its uuid; asked when shown. */
-    val sorts = mutableStateMapOf<String, String>()
+    /** The order each library is browsed in, by its uuid and what it is browsed by; asked when shown. */
+    val sorts = mutableStateMapOf<Pair<String, Kind?>, String>()
+
+    /** What each library is browsed by, by its uuid; asked when shown. */
+    val views = mutableStateMapOf<String, Kind>()
 
     /** Counts up when the library tab is to ask the server again. */
     var libraryVersion by mutableStateOf(0)
@@ -558,6 +562,7 @@ class AppModel : ViewModel() {
         librarySection = null
         searchSection = null
         sorts.clear()
+        views.clear()
         query = ""
         stacks.values.forEach { it.clear() }
         tab = Tab.Home
@@ -721,14 +726,45 @@ class AppModel : ViewModel() {
         libraryVersion++
     }
 
+    /**
+     * The kind of items a library is browsed by, when that is not what it
+     * holds itself: the albums or tracks of music, the episodes of series.
+     */
+    fun browsedBy(section: Section): Kind? = views[section.uuid]?.takeIf { it != section.kind && it in section.kinds }
+
+    /** Browses a library by another kind of items, and remembers that. */
+    fun browseBy(section: Section, kind: Kind) {
+        views[section.uuid] = kind
+        act { bridge.setSectionView(section.uuid, kind.takeIf { it != section.kind }) }
+    }
+
+    /** The order a library is in, for what it is browsed by now. */
+    fun sortOf(section: Section): String? = sorts[section.uuid to browsedBy(section)]
+
     /** Browses a library in another order, and remembers that. */
     fun sort(section: Section, sort: String) {
-        sorts[section.uuid] = sort
-        act { bridge.setSectionSort(section.uuid, sort) }
+        val of = browsedBy(section)
+        sorts[section.uuid to of] = sort
+        act { bridge.setSectionSort(section.uuid, of, sort) }
+    }
+
+    /** Finds out what a library was browsed by last, and in which order. */
+    suspend fun recallView(section: Section) {
+        try {
+            val kind = views[section.uuid] ?: bridge.sectionView(section.uuid) ?: section.kind
+            val of = kind.takeIf { it != section.kind }
+            val known = section.uuid to of
+            if (known !in sorts) bridge.sectionSort(section.uuid, of)?.let { sorts[known] = it }
+            // Last: the library shows from here on, and then in its order.
+            if (section.uuid !in views) views[section.uuid] = kind
+        } catch (err: BridgeException) {
+            // As the server has it then.
+            if (section.uuid !in views) views[section.uuid] = section.kind
+        }
     }
 
     fun shuffle(section: Section) {
-        act { bridge.playSection(section.id, sorts[section.uuid], true) }
+        act { bridge.playSection(section.id, browsedBy(section), sortOf(section), true) }
     }
 
     /** Whether there is something to go back to within the server. */

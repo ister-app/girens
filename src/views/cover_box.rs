@@ -44,6 +44,7 @@ mod imp {
         pub _right_click: TemplateChild<gtk::GestureClick>,
         /// Inside a show page episodes show their own still and no link back.
         pub in_show_view: Cell<bool>,
+        pub stills: Cell<bool>,
         /// The shape of the picture of the item on show.
         pub shape: Cell<Shape>,
         /// Told whether the picture of a video turned out to be wider than
@@ -178,7 +179,9 @@ struct Presentation {
     image: Option<(ItemId, String)>,
 }
 
-fn present(item: &Item, in_show_view: bool) -> Presentation {
+/// With `stills` an episode outside its show has its own picture, not the
+/// poster of the show.
+fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
     let year = || item.year.map(|year| year.to_string());
     let parent = || item.parent_title.clone().unwrap_or_default();
     let own_image = || item.thumb.clone().map(|thumb| (item.rating_key, thumb));
@@ -193,7 +196,7 @@ fn present(item: &Item, in_show_view: bool) -> Presentation {
                 Some(number) => format!("{number} - {}", item.title),
                 None => item.title.clone(),
             }),
-            Shape::Poster,
+            if stills { Shape::Wide } else { Shape::Poster },
         ),
         ItemKind::Season => (parent(), Some(crate::util::season_name(item)), Shape::Poster),
         // A book comes as an album, with a cover that stands upright; it is
@@ -239,8 +242,9 @@ fn present(item: &Item, in_show_view: bool) -> Presentation {
             .clone()
             .map(|composite| (item.rating_key, composite))
             .or_else(own_image),
-        // Outside a show page an episode is shown with the poster of its show.
-        ItemKind::Episode if !in_show_view => item
+        // Outside a show page an episode is shown with the poster of its
+        // show, unless it is to have its own picture.
+        ItemKind::Episode if !in_show_view && !stills => item
             .grandparent_rating_key
             .zip(item.grandparent_thumb.clone())
             .or_else(own_image),
@@ -395,6 +399,12 @@ impl CoverBox {
         self.imp().in_show_view.set(in_show_view);
     }
 
+    /// Whether the next episode it is given is shown with its own picture,
+    /// also outside its show.
+    pub fn set_stills(&self, stills: bool) {
+        self.imp().stills.set(stills);
+    }
+
     /// Has `callback` told, whenever the picture of a film or clip is
     /// loaded, whether it is wider than tall: a frame instead of a poster.
     pub fn connect_picture_loaded(&self, callback: impl Fn(bool) + 'static) {
@@ -420,7 +430,7 @@ impl CoverBox {
         self.unbind();
         self.set_sensitive(true);
         let in_show_view = imp.in_show_view.get();
-        let presentation = present(item, in_show_view);
+        let presentation = present(item, in_show_view, imp.stills.get());
 
         imp._title_label.set_text(&presentation.title);
         imp._title_label.set_tooltip_text(Some(&presentation.title));
@@ -595,7 +605,7 @@ mod tests {
 
     #[test]
     fn a_movie_opens_its_page_and_shows_its_year() {
-        let tile = present(&item(ItemKind::Movie), false);
+        let tile = present(&item(ItemKind::Movie), false, false);
         assert_eq!((tile.title.as_str(), tile.subtitle.as_deref()), ("Title", Some("2020")));
         assert_eq!(tile.action, Some(("win.show-show-by-id", "1".into())));
         assert_eq!(tile.image, Some(("1".into(), "/own".into())));
@@ -611,27 +621,32 @@ mod tests {
             index: Some(5),
             ..item(ItemKind::Episode)
         };
-        let tile = present(&episode, false);
+        let tile = present(&episode, false, false);
         assert_eq!(tile.title, "Show");
         assert_eq!(tile.subtitle.as_deref(), Some("s02e05 - Title"));
         // Cached under the show, so that all its episodes share one file.
         assert_eq!(tile.image, Some(("9".into(), "/show".into())));
         assert_eq!(tile.action, Some(("win.play-item", "1".into())));
         // On the page of the show itself, its own still, and smaller.
-        let in_show = present(&episode, true);
+        let in_show = present(&episode, true, false);
         assert_eq!(in_show.image, Some(("1".into(), "/own".into())));
         assert!(in_show.shape.size(200).1 < tile.shape.size(200).1);
+        // Among many of the same show too, but under the name of the show.
+        let still = present(&episode, false, true);
+        assert_eq!(still.image, in_show.image);
+        assert_eq!(still.title, "Show");
+        assert_eq!(still.shape.size(200), in_show.shape.size(200));
         // Without a poster of the show, its own picture after all.
         let alone = Item {
             grandparent_thumb: None,
             ..episode
         };
-        assert_eq!(present(&alone, false).image, Some(("1".into(), "/own".into())));
+        assert_eq!(present(&alone, false, false).image, Some(("1".into(), "/own".into())));
     }
 
     #[test]
     fn what_holds_other_things_opens_its_page() {
-        let opens = |kind| present(&item(kind), false).action.map(|(action, _)| action);
+        let opens = |kind| present(&item(kind), false, false).action.map(|(action, _)| action);
         assert_eq!(opens(ItemKind::Show), Some("win.show-show-by-id"));
         assert_eq!(opens(ItemKind::Artist), Some("win.show-artist-by-id"));
         assert_eq!(opens(ItemKind::Album), Some("win.show-album-by-id"));
@@ -644,7 +659,7 @@ mod tests {
             parent_title: Some("Show".into()),
             ..item(ItemKind::Season)
         };
-        let tile = present(&season, false);
+        let tile = present(&season, false, false);
         assert_eq!(tile.action, Some(("win.show-show-by-id", "7".into())));
         assert_eq!((tile.title.as_str(), tile.subtitle.as_deref()), ("Show", Some("Title")));
         assert_eq!(opens(ItemKind::Season), None);
@@ -656,10 +671,10 @@ mod tests {
             composite: Some("/composite".into()),
             ..item(ItemKind::Playlist)
         };
-        assert_eq!(present(&playlist, false).image, Some(("1".into(), "/composite".into())));
+        assert_eq!(present(&playlist, false, false).image, Some(("1".into(), "/composite".into())));
         // A photo that holds no file is an album of photos.
         assert_eq!(
-            present(&item(ItemKind::Photo), false).action,
+            present(&item(ItemKind::Photo), false, false).action,
             Some(("win.show-photo-album-by-id", "1".into()))
         );
     }

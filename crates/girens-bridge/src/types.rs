@@ -187,6 +187,10 @@ pub struct Section {
     pub title: String,
     /// What it holds: movies, shows, artists or photos.
     pub kind: Kind,
+    /// What it can be browsed by, `kind` first: `Bridge::section_items` and
+    /// what goes with it take one of the others as `of`. Empty when there
+    /// is nothing to choose.
+    pub kinds: Vec<Kind>,
 }
 
 /// Someone who is in a film, a series or an episode.
@@ -237,6 +241,7 @@ impl From<&model::LibrarySection> for Section {
             uuid: section.uuid.clone(),
             title: section.title.clone(),
             kind: section.kind.into(),
+            kinds: section.browse_kinds().iter().map(|kind| (*kind).into()).collect(),
         }
     }
 }

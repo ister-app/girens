@@ -30,27 +30,42 @@ impl Bridge {
             .await
     }
 
-    /// The ways the library `section` can be sorted.
-    pub async fn section_sorts(&self, section: String) -> Result<Vec<Sort>, BridgeError> {
+    /// The ways the library `section` can be sorted, browsed by `of` (see
+    /// [`Section::kinds`]).
+    pub async fn section_sorts(
+        &self,
+        section: String,
+        of: Option<Kind>,
+    ) -> Result<Vec<Sort>, BridgeError> {
         self.ask(move |server| async move {
-            let sorts = server.section_sorts(ItemId::new(&section)).await?;
+            let sorts = server
+                .section_sorts(ItemId::new(&section), of.map(Into::into))
+                .await?;
             Ok(sorts.iter().map(Sort::from).collect())
         })
         .await
     }
 
     /// `size` items of the library `section` from position `offset`, in
-    /// the order `sort` (see [`Sort`]) or that of the server.
+    /// the order `sort` (see [`Sort`]) or that of the server. With `of` not
+    /// what the library holds itself, but another of [`Section::kinds`].
     pub async fn section_items(
         &self,
         section: String,
+        of: Option<Kind>,
         offset: u32,
         size: u32,
         sort: Option<String>,
     ) -> Result<ItemPage, BridgeError> {
         self.ask(move |server| async move {
             let page = server
-                .section_items(ItemId::new(&section), offset, size, sort.as_deref())
+                .section_items_of(
+                    ItemId::new(&section),
+                    of.map(Into::into),
+                    offset,
+                    size,
+                    sort.as_deref(),
+                )
                 .await?;
             Ok(page.into())
         })
@@ -124,27 +139,64 @@ impl Bridge {
     }
 
     /// The order (`<key>:<asc|desc>`, see [`Sort`]) the user had the
-    /// library with this `uuid` in last.
-    pub async fn section_sort(&self, uuid: String) -> Result<Option<String>, BridgeError> {
+    /// library with this `uuid` in last, when it was browsed by `of`.
+    pub async fn section_sort(
+        &self,
+        uuid: String,
+        of: Option<Kind>,
+    ) -> Result<Option<String>, BridgeError> {
         self.on_core(move || async move {
             let Some(user) = Session::current().user_key() else {
                 return Ok(None);
             };
-            Ok(store::section_sort(&user, &uuid)
+            Ok(store::section_sort(&user, &store::sort_name(&uuid, of.map(Into::into)))
                 .map(|(key, direction)| format!("{key}:{direction}")))
         })
         .await
     }
 
-    /// Remembers the order the user has a library in.
-    pub async fn set_section_sort(&self, uuid: String, sort: String) -> Result<(), BridgeError> {
+    /// What the user browsed the library with this `uuid` by last; nothing
+    /// is what it holds itself.
+    pub async fn section_view(&self, uuid: String) -> Result<Option<Kind>, BridgeError> {
+        self.on_core(move || async move {
+            let user = Session::current().user_key();
+            Ok(user
+                .and_then(|user| store::section_view(&user, &uuid))
+                .map(Kind::from))
+        })
+        .await
+    }
+
+    /// Remembers what the user browses a library by.
+    pub async fn set_section_view(
+        &self,
+        uuid: String,
+        of: Option<Kind>,
+    ) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            if let Some(user) = Session::current().user_key() {
+                store::set_section_view(&user, &uuid, of.map(Into::into));
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Remembers the order the user has a library in, browsed by `of`.
+    pub async fn set_section_sort(
+        &self,
+        uuid: String,
+        of: Option<Kind>,
+        sort: String,
+    ) -> Result<(), BridgeError> {
         self.on_core(move || async move {
             let (Some(user), Some((key, direction))) =
                 (Session::current().user_key(), sort.split_once(':'))
             else {
                 return Ok(());
             };
-            store::set_section_sort(&user, &uuid, key, direction);
+            let name = store::sort_name(&uuid, of.map(Into::into));
+            store::set_section_sort(&user, &name, key, direction);
             Ok(())
         })
         .await

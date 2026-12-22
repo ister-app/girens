@@ -17,6 +17,7 @@
 //! user, kept `sections` and `sync` at the top; [`migrate`] hands those to
 //! the user who was signed in.
 
+use girens_model::model::ItemKind;
 use girens_model::ItemId;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -368,6 +369,33 @@ pub fn finish_migration() {
 
 // Sort orders
 
+/// What the user browsed a library by last, such as its albums; `None` is
+/// what the library holds itself.
+pub fn section_view(user: &str, section_uuid: &str) -> Option<ItemKind> {
+    let config = read();
+    let views = object(&config, &["users", user, "section_views"])?;
+    serde_json::from_value(views.get(section_uuid)?.clone()).ok()
+}
+
+pub fn set_section_view(user: &str, section_uuid: &str, of: Option<ItemKind>) {
+    let mut config = read();
+    let views = object_mut(&mut config, &["users", user, "section_views"]);
+    match of {
+        Some(kind) => views.insert(section_uuid.to_owned(), json!(kind.as_str())),
+        None => views.remove(section_uuid),
+    };
+    write(&config);
+}
+
+/// What the order of a library is kept under when it is browsed by the kind
+/// `of`: each has its own, as they cannot all be sorted by the same.
+pub fn sort_name(section_uuid: &str, of: Option<ItemKind>) -> String {
+    match of {
+        Some(kind) => format!("{section_uuid}#{}", kind.as_str()),
+        None => section_uuid.to_owned(),
+    }
+}
+
 /// Sort key and direction (`asc`/`desc`) the user used last for a library.
 pub fn section_sort(user: &str, section_uuid: &str) -> Option<(String, String)> {
     let config = read();
@@ -549,6 +577,20 @@ mod tests {
                 Some(("addedAt".to_owned(), "desc".to_owned()))
             );
             assert_eq!(section_sort("me", "unknown"), None);
+
+            // Each way to browse a library has an order of its own.
+            let albums = sort_name("uuid-1", Some(ItemKind::Album));
+            assert_eq!(section_sort("me", &albums), None);
+            set_section_sort("me", &albums, "titleSort", "asc");
+            assert_eq!(
+                section_sort("me", &sort_name("uuid-1", None)),
+                Some(("addedAt".to_owned(), "desc".to_owned()))
+            );
+            assert_eq!(section_view("me", "uuid-1"), None);
+            set_section_view("me", "uuid-1", Some(ItemKind::Album));
+            assert_eq!(section_view("me", "uuid-1"), Some(ItemKind::Album));
+            set_section_view("me", "uuid-1", None);
+            assert_eq!(section_view("me", "uuid-1"), None);
             assert_eq!(section_sort("someone else", "uuid-1"), None);
 
             let mut entries = sync_entries("me", "machine");

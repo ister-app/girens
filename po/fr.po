@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: girens\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 01:39+0100\n"
+"POT-Creation-Date: 2026-12-22 08:49+0100\n"
 "PO-Revision-Date: 2022-11-29 09:41+0000\n"
 "Last-Translator: rene-coty <irenee.thirion@e.email>\n"
 "Language-Team: French <https://hosted.weblate.org/projects/girens/girens/fr/"
@@ -63,7 +63,7 @@ msgstr ""
 #: data/ui/album_header.blp:92 data/ui/artist_view.blp:82
 #: data/ui/media_box_music.blp:128 data/ui/media_box_video_bottom.blp:123
 #: data/ui/section_view.blp:25 data/ui/show_view.blp:107
-#: src/views/album_view.rs:187 src/views/remote.rs:387 src/views/remote.rs:635
+#: src/views/album_view.rs:187 src/views/remote.rs:390 src/views/remote.rs:638
 msgid "Play"
 msgstr ""
 
@@ -74,8 +74,8 @@ msgid "Shuffle"
 msgstr "Mélanger"
 
 #: data/ui/album_header.blp:113 data/ui/album_item.blp:47
-#: data/ui/cover_box.blp:80 data/ui/show_view.blp:124 src/views/photos.rs:1137
-#: src/views/photos.rs:1260 src/views/photos.rs:1972
+#: data/ui/cover_box.blp:80 data/ui/show_view.blp:124 src/views/photos.rs:1182
+#: src/views/photos.rs:1305 src/views/photos.rs:2097
 msgid "More"
 msgstr ""
 
@@ -94,14 +94,14 @@ msgid "Available offline"
 msgstr ""
 
 #: data/ui/list.blp:40 data/ui/media_box_music.blp:117
-#: data/ui/media_box_video_bottom.blp:114 src/views/remote.rs:386
-#: src/views/photos.rs:1762
+#: data/ui/media_box_video_bottom.blp:114 src/views/remote.rs:389
+#: src/views/photos.rs:1873
 msgid "Previous"
 msgstr ""
 
 #: data/ui/list.blp:55 data/ui/media_box_music.blp:142
-#: data/ui/media_box_video_bottom.blp:132 src/views/remote.rs:391
-#: src/views/photos.rs:1763
+#: data/ui/media_box_video_bottom.blp:132 src/views/remote.rs:394
+#: src/views/photos.rs:1874
 msgid "Next"
 msgstr ""
 
@@ -243,7 +243,7 @@ msgid "About Girens"
 msgstr "À propos de Girens"
 
 #: data/ui/media_box_music.blp:82 data/ui/media_box_video_bottom.blp:64
-#: src/views/remote.rs:436
+#: src/views/remote.rs:439
 msgid "Play queue"
 msgstr ""
 
@@ -281,11 +281,11 @@ msgid "Fill window"
 msgstr ""
 
 #: data/ui/media_box_video_top.blp:51 data/ui/music_popover_menu.blp:75
-#: src/views/remote.rs:184 src/views/remote.rs:392
+#: src/views/remote.rs:187 src/views/remote.rs:395
 msgid "Stop"
 msgstr ""
 
-#: data/ui/music_popover_menu.blp:67 src/views/remote.rs:393
+#: data/ui/music_popover_menu.blp:67 src/views/remote.rs:396
 msgid "Repeat"
 msgstr "Répéter"
 
@@ -837,34 +837,34 @@ msgstr ""
 msgid "Retry"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:543
-#: crates/girens-core/src/player/mod.rs:691
+#: crates/girens-core/src/player/mod.rs:545
+#: crates/girens-core/src/player/mod.rs:693
 msgid "Nothing to play"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:554
+#: crates/girens-core/src/player/mod.rs:556
 msgid "Could not create a play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:667
+#: crates/girens-core/src/player/mod.rs:669
 #, fuzzy
 msgid "Plays next"
 msgstr "Listes de lecture"
 
-#: crates/girens-core/src/player/mod.rs:669 src/views/remote.rs:923
+#: crates/girens-core/src/player/mod.rs:671 src/views/remote.rs:926
 msgid "Added to the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:673 src/views/remote.rs:925
+#: crates/girens-core/src/player/mod.rs:675 src/views/remote.rs:928
 msgid "Could not add to the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:1025
+#: crates/girens-core/src/player/mod.rs:1027
 msgid "Could not shuffle the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:1392
-#: crates/girens-core/src/player/mod.rs:1782
+#: crates/girens-core/src/player/mod.rs:1394
+#: crates/girens-core/src/player/mod.rs:1784
 msgid "Could not start playback"
 msgstr ""
 
@@ -972,8 +972,8 @@ msgstr ""
 msgid "Chapter {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:628 src/views/remote.rs:82
-#: src/views/remote.rs:982 src/views/remote.rs:1089 src/views/remote.rs:1378
+#: crates/girens-core/src/session.rs:628 src/views/remote.rs:85
+#: src/views/remote.rs:985 src/views/remote.rs:1092 src/views/remote.rs:1381
 msgid "Unknown"
 msgstr ""
 
@@ -1080,7 +1080,7 @@ msgstr ""
 msgid "{0} h {1} min"
 msgstr ""
 
-#: src/views/album_view.rs:188 src/views/remote.rs:633
+#: src/views/album_view.rs:188 src/views/remote.rs:636
 #, fuzzy
 msgid "Pause"
 msgstr "Lecture / Pause"
@@ -1126,11 +1126,11 @@ msgstr ""
 msgid "This playlist is empty"
 msgstr ""
 
-#: src/views/album_view.rs:459 src/views/photos.rs:1256
+#: src/views/album_view.rs:459 src/views/photos.rs:1301
 msgid "Rename…"
 msgstr ""
 
-#: src/views/album_view.rs:460 src/views/photos.rs:1257
+#: src/views/album_view.rs:460 src/views/photos.rs:1302
 msgid "Delete…"
 msgstr ""
 
@@ -1140,7 +1140,7 @@ msgid "Rename Playlist"
 msgstr "Listes de lecture"
 
 #: src/views/album_view.rs:728 src/views/album_view.rs:761
-#: src/views/photos.rs:271 src/views/photos.rs:999 src/views/photos.rs:1014
+#: src/views/photos.rs:316 src/views/photos.rs:1044 src/views/photos.rs:1059
 #: src/views/podcasts.rs:275
 msgid "_Cancel"
 msgstr ""
@@ -1159,7 +1159,7 @@ msgid ""
 "The playlist is removed from the server. What is on it stays in the library."
 msgstr ""
 
-#: src/views/album_view.rs:761 src/views/photos.rs:272 src/views/photos.rs:1893
+#: src/views/album_view.rs:761 src/views/photos.rs:317 src/views/photos.rs:2015
 msgid "_Delete"
 msgstr ""
 
@@ -1343,234 +1343,234 @@ msgstr ""
 msgid "General"
 msgstr ""
 
-#: src/views/remote.rs:60 src/views/remote.rs:1169
+#: src/views/remote.rs:63 src/views/remote.rs:1172
 msgid "This device"
 msgstr ""
 
-#: src/views/remote.rs:65
+#: src/views/remote.rs:68
 msgid "Reading"
 msgstr ""
 
-#: src/views/remote.rs:66
+#: src/views/remote.rs:69
 msgid "Playing a game"
 msgstr ""
 
-#: src/views/remote.rs:67
+#: src/views/remote.rs:70
 #, fuzzy
 msgid "Playing"
 msgstr "Arrêter la lecture"
 
-#: src/views/remote.rs:68
+#: src/views/remote.rs:71
 #, fuzzy
 msgid "Paused"
 msgstr "Lecture / Pause"
 
-#: src/views/remote.rs:116 src/views/remote.rs:212 src/views/remote.rs:1175
+#: src/views/remote.rs:119 src/views/remote.rs:215 src/views/remote.rs:1178
 msgid "Other devices"
 msgstr ""
 
-#: src/views/remote.rs:180 src/views/remote.rs:948
+#: src/views/remote.rs:183 src/views/remote.rs:951
 msgid "Playing along"
 msgstr ""
 
-#: src/views/remote.rs:198
+#: src/views/remote.rs:201
 #, fuzzy
 msgid "Playing now"
 msgstr "Lecteur"
 
-#: src/views/remote.rs:219
+#: src/views/remote.rs:222
 msgid "Continue there"
 msgstr ""
 
-#: src/views/remote.rs:241
+#: src/views/remote.rs:244
 msgid "Nothing plays, and no other device is on"
 msgstr ""
 
-#: src/views/remote.rs:293
+#: src/views/remote.rs:296
 msgid "Who plays along and who may control"
 msgstr ""
 
-#: src/views/remote.rs:409
+#: src/views/remote.rs:412
 #, fuzzy
 msgid "Play along"
 msgstr "Lecteur"
 
-#: src/views/remote.rs:410
+#: src/views/remote.rs:413
 msgid "Continue here"
 msgstr ""
 
-#: src/views/remote.rs:449 src/views/remote.rs:1023
+#: src/views/remote.rs:452 src/views/remote.rs:1026
 #, fuzzy
 msgid "Remote control"
 msgstr "Contrôleur sur l’écran"
 
-#: src/views/remote.rs:769
+#: src/views/remote.rs:772
 msgid "Remove from the play queue"
 msgstr ""
 
-#: src/views/remote.rs:816
+#: src/views/remote.rs:819
 msgid "Could not change the play queue"
 msgstr ""
 
-#: src/views/remote.rs:849
+#: src/views/remote.rs:852
 msgid "No other device is on"
 msgstr ""
 
-#: src/views/remote.rs:865
+#: src/views/remote.rs:868
 msgid "Play on another device"
 msgstr ""
 
-#: src/views/remote.rs:871
+#: src/views/remote.rs:874
 #, fuzzy
 msgid "Play on"
 msgstr "Lecteur"
 
-#: src/views/remote.rs:893
+#: src/views/remote.rs:896
 #, fuzzy
 msgid "Add to the play queue of"
 msgstr "Liste avec les éléments de la file d’attente de lecture"
 
-#: src/views/remote.rs:972
+#: src/views/remote.rs:975
 msgid "Nobody plays along with this"
 msgstr ""
 
-#: src/views/remote.rs:989
+#: src/views/remote.rs:992
 msgid "Send away"
 msgstr ""
 
-#: src/views/remote.rs:1005
+#: src/views/remote.rs:1008
 msgid "Could not send the device away"
 msgstr ""
 
-#: src/views/remote.rs:1024
+#: src/views/remote.rs:1027
 msgid "Who may control this session, until it ends."
 msgstr ""
 
-#: src/views/remote.rs:1027
+#: src/views/remote.rs:1030
 msgid "May control"
 msgstr ""
 
-#: src/views/remote.rs:1029
+#: src/views/remote.rs:1032
 msgid "As set in the preferences"
 msgstr ""
 
-#: src/views/remote.rs:1030 src/views/remote.rs:1292
+#: src/views/remote.rs:1033 src/views/remote.rs:1295
 msgid "Only me"
 msgstr ""
 
-#: src/views/remote.rs:1031 src/views/remote.rs:1283 src/views/remote.rs:1294
+#: src/views/remote.rs:1034 src/views/remote.rs:1286 src/views/remote.rs:1297
 msgid "Everyone"
 msgstr ""
 
-#: src/views/remote.rs:1032 src/views/remote.rs:1284 src/views/remote.rs:1295
+#: src/views/remote.rs:1035 src/views/remote.rs:1287 src/views/remote.rs:1298
 msgid "People I choose"
 msgstr ""
 
-#: src/views/remote.rs:1038 src/views/server_prefs.rs:259
+#: src/views/remote.rs:1041 src/views/server_prefs.rs:259
 msgid "People"
 msgstr ""
 
-#: src/views/remote.rs:1061
+#: src/views/remote.rs:1064
 msgid "Could not set who may control"
 msgstr ""
 
-#: src/views/remote.rs:1111
+#: src/views/remote.rs:1114
 #, rust-format
 msgid "Playing {}"
 msgstr ""
 
-#: src/views/remote.rs:1160
+#: src/views/remote.rs:1163
 msgid "Devices"
 msgstr ""
 
-#: src/views/remote.rs:1171
+#: src/views/remote.rs:1174
 msgid ""
 "The name other devices show for this one, to play on it or to control it."
 msgstr ""
 
-#: src/views/remote.rs:1191
+#: src/views/remote.rs:1194
 msgid "Could not rename the device"
 msgstr ""
 
-#: src/views/remote.rs:1210
+#: src/views/remote.rs:1213
 msgid "Could not load the devices"
 msgstr ""
 
-#: src/views/remote.rs:1217 src/views/photos.rs:1527
+#: src/views/remote.rs:1220 src/views/photos.rs:1641
 msgid "Name"
 msgstr ""
 
-#: src/views/remote.rs:1228
+#: src/views/remote.rs:1231
 msgid "On now"
 msgstr ""
 
-#: src/views/remote.rs:1230
+#: src/views/remote.rs:1233
 msgid "Not on"
 msgstr ""
 
-#: src/views/remote.rs:1234
+#: src/views/remote.rs:1237
 msgid "Forget this device"
 msgstr ""
 
-#: src/views/remote.rs:1249
+#: src/views/remote.rs:1252
 msgid "Could not forget the device"
 msgstr ""
 
-#: src/views/remote.rs:1262
+#: src/views/remote.rs:1265
 msgid "No other device has signed in to this server yet."
 msgstr ""
 
-#: src/views/remote.rs:1273
+#: src/views/remote.rs:1276
 msgid "Sharing"
 msgstr ""
 
-#: src/views/remote.rs:1281
+#: src/views/remote.rs:1284
 msgid "Who sees what I play"
 msgstr ""
 
-#: src/views/remote.rs:1285
+#: src/views/remote.rs:1288
 msgid "Nobody"
 msgstr ""
 
-#: src/views/remote.rs:1289
+#: src/views/remote.rs:1292
 msgid "Who may control what I play"
 msgstr ""
 
-#: src/views/remote.rs:1290
+#: src/views/remote.rs:1293
 msgid "Whoever may control it may also play along."
 msgstr ""
 
-#: src/views/remote.rs:1293
+#: src/views/remote.rs:1296
 msgid "Whoever sees it"
 msgstr ""
 
-#: src/views/remote.rs:1299
+#: src/views/remote.rs:1302
 msgid "What I play"
 msgstr ""
 
-#: src/views/remote.rs:1301
+#: src/views/remote.rs:1304
 msgid ""
 "Other people on this server can see what you play, and control it, as far as "
 "you let them."
 msgstr ""
 
-#: src/views/remote.rs:1307
+#: src/views/remote.rs:1310
 msgid "May see what I play"
 msgstr ""
 
-#: src/views/remote.rs:1311
+#: src/views/remote.rs:1314
 msgid "May control what I play"
 msgstr ""
 
-#: src/views/remote.rs:1331
+#: src/views/remote.rs:1334
 msgid "Could not save who may see and control"
 msgstr ""
 
-#: src/views/remote.rs:1363
+#: src/views/remote.rs:1366
 msgid "Could not load who may see and control"
 msgstr ""
 
-#: src/views/remote.rs:1410
+#: src/views/remote.rs:1413
 msgid "Nobody else has signed in to this server yet."
 msgstr ""
 
@@ -1607,7 +1607,8 @@ msgstr ""
 msgid "Movies"
 msgstr ""
 
-#: src/views/search_view.rs:21 src/views/server_prefs.rs:191
+#: src/views/search_view.rs:21 src/views/section_view.rs:43
+#: src/views/server_prefs.rs:191
 msgid "Shows"
 msgstr ""
 
@@ -1615,16 +1616,16 @@ msgstr ""
 msgid "Seasons"
 msgstr ""
 
-#: src/views/search_view.rs:23
+#: src/views/search_view.rs:23 src/views/section_view.rs:42
 msgid "Episodes"
 msgstr ""
 
-#: src/views/search_view.rs:24
+#: src/views/search_view.rs:24 src/views/section_view.rs:39
 msgid "Artists"
 msgstr ""
 
-#: src/views/search_view.rs:25 src/views/photos.rs:1120
-#: src/views/photos.rs:1576
+#: src/views/search_view.rs:25 src/views/section_view.rs:40
+#: src/views/photos.rs:1165 src/views/photos.rs:1690
 msgid "Albums"
 msgstr ""
 
@@ -1656,7 +1657,11 @@ msgstr "Évaluation utilisateur"
 msgid "Media height"
 msgstr "Hauteur des médias"
 
-#: src/views/section_view.rs:454 src/views/sidebar_box.rs:202
+#: src/views/section_view.rs:41
+msgid "Tracks"
+msgstr ""
+
+#: src/views/section_view.rs:545 src/views/sidebar_box.rs:202
 #: src/window/navigation.rs:447
 msgid "Playlists"
 msgstr "Listes de lecture"
@@ -1963,51 +1968,51 @@ msgstr ""
 msgid "Artwork"
 msgstr ""
 
-#: src/views/photos.rs:268
+#: src/views/photos.rs:313
 msgid "Delete These Photos for Good?"
 msgstr ""
 
-#: src/views/photos.rs:269
+#: src/views/photos.rs:314
 msgid "They cannot be brought back."
 msgstr ""
 
-#: src/views/photos.rs:566
+#: src/views/photos.rs:611
 msgid "Cancel the selection"
 msgstr ""
 
-#: src/views/photos.rs:569 src/views/photos.rs:1948
+#: src/views/photos.rs:614 src/views/photos.rs:2073
 msgid "Delete for Good…"
 msgstr ""
 
-#: src/views/photos.rs:570 src/views/photos.rs:1947
+#: src/views/photos.rs:615 src/views/photos.rs:2072
 msgid "Put Back"
 msgstr ""
 
-#: src/views/photos.rs:572 src/views/photos.rs:1967
+#: src/views/photos.rs:617 src/views/photos.rs:2092
 msgid "Move to Trash"
 msgstr ""
 
-#: src/views/photos.rs:574 src/views/photos.rs:1956
+#: src/views/photos.rs:619 src/views/photos.rs:2081
 msgid "Remove from This Album"
 msgstr ""
 
-#: src/views/photos.rs:576 src/views/photos.rs:1952
+#: src/views/photos.rs:621 src/views/photos.rs:2077
 msgid "Add to Album…"
 msgstr ""
 
-#: src/views/photos.rs:577 src/views/photos.rs:1773
+#: src/views/photos.rs:622 src/views/photos.rs:1884
 msgid "Favorite"
 msgstr ""
 
-#: src/views/photos.rs:586
+#: src/views/photos.rs:631
 msgid "The Trash Is Empty"
 msgstr ""
 
-#: src/views/photos.rs:588
+#: src/views/photos.rs:633
 msgid "No Photos"
 msgstr ""
 
-#: src/views/photos.rs:751
+#: src/views/photos.rs:796
 #, rust-format
 msgid "{} photo"
 msgid_plural "{} photos"
@@ -2015,120 +2020,120 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. / The albums of the user and the ones shared with them.
-#: src/views/photos.rs:819
+#: src/views/photos.rs:864
 msgid "No Albums"
 msgstr ""
 
-#: src/views/photos.rs:825
+#: src/views/photos.rs:870
 msgid "Could not load the albums"
 msgstr ""
 
-#: src/views/photos.rs:837
+#: src/views/photos.rs:882
 #, rust-format
 msgid "by {}"
 msgstr ""
 
-#: src/views/photos.rs:869
+#: src/views/photos.rs:914
 msgid "My Photos"
 msgstr ""
 
-#: src/views/photos.rs:873 src/views/photos.rs:1129 src/views/photos.rs:1178
+#: src/views/photos.rs:918 src/views/photos.rs:1174 src/views/photos.rs:1223
 msgid "Shared with Me"
 msgstr ""
 
-#: src/views/photos.rs:893
+#: src/views/photos.rs:938
 msgid "No Folders"
 msgstr ""
 
-#: src/views/photos.rs:910
+#: src/views/photos.rs:955
 msgid "Loose Files"
 msgstr ""
 
 #. / Where the photos were taken.
-#: src/views/photos.rs:950
+#: src/views/photos.rs:995
 #, fuzzy
 msgid "No Places"
 msgstr "Listes de lecture"
 
-#: src/views/photos.rs:1023
+#: src/views/photos.rs:1068
 msgid "New Album"
 msgstr ""
 
-#: src/views/photos.rs:1023
+#: src/views/photos.rs:1068
 msgid "C_reate"
 msgstr ""
 
-#: src/views/photos.rs:1032
+#: src/views/photos.rs:1077
 msgid "Could not create the album"
 msgstr ""
 
-#: src/views/photos.rs:1045
+#: src/views/photos.rs:1090
 msgid "Photos and videos"
 msgstr ""
 
-#: src/views/photos.rs:1051 src/views/photos.rs:1205 src/views/photos.rs:1344
+#: src/views/photos.rs:1096 src/views/photos.rs:1250 src/views/photos.rs:1389
 msgid "Add Photos"
 msgstr ""
 
-#: src/views/photos.rs:1067
+#: src/views/photos.rs:1112
 #, rust-format
 msgid "Sending photo {0} of {1}…"
 msgstr ""
 
-#: src/views/photos.rs:1094
+#: src/views/photos.rs:1139
 #, rust-format
 msgid "{} photo added"
 msgid_plural "{} photos added"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/photos.rs:1097
+#: src/views/photos.rs:1142
 #, rust-format
 msgid "{} was there already"
 msgid_plural "{} were there already"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/photos.rs:1103
+#: src/views/photos.rs:1148
 #, fuzzy, rust-format
 msgid "{} failed"
 msgid_plural "{} failed"
 msgstr[0] " échoué."
 msgstr[1] " échoué."
 
-#: src/views/photos.rs:1117
+#: src/views/photos.rs:1162
 msgid "Timeline"
 msgstr ""
 
-#: src/views/photos.rs:1121
+#: src/views/photos.rs:1166
 msgid "Folders"
 msgstr ""
 
-#: src/views/photos.rs:1123
+#: src/views/photos.rs:1168
 msgid "Places"
 msgstr ""
 
-#: src/views/photos.rs:1128 src/views/photos.rs:1167
+#: src/views/photos.rs:1173 src/views/photos.rs:1212
 msgid "Favorites"
 msgstr ""
 
-#: src/views/photos.rs:1130 src/views/photos.rs:1189
+#: src/views/photos.rs:1175 src/views/photos.rs:1234
 msgid "Trash"
 msgstr ""
 
-#: src/views/photos.rs:1133
+#: src/views/photos.rs:1178
 msgid "New Album…"
 msgstr ""
 
-#: src/views/photos.rs:1224
+#: src/views/photos.rs:1269
 msgid "Empty Trash"
 msgstr ""
 
-#: src/views/photos.rs:1233
+#: src/views/photos.rs:1278
 msgid "Empty the Trash?"
 msgstr ""
 
-#: src/views/photos.rs:1235
+#: src/views/photos.rs:1280
 #, rust-format
 msgid "The photos in it are gone for good. Left alone, a photo stays {} day."
 msgid_plural ""
@@ -2136,115 +2141,115 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/photos.rs:1239
+#: src/views/photos.rs:1284
 msgid "_Empty Trash"
 msgstr ""
 
-#: src/views/photos.rs:1247
+#: src/views/photos.rs:1292
 msgid "Could not empty the trash"
 msgstr ""
 
-#: src/views/photos.rs:1506 src/views/photos.rs:1943
+#: src/views/photos.rs:1620 src/views/photos.rs:2068
 msgid "Details"
 msgstr ""
 
-#: src/views/photos.rs:1528
+#: src/views/photos.rs:1642
 msgid "Taken"
 msgstr ""
 
-#: src/views/photos.rs:1537
+#: src/views/photos.rs:1651
 msgid "Size"
 msgstr ""
 
-#: src/views/photos.rs:1547
+#: src/views/photos.rs:1661
 msgid "Camera"
 msgstr ""
 
-#: src/views/photos.rs:1550
+#: src/views/photos.rs:1664
 msgid "Lens"
 msgstr ""
 
-#: src/views/photos.rs:1552
+#: src/views/photos.rs:1666
 msgid "Exposure"
 msgstr ""
 
-#: src/views/photos.rs:1561
+#: src/views/photos.rs:1675
 msgid "Place"
 msgstr ""
 
-#: src/views/photos.rs:1570
+#: src/views/photos.rs:1684
 msgid "Folder"
 msgstr ""
 
-#: src/views/photos.rs:1572
+#: src/views/photos.rs:1686
 msgid "Sent by"
 msgstr ""
 
-#: src/views/photos.rs:1613
+#: src/views/photos.rs:1727
 msgid "Add to Album"
 msgstr ""
 
-#: src/views/photos.rs:1714
+#: src/views/photos.rs:1828
 msgid "Save Photo"
 msgstr ""
 
-#: src/views/photos.rs:1728
+#: src/views/photos.rs:1842
 msgid "Photo saved"
 msgstr ""
 
-#: src/views/photos.rs:1729
+#: src/views/photos.rs:1843
 msgid "Could not save the photo"
 msgstr ""
 
-#: src/views/photos.rs:1865
+#: src/views/photos.rs:1987
 msgid "Could not move the photo to the trash"
 msgstr ""
 
-#: src/views/photos.rs:1866
+#: src/views/photos.rs:1988
 msgid "Moved to the trash"
 msgstr ""
 
-#: src/views/photos.rs:1876
+#: src/views/photos.rs:1998
 msgid "Could not put the photo back"
 msgstr ""
 
-#: src/views/photos.rs:1877
+#: src/views/photos.rs:1999
 msgid "Photo put back"
 msgstr ""
 
-#: src/views/photos.rs:1891
+#: src/views/photos.rs:2013
 msgid "Delete This Photo for Good?"
 msgstr ""
 
-#: src/views/photos.rs:1892
+#: src/views/photos.rs:2014
 msgid "It cannot be brought back."
 msgstr ""
 
-#: src/views/photos.rs:1898
+#: src/views/photos.rs:2020
 msgid "Could not delete the photo"
 msgstr ""
 
-#: src/views/photos.rs:1914
+#: src/views/photos.rs:2039
 msgid "Could not take the photo out of the album"
 msgstr ""
 
-#: src/views/photos.rs:1929
+#: src/views/photos.rs:2054
 msgid "Could not set the cover of the album"
 msgstr ""
 
-#: src/views/photos.rs:1930
+#: src/views/photos.rs:2055
 msgid "This is the cover of the album now"
 msgstr ""
 
-#: src/views/photos.rs:1961
+#: src/views/photos.rs:2086
 msgid "Use as Album Cover"
 msgstr ""
 
-#: src/views/photos.rs:1964
+#: src/views/photos.rs:2089
 msgid "Save a Copy…"
 msgstr ""
 
-#: src/views/photos.rs:1980
+#: src/views/photos.rs:2105
 msgid "Slideshow"
 msgstr ""
 

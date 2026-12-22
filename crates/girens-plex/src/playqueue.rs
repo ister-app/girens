@@ -70,13 +70,17 @@ impl PlexServer {
     pub async fn create_section_play_queue(
         &self,
         section: &LibrarySection,
+        of: Option<ItemKind>,
         sort: Option<&str>,
         shuffle: bool,
     ) -> Result<PlayQueue> {
+        let kind = of.and_then(ItemKind::search_type).map(|kind| format!("type={kind}"));
+        let sort = sort.map(|sort| format!("sort={sort}"));
+        let filter: Vec<String> = kind.into_iter().chain(sort).collect();
         let mut path = format!("/library/sections/{}/all", section.key);
-        if let Some(sort) = sort {
-            path.push_str("?sort=");
-            path.push_str(sort);
+        if !filter.is_empty() {
+            path.push('?');
+            path.push_str(&filter.join("&"));
         }
         let uri = self.item_uri(&path);
         let params = [

@@ -34,17 +34,18 @@ import nl.g4d.girens.core.Kind
 
 private val corner = RoundedCornerShape(8.dp)
 
-/** The cover of an item with its title under it. */
+/** The cover of an item, or with `still` the picture of an episode itself, with its title under it. */
 @Composable
-fun ItemCard(item: Item, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun ItemCard(item: Item, modifier: Modifier = Modifier, still: Boolean = false, onClick: () -> Unit) {
     Column(modifier.clip(corner).clickable(onClick = onClick)) {
         Box {
             Cover(
                 item,
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(item.coverRatio())
+                    .aspectRatio(if (still && item.kind == Kind.EPISODE) 16f / 9f else item.coverRatio())
                     .clip(corner),
+                still = still,
             )
             if (item.watched) {
                 Icon(

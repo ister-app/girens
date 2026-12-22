@@ -36,7 +36,7 @@ async fn browse_a_real_server() {
         ) {
             continue;
         }
-        server.section_sorts(section.key).await.unwrap();
+        server.section_sorts(section.key, None).await.unwrap();
         let page = server
             .section_items(section.key, 0, 50, Some("titleSort:asc"))
             .await

@@ -191,11 +191,23 @@ pub const ALBUMS: &str = document!(
 );
 
 pub const TRACKS: &str = document!(
-    "query Tracks($artist: ID, $page: Int, $size: Int) { \
-     tracks(artistId: $artist, page: $page, size: $size) { totalElements content { ...TrackF } } }",
+    "query Tracks($library: ID, $artist: ID, $page: Int, $size: Int, $sorting: SortingEnum, $order: SortingOrder) { \
+     tracks(libraryId: $library, artistId: $artist, page: $page, size: $size, sorting: $sorting, sortingOrder: $order) { \
+     totalElements content { ...TrackF } } }",
     track,
     image,
     metadata,
+    file_brief
+);
+
+pub const EPISODES: &str = document!(
+    "query Episodes($library: ID, $page: Int, $size: Int, $sorting: SortingEnum, $order: SortingOrder) { \
+     episodes(libraryId: $library, page: $page, size: $size, sorting: $sorting, sortingOrder: $order) { \
+     totalElements content { ...EpisodeF } } }",
+    episode,
+    image,
+    metadata,
+    status,
     file_brief
 );
 
@@ -984,6 +996,7 @@ pub const ALL: &[&str] = &[
     ARTISTS,
     ALBUMS,
     TRACKS,
+    EPISODES,
     MOVIE,
     SHOW,
     SHOW_EPISODES,
