@@ -14,7 +14,9 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import nl.g4d.girens.core.BridgeException
@@ -99,10 +101,15 @@ class BrowseService : MediaBrowserService() {
  * The shelves a car browses. An id says what a shelf holds or what a tap
  * plays:
  *
- * - `root`: the libraries with sound and the playlists;
- * - `section:<id>`: a library; one with music holds its newest albums, its
- *   artists and a shuffle of all of it;
- * - `newest:<id>`, `all:<id>`: the newest albums and everything of a library;
+ * - `root`: the libraries with sound and the playlists; a single library is
+ *   opened up at once;
+ * - `section:<id>`: a library, as its page in the app suggests it: where the
+ *   user can go on, what was played last, played most, rated highest and
+ *   added last, each a few covers under a line that opens all of them, and
+ *   then everything it holds;
+ * - `deck:<id>`, `newest:<id>`, `ranked:<id>|<recent, most or rated>`: all of
+ *   one of those rows;
+ * - `all:<id>`: everything of a library;
  * - `item:<id>`: an artist, an album, a book, a podcast or a playlist;
  * - `play:<id>`: plays an item (a track within its album);
  * - `list:<playlist>|<id>`: plays a playlist from one of its items on;
@@ -111,6 +118,18 @@ class BrowseService : MediaBrowserService() {
 object Shelf {
     /** A car shows no more than this of a shelf anyway, and a long answer does not fit in one message. */
     private const val MOST = 400u
+
+    /** How many covers a row of a library shows before the line that opens all of them. */
+    private const val FEW = 6u
+
+    /** How many a row holds when it is opened. */
+    private const val ROW = 60u
+
+    /** Shows one entry as a line (1) or as a cover beside the others (2), whatever its shelf does. */
+    private const val SHOWN_AS = "android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT"
+
+    /** How what an entry opens is shown. */
+    private const val OPENS_AS = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
 
     private fun Section.hasSound() = kind == Kind.ARTIST || id.startsWith("book-") || id.startsWith("podcast-")
 
@@ -130,19 +149,31 @@ object Shelf {
         return when (what) {
             BrowseService.ROOT -> {
                 val sections = bridge.sections().filter { it.hasSound() }
-                val playlists = shelf("playlists:", service.getString(R.string.playlists))
+                val playlists = line("playlists:", service.getString(R.string.playlists))
                 // A single library is opened up at once: fewer taps on the road.
                 val single = sections.singleOrNull()
-                if (single != null && single.isMusic()) inSection(service, single) + playlists
+                if (single != null) inSection(service, single) + playlists
                 else sections.map { shelf("section:${it.id}", it.title) } + playlists
             }
             "section" -> {
                 val section = bridge.sections().firstOrNull { it.id == id } ?: return emptyList()
-                if (section.isMusic()) inSection(service, section) else all(section.id)
+                inSection(service, section)
             }
+            "deck" -> bridge.sectionOnDeck(id).filter { it.hasSound() }.map { entry(it, null) }
             "newest" -> {
                 val section = bridge.sections().firstOrNull { it.id == id } ?: return emptyList()
-                bridge.sectionNewest(section.id, section.kind, 60u).filter { it.hasSound() }.map { entry(it, null) }
+                bridge.sectionNewest(section.id, section.kind, ROW).filter { it.hasSound() }.map { entry(it, null) }
+            }
+            "ranked" -> {
+                val (library, rank) = id.split('|', limit = 2).takeIf { it.size == 2 } ?: return emptyList()
+                val section = bridge.sections().firstOrNull { it.id == library } ?: return emptyList()
+                val discover = bridge.sectionDiscover(section.id, section.kind, ROW)
+                when (rank) {
+                    "recent" -> discover.recentlyPlayed
+                    "most" -> discover.mostPlayed
+                    "rated" -> discover.highestRated
+                    else -> emptyList()
+                }.filter { it.hasSound() }.map { entry(it, null) }
             }
             "all" -> all(id)
             "playlists" -> bridge.playlists().filter { it.hasSound() }.map { entry(it, null) }
@@ -158,13 +189,71 @@ object Shelf {
         }
     }
 
-    private fun inSection(service: BrowseService, section: Section): List<MediaItem> = listOf(
-        shelf("newest:${section.id}", service.getString(R.string.recently_added)),
-        shelf("all:${section.id}", service.getString(R.string.artists)),
-        MediaItem(
-            MediaDescription.Builder().setMediaId("shuffle:${section.id}").setTitle(service.getString(R.string.shuffle)).build(),
+    /**
+     * A library as its page in the app suggests it: a row for where the user
+     * can go on and for what was played last, played most, rated highest
+     * and added last, and under them everything it holds.
+     */
+    private suspend fun inSection(service: BrowseService, section: Section): List<MediaItem> = coroutineScope {
+        val bridge = Core.bridge
+        // A row the server does not answer for is left out; the others show.
+        fun row(ask: suspend () -> List<Item>) = async {
+            try {
+                ask().filter { it.hasSound() }
+            } catch (err: BridgeException) {
+                emptyList()
+            }
+        }
+        val deck = row { bridge.sectionOnDeck(section.id) }
+        val newest = row { bridge.sectionNewest(section.id, section.kind, FEW) }
+        val discover = async {
+            try {
+                bridge.sectionDiscover(section.id, section.kind, FEW)
+            } catch (err: BridgeException) {
+                null
+            }
+        }
+        val suggested = discover.await()
+        val rows = few("deck:${section.id}", service.getString(R.string.continue_watching), deck.await()) +
+            few("ranked:${section.id}|recent", service.getString(R.string.recently_played), suggested?.recentlyPlayed.orEmpty()) +
+            few("ranked:${section.id}|most", service.getString(R.string.most_played), suggested?.mostPlayed.orEmpty()) +
+            few("ranked:${section.id}|rated", service.getString(R.string.highest_rated), suggested?.highestRated.orEmpty()) +
+            few("newest:${section.id}", service.getString(R.string.recently_added), newest.await())
+        val everything = line(
+            "all:${section.id}",
+            service.getString(if (section.isMusic()) R.string.artists else R.string.all_of),
+        )
+        if (!section.isMusic()) return@coroutineScope rows + everything
+        rows + everything + MediaItem(
+            MediaDescription.Builder()
+                .setMediaId("shuffle:${section.id}")
+                .setTitle(service.getString(R.string.shuffle))
+                .setExtras(Bundle().apply { putInt(SHOWN_AS, 1) })
+                .build(),
             MediaItem.FLAG_PLAYABLE,
-        ),
+        )
+    }
+
+    /** A row of a library: a line that opens all of it, and its first few as covers. Nothing when it is empty. */
+    private fun few(id: String, title: String, items: List<Item>): List<MediaItem> {
+        val shown = items.filter { it.hasSound() }
+        if (shown.isEmpty()) return emptyList()
+        return listOf(line(id, title)) + shown.take(FEW.toInt()).map { entry(it, null, cover = true) }
+    }
+
+    /** A shelf as a line across the screen, between rows of covers; what it opens shows as covers. */
+    private fun line(id: String, title: String) = MediaItem(
+        MediaDescription.Builder()
+            .setMediaId(id)
+            .setTitle(title)
+            .setExtras(
+                Bundle().apply {
+                    putInt(SHOWN_AS, 1)
+                    putInt(OPENS_AS, 2)
+                },
+            )
+            .build(),
+        MediaItem.FLAG_BROWSABLE,
     )
 
     private suspend fun all(section: String): List<MediaItem> =
@@ -173,8 +262,11 @@ object Shelf {
     private fun shelf(id: String, title: String) =
         MediaItem(MediaDescription.Builder().setMediaId(id).setTitle(title).build(), MediaItem.FLAG_BROWSABLE)
 
-    /** An item as a car shows it; `playlist` is the playlist it was found in. */
-    fun entry(item: Item, playlist: Item?): MediaItem {
+    /**
+     * An item as a car shows it; `playlist` is the playlist it was found in.
+     * With `cover` it shows as a cover beside the others, also when it plays.
+     */
+    fun entry(item: Item, playlist: Item?, cover: Boolean = false): MediaItem {
         val plays = item.kind == Kind.TRACK
         val id = when {
             plays && playlist != null -> "list:${playlist.id}|${item.id}"
@@ -186,6 +278,7 @@ object Shelf {
             .setTitle(item.title)
             .setSubtitle(if (plays) item.grandparentTitle ?: item.parentTitle else item.parentTitle)
             .apply { item.cover?.let { setIconUri(Covers.address(item.id, it)) } }
+            .apply { if (cover) setExtras(Bundle().apply { putInt(SHOWN_AS, 2) }) }
             .build()
         return MediaItem(description, if (plays) MediaItem.FLAG_PLAYABLE else MediaItem.FLAG_BROWSABLE)
     }
