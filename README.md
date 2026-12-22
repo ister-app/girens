@@ -39,6 +39,10 @@ flatpak remote-add --if-not-exists flathub-beta https://flathub.org/beta-repo/fl
 flatpak install flathub-beta nl.g4d.Girens
 ```
 
+### Windows
+
+There is a version for Windows 10 and 11 with an interface of its own (WinUI 3) on the same core. It is not released yet; [windows/README.md](windows/README.md) tells how to build it.
+
 ## Password Storage
 
 Girens never stores a password. The tokens it gets after signing in are kept in the
@@ -46,7 +50,8 @@ Girens never stores a password. The tokens it gets after signing in are kept in 
 so you should have something providing 
 that service on your system. If you're using GNOME or KDE
 this should work for you out of the box with gnome-keyring or
-ksecretservice.
+ksecretservice. On Windows they are kept in a file that only your Windows
+account can read (DPAPI).
 
 ## How to build
 

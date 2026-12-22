@@ -1,0 +1,235 @@
+using Girens.Core;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Girens.Views;
+
+/// <summary>
+/// An item as a card: its picture so many pixels high, as wide as what it
+/// shows asks for, with its title under it.
+/// </summary>
+internal sealed class ItemTile : Button
+{
+    public ItemTile(Item item, double height, Action<Item> pressed, bool wide = false)
+    {
+        var still = wide && item.IsVideo() || wide && item.Kind is Kind.Show or Kind.Season && item.Art != null;
+        var ratio = still ? 16.0 / 9.0 : item.CoverRatio();
+        var width = Math.Round(height * ratio);
+
+        var cover = new Cover { Width = width, Height = height, CornerRadius = new CornerRadius(6) };
+        cover.Show(item, still: still, art: still && item.Still == null);
+        if (item.Watched)
+        {
+            cover.Children.Add(new Border
+            {
+                Width = 22,
+                Height = 22,
+                CornerRadius = new CornerRadius(11),
+                Margin = new Thickness(6),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Background = Ui.Brush("AccentFillColorDefaultBrush"),
+                Child = new FontIcon
+                {
+                    Glyph = Glyph.Check,
+                    FontSize = 12,
+                    Foreground = Ui.Brush("TextOnAccentFillColorPrimaryBrush"),
+                },
+            });
+        }
+        if (item.Progress() is { } progress)
+        {
+            cover.Children.Add(new ProgressBar
+            {
+                Value = progress * 100,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(6),
+            });
+        }
+
+        // As on a web page: over the picture a button that plays it and
+        // one for what else can be done, while the mouse is on the card.
+        var play = new Button
+        {
+            Content = Ui.Icon(Glyph.Play, 16),
+            Width = 40,
+            Height = 40,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(20),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(8, 8, 8, item.Progress() == null ? 8 : 16),
+            Style = Ui.Resource<Style>("AccentButtonStyle"),
+            Visibility = Visibility.Collapsed,
+            IsTabStop = false,
+        };
+        ToolTipService.SetToolTip(play, Texts.Get("play"));
+        play.Click += (_, _) => App.Model.Play(item);
+        var menu = ItemMenu.For(App.Model, item, this);
+        var more = new Button
+        {
+            Content = Ui.Icon(Glyph.More, 14),
+            Width = 30,
+            Height = 30,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(15),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = play.Margin,
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0x99, 0, 0, 0)),
+            Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White),
+            BorderThickness = new Thickness(0),
+            Visibility = Visibility.Collapsed,
+            IsTabStop = false,
+            Flyout = menu,
+        };
+        ToolTipService.SetToolTip(more, Texts.Get("more"));
+        if (item.Kind != Kind.Photo) cover.Children.Add(play);
+        cover.Children.Add(more);
+        var over = false;
+        var open = false;
+        void Buttons() => play.Visibility = more.Visibility = over || open ? Visibility.Visible : Visibility.Collapsed;
+        PointerEntered += (_, entered) =>
+        {
+            over = entered.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch;
+            Buttons();
+        };
+        PointerExited += (_, _) =>
+        {
+            over = false;
+            Buttons();
+        };
+        menu.Opened += (_, _) =>
+        {
+            open = true;
+            Buttons();
+        };
+        menu.Closed += (_, _) =>
+        {
+            open = false;
+            Buttons();
+        };
+
+        var (title, under) = item.CardLines();
+        var parts = item.CardParts();
+        Content = Ui.Column(2,
+            cover,
+            new Border { Height = 4 },
+            Ui.Links(parts.Title, App.Model.OpenItem),
+            Ui.Links(parts.Under, App.Model.OpenItem, "Caption", dim: true));
+        Width = width + 12;
+        Padding = new Thickness(6);
+        Background = Ui.Brush("SubtleFillColorTransparentBrush");
+        BorderThickness = new Thickness(0);
+        HorizontalContentAlignment = HorizontalAlignment.Left;
+        VerticalAlignment = VerticalAlignment.Top;
+        ToolTipService.SetToolTip(this, under == null ? title : $"{title}\n{under}");
+        ContextFlyout = ItemMenu.For(App.Model, item, this);
+        Click += (_, _) => pressed(item);
+    }
+}
+
+/// <summary>A row of cards that scrolls sideways, under a heading that leads on when it is given where to.</summary>
+internal sealed class ItemRow : StackPanel
+{
+    private readonly StackPanel cards = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
+
+    public ItemRow(string title, Action? onTitle = null)
+    {
+        Visibility = Visibility.Collapsed;
+        FrameworkElement heading = Ui.Text(title, "Subtitle");
+        if (onTitle != null)
+        {
+            var button = new HyperlinkButton
+            {
+                Content = Ui.Row(8, Ui.Text(title, "Subtitle"), Ui.Icon(Glyph.ChevronRight, 12)),
+                Padding = new Thickness(6, 4, 6, 4),
+                Margin = new Thickness(-6, 0, 0, 0),
+                Foreground = Ui.Brush("TextFillColorPrimaryBrush"),
+            };
+            button.Click += (_, _) => onTitle();
+            heading = button;
+        }
+        heading.Margin = new Thickness(heading.Margin.Left + 6, 20, 0, 6);
+        Children.Add(heading);
+        Children.Add(Ui.Sideways(cards));
+    }
+
+    /// <summary>Shows these items; a row without any is left out.</summary>
+    public void Show(IReadOnlyList<Item> items, double height, Action<Item> pressed, bool wide = false)
+    {
+        cards.Children.Clear();
+        foreach (var item in items) cards.Children.Add(new ItemTile(item, height, pressed, wide));
+        Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+}
+
+/// <summary>An item as a line of a list: an episode of a season, a track of an album.</summary>
+internal sealed class ItemLine : Button
+{
+    public ItemLine(AppModel model, Item item, bool numbered, Action pressed, Item? playlist = null)
+    {
+        FrameworkElement lead;
+        if (numbered)
+        {
+            var number = Ui.Text(item.Index?.ToString() ?? "", dim: true, wrap: false);
+            number.Width = 28;
+            number.TextAlignment = TextAlignment.Right;
+            lead = number;
+        }
+        else
+        {
+            var ratio = item.Kind == Kind.Episode ? 16.0 / 9.0 : item.CoverRatio();
+            var cover = new Cover { Height = 48, Width = Math.Round(48 * ratio), CornerRadius = new CornerRadius(4) };
+            cover.Show(item, still: true);
+            lead = cover;
+        }
+
+        var title = item.Kind == Kind.Episode && item.Index != null ? $"{item.Index}. {item.Title}" : item.Title;
+        var under = item.Kind switch
+        {
+            Kind.Episode => item.DurationMs is { } length ? Format.Minutes((long)length) : null,
+            Kind.Track => numbered ? null : item.Subtitle(),
+            _ => item.Subtitle(),
+        };
+        var lines = Ui.Column(0, Ui.Text(title, wrap: false));
+        if (item.Kind != Kind.Episode && under != null)
+        {
+            lines.Children.Add(Ui.Links(item.SubtitleParts(), model.OpenItem, "Caption", dim: true));
+        }
+        else if (under != null) lines.Children.Add(Ui.Text(under, "Caption", dim: true, wrap: false));
+        if (item.Progress() is { } progress)
+        {
+            lines.Children.Add(new ProgressBar { Value = progress * 100, Margin = new Thickness(0, 4, 0, 0), MaxWidth = 240, HorizontalAlignment = HorizontalAlignment.Left });
+        }
+
+        FrameworkElement trail = new Border();
+        if (item.Kind == Kind.Track && item.DurationMs is { } duration)
+        {
+            trail = Ui.Text(Format.Clock((long)duration), "Caption", dim: true);
+        }
+        else if (item.Watched)
+        {
+            trail = new FontIcon { Glyph = Glyph.Check, FontSize = 14, Foreground = Ui.Brush("AccentTextFillColorPrimaryBrush") };
+        }
+
+        var more = new Button
+        {
+            Content = Ui.Icon(Glyph.More, 14),
+            Background = Ui.Brush("SubtleFillColorTransparentBrush"),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(8),
+        };
+        ToolTipService.SetToolTip(more, Texts.Get("more"));
+        more.Flyout = ItemMenu.For(model, item, this, playlist);
+
+        Content = Ui.Across(1, 14, lead, lines, trail, more);
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        Padding = new Thickness(10, 6, 4, 6);
+        Background = Ui.Brush("SubtleFillColorTransparentBrush");
+        BorderThickness = new Thickness(0);
+        ContextFlyout = ItemMenu.For(model, item, this, playlist);
+        Click += (_, _) => pressed();
+    }
+}

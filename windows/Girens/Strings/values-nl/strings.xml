@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="starting">Bezig met starten…</string>
+    <string name="link_code_about">Of ga op een ander apparaat naar %1$s en typ deze code:</string>
+    <string name="mute">Geluid uit</string>
+    <string name="unmute">Geluid aan</string>
+    <string name="fullscreen">Volledig scherm</string>
+    <string name="leave_fullscreen">Volledig scherm verlaten</string>
+    <string name="video_version">Versie</string>
+    <string name="playback_options">Geluid, ondertiteling en snelheid</string>
+    <string name="appearance">Uiterlijk</string>
+    <string name="theme">Thema</string>
+    <string name="theme_auto">Zoals Windows is ingesteld</string>
+    <string name="theme_light">Licht</string>
+    <string name="theme_dark">Donker</string>
+    <string name="passthrough">Surroundgeluid doorgeven</string>
+    <string name="passthrough_about">Geeft Dolby- en DTS-geluid ongewijzigd door aan de uitvoer, zodat een receiver of soundbar het decodeert.</string>
+    <string name="servers_about">De servers waarbij op deze computer is aangemeld</string>
+    <string name="about_text">Een mediaspeler voor Plex- en Ister-servers.</string>
+    <string name="website">Website</string>
+    <string name="kept_here">Bewaard op deze computer</string>
+    <string name="nothing_kept_here">Er is nog niets bewaard. Kies ‘Offline bewaren’ in het menu van een film, een serie of een album.</string>
+    <string name="search_about">Typ wat je zoekt in het veld bovenaan.</string>
+    <string name="previous_page">Vorige pagina</string>
+    <string name="next_page">Volgende pagina</string>
+    <string name="choose_photos">Kies foto’s om toe te voegen</string>
+    <string name="previous_photo">Vorige foto</string>
+    <string name="next_photo">Volgende foto</string>
+    <string name="switch_profile">Ander profiel</string>
+    <string name="switch_profile_about">Verdergaan als een ander profiel van je Plex Home</string>
+    <string name="who_is_watching">Wie kijkt er?</string>
+    <string name="pin_of">Pincode van %1$s</string>
+    <string name="move_here_to">Verplaats wat hier speelt naar</string>
+    <string name="open_season">Seizoen openen</string>
+    <string name="previous_season">Vorig seizoen</string>
+    <string name="next_season">Volgend seizoen</string>
+</resources>

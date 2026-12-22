@@ -1,0 +1,358 @@
+using Girens.Core;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+
+namespace Girens.Views;
+
+/// <summary>While the app finds out where it stands.</summary>
+internal sealed class StartingView : Grid
+{
+    public StartingView()
+    {
+        Children.Add(new ProgressRing
+        {
+            IsActive = true,
+            Width = 40,
+            Height = 40,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+    }
+}
+
+/// <summary>
+/// Adding a server, a step at a time: first what kind it is, then the
+/// ways that kind has to sign in.
+/// </summary>
+internal sealed class SignInView : Grid
+{
+    private readonly AppModel model;
+    private readonly ProgressBar busy = new() { IsIndeterminate = true, VerticalAlignment = VerticalAlignment.Top };
+    private readonly List<Control> pausing = [];
+    private readonly IDisposable watching;
+
+    public SignInView(AppModel model)
+    {
+        this.model = model;
+        var column = Ui.Column(12);
+        column.Children.Add(Ui.Text(model.SignInStep switch
+        {
+            SignInStep.Plex => "Plex",
+            SignInStep.Ister => "Ister",
+            _ => Texts.Get("add_server_title"),
+        }, "Title"));
+        switch (model.SignInStep)
+        {
+            case SignInStep.Choose:
+                column.Children.Add(Ui.Text(Texts.Get("choose_kind"), dim: true));
+                column.Children.Add(KindCard("Plex", Texts.Get("kind_plex_about"), SignInStep.Plex));
+                column.Children.Add(KindCard("Ister", Texts.Get("kind_ister_about"), SignInStep.Ister));
+                break;
+            case SignInStep.Plex:
+                Plex(column);
+                break;
+            case SignInStep.Ister:
+                Ister(column);
+                break;
+        }
+        Children.Add(Ui.Centered(column, middle: false));
+        Children.Add(busy);
+        watching = model.Watch(() =>
+        {
+            busy.Visibility = model.Busy ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var control in pausing) control.IsEnabled = !model.Busy;
+        }, nameof(AppModel.Busy));
+        Unloaded += (_, _) => watching.Dispose();
+    }
+
+    /// <summary>One of the kinds of server to choose between: its name behind its first letter, and what it takes.</summary>
+    private Button KindCard(string name, string about, SignInStep step)
+    {
+        var lines = Ui.Column(2, Ui.Text(name, "Subtitle"), Ui.Text(about, "Caption", dim: true));
+        return Ui.CardButton(
+            Ui.Across(1, 16, Ui.Initial(name, 48), lines, Ui.Icon(Glyph.ChevronRight, 14)),
+            () => model.SignInStep = step);
+    }
+
+    private static TextBox Field(string label, string? about = null) => new()
+    {
+        Header = label,
+        PlaceholderText = about ?? "",
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+    };
+
+    /// <summary>Has Enter in any of the fields do what the button does.</summary>
+    private static void OnEnter(Action submit, params Control[] fields)
+    {
+        foreach (var field in fields)
+        {
+            field.KeyDown += (_, pressed) =>
+            {
+                if (pressed.Key != Windows.System.VirtualKey.Enter) return;
+                pressed.Handled = true;
+                submit();
+            };
+        }
+    }
+
+    private void Plex(StackPanel column)
+    {
+        // The usual way: open, and with the one button that stands out.
+        var browser = Ui.Button(Texts.Get("sign_in_title"), model.SignInPlex, accent: true);
+        browser.HorizontalAlignment = HorizontalAlignment.Stretch;
+        pausing.Add(browser);
+        column.Children.Add(Ui.Card(Ui.Column(12,
+            Ui.Column(2,
+                Ui.Text(Texts.Get("sign_in_plex_browser"), "BodyStrong"),
+                Ui.Text(Texts.Get("sign_in_plex_browser_about"), "Caption", dim: true)),
+            browser)));
+        column.Children.Add(Ui.Text(Texts.Get("sign_in_other_ways"), "BodyStrong", dim: true));
+
+        var name = Field(Texts.Get("username"));
+        // Not kept anywhere: a password belongs nowhere but here.
+        var password = new PasswordBox { Header = Texts.Get("password") };
+        var code = Field(Texts.Get("verification_code"), Texts.Get("verification_code_about"));
+        void WithPassword()
+        {
+            if (string.IsNullOrWhiteSpace(name.Text) || password.Password.Length == 0 || model.Busy) return;
+            model.SignInPlexPassword(name.Text, password.Password, code.Text);
+        }
+        var signIn = Ui.Button(Texts.Get("sign_in_title"), WithPassword);
+        OnEnter(WithPassword, name, password, code);
+        pausing.Add(signIn);
+        column.Children.Add(Folded(
+            Texts.Get("sign_in_password_title"), Texts.Get("sign_in_password_about"),
+            Ui.Column(8, name, password, code, signIn)));
+
+        var url = Field(Texts.Get("plex_server_url"), Texts.Get("plex_server_url_about"));
+        var token = new PasswordBox { Header = Texts.Get("token") };
+        void WithToken()
+        {
+            if (string.IsNullOrWhiteSpace(url.Text) || string.IsNullOrWhiteSpace(token.Password) || model.Busy) return;
+            model.ConnectPlexServer(url.Text, token.Password);
+        }
+        var connect = Ui.Button(Texts.Get("connect"), WithToken);
+        OnEnter(WithToken, url, token);
+        pausing.Add(connect);
+        column.Children.Add(Folded(
+            Texts.Get("sign_in_token_title"), Texts.Get("sign_in_token_about"),
+            Ui.Column(8, url, token, connect)));
+    }
+
+    /// <summary>A way to sign in that is used less: folded until it is asked for.</summary>
+    private static Expander Folded(string title, string about, UIElement content) => new()
+    {
+        Header = new StackPanel
+        {
+            Margin = new Thickness(0, 12, 0, 12),
+            Children = { Ui.Text(title, "BodyStrong"), Ui.Text(about, "Caption", dim: true) },
+        },
+        Content = content,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+    };
+
+    private void Ister(StackPanel column)
+    {
+        var address = Field(Texts.Get("sign_in_ister_address"));
+        var about = Ui.Text(Texts.Get("ister_address_about"), "Caption", dim: true);
+        void Submit()
+        {
+            if (!string.IsNullOrWhiteSpace(address.Text) && !model.Busy) model.SignInIster(address.Text);
+        }
+        var signIn = Ui.Button(Texts.Get("sign_in_ister"), Submit, accent: true);
+        signIn.HorizontalAlignment = HorizontalAlignment.Stretch;
+        signIn.IsEnabled = false;
+        // What answers at the address, looked up a moment after the typing stops.
+        var typed = 0;
+        address.TextChanged += async (_, _) =>
+        {
+            var mine = ++typed;
+            var text = address.Text;
+            signIn.IsEnabled = !string.IsNullOrWhiteSpace(text) && !model.Busy;
+            about.Text = Texts.Get(string.IsNullOrWhiteSpace(text) ? "ister_address_about" : "ister_opens_browser");
+            if (string.IsNullOrWhiteSpace(text)) return;
+            await Task.Delay(600);
+            if (mine != typed) return;
+            about.Text = Texts.Get("ister_looking");
+            var name = await model.FindIster(text);
+            if (mine != typed) return;
+            about.Text = name != null ? Texts.Get("ister_found", name) : Texts.Get("ister_not_found");
+        };
+        OnEnter(Submit, address);
+        column.Children.Add(address);
+        column.Children.Add(about);
+        column.Children.Add(signIn);
+        Loaded += (_, _) => address.Focus(FocusState.Programmatic);
+    }
+}
+
+/// <summary>While the user signs in in the browser.</summary>
+internal sealed class WaitingView : Grid
+{
+    public WaitingView(AppModel model, Stage.Waiting stage)
+    {
+        var column = Ui.Column(16);
+        column.HorizontalAlignment = HorizontalAlignment.Center;
+        column.Children.Add(new ProgressRing { IsActive = true, Width = 40, Height = 40 });
+        var waiting = Ui.Text(Texts.Get(stage.Plex ? "sign_in_plex_waiting" : "sign_in_ister_waiting"));
+        waiting.TextAlignment = TextAlignment.Center;
+        column.Children.Add(waiting);
+        // For a browser on another device: the code to type there.
+        if (stage.Login is { LinkCode: { } code, LinkPage: { } page })
+        {
+            var link = Ui.Text(Texts.Get("link_code_about", page), "Caption", dim: true);
+            link.TextAlignment = TextAlignment.Center;
+            var shown = Ui.Text(code, "Title");
+            shown.CharacterSpacing = 200;
+            shown.IsTextSelectionEnabled = true;
+            shown.HorizontalAlignment = HorizontalAlignment.Center;
+            column.Children.Add(Ui.Card(Ui.Column(8, link, shown)));
+        }
+        var again = Ui.Button(Texts.Get("open_browser_again"), () => MainWindow.OpenBrowser(stage.Login.Url));
+        again.HorizontalAlignment = HorizontalAlignment.Center;
+        column.Children.Add(again);
+        var cancel = Ui.Link(Texts.Get("cancel"), model.CancelSignIn);
+        cancel.HorizontalAlignment = HorizontalAlignment.Center;
+        column.Children.Add(cancel);
+        Children.Add(Ui.Centered(column));
+    }
+}
+
+/// <summary>The servers of an account, to choose the one to use.</summary>
+internal sealed class ChooseServerView : Grid
+{
+    public ChooseServerView(AppModel model, Stage.ChooseServer stage)
+    {
+        var column = Ui.Column(8);
+        column.Children.Add(Ui.Text(Texts.Get("choose_server"), "Title"));
+        var buttons = new List<Button>();
+        foreach (var server in stage.Choices)
+        {
+            var button = Ui.CardButton(
+                Ui.Across(1, 16, Ui.Icon(Glyph.Server, 20), Ui.Text(server.Name, "BodyStrong"), Ui.Icon(Glyph.ChevronRight, 14)),
+                () => model.Connect(server.Id));
+            buttons.Add(button);
+            column.Children.Add(button);
+        }
+        var busy = new ProgressBar { IsIndeterminate = true };
+        column.Children.Add(busy);
+        column.Children.Add(Ui.Link(Texts.Get("to_servers"), model.ToOverview));
+        Children.Add(Ui.Centered(column));
+        var watching = model.Watch(() =>
+        {
+            busy.Opacity = model.Busy ? 1 : 0;
+            foreach (var button in buttons) button.IsEnabled = !model.Busy;
+        }, nameof(AppModel.Busy));
+        Unloaded += (_, _) => watching.Dispose();
+    }
+}
+
+/// <summary>
+/// The servers that are signed in on this computer: whether each answers,
+/// and where one is opened, added or removed.
+/// </summary>
+internal sealed class ServersView : Grid
+{
+    private readonly AppModel model;
+    private readonly StackPanel list = Ui.Column(8);
+
+    public ServersView(AppModel model)
+    {
+        this.model = model;
+        var add = Ui.Button(Texts.Get("add_server").TrimEnd('…', '.'), model.AddServer, accent: true);
+        var column = Ui.Column(16,
+            Ui.Across(0, 16, Ui.Text(Texts.Get("servers"), "Title"), add),
+            list);
+        Children.Add(Ui.Centered(column, width: 640, middle: false));
+        var watching = model.Watch(Fill, nameof(AppModel.Accounts), nameof(AppModel.Reachable), nameof(AppModel.DownloadsVersion));
+        Unloaded += (_, _) => watching.Dispose();
+    }
+
+    private async void Fill()
+    {
+        list.Children.Clear();
+        if (model.Accounts.Count == 0)
+        {
+            list.Children.Add(Ui.Text(Texts.Get("no_servers_yet"), dim: true));
+            return;
+        }
+        // The one in use first and apart, so that it is plain which that is.
+        var used = model.Accounts.FirstOrDefault(account => account.Active);
+        var others = model.Accounts.Where(account => !account.Active).ToList();
+        if (used != null)
+        {
+            list.Children.Add(Ui.Text(Texts.Get("in_use"), "BodyStrong", dim: true));
+            list.Children.Add(ServerCard(used, model.ConnectedName));
+            if (others.Count > 0) list.Children.Add(Ui.Text(Texts.Get("other_servers"), "BodyStrong", dim: true));
+        }
+        foreach (var account in others) list.Children.Add(ServerCard(account, null));
+        // What is kept on this computer plays without a server.
+        var filled = list.Children.Count;
+        var copies = await AppModel.Or(async () => (await Hub.Bridge.OfflineItems()).Length > 0, false);
+        if (copies && list.Children.Count == filled)
+        {
+            list.Children.Insert(0, Ui.CardButton(
+                Ui.Across(1, 16, Ui.Icon(Glyph.Download, 20), Ui.Text(Texts.Get("available_offline")), Ui.Icon(Glyph.ChevronRight, 14)),
+                model.ToOffline));
+        }
+    }
+
+    /// <summary>
+    /// A server of the overview: what it is called, what kind it is and
+    /// whether it answers. The one in use has <paramref name="connected"/>,
+    /// the name of what it is connected to.
+    /// </summary>
+    private Grid ServerCard(Account account, string? connected)
+    {
+        var title = !string.IsNullOrWhiteSpace(connected) ? connected : account.ShownName();
+        var reachable = model.Reachable.TryGetValue(account.Id, out var answers) ? answers : (bool?)null;
+        var about = string.Join(" · ", new[]
+        {
+            account.KindName(),
+            account.Kind == AccountKind.Plex || title == account.ShownName() ? null : account.ShownName(),
+            reachable == false ? Texts.Get("unreachable") : null,
+        }.Where(part => part != null));
+        var picture = account.Active
+            ? Ui.Initial(title)
+            : new Border
+            {
+                Width = 44,
+                Height = 44,
+                CornerRadius = new CornerRadius(22),
+                Background = Ui.Brush("ControlAltFillColorTertiaryBrush"),
+                Child = Ui.Icon(account.Kind == AccountKind.Plex ? Glyph.Person : Glyph.Server, 18),
+            };
+        var state = reachable == null
+            ? new ProgressRing { IsActive = true, Width = 16, Height = 16 }
+            : (FrameworkElement)Ui.Icon(reachable == true ? Glyph.ChevronRight : Glyph.Offline, 14);
+        var open = Ui.CardButton(
+            Ui.Across(1, 16, picture, Ui.Column(2, Ui.Text(title, "BodyStrong", wrap: false), Ui.Text(about, "Caption", dim: true, wrap: false)), state),
+            () => model.OpenAccount(account));
+        if (account.Active) open.BorderBrush = Ui.Brush("AccentFillColorDefaultBrush");
+
+        var remove = new MenuFlyoutItem { Text = Texts.Get("remove"), Icon = Ui.Icon(Glyph.Delete) };
+        remove.Click += async (_, _) =>
+        {
+            var asked = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = Texts.Get("remove_server_title", account.ShownName()),
+                Content = Texts.Get("remove_server_text"),
+                PrimaryButtonText = Texts.Get("remove"),
+                CloseButtonText = Texts.Get("cancel"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await asked.ShowAsync() == ContentDialogResult.Primary) model.RemoveAccount(account);
+        };
+        var more = new Button
+        {
+            Content = Ui.Icon(Glyph.More),
+            Flyout = new MenuFlyout { Items = { remove } },
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+        ToolTipService.SetToolTip(more, Texts.Get("more"));
+        return Ui.Across(0, 8, open, more);
+    }
+}

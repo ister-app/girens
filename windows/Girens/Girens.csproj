@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>Girens</RootNamespace>
+    <AssemblyName>Girens</AssemblyName>
+    <Version>3.1.0</Version>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <!-- Without a package for now: started as any program, with the
+         Windows App SDK next to it. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\girens.ico</ApplicationIcon>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The generated bindings pass pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The texts the Android app has too are read from where it keeps
+         them; what only Windows says is in Strings. -->
+    <EmbeddedResource Include="..\..\android\app\src\main\res\values\strings.xml" LogicalName="texts.shared.en" />
+    <EmbeddedResource Include="..\..\android\app\src\main\res\values-nl\strings.xml" LogicalName="texts.shared.nl" />
+    <EmbeddedResource Include="Strings\values\strings.xml" LogicalName="texts.own.en" />
+    <EmbeddedResource Include="Strings\values-nl\strings.xml" LogicalName="texts.own.nl" />
+  </ItemGroup>
+
+  <!-- The core is built first, with the C# file to call it with;
+       `-p:SkipCore=true` leaves it as it is. -->
+  <Target Name="BuildCore" BeforeTargets="BeforeBuild" Condition="'$(SkipCore)' != 'true'">
+    <PropertyGroup>
+      <CoreProfile Condition="'$(Configuration)' == 'Debug'">-Debug</CoreProfile>
+    </PropertyGroup>
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\build-core.ps1&quot; $(CoreProfile)" />
+    <ItemGroup>
+      <!-- For the first build, when they were not there yet. -->
+      <Compile Include="Generated\*.cs" Exclude="@(Compile)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The core and mpv, next to the program. -->
+  <Target Name="CopyCore" AfterTargets="Build">
+    <ItemGroup>
+      <CoreLibrary Include="native\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(CoreLibrary)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- And next to the program that is handed out. -->
+  <Target Name="PublishCore" AfterTargets="Publish">
+    <ItemGroup>
+      <PublishedCoreLibrary Include="native\*.dll" />
+      <!-- Publishing an app without a package leaves its compiled XAML and its resources behind. -->
+      <PublishedCoreLibrary Include="$(OutDir)*.xbf;$(OutDir)$(AssemblyName).pri" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PublishedCoreLibrary)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

@@ -10,3 +10,9 @@ __pycache__
 /builddir*
 /.cargo-home
 /bindings/
+/windows/.core/
+/windows/Girens/native/
+/windows/Girens/Generated/
+/windows/**/bin/
+/windows/**/obj/
+/windows/dist/

@@ -1980,9 +1980,16 @@ fn request_log(mpv: &Mpv, level: &std::ffi::CStr) {
 fn create_mpv() -> Result<Mpv, libmpv2::Error> {
     let mut mpv = Mpv::with_initializer(|init| {
         // The interface draws the video itself, through the render API;
-        // on Android mpv does, on a surface the interface hands over later.
-        #[cfg(not(target_os = "android"))]
+        // on Android mpv does, on a surface the interface hands over later,
+        // and on Windows too, on a swap chain it makes for the interface.
+        #[cfg(not(any(target_os = "android", target_os = "windows")))]
         init.set_property("vo", "libmpv")?;
+        #[cfg(target_os = "windows")]
+        {
+            init.set_property("vo", "null")?;
+            init.set_property("gpu-context", "d3d11")?;
+            init.set_property("d3d11-output-mode", "composition")?;
+        }
         #[cfg(target_os = "android")]
         {
             init.set_property("vo", "null")?;

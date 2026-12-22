@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What only the Windows app says; the rest is in
+     android/app/src/main/res/values/strings.xml. -->
+<resources>
+    <string name="starting">Starting…</string>
+    <string name="link_code_about">Or go to %1$s on another device and type this code:</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Sound on</string>
+    <string name="fullscreen">Full screen</string>
+    <string name="leave_fullscreen">Leave full screen</string>
+    <string name="video_version">Version</string>
+    <string name="playback_options">Sound, subtitles and speed</string>
+    <string name="appearance">Appearance</string>
+    <string name="theme">Theme</string>
+    <string name="theme_auto">As Windows is set</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="passthrough">Pass surround sound through</string>
+    <string name="passthrough_about">Hands Dolby and DTS sound to the output as it is, for a receiver or soundbar to decode.</string>
+    <string name="servers_about">The servers that are signed in on this computer</string>
+    <string name="about_text">A media player for Plex and Ister servers.</string>
+    <string name="website">Website</string>
+    <string name="kept_here">Kept on this computer</string>
+    <string name="nothing_kept_here">Nothing is kept yet. Choose “Keep for offline” in the menu of a film, a series or an album.</string>
+    <string name="search_about">Type what you are looking for in the field at the top.</string>
+    <string name="previous_page">Previous page</string>
+    <string name="next_page">Next page</string>
+    <string name="choose_photos">Choose photos to add</string>
+    <string name="previous_photo">Previous photo</string>
+    <string name="next_photo">Next photo</string>
+    <string name="switch_profile">Switch profile</string>
+    <string name="switch_profile_about">Go on as another profile of the Plex Home</string>
+    <string name="who_is_watching">Who is watching?</string>
+    <string name="pin_of">PIN of %1$s</string>
+    <string name="move_here_to">Move what plays here to</string>
+    <string name="open_season">Open the season</string>
+    <string name="previous_season">Previous season</string>
+    <string name="next_season">Next season</string>
+</resources>

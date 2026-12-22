@@ -1,2 +1,5 @@
 [bindings.kotlin]
 package_name = "nl.g4d.girens.core"
+
+[bindings.csharp]
+namespace = "Girens.Core"

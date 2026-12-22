@@ -1,0 +1,174 @@
+#if DEBUG
+using Girens.Core;
+using Microsoft.UI.Xaml;
+
+namespace Girens;
+
+/// <summary>
+/// For trying the app without a hand on the mouse, in debug builds only.
+/// <c>GIRENS_DEBUG_DO</c> holds steps apart by <c>;</c>, each with
+/// <c>@seconds</c> after the start behind it:
+/// <c>add-ister localhost:8080@3;go library 1@12;open-first@15</c>.
+/// </summary>
+internal static class Debugging
+{
+    public static void Start(AppModel model)
+    {
+        if (Environment.GetEnvironmentVariable("GIRENS_DEBUG_DO") is not { } steps) return;
+        foreach (var step in steps.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var at = step.LastIndexOf('@');
+            var seconds = at >= 0 && double.TryParse(step[(at + 1)..], out var given) ? given : 5;
+            var what = (at >= 0 ? step[..at] : step).Split(' ', 2, StringSplitOptions.TrimEntries);
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                Log.Write($"debug: {string.Join(' ', what)}");
+                try
+                {
+                    Do(model, what[0], what.Length > 1 ? what[1] : "");
+                }
+                catch (Exception err)
+                {
+                    Log.Write($"debug: {what[0]} failed: {err}");
+                }
+            };
+            timer.Start();
+        }
+    }
+
+    private static async void Do(AppModel model, string step, string with)
+    {
+        switch (step)
+        {
+            case "add-ister":
+                model.SignInIster(with);
+                break;
+            case "add-plex":
+                model.SignInPlex();
+                break;
+            case "sign-in":
+                model.AddServer();
+                if (with.Length > 0) model.SignInStep = Enum.Parse<SignInStep>(with, ignoreCase: true);
+                break;
+            case "overview":
+                model.ToOverview();
+                break;
+            case "back":
+                model.Back();
+                break;
+            // `go home|search|playlists|downloads|settings|photos`, `go library <n>` (from 1).
+            case "go":
+                var parts = with.Split(' ');
+                model.Go(parts[0] switch
+                {
+                    "search" => new Place.Search(),
+                    "playlists" => new Place.Playlists(),
+                    "downloads" => new Place.Downloads(),
+                    "settings" => new Place.Settings(),
+                    "nowplaying" => new Place.NowPlaying(),
+                    "admin" => new Place.Admin(),
+                    "photos" => new Place.Photos(),
+                    "library" => new Place.Library(model.Sections[int.Parse(parts[1]) - 1]),
+                    "comics" => new Place.Comics(model.ComicLibraries[int.Parse(parts[1]) - 1]),
+                    _ => new Place.Home(),
+                });
+                break;
+            case "search":
+                model.Query = with;
+                model.Go(new Place.Search());
+                break;
+            // `open <id>`: the page of that item.
+            case "open":
+                model.Open(new Page.Details(await Hub.Bridge.Item(with)));
+                break;
+            // `open-newest 1 3`: the page of the third of the newest items of the first library.
+            case "open-newest":
+            case "play-newest":
+                var which = with.Split(' ');
+                var library = model.Sections[int.Parse(which[0]) - 1];
+                var newest = await Hub.Bridge.SectionNewest(library.Id, library.Kind, 20);
+                var found = newest[int.Parse(which[1]) - 1];
+                Log.Write($"debug: {found.Id} {found.Title}");
+                if (step == "open-newest") model.Open(new Page.Details(found)); else model.Play(found);
+                break;
+            case "play":
+                model.Play(await Hub.Bridge.Item(with));
+                break;
+            case "resume":
+                model.AnswerResume(new Start.Resume());
+                break;
+            case "restart":
+                model.AnswerResume(new Start.Beginning());
+                break;
+            case "fill":
+                model.ToggleFill();
+                break;
+            case "pause":
+                await Hub.Bridge.Pause();
+                break;
+            case "seek":
+                await Hub.Bridge.SeekTo(ulong.Parse(with) * 1000);
+                break;
+            case "stop":
+                model.Stop();
+                break;
+            case "player":
+                model.PlayerOpen = with != "close";
+                break;
+            // `size 1200x800`: the window so large.
+            case "read":
+                // `read <book id>`: opens a book in the reader.
+                if (await Hub.Bridge.BookInfo(with) is { } book) model.Read(book);
+                break;
+            case "read-comic":
+                // The first book of the first series of the first library of comics.
+                var shelf = (await Hub.Bridge.ComicLibraries())[0];
+                var first = (await Hub.Bridge.ComicSeries(shelf.Id, 0, 1)).Series[0];
+                var whole = await Hub.Bridge.ComicSeriesDetails(first.Id);
+                if (with == "series") model.Open(new Page.Series(whole)); else model.Read(whole.Books[0]);
+                break;
+            case "scroll":
+                // `scroll <pixels>`: scrolls the tallest thing that scrolls so far down.
+                var scrolls = new List<Microsoft.UI.Xaml.Controls.ScrollViewer>();
+                void Find(Microsoft.UI.Xaml.DependencyObject from)
+                {
+                    for (var at = 0; at < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(from); at++)
+                    {
+                        var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(from, at);
+                        if (child is Microsoft.UI.Xaml.Controls.ScrollViewer one && one.ScrollableHeight > 0) scrolls.Add(one);
+                        Find(child);
+                    }
+                }
+                Find(App.Window.Content);
+                scrolls.OrderByDescending(one => one.ActualHeight * one.ActualWidth).FirstOrDefault()?.ChangeView(null, double.Parse(with), null, true);
+                break;
+            case "view-photo":
+                // The newest photos of the server, in the viewer.
+                var recent = await Hub.Bridge.RecentPhotos(Views.Photos.Filter(), 20);
+                if (recent.Length > 0) model.Viewer = new PhotoViewer(recent, 0);
+                break;
+            case "size":
+                var size = with.Split('x');
+                App.Window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(20, 10, int.Parse(size[0]), int.Parse(size[1])));
+                break;
+            case "max":
+                (App.Window.AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter)?.Maximize();
+                break;
+            case "theme":
+                if (App.Window.Content is FrameworkElement root)
+                {
+                    root.RequestedTheme = with == "dark" ? ElementTheme.Dark : ElementTheme.Light;
+                }
+                break;
+            case "quit":
+                App.Window.Close();
+                break;
+            default:
+                Log.Write($"debug: cannot do {step}");
+                break;
+        }
+    }
+}
+#endif

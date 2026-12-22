@@ -1,0 +1,274 @@
+using System.Collections.ObjectModel;
+using Girens.Core;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Girens.Views;
+
+/// <summary>
+/// A library: what there is to discover in it, or all it holds by one of
+/// the kinds it can be browsed by, in an order to choose.
+/// </summary>
+internal sealed class LibraryView : Grid
+{
+    /// <summary>How many items a row of what there is to discover asks for.</summary>
+    private const uint Row = 16;
+
+    /// <summary>How many items of the library are asked for at a time.</summary>
+    private const int PageSize = 60;
+
+    private readonly AppModel model;
+    private readonly Section section;
+    private readonly SelectorBar tabs = new();
+    private readonly CommandBar commands = new() { DefaultLabelPosition = CommandBarDefaultLabelPosition.Right, Background = null };
+    private readonly AppBarButton sortButton = new() { Label = Texts.Get("sort"), Icon = new SymbolIcon(Symbol.Sort) };
+    private readonly ContentPresenter body = new()
+    {
+        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        VerticalContentAlignment = VerticalAlignment.Stretch,
+    };
+    private readonly ProgressBar asking = new() { IsIndeterminate = true, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
+    /// <summary>What shows: null for what there is to discover, else the kind browsed by.</summary>
+    private Kind? browsing;
+    private bool recalled;
+    private int shown;
+
+    public LibraryView(AppModel model, Section section)
+    {
+        this.model = model;
+        this.section = section;
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition());
+
+        var title = Ui.Text(section.Title, "Title", wrap: false);
+        title.Margin = new Thickness(36, 8, 0, 0);
+        tabs.Margin = new Thickness(28, 0, 0, 0);
+        var head = Ui.Across(1, 8, tabs, new Border(), commands);
+        var top = Ui.Column(4, title, head);
+        Children.Add(top);
+        SetRow(body, 1);
+        Children.Add(body);
+        SetRow(asking, 1);
+        Children.Add(asking);
+
+        // One row chooses what shows below it: what the library suggests,
+        // or the library itself by one of the kinds it can be browsed by.
+        tabs.Items.Add(new SelectorBarItem { Text = Texts.Get("discover"), Tag = null, IsSelected = true });
+        var kinds = section.Kinds.Length > 0 ? section.Kinds : [section.Kind];
+        foreach (var kind in kinds)
+        {
+            tabs.Items.Add(new SelectorBarItem
+            {
+                Text = section.Kinds.Length == 0 ? Texts.Get("all_of") : KindTitle(kind),
+                Tag = kind,
+            });
+        }
+        tabs.SelectionChanged += async (_, _) =>
+        {
+            browsing = tabs.SelectedItem?.Tag as Kind?;
+            if (browsing is { } kind)
+            {
+                if (model.BrowsedBy(section) != (kind == section.Kind ? null : kind)) model.BrowseBy(section, kind);
+                await model.RecallView(section);
+            }
+            Show();
+        };
+
+        var shuffle = new AppBarButton { Label = Texts.Get("shuffle"), Icon = Ui.Icon(Glyph.Shuffle) };
+        shuffle.Click += (_, _) => model.Shuffle(section);
+        var refresh = new AppBarButton { Label = Texts.Get("refresh"), Icon = new SymbolIcon(Symbol.Refresh) };
+        refresh.Click += (_, _) => model.RefreshLibrary();
+        ToolTipService.SetToolTip(shuffle, Texts.Get("shuffle_library"));
+        if (section.Id.StartsWith("podcast-"))
+        {
+            // Who runs the server may have it follow another podcast.
+            var add = new AppBarButton { Icon = new SymbolIcon(Symbol.Add), Label = Texts.Get("add_podcast"), Visibility = Visibility.Collapsed };
+            add.Click += (_, _) => PodcastDialog.Show(model, this);
+            commands.PrimaryCommands.Add(add);
+            ShowWhenAdmin(add);
+        }
+        commands.PrimaryCommands.Add(shuffle);
+        commands.PrimaryCommands.Add(sortButton);
+        commands.PrimaryCommands.Add(refresh);
+
+        IDisposable? watching = null;
+        Loaded += async (_, _) =>
+        {
+            if (!recalled)
+            {
+                recalled = true;
+                await model.RecallView(section);
+            }
+            watching ??= model.Watch(Show, nameof(AppModel.LibraryVersion), nameof(AppModel.HomeVersion));
+        };
+        Unloaded += (_, _) =>
+        {
+            watching?.Dispose();
+            watching = null;
+        };
+    }
+
+    /// <summary>What the items of this kind are called together.</summary>
+    private static string KindTitle(Kind kind) => Texts.Get(kind switch
+    {
+        Kind.Artist => "artists",
+        Kind.Album => "albums",
+        Kind.Track => "tracks",
+        Kind.Episode => "episodes",
+        Kind.Movie => "all_of",
+        _ => "shows",
+    });
+
+    /// <summary>The name of an order to sort by: ours for the ones every server has.</summary>
+    private static string SortTitle(Sort sort) => sort.Key switch
+    {
+        "titleSort" => Texts.Get("sort_title"),
+        "originallyAvailableAt" or "year" => Texts.Get("sort_year"),
+        "addedAt" => Texts.Get("sort_added"),
+        _ => sort.Title,
+    };
+
+    private void Open(Item item) => model.Open(new Page.Details(item));
+
+    private void Show()
+    {
+        var mine = ++shown;
+        sortButton.Visibility = browsing == null ? Visibility.Collapsed : Visibility.Visible;
+        if (browsing is { } kind)
+        {
+            Kind? of = kind == section.Kind ? null : kind;
+            FillSorts(of, mine);
+            body.Content = Browse(of, model.SortOf(section));
+        }
+        else
+        {
+            Discover(mine);
+        }
+    }
+
+    private async void FillSorts(Kind? of, int mine)
+    {
+        var sorts = await AppModel.Or(() => Hub.Bridge.SectionSorts(section.Id, of), []);
+        if (mine != shown) return;
+        sortButton.IsEnabled = sorts.Length > 0;
+        var menu = new MenuFlyout();
+        var current = model.SortOf(section);
+        foreach (var sort in sorts)
+        {
+            var chosen = current?.Split(':')[0] == sort.Key;
+            var descending = chosen ? current!.EndsWith(":desc") : sort.DescendingByDefault;
+            var entry = new MenuFlyoutItem { Text = SortTitle(sort) };
+            if (chosen) entry.Icon = Ui.Icon(descending ? "\uE74B" : "\uE74A");
+            // Choosing the order that is in use turns it around.
+            entry.Click += (_, _) =>
+            {
+                var down = chosen ? !descending : sort.DescendingByDefault;
+                model.Sort(section, $"{sort.Key}:{(down ? "desc" : "asc")}");
+                Show();
+            };
+            menu.Items.Add(entry);
+        }
+        sortButton.Flyout = menu;
+    }
+
+    /// <summary>
+    /// What a library suggests: where the user can go on, what was added last
+    /// and what the user played last, played most and rated highest.
+    /// </summary>
+    private async void Discover(int mine)
+    {
+        asking.Visibility = Visibility.Visible;
+        var bridge = Hub.Bridge;
+        var deck = AppModel.Or(() => bridge.SectionOnDeck(section.Id), []);
+        var newest = AppModel.Or(() => bridge.SectionNewest(section.Id, section.Kind, Row), []);
+        var own = await AppModel.Or(() => bridge.SectionDiscover(section.Id, section.Kind, Row), new Discover([], [], []));
+        var rows = new (string Title, Item[] Items)[]
+        {
+            (Texts.Get("continue_watching"), await deck),
+            (Texts.Get("recently_added"), await newest),
+            (Texts.Get("recently_played"), own.RecentlyPlayed),
+            (Texts.Get("most_played"), own.MostPlayed),
+            (Texts.Get("highest_rated"), own.HighestRated),
+        };
+        if (mine != shown) return;
+        asking.Visibility = Visibility.Collapsed;
+        if (rows.All(row => row.Items.Length == 0))
+        {
+            body.Content = Empty(Texts.Get("nothing_to_discover"));
+            return;
+        }
+        var column = new StackPanel { Padding = new Thickness(30, 0, 24, 24) };
+        foreach (var (title, items) in rows)
+        {
+            var row = new ItemRow(title);
+            row.Show(items, 170, Open);
+            column.Children.Add(row);
+        }
+        body.Content = new ScrollViewer { Content = column };
+    }
+
+    private static TextBlock Empty(string text)
+    {
+        var said = Ui.Text(text, dim: true);
+        said.HorizontalAlignment = HorizontalAlignment.Center;
+        said.VerticalAlignment = VerticalAlignment.Center;
+        return said;
+    }
+
+    /// <summary>
+    /// The library as a grid of covers, or as lines when it is browsed by
+    /// its tracks, fetched a page at a time as the end comes into view.
+    /// </summary>
+    private ScrollViewer Browse(Kind? of, string? sort)
+    {
+        var mine = shown;
+        var items = new ObservableCollection<Placed<Item>>();
+        // Tracks are told apart by their names: a line each.
+        var lines = of == Kind.Track;
+        var wide = section.Kind == Kind.Clip || of == Kind.Episode;
+        var square = !section.Id.StartsWith("book-") && (of ?? section.Kind) is Kind.Artist or Kind.Album or Kind.Track or Kind.Photo;
+        var height = wide ? 124.0 : square ? 160.0 : 220.0;
+        var width = Math.Round(height * (wide ? 16.0 / 9.0 : square ? 1.0 : 2.0 / 3.0));
+        var repeater = lines
+            ? Repeated.List<Item>((item, _) => new ItemLine(model, item, numbered: false, () => model.Play(item)))
+            : Repeated.Grid<Item>(width + 12, height + 56, (item, _) => new ItemTile(item, height, Open, wide: wide));
+        repeater.ItemsSource = items;
+        repeater.Margin = new Thickness(30, 8, 24, 24);
+
+        var total = -1;
+        var fetching = false;
+        async void More()
+        {
+            if (fetching || total >= 0 && items.Count >= total) return;
+            fetching = true;
+            asking.Visibility = Visibility.Visible;
+            try
+            {
+                var answer = await Hub.Bridge.SectionItems(section.Id, of, (uint)items.Count, PageSize, sort);
+                foreach (var item in answer.Items) items.Add(new Placed<Item>(item, items.Count));
+                // A page that is not full is the last, whatever the server counted.
+                total = answer.Items.Length < PageSize ? items.Count : Math.Max((int)answer.Total, items.Count);
+            }
+            catch (BridgeException err)
+            {
+                total = items.Count;
+                model.Say(err.Message);
+            }
+            fetching = false;
+            if (mine == shown) asking.Visibility = Visibility.Collapsed;
+            if (total == 0 && mine == shown) body.Content = Empty(Texts.Get("empty"));
+        }
+        // The next page when the last of this one comes near.
+        repeater.ElementPrepared += (_, prepared) =>
+        {
+            if (prepared.Index >= items.Count - PageSize / 2) More();
+        };
+        More();
+        return new ScrollViewer { Content = repeater };
+    }
+
+    private static async void ShowWhenAdmin(UIElement element)
+    {
+        if (await AppModel.Or(() => Hub.Bridge.IsAdmin(), false)) element.Visibility = Visibility.Visible;
+    }
+}
