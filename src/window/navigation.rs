@@ -187,6 +187,11 @@ impl PlexWindow {
         page.child().and_downcast::<adw::ToolbarView>()?.content()
     }
 
+    /// The page in view with its header bar.
+    pub fn page_root(&self) -> Option<gtk::Widget> {
+        self.imp()._nav.visible_page()?.child()
+    }
+
     /// Every page there is: the ones on top of each other now and the
     /// ones of the sidebar that were opened before.
     pub(super) fn all_pages(&self) -> Vec<Shown> {

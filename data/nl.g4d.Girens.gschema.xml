@@ -49,6 +49,11 @@
         <summary>When playing music and the track has a music clip, play that instead of the audio</summary>
         <description></description>
     </key>
+    <key type="i" name="reader-text-size">
+        <default>3</default>
+        <summary>How large the text of a book is, as a step from 0 to 8</summary>
+        <description></description>
+    </key>
     <key type="b" name="sleep-auto">
         <default>false</default>
         <summary>Start the sleep timer by itself at night</summary>

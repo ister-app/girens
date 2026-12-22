@@ -90,7 +90,14 @@ pub fn take_login_url(url: &str) -> bool {
 /// in the order they are in.
 fn with_class(widget: &gtk::Widget, class: &str, found: &mut Vec<gtk::Widget>) {
     use gtk::prelude::WidgetExt;
-    if widget.has_css_class(class) {
+    // `icon:<name>` stands for the button with that icon.
+    let matches = match class.strip_prefix("icon:") {
+        Some(icon) => widget
+            .downcast_ref::<gtk::Button>()
+            .is_some_and(|button| button.icon_name().as_deref() == Some(icon)),
+        None => widget.has_css_class(class),
+    };
+    if matches {
         found.push(widget.clone());
     }
     let mut child = widget.first_child();
@@ -132,7 +139,8 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
             glib::timeout_add_local_once(delay, move || {
                 if let Some(window) = window.upgrade() {
                     // `press <class> <n>` presses the n-th widget with
-                    // that style class on the page in view.
+                    // that style class on the page in view, its header
+                    // bar included; `icon:<name>` for a button by its icon.
                     // `sleep <seconds>` starts the sleep timer.
                     if action == "sleep" {
                         crate::views::sleep::set_seconds(key.parse().unwrap_or(5));
@@ -164,7 +172,7 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                     if action == "press" {
                         let index = parts_after.as_deref().and_then(|n| n.parse().ok()).unwrap_or(0);
                         let mut found = Vec::new();
-                        if let Some(content) = window.page_content() {
+                        if let Some(content) = window.page_root() {
                             with_class(&content, &key, &mut found);
                         }
                         match found.get(index) {

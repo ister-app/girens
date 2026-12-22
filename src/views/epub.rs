@@ -430,6 +430,9 @@ pub async fn reader(server: IsterServer, book: Book, file: File, tools: &gtk::Bo
         .hexpand(true)
         .vexpand(true)
         .build();
+    // The size the user read in last.
+    let settings = gtk::gio::Settings::new(crate::config::APP_ID);
+    ZOOM.set((settings.int("reader-text-size").max(0) as usize).min(ZOOMS.len() - 1));
     web.set_zoom_level(ZOOMS[ZOOM.get()]);
 
     // The colours follow those of the app.
@@ -531,6 +534,10 @@ pub async fn reader(server: IsterServer, book: Book, file: File, tools: &gtk::Bo
             move |_| {
                 let size = (ZOOM.get() as i64 + by).clamp(0, ZOOMS.len() as i64 - 1) as usize;
                 ZOOM.set(size);
+                let settings = gtk::gio::Settings::new(crate::config::APP_ID);
+                if let Err(err) = settings.set_int("reader-text-size", size as i32) {
+                    log::warn!("Could not keep the text size: {err}");
+                }
                 web.set_zoom_level(ZOOMS[size]);
                 smaller.set_sensitive(size > 0);
                 larger.set_sensitive(size + 1 < ZOOMS.len());
