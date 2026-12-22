@@ -109,6 +109,51 @@ fn active_mark() -> gtk::Image {
     image
 }
 
+/// A dot that tells whether the server of `account` answers now, or
+/// plex.tv for an account of that: green when it does, red when not.
+fn reachable_mark(account: &store::Account) -> gtk::Image {
+    let mark = gtk::Image::builder()
+        .icon_name("media-record-symbolic")
+        .pixel_size(12)
+        .valign(gtk::Align::Center)
+        .css_classes(["dim-label"])
+        .tooltip_text(gettext("Checking whether it can be reached…"))
+        .build();
+    let url = match &account.server {
+        // An address is kept as the user typed it.
+        Some(server) => girens_ister::auth::with_scheme(&server.url),
+        None => "https://plex.tv/api/v2/ping".to_owned(),
+    };
+    let shown = mark.downgrade();
+    glib::spawn_future_local(async move {
+        // Any answer counts, also one that refuses.
+        let answers = crate::runtime::run(async move {
+            let Ok(client) = girens_model::net::client_builder().build() else {
+                return false;
+            };
+            client
+                .get(url)
+                .timeout(std::time::Duration::from_secs(6))
+                .send()
+                .await
+                .is_ok()
+        })
+        .await;
+        let Some(mark) = shown.upgrade() else {
+            return;
+        };
+        mark.remove_css_class("dim-label");
+        if answers {
+            mark.add_css_class("success");
+            mark.set_tooltip_text(Some(&gettext("Reachable")));
+        } else {
+            mark.add_css_class("error");
+            mark.set_tooltip_text(Some(&gettext("Not reachable")));
+        }
+    });
+    mark
+}
+
 impl ProfileDialog {
     pub fn new() -> Self {
         glib::Object::new()
@@ -203,14 +248,23 @@ impl ProfileDialog {
                 AccountKind::Ister => gettext("Ister account"),
             };
             let row = adw::ActionRow::new();
+            // Where the account is of, when it is of one server.
+            let place = crate::util::detail_line([
+                Some(kind.clone()),
+                account.server.as_ref().map(|server| server.url.clone()),
+            ]);
             if account.name.is_empty() {
                 // Its name is not known until plex.tv has been asked once.
                 row.set_title(&kind);
+                if let Some(server) = &account.server {
+                    row.set_subtitle(&glib::markup_escape_text(&server.url));
+                }
             } else {
                 row.set_title(&glib::markup_escape_text(&account.name));
-                row.set_subtitle(&kind);
+                row.set_subtitle(&glib::markup_escape_text(&place));
             }
             row.add_prefix(&avatar(&account.name, account.thumb.as_deref()));
+            row.add_suffix(&reachable_mark(account));
             if active == Some(account.id.as_str()) {
                 row.add_suffix(&active_mark());
             } else {
