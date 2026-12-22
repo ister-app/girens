@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.3\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 23:10+0100\n"
+"POT-Creation-Date: 2026-12-22 23:52+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -20,7 +20,7 @@ msgstr ""
 msgid "Girens"
 msgstr ""
 
-#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:817
+#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:820
 msgid "Play the movies, shows and music of your Plex or Ister server"
 msgstr ""
 
@@ -60,21 +60,20 @@ msgstr ""
 #: data/ui/album_header.blp:96 data/ui/cover_box.blp:99
 #: data/ui/media_box_music.blp:105 data/ui/media_box_video_bottom.blp:142
 #: data/ui/section_view.blp:26 data/ui/show_view.blp:171
-#: src/views/album_view.rs:187 src/views/cover_box.rs:381
-#: src/views/now_playing.rs:196 src/views/remote.rs:390 src/views/remote.rs:638
+#: src/views/album_view.rs:187 src/views/cover_box.rs:392
+#: src/views/now_playing.rs:316 src/views/remote.rs:429 src/views/remote.rs:677
 #: src/views/show_view.rs:523
 msgid "Play"
 msgstr ""
 
-#. The buttons.
 #: data/ui/album_header.blp:107 data/ui/music_popover_menu.blp:58
 #: data/ui/section_view.blp:33 data/ui/show_view.blp:191
-#: src/views/cover_box.rs:383 src/views/now_playing.rs:188
+#: src/views/cover_box.rs:394 src/views/now_playing.rs:307
 #: src/views/player_view.rs:554
 msgid "Shuffle"
 msgstr ""
 
-#: data/ui/album_header.blp:118 data/ui/album_item.blp:59
+#: data/ui/album_header.blp:118 data/ui/album_item.blp:83
 #: data/ui/cover_box.blp:82 data/ui/show_view.blp:197 data/ui/show_view.blp:227
 #: src/views/search_view.rs:31 src/views/show_view.rs:543
 #: data/ui/show_view_item.blp:102 src/views/photos.rs:1182
@@ -82,11 +81,11 @@ msgstr ""
 msgid "More"
 msgstr ""
 
-#: data/ui/album_item.blp:69
+#: data/ui/album_item.blp:93
 msgid "Play music clip"
 msgstr ""
 
-#: data/ui/cover_box.blp:71 src/views/show_view.rs:503
+#: data/ui/cover_box.blp:71 src/messages.rs:316 src/views/show_view.rs:503
 #: src/views/show_view.rs:608 data/ui/show_view_item.blp:43
 msgid "Played"
 msgstr ""
@@ -96,14 +95,14 @@ msgid "Available offline"
 msgstr ""
 
 #: data/ui/list.blp:32 data/ui/media_box_music.blp:93
-#: data/ui/media_box_video_bottom.blp:120 src/views/now_playing.rs:189
-#: src/views/remote.rs:389 src/views/show_view.rs:676 src/views/photos.rs:1873
+#: data/ui/media_box_video_bottom.blp:120 src/views/now_playing.rs:308
+#: src/views/remote.rs:428 src/views/show_view.rs:676 src/views/photos.rs:1873
 msgid "Previous"
 msgstr ""
 
 #: data/ui/list.blp:47 data/ui/media_box_music.blp:119
-#: data/ui/media_box_video_bottom.blp:169 src/views/now_playing.rs:200
-#: src/views/remote.rs:394 src/views/show_view.rs:680 src/views/photos.rs:1874
+#: data/ui/media_box_video_bottom.blp:169 src/views/now_playing.rs:321
+#: src/views/remote.rs:433 src/views/show_view.rs:680 src/views/photos.rs:1874
 msgid "Next"
 msgstr ""
 
@@ -116,12 +115,12 @@ msgid "Copy the link"
 msgstr ""
 
 #: data/ui/loading_view.blp:74 data/ui/login_view.blp:10
-#: src/views/downloads_view.rs:155 src/window/connection.rs:735
-#: src/window/connection.rs:819
+#: src/views/downloads_view.rs:155 src/window/connection.rs:746
+#: src/window/connection.rs:830 src/views/smart_playlist.rs:378
 msgid "Cancel"
 msgstr ""
 
-#: data/ui/loading_view.blp:79 src/window/connection.rs:820
+#: data/ui/loading_view.blp:79 src/window/connection.rs:831
 msgid "Sign out"
 msgstr ""
 
@@ -200,35 +199,35 @@ msgstr ""
 msgid "Opens your browser to sign in"
 msgstr ""
 
-#: data/ui/main_window.blp:40
+#: data/ui/main_window.blp:49
 msgid "Account"
 msgstr ""
 
-#: data/ui/main_window.blp:48
+#: data/ui/main_window.blp:57
 msgid "Main menu"
 msgstr ""
 
-#: data/ui/main_window.blp:56 src/window/navigation.rs:362
-#: src/window/navigation.rs:678 src/window/navigation.rs:698
+#: data/ui/main_window.blp:65 src/window/navigation.rs:362
+#: src/window/navigation.rs:689 src/window/navigation.rs:709
 msgid "Search"
 msgstr ""
 
-#: data/ui/main_window.blp:81 data/ui/sync_dialog.blp:32
+#: data/ui/main_window.blp:90 data/ui/sync_dialog.blp:32
 #: data/ui/sync_dialog.blp:33 data/ui/sync_settings.blp:46
-#: data/ui/sync_settings.blp:47 src/views/cover_box.rs:467
+#: data/ui/sync_settings.blp:47 src/views/cover_box.rs:478
 msgid "Sync"
 msgstr ""
 
-#: data/ui/main_window.blp:89 src/views/sidebar_box.rs:208
-#: src/views/sidebar_box.rs:258 src/window/navigation.rs:458
+#: data/ui/main_window.blp:98 src/views/sidebar_box.rs:208
+#: src/views/sidebar_box.rs:258 src/window/navigation.rs:469
 msgid "Downloads"
 msgstr ""
 
-#: data/ui/main_window.blp:108 src/window/connection.rs:431
+#: data/ui/main_window.blp:117 src/window/connection.rs:431
 msgid "Try again"
 msgstr ""
 
-#: data/ui/main_window.blp:159 src/views/now_playing.rs:236
+#: data/ui/main_window.blp:159 src/views/now_playing.rs:342
 #: src/views/sleep.rs:204 src/views/sleep.rs:319
 msgid "Sleep Timer"
 msgstr ""
@@ -246,12 +245,13 @@ msgid "About Girens"
 msgstr ""
 
 #: data/ui/media_box_music.blp:176 data/ui/media_box_video_bottom.blp:99
-#: src/views/media_box.rs:541 src/views/now_playing.rs:225
+#: src/views/media_box.rs:546 src/views/now_playing.rs:303
+#: src/views/now_playing.rs:365
 msgid "Volume"
 msgstr ""
 
 #: data/ui/media_box_music.blp:193 data/ui/media_box_video_bottom.blp:210
-#: src/views/remote.rs:439
+#: src/views/now_playing.rs:344 src/views/remote.rs:478
 msgid "Play queue"
 msgstr ""
 
@@ -263,11 +263,11 @@ msgstr ""
 msgid "Mute"
 msgstr ""
 
-#: data/ui/media_box_video_bottom.blp:131
+#: data/ui/media_box_video_bottom.blp:131 src/views/now_playing.rs:309
 msgid "Skip backward"
 msgstr ""
 
-#: data/ui/media_box_video_bottom.blp:158
+#: data/ui/media_box_video_bottom.blp:158 src/views/now_playing.rs:320
 msgid "Skip forward"
 msgstr ""
 
@@ -288,12 +288,12 @@ msgid "Fill window"
 msgstr ""
 
 #: data/ui/media_box_video_top.blp:79 data/ui/music_popover_menu.blp:75
-#: src/views/now_playing.rs:237 src/views/remote.rs:187 src/views/remote.rs:395
+#: src/views/now_playing.rs:343 src/views/remote.rs:187 src/views/remote.rs:434
 msgid "Stop"
 msgstr ""
 
-#: data/ui/music_popover_menu.blp:67 src/views/now_playing.rs:201
-#: src/views/player_view.rs:555 src/views/remote.rs:396
+#: data/ui/music_popover_menu.blp:67 src/views/now_playing.rs:322
+#: src/views/player_view.rs:555 src/views/remote.rs:435
 msgid "Repeat"
 msgstr ""
 
@@ -308,8 +308,8 @@ msgid ""
 "may solve this."
 msgstr ""
 
-#: data/ui/player_view.blp:148 src/views/cover_box.rs:388
-#: src/window/playback.rs:190
+#: data/ui/player_view.blp:148 src/views/cover_box.rs:399
+#: src/window/playback.rs:188
 msgid "Start from the beginning"
 msgstr ""
 
@@ -321,7 +321,10 @@ msgstr ""
 msgid "Play now"
 msgstr ""
 
+#. / What a rule can look at in a library that holds `kind`, by the name
+#. / the server knows it by.
 #: data/ui/player_view.blp:258 src/views/section_view.rs:25
+#: src/views/smart_playlist.rs:29
 msgid "Title"
 msgstr ""
 
@@ -329,7 +332,7 @@ msgstr ""
 msgid "Release date"
 msgstr ""
 
-#: data/ui/player_view.blp:268
+#: data/ui/player_view.blp:268 src/views/smart_playlist.rs:34
 msgid "Genre"
 msgstr ""
 
@@ -353,17 +356,17 @@ msgstr ""
 msgid "Subtitle "
 msgstr ""
 
-#: data/ui/player_view.blp:301 src/views/now_playing.rs:234
+#: data/ui/player_view.blp:301 src/views/now_playing.rs:340
 #: src/views/player_view.rs:519
 msgid "Speed"
 msgstr ""
 
-#: data/ui/player_view.blp:313 src/views/player_view.rs:1161
-#: src/views/discover_view.rs:161
+#: data/ui/player_view.blp:313 src/messages.rs:303
+#: src/views/player_view.rs:1161 src/views/discover_view.rs:161
 msgid "Continue watching"
 msgstr ""
 
-#: data/ui/profile_dialog.blp:9 src/window/connection.rs:617
+#: data/ui/profile_dialog.blp:9 src/window/connection.rs:628
 msgid "Who is watching?"
 msgstr ""
 
@@ -391,7 +394,7 @@ msgstr ""
 msgid "Try a different search"
 msgstr ""
 
-#: data/ui/section_view.blp:74
+#: data/ui/section_view.blp:82 src/views/smart_playlist.rs:366
 msgid "Order"
 msgstr ""
 
@@ -888,6 +891,50 @@ msgid_plural "{} items are on this device now"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/messages.rs:286 src/views/remote.rs:452
+msgid "Continue here"
+msgstr ""
+
+#: src/messages.rs:290 src/views/remote.rs:451
+msgid "Play along"
+msgstr ""
+
+#: src/messages.rs:294
+#, rust-format
+msgid "Last on {}"
+msgstr ""
+
+#: src/messages.rs:301
+msgid "Continue listening"
+msgstr ""
+
+#: src/messages.rs:308 src/views/show_view.rs:505
+#, rust-format
+msgid "{} left"
+msgstr ""
+
+#: src/messages.rs:312
+msgid "Not on the server yet"
+msgstr ""
+
+#: src/messages.rs:320
+msgid "Begun"
+msgstr ""
+
+#: src/messages.rs:324
+msgid "The server is fetching the episode; it can be played in a moment"
+msgstr ""
+
+#: src/messages.rs:328
+msgid "Could not have the server fetch the episode"
+msgstr ""
+
+#. / The name of a server that is someone else's, in a list of servers.
+#: src/messages.rs:333
+#, rust-format
+msgid "{} (shared)"
+msgstr ""
+
 #: src/notify.rs:32
 msgid "Retry"
 msgstr ""
@@ -905,11 +952,11 @@ msgstr ""
 msgid "Plays next"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:685 src/views/remote.rs:926
+#: crates/girens-core/src/player/mod.rs:685 src/views/remote.rs:965
 msgid "Added to the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:689 src/views/remote.rs:928
+#: crates/girens-core/src/player/mod.rs:689 src/views/remote.rs:967
 msgid "Could not add to the play queue"
 msgstr ""
 
@@ -1027,7 +1074,7 @@ msgid "Chapter {}"
 msgstr ""
 
 #: crates/girens-core/src/session.rs:737 src/views/remote.rs:85
-#: src/views/remote.rs:985 src/views/remote.rs:1092 src/views/remote.rs:1381
+#: src/views/remote.rs:1024 src/views/remote.rs:1131 src/views/remote.rs:1438
 msgid "Unknown"
 msgstr ""
 
@@ -1053,47 +1100,47 @@ msgstr ""
 msgid "Specials"
 msgstr ""
 
-#: src/views/album_item.rs:210 src/views/cover_box.rs:394
+#: src/views/album_item.rs:239 src/views/cover_box.rs:405
 msgid "Play next"
 msgstr ""
 
-#: src/views/album_item.rs:211 src/views/cover_box.rs:397
+#: src/views/album_item.rs:240 src/views/cover_box.rs:408
 msgid "Add to play queue"
 msgstr ""
 
-#: src/views/album_item.rs:216 src/views/cover_box.rs:458
+#: src/views/album_item.rs:245 src/views/cover_box.rs:469
 msgid "Add to playlist…"
 msgstr ""
 
-#: src/views/album_item.rs:222 src/views/cover_box.rs:499
+#: src/views/album_item.rs:251 src/views/cover_box.rs:510
 msgid "Play on another device…"
 msgstr ""
 
-#: src/views/album_item.rs:229 src/views/cover_box.rs:414
+#: src/views/album_item.rs:258 src/views/cover_box.rs:425
 msgid "Go to album view"
 msgstr ""
 
-#: src/views/album_item.rs:242 src/views/cover_box.rs:480
+#: src/views/album_item.rs:271 src/views/cover_box.rs:491
 msgid "Play history…"
 msgstr ""
 
-#: src/views/album_item.rs:251
+#: src/views/album_item.rs:280
 msgid "Move up"
 msgstr ""
 
-#: src/views/album_item.rs:252
+#: src/views/album_item.rs:281
 msgid "Move down"
 msgstr ""
 
-#: src/views/album_item.rs:253
+#: src/views/album_item.rs:282
 msgid "Remove from playlist"
 msgstr ""
 
-#: src/views/album_item.rs:260 src/views/cover_box.rs:443
+#: src/views/album_item.rs:289 src/views/cover_box.rs:454
 msgid "Mark as Played"
 msgstr ""
 
-#: src/views/album_item.rs:262 src/views/cover_box.rs:451
+#: src/views/album_item.rs:291 src/views/cover_box.rs:462
 msgid "Mark as Unplayed"
 msgstr ""
 
@@ -1114,7 +1161,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. / `40 items`, for a playlist: it may hold videos as well as music.
-#: src/views/album_view.rs:63 src/views/cover_box.rs:263
+#: src/views/album_view.rs:63 src/views/cover_box.rs:270
 #: src/views/section_view.rs:57
 #, rust-format
 msgid "{} item"
@@ -1132,12 +1179,12 @@ msgstr ""
 msgid "{0} h {1} min"
 msgstr ""
 
-#: src/views/album_view.rs:188 src/views/remote.rs:636
+#: src/views/album_view.rs:188 src/views/remote.rs:675
 msgid "Pause"
 msgstr ""
 
 #: src/views/album_view.rs:189 src/views/player_view.rs:1016
-#: src/window/playback.rs:191
+#: src/window/playback.rs:189
 msgid "Resume"
 msgstr ""
 
@@ -1146,7 +1193,7 @@ msgstr ""
 msgid "Disc {}"
 msgstr ""
 
-#: src/views/album_view.rs:346 src/views/section_view.rs:53
+#: src/views/album_view.rs:348 src/views/section_view.rs:53
 #: src/views/show_view.rs:463
 #, rust-format
 msgid "{} episode"
@@ -1154,74 +1201,83 @@ msgid_plural "{} episodes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/album_view.rs:348
+#: src/views/album_view.rs:350
 #, rust-format
 msgid "{} chapter"
 msgid_plural "{} chapters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/album_view.rs:415
+#: src/views/album_view.rs:417
+msgid "Nothing fits the rules of this playlist now"
+msgstr ""
+
+#: src/views/album_view.rs:419
 msgid "This playlist is empty"
 msgstr ""
 
-#: src/views/album_view.rs:433 src/views/photos.rs:1301
+#. One that fills itself says so.
+#: src/views/album_view.rs:423
+msgid "Dynamic"
+msgstr ""
+
+#: src/views/album_view.rs:440 src/views/photos.rs:1301
 msgid "Rename…"
 msgstr ""
 
-#: src/views/album_view.rs:434 src/views/photos.rs:1302
+#: src/views/album_view.rs:443 src/views/photos.rs:1302
 msgid "Delete…"
 msgstr ""
 
-#: src/views/album_view.rs:614 src/views/show_view.rs:174
+#: src/views/album_view.rs:625 src/views/show_view.rs:174
 msgid "More like this"
 msgstr ""
 
-#: src/views/album_view.rs:783
+#: src/views/album_view.rs:794
 msgid "Rename Playlist"
 msgstr ""
 
-#: src/views/album_view.rs:788 src/views/album_view.rs:821
+#: src/views/album_view.rs:799 src/views/album_view.rs:832
 #: src/views/playlist_dialog.rs:163 src/views/photos.rs:316
 #: src/views/photos.rs:1044 src/views/photos.rs:1059 src/views/podcasts.rs:275
 msgid "_Cancel"
 msgstr ""
 
-#: src/views/album_view.rs:788
+#: src/views/album_view.rs:799
 msgid "_Rename"
 msgstr ""
 
-#: src/views/album_view.rs:812
+#: src/views/album_view.rs:823
 #, rust-format
 msgid "Delete “{}”?"
 msgstr ""
 
-#: src/views/album_view.rs:816
+#: src/views/album_view.rs:827
 msgid ""
 "The playlist is removed from the server. What is on it stays in the library."
 msgstr ""
 
-#: src/views/album_view.rs:821 src/views/photos.rs:317 src/views/photos.rs:2015
+#: src/views/album_view.rs:832 src/views/photos.rs:317 src/views/photos.rs:2015
 msgid "_Delete"
 msgstr ""
 
-#: src/views/cover_box.rs:409 src/views/cover_box.rs:417
+#: src/views/cover_box.rs:420 src/views/cover_box.rs:428
 msgid "Go to artist view"
 msgstr ""
 
-#: src/views/cover_box.rs:421 src/views/cover_box.rs:427
+#: src/views/cover_box.rs:432 src/views/cover_box.rs:438
 msgid "Go to episode"
 msgstr ""
 
-#: src/views/cover_box.rs:423 src/views/cover_box.rs:431
+#: src/views/cover_box.rs:434 src/views/cover_box.rs:442
 msgid "Go to show view"
 msgstr ""
 
-#: src/views/cover_box.rs:474
+#: src/views/cover_box.rs:485
 msgid "Unfollow…"
 msgstr ""
 
-#: src/views/cover_box.rs:483
+#: src/views/cover_box.rs:494
 msgid "Choose artwork…"
 msgstr ""
 
@@ -1273,7 +1329,7 @@ msgstr ""
 msgid "Looking up the server…"
 msgstr ""
 
-#: src/views/media_box.rs:539
+#: src/views/media_box.rs:544
 msgid "The receiver sets the volume while the sound is passed through"
 msgstr ""
 
@@ -1289,7 +1345,12 @@ msgstr[1] ""
 msgid "Could not rate the track"
 msgstr ""
 
-#: src/views/now_playing.rs:253
+#. At the top: the way back, what plays and whose it is.
+#: src/views/now_playing.rs:225 src/views/queue_end.rs:51
+msgid "Close"
+msgstr ""
+
+#: src/views/now_playing.rs:394
 msgid "Up next"
 msgstr ""
 
@@ -1364,8 +1425,8 @@ msgstr ""
 msgid "Could not add to the playlist"
 msgstr ""
 
-#: src/views/playlist_dialog.rs:151 src/views/remote.rs:1220
-#: src/views/photos.rs:1641
+#: src/views/playlist_dialog.rs:151 src/views/remote.rs:1268
+#: src/views/photos.rs:1641 src/views/smart_playlist.rs:323
 msgid "Name"
 msgstr ""
 
@@ -1377,7 +1438,7 @@ msgstr ""
 msgid "C_reate"
 msgstr ""
 
-#: src/views/playlist_dialog.rs:192
+#: src/views/playlist_dialog.rs:192 src/views/smart_playlist.rs:289
 msgid "Could not make the playlist"
 msgstr ""
 
@@ -1439,7 +1500,7 @@ msgstr ""
 msgid "General"
 msgstr ""
 
-#: src/views/remote.rs:63 src/views/remote.rs:1172
+#: src/views/remote.rs:63 src/views/remote.rs:1220
 msgid "This device"
 msgstr ""
 
@@ -1459,11 +1520,11 @@ msgstr ""
 msgid "Paused"
 msgstr ""
 
-#: src/views/remote.rs:119 src/views/remote.rs:215 src/views/remote.rs:1178
+#: src/views/remote.rs:119 src/views/remote.rs:215 src/views/remote.rs:1226
 msgid "Other devices"
 msgstr ""
 
-#: src/views/remote.rs:183 src/views/remote.rs:951
+#: src/views/remote.rs:183 src/views/remote.rs:990
 msgid "Playing along"
 msgstr ""
 
@@ -1483,179 +1544,171 @@ msgstr ""
 msgid "Who plays along and who may control"
 msgstr ""
 
-#: src/views/remote.rs:412
-msgid "Play along"
-msgstr ""
-
-#: src/views/remote.rs:413
-msgid "Continue here"
-msgstr ""
-
-#: src/views/remote.rs:452 src/views/remote.rs:1026
+#: src/views/remote.rs:491 src/views/remote.rs:1065
 msgid "Remote control"
 msgstr ""
 
-#: src/views/remote.rs:772
+#: src/views/remote.rs:811
 msgid "Remove from the play queue"
 msgstr ""
 
-#: src/views/remote.rs:819
+#: src/views/remote.rs:858
 msgid "Could not change the play queue"
 msgstr ""
 
-#: src/views/remote.rs:852
+#: src/views/remote.rs:891
 msgid "No other device is on"
 msgstr ""
 
-#: src/views/remote.rs:868
+#: src/views/remote.rs:907
 msgid "Play on another device"
 msgstr ""
 
-#: src/views/remote.rs:874
+#: src/views/remote.rs:913
 msgid "Play on"
 msgstr ""
 
-#: src/views/remote.rs:896
+#: src/views/remote.rs:935
 msgid "Add to the play queue of"
 msgstr ""
 
-#: src/views/remote.rs:975
+#: src/views/remote.rs:1014
 msgid "Nobody plays along with this"
 msgstr ""
 
-#: src/views/remote.rs:992
+#: src/views/remote.rs:1031
 msgid "Send away"
 msgstr ""
 
-#: src/views/remote.rs:1008
+#: src/views/remote.rs:1047
 msgid "Could not send the device away"
 msgstr ""
 
-#: src/views/remote.rs:1027
+#: src/views/remote.rs:1066
 msgid "Who may control this session, until it ends."
 msgstr ""
 
-#: src/views/remote.rs:1030
+#: src/views/remote.rs:1069
 msgid "May control"
 msgstr ""
 
-#: src/views/remote.rs:1032
+#: src/views/remote.rs:1071
 msgid "As set in the preferences"
 msgstr ""
 
-#: src/views/remote.rs:1033 src/views/remote.rs:1295
+#: src/views/remote.rs:1072 src/views/remote.rs:1352
 msgid "Only me"
 msgstr ""
 
-#: src/views/remote.rs:1034 src/views/remote.rs:1286 src/views/remote.rs:1297
+#: src/views/remote.rs:1073 src/views/remote.rs:1343 src/views/remote.rs:1354
 msgid "Everyone"
 msgstr ""
 
-#: src/views/remote.rs:1035 src/views/remote.rs:1287 src/views/remote.rs:1298
+#: src/views/remote.rs:1074 src/views/remote.rs:1344 src/views/remote.rs:1355
 msgid "People I choose"
 msgstr ""
 
-#: src/views/remote.rs:1041 src/views/server_prefs.rs:259
+#: src/views/remote.rs:1080 src/views/server_prefs.rs:259
 msgid "People"
 msgstr ""
 
-#: src/views/remote.rs:1064
+#: src/views/remote.rs:1103
 msgid "Could not set who may control"
 msgstr ""
 
-#: src/views/remote.rs:1114
+#: src/views/remote.rs:1153
 #, rust-format
 msgid "Playing {}"
 msgstr ""
 
-#: src/views/remote.rs:1163
+#: src/views/remote.rs:1211
 msgid "Devices"
 msgstr ""
 
-#: src/views/remote.rs:1174
+#: src/views/remote.rs:1222
 msgid ""
 "The name other devices show for this one, to play on it or to control it."
 msgstr ""
 
-#: src/views/remote.rs:1194
+#: src/views/remote.rs:1242
 msgid "Could not rename the device"
 msgstr ""
 
-#: src/views/remote.rs:1213
+#: src/views/remote.rs:1261
 msgid "Could not load the devices"
 msgstr ""
 
-#: src/views/remote.rs:1231
+#: src/views/remote.rs:1280
 msgid "On now"
 msgstr ""
 
-#: src/views/remote.rs:1233
+#: src/views/remote.rs:1284
 msgid "Not on"
 msgstr ""
 
-#: src/views/remote.rs:1237
+#: src/views/remote.rs:1294
 msgid "Forget this device"
 msgstr ""
 
-#: src/views/remote.rs:1252
+#: src/views/remote.rs:1309
 msgid "Could not forget the device"
 msgstr ""
 
-#: src/views/remote.rs:1265
+#: src/views/remote.rs:1322
 msgid "No other device has signed in to this server yet."
 msgstr ""
 
-#: src/views/remote.rs:1276
+#: src/views/remote.rs:1333
 msgid "Sharing"
 msgstr ""
 
-#: src/views/remote.rs:1284
+#: src/views/remote.rs:1341
 msgid "Who sees what I play"
 msgstr ""
 
-#: src/views/remote.rs:1288
+#: src/views/remote.rs:1345
 msgid "Nobody"
 msgstr ""
 
-#: src/views/remote.rs:1292
+#: src/views/remote.rs:1349
 msgid "Who may control what I play"
 msgstr ""
 
-#: src/views/remote.rs:1293
+#: src/views/remote.rs:1350
 msgid "Whoever may control it may also play along."
 msgstr ""
 
-#: src/views/remote.rs:1296
+#: src/views/remote.rs:1353
 msgid "Whoever sees it"
 msgstr ""
 
-#: src/views/remote.rs:1302
+#: src/views/remote.rs:1359
 msgid "What I play"
 msgstr ""
 
-#: src/views/remote.rs:1304
+#: src/views/remote.rs:1361
 msgid ""
 "Other people on this server can see what you play, and control it, as far as "
 "you let them."
 msgstr ""
 
-#: src/views/remote.rs:1310
+#: src/views/remote.rs:1367
 msgid "May see what I play"
 msgstr ""
 
-#: src/views/remote.rs:1314
+#: src/views/remote.rs:1371
 msgid "May control what I play"
 msgstr ""
 
-#: src/views/remote.rs:1334
+#: src/views/remote.rs:1391
 msgid "Could not save who may see and control"
 msgstr ""
 
-#: src/views/remote.rs:1366
+#: src/views/remote.rs:1423
 msgid "Could not load who may see and control"
 msgstr ""
 
-#: src/views/remote.rs:1413
+#: src/views/remote.rs:1470
 msgid "Nobody else has signed in to this server yet."
 msgstr ""
 
@@ -1663,27 +1716,39 @@ msgstr ""
 msgid "In use"
 msgstr ""
 
-#: src/views/profile_dialog.rs:164
+#: src/views/profile_dialog.rs:120
+msgid "Checking whether it can be reached…"
+msgstr ""
+
+#: src/views/profile_dialog.rs:148
+msgid "Reachable"
+msgstr ""
+
+#: src/views/profile_dialog.rs:151
+msgid "Not reachable"
+msgstr ""
+
+#: src/views/profile_dialog.rs:209
 msgid "Managed profile"
 msgstr ""
 
-#: src/views/profile_dialog.rs:169
+#: src/views/profile_dialog.rs:214
 msgid "Protected with a PIN"
 msgstr ""
 
-#: src/views/profile_dialog.rs:201
+#: src/views/profile_dialog.rs:246
 msgid "Plex account"
 msgstr ""
 
-#: src/views/profile_dialog.rs:202 src/views/server_prefs.rs:204
+#: src/views/profile_dialog.rs:247 src/views/server_prefs.rs:204
 msgid "Server"
 msgstr ""
 
-#: src/views/profile_dialog.rs:203
+#: src/views/profile_dialog.rs:248
 msgid "Ister account"
 msgstr ""
 
-#: src/views/profile_dialog.rs:227
+#: src/views/profile_dialog.rs:281
 #, rust-format
 msgid "Sign out {}"
 msgstr ""
@@ -1710,7 +1775,7 @@ msgid "Tracks"
 msgstr ""
 
 #: src/views/search_view.rs:28 src/views/section_view.rs:682
-#: src/views/sidebar_box.rs:202 src/window/navigation.rs:441
+#: src/views/sidebar_box.rs:202 src/window/navigation.rs:452
 msgid "Playlists"
 msgstr ""
 
@@ -1782,11 +1847,6 @@ msgid_plural "{} seasons"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/show_view.rs:505
-#, rust-format
-msgid "{} left"
-msgstr ""
-
 #: src/views/show_view.rs:510
 #, rust-format
 msgid "{0} of {1} played"
@@ -1805,12 +1865,12 @@ msgstr ""
 msgid "Home"
 msgstr ""
 
-#: src/views/sidebar_box.rs:195 src/window/navigation.rs:557
+#: src/views/sidebar_box.rs:195 src/window/navigation.rs:568
 #: src/views/server_prefs.rs:196
 msgid "Photos"
 msgstr ""
 
-#: src/views/sidebar_box.rs:216
+#: src/views/sidebar_box.rs:216 src/views/smart_playlist.rs:325
 msgid "Library"
 msgstr ""
 
@@ -1846,7 +1906,7 @@ msgid "Signing in to plex.tv…"
 msgstr ""
 
 #: src/window/connection.rs:311 src/window/connection.rs:359
-#: src/window/connection.rs:888
+#: src/window/connection.rs:899
 #, rust-format
 msgid "Connecting to {} failed."
 msgstr ""
@@ -1876,75 +1936,75 @@ msgstr ""
 msgid "Could not load the libraries"
 msgstr ""
 
-#: src/window/connection.rs:716
+#: src/window/connection.rs:727
 msgid "That PIN is not correct. Try again."
 msgstr ""
 
-#: src/window/connection.rs:718
+#: src/window/connection.rs:729
 msgid "Enter the PIN of this profile."
 msgstr ""
 
-#: src/window/connection.rs:730
+#: src/window/connection.rs:741
 msgid "PIN"
 msgstr ""
 
-#: src/window/connection.rs:736
+#: src/window/connection.rs:747
 msgid "Continue"
 msgstr ""
 
-#: src/window/connection.rs:767
+#: src/window/connection.rs:778
 msgid "Could not switch to this profile"
 msgstr ""
 
-#: src/window/connection.rs:814
+#: src/window/connection.rs:825
 #, rust-format
 msgid "Sign out {}?"
 msgstr ""
 
-#: src/window/connection.rs:816
+#: src/window/connection.rs:827
 msgid ""
 "The downloads and preferences of this account are removed from this device."
 msgstr ""
 
-#: src/window/connection.rs:925
+#: src/window/connection.rs:936
 msgid ""
 "The username or password is not right. An account with two-factor "
 "authentication also needs its verification code."
 msgstr ""
 
-#: src/window/connection.rs:928
+#: src/window/connection.rs:939
 msgid "The username, password or verification code is not right."
 msgstr ""
 
-#: src/window/connection.rs:931
+#: src/window/connection.rs:942
 #, rust-format
 msgid "Could not reach plex.tv: {}"
 msgstr ""
 
-#: src/window/connection.rs:934
+#: src/window/connection.rs:945
 msgid "The server does not accept this token."
 msgstr ""
 
-#: src/window/connection.rs:937 src/window/connection.rs:940
+#: src/window/connection.rs:948 src/window/connection.rs:951
 #, rust-format
 msgid "Could not connect to {}."
 msgstr ""
 
-#: src/window/connection.rs:945
+#: src/window/connection.rs:956
 #, rust-format
 msgid "No Ister server was found at {}."
 msgstr ""
 
-#: src/window/mod.rs:349
+#: src/window/mod.rs:352
 msgid "This item is on a server that is not in use"
 msgstr ""
 
 #. Translators put their names here.
-#: src/window/mod.rs:822
+#: src/window/mod.rs:825
 msgid "translator-credits"
 msgstr ""
 
-#: src/window/mod.rs:825
+#: src/window/mod.rs:828
 msgid "Help with translating"
 msgstr ""
 
@@ -1952,7 +2012,7 @@ msgstr ""
 #. / browser, with a way to get to that page again and to give up. With
 #. / a `code`, that can be typed at plex.tv/link on another device
 #. / instead.
-#: src/window/mod.rs:858
+#: src/window/mod.rs:861
 msgid "Waiting for you to sign in in the browser…"
 msgstr ""
 
@@ -1960,32 +2020,36 @@ msgstr ""
 msgid "Toggle Sidebar"
 msgstr ""
 
-#: src/window/navigation.rs:450
+#: src/window/navigation.rs:447 src/views/smart_playlist.rs:393
+msgid "New Dynamic Playlist"
+msgstr ""
+
+#: src/window/navigation.rs:461
 msgid "Remove All Downloads"
 msgstr ""
 
-#: src/window/navigation.rs:480 src/views/podcasts.rs:82
+#: src/window/navigation.rs:491 src/views/podcasts.rs:82
 #: src/views/podcasts.rs:115
 msgid "Follow a Podcast"
 msgstr ""
 
-#: src/window/navigation.rs:551
+#: src/window/navigation.rs:562
 msgid "Photo"
 msgstr ""
 
-#: src/window/navigation.rs:654
+#: src/window/navigation.rs:665
 msgid "Everywhere"
 msgstr ""
 
-#: src/window/navigation.rs:708
+#: src/window/navigation.rs:719
 msgid "Where to search"
 msgstr ""
 
-#: src/window/playback.rs:106
+#: src/window/playback.rs:104
 msgid "This is not available without a connection to the server"
 msgstr ""
 
-#: src/window/playback.rs:187
+#: src/window/playback.rs:185
 msgid "Do you want to resume watching or start from the beginning?"
 msgstr ""
 
@@ -2400,10 +2464,6 @@ msgstr ""
 msgid "The queue ended"
 msgstr ""
 
-#: src/views/queue_end.rs:51
-msgid "Close"
-msgstr ""
-
 #: src/views/queue_end.rs:146
 msgid "Episodes not heard yet"
 msgstr ""
@@ -2597,7 +2657,7 @@ msgstr ""
 msgid "For when searching does not find what is there."
 msgstr ""
 
-#: src/views/server_prefs.rs:502
+#: src/views/server_prefs.rs:519
 msgid "Look again"
 msgstr ""
 
@@ -2696,4 +2756,140 @@ msgstr ""
 
 #: src/views/sleep.rs:340
 msgid "Then pause after"
+msgstr ""
+
+#: src/views/smart_playlist.rs:31
+msgid "Artist"
+msgstr ""
+
+#: src/views/smart_playlist.rs:32
+msgid "Album"
+msgstr ""
+
+#: src/views/smart_playlist.rs:35
+msgid "Year"
+msgstr ""
+
+#: src/views/smart_playlist.rs:36
+msgid "My rating (1 to 10)"
+msgstr ""
+
+#: src/views/smart_playlist.rs:38
+msgid "Times played"
+msgstr ""
+
+#: src/views/smart_playlist.rs:39
+msgid "Last played"
+msgstr ""
+
+#: src/views/smart_playlist.rs:41
+msgid "Watched"
+msgstr ""
+
+#: src/views/smart_playlist.rs:43
+msgid "Added"
+msgstr ""
+
+#: src/views/smart_playlist.rs:52
+msgid "contains"
+msgstr ""
+
+#: src/views/smart_playlist.rs:53
+msgid "does not contain"
+msgstr ""
+
+#: src/views/smart_playlist.rs:54 src/views/smart_playlist.rs:58
+msgid "is"
+msgstr ""
+
+#: src/views/smart_playlist.rs:55
+msgid "is not"
+msgstr ""
+
+#: src/views/smart_playlist.rs:59
+msgid "is more than"
+msgstr ""
+
+#: src/views/smart_playlist.rs:60
+msgid "is less than"
+msgstr ""
+
+#: src/views/smart_playlist.rs:63
+msgid "in the last days"
+msgstr ""
+
+#: src/views/smart_playlist.rs:64
+msgid "after (year-month-day)"
+msgstr ""
+
+#: src/views/smart_playlist.rs:65
+msgid "before (year-month-day)"
+msgstr ""
+
+#: src/views/smart_playlist.rs:68
+msgid "yes"
+msgstr ""
+
+#: src/views/smart_playlist.rs:69
+msgid "no"
+msgstr ""
+
+#: src/views/smart_playlist.rs:77
+msgid "By name"
+msgstr ""
+
+#: src/views/smart_playlist.rs:78
+msgid "Newest first"
+msgstr ""
+
+#: src/views/smart_playlist.rs:79
+msgid "Oldest first"
+msgstr ""
+
+#: src/views/smart_playlist.rs:80
+msgid "By year, newest first"
+msgstr ""
+
+#: src/views/smart_playlist.rs:81
+msgid "By year, oldest first"
+msgstr ""
+
+#: src/views/smart_playlist.rs:193
+msgid "Remove this rule"
+msgstr ""
+
+#: src/views/smart_playlist.rs:319
+msgid "There is no library to make a playlist of"
+msgstr ""
+
+#: src/views/smart_playlist.rs:333
+msgid "Holds what fits"
+msgstr ""
+
+#: src/views/smart_playlist.rs:335
+msgid "All of the rules"
+msgstr ""
+
+#: src/views/smart_playlist.rs:336
+msgid "Any of the rules"
+msgstr ""
+
+#: src/views/smart_playlist.rs:352
+msgid "Add a Rule"
+msgstr ""
+
+#: src/views/smart_playlist.rs:355
+msgid "Rules"
+msgstr ""
+
+#: src/views/smart_playlist.rs:361
+msgid "At most"
+msgstr ""
+
+#: src/views/smart_playlist.rs:362
+msgid "How many it holds; 0 for all that fits"
+msgstr ""
+
+#: src/views/smart_playlist.rs:380
+msgid "Create"
 msgstr ""
