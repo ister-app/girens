@@ -518,7 +518,7 @@ impl ShowView {
         // Going on where the user was is what the first button does.
         let resumes = kind.is_playable() && show.view_offset > 0;
         imp._play_content.set_label(&if resumes {
-            gettext_f("Resume from {}", &[&clock(show.view_offset)])
+            gettext_f("Resume from {}", &[&util::format_duration(show.view_offset)])
         } else {
             gettext("Play")
         });
@@ -836,15 +836,4 @@ async fn with_other_albums(
     more.sort_by_key(|album| album.year);
     albums.extend(more);
     albums
-}
-
-/// A place in something as it is read off a clock: `12:34`, `1:02:03`.
-pub fn clock(milliseconds: u64) -> String {
-    let seconds = milliseconds / 1000;
-    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes}:{seconds:02}")
-    }
 }

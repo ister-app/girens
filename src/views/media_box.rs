@@ -79,8 +79,10 @@ media_box_widget!(music, MediaBoxMusic, "media_box_music", "/nl/g4d/Girens/media
     _playqueue_button: gtk::MenuButton,
     _title_label: gtk::Label,
     _subtitle_label: gtk::Label,
-    _label_box: gtk::Box,
-    _label2_box: gtk::Box,
+    _seek_row: gtk::Box,
+    _seek_top: gtk::Box,
+    _seek_center: gtk::Box,
+    _scale_bar: gtk::Scale,
     _prev_button: gtk::Button,
     _play_button: gtk::Button,
     _play_image: gtk::Image,
@@ -90,27 +92,27 @@ media_box_widget!(music, MediaBoxMusic, "media_box_music", "/nl/g4d/Girens/media
 });
 
 impl MediaBoxMusic {
-    /// In a narrow window the title moves to its own line above the buttons.
+    /// In a narrow window the bar that tells where the music is lies over
+    /// the whole width, above the rest; else it is under the buttons.
     pub fn set_narrow(&self, narrow: bool) {
         let imp = self.imp();
         let (from, to) = if narrow {
-            (&imp._label_box, &imp._label2_box)
+            (&imp._seek_center, &imp._seek_top)
         } else {
-            (&imp._label2_box, &imp._label_box)
+            (&imp._seek_top, &imp._seek_center)
         };
-        for label in [&imp._title_label, &imp._subtitle_label] {
-            let moved = label
-                .parent()
-                .is_some_and(|parent| parent == *from.upcast_ref::<gtk::Widget>());
-            if moved {
-                from.remove(&**label);
-                to.append(&**label);
-            }
+        let row = imp._seek_row.get();
+        if row.parent().is_some_and(|parent| parent == *from.upcast_ref::<gtk::Widget>()) {
+            from.remove(&row);
+            to.append(&row);
         }
-        // Without the cover the buttons fit in the narrowest window.
-        if let Some(cover) = imp._cover_image.parent() {
-            cover.set_visible(!narrow);
-        }
+        imp._scale_bar.set_width_request(if narrow { -1 } else { 320 });
+        imp._volume_button.set_visible(!narrow);
+    }
+
+    /// Whether the bar shows: something plays that it is for.
+    pub fn revealer(&self) -> gtk::Revealer {
+        self.imp()._revealer.get()
     }
 }
 
@@ -138,6 +140,8 @@ media_box_widget!(video_bottom, MediaBoxVideoBottom, "media_box_video_bottom", "
     _skip_forward_button: gtk::Button,
     _tracks_button: gtk::MenuButton,
     _volume_button: gtk::ScaleButton,
+    _mute_button: gtk::ToggleButton,
+    _fullscreen_button: gtk::Button,
 });
 
 impl MediaBoxVideoBottom {
@@ -145,11 +149,10 @@ impl MediaBoxVideoBottom {
     /// skipping is still possible with the keyboard and the time bar.
     pub fn set_narrow(&self, narrow: bool) {
         let imp = self.imp();
-        if let Some(cover) = imp._cover_image.parent() {
-            cover.set_visible(!narrow);
-        }
         imp._skip_backward_button.set_visible(!narrow);
         imp._skip_forward_button.set_visible(!narrow);
+        imp._mute_button.set_visible(!narrow);
+        imp._fullscreen_button.set_visible(!narrow);
     }
 
     /// The button that lists the chapters.
@@ -186,6 +189,7 @@ struct Parts {
     cover_images: Vec<gtk::Image>,
     windowed_buttons: Vec<gtk::Button>,
     volume_buttons: Vec<gtk::ScaleButton>,
+    mute_buttons: Vec<gtk::ToggleButton>,
 }
 
 struct Inner {
@@ -250,28 +254,6 @@ impl MediaControls {
         self.add_labels(&imp._title_label, &imp._subtitle_label);
         self.add_queue_button(&imp._playqueue_button, &imp._cover_image);
         self.add_volume(&imp._volume_button);
-        // Clicking the title or the cover opens the album of the track.
-        for widget in [
-            imp._label_box.upcast_ref::<gtk::Widget>(),
-            imp._label2_box.upcast_ref(),
-            imp._cover_image.upcast_ref(),
-        ] {
-            let click = gtk::GestureClick::new();
-            let weak = Rc::downgrade(&self.inner);
-            click.connect_released(move |gesture, _, _, _| {
-                let album = weak
-                    .upgrade()
-                    .and_then(|inner| inner.item.borrow().as_ref()?.parent_rating_key);
-                if let (Some(album), Some(widget)) = (album, gesture.widget()) {
-                    let _ = widget.activate_action(
-                        "win.show-album-by-id",
-                        Some(&album.as_str().to_variant()),
-                    );
-                }
-            });
-            widget.add_controller(click);
-            widget.set_cursor_from_name(Some("pointer"));
-        }
         imp._media_settings
             .set_popover(Some(&MusicPopoverMenu::new(&self.inner.player)));
     }
@@ -321,12 +303,49 @@ impl MediaControls {
         );
         self.add_queue_button(&imp._playqueue_button, &imp._cover_image);
         self.add_volume(&imp._volume_button);
+        // Silence at a click, and the sound as it was at the next.
+        let player = self.inner.player.clone();
+        imp._mute_button.connect_toggled(move |button| {
+            if player.is_muted() != button.is_active() {
+                player.set_muted(button.is_active());
+            }
+        });
+        self.inner
+            .parts
+            .borrow_mut()
+            .mute_buttons
+            .push(imp._mute_button.get());
+        let weak = Rc::downgrade(&self.inner);
+        imp._fullscreen_button.connect_clicked(move |_| {
+            if let Some(inner) = weak.upgrade() {
+                if let Some(callback) = inner.on_fullscreen.borrow().as_ref() {
+                    callback();
+                }
+            }
+        });
         let player = self.inner.player.clone();
         imp._skip_backward_button
             .connect_clicked(move |_| player.seek_by(-10));
         let player = self.inner.player.clone();
         imp._skip_forward_button
             .connect_clicked(move |_| player.seek_by(30));
+    }
+
+    /// Connects controls that are not one of the bars: those to play with,
+    /// where it is, what it is called, its cover and the volume.
+    pub fn add_parts(
+        &self,
+        transport: (&gtk::Button, &gtk::Image, &gtk::Button, &gtk::Button),
+        position: (&gtk::Adjustment, &gtk::Label, &gtk::Label),
+        labels: (&gtk::Label, &gtk::Label),
+        cover: &gtk::Image,
+        volume: &gtk::ScaleButton,
+    ) {
+        self.add_transport(transport.0, transport.1, transport.2, transport.3);
+        self.add_position(position.0, position.1, position.2);
+        self.add_labels(labels.0, labels.1);
+        self.inner.parts.borrow_mut().cover_images.push(cover.clone());
+        self.add_volume(volume);
     }
 
     fn add_revealer(&self, revealer: &gtk::Revealer) {
@@ -604,6 +623,13 @@ impl Inner {
     }
 
     fn show_position(&self, position: u64) {
+        // The sound may have been silenced with the keyboard.
+        let muted = self.player.is_muted();
+        for button in &self.parts.borrow().mute_buttons {
+            if button.is_active() != muted {
+                button.set_active(muted);
+            }
+        }
         let duration = self.duration();
         let parts = self.parts.borrow();
         self.updating_position.set(true);

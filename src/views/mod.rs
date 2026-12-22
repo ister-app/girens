@@ -12,6 +12,7 @@ mod album_view;
 mod cover_box;
 mod discover_view;
 pub mod extras;
+pub mod now_playing;
 pub mod ister;
 pub mod photos;
 pub mod podcasts;

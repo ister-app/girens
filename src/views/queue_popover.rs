@@ -11,10 +11,18 @@ use crate::player::{Event, Player};
 mod imp {
     use super::*;
 
-    #[derive(Default)]
     pub struct QueuePopover {
-        pub titles: gtk::StringList,
+        pub items: gtk::gio::ListStore,
         pub list: gtk::ListView,
+    }
+
+    impl Default for QueuePopover {
+        fn default() -> Self {
+            Self {
+                items: gtk::gio::ListStore::new::<glib::BoxedAnyObject>(),
+                list: gtk::ListView::default(),
+            }
+        }
     }
 
     #[glib::object_subclass]
@@ -30,14 +38,14 @@ mod imp {
             // A list view only creates rows for what is visible, however long
             // the queue is.
             self.list
-                .set_model(Some(&gtk::NoSelection::new(Some(self.titles.clone()))));
+                .set_model(Some(&gtk::NoSelection::new(Some(self.items.clone()))));
             self.list.set_single_click_activate(true);
             self.list.add_css_class("navigation-sidebar");
             let scrolled = gtk::ScrolledWindow::builder()
                 .hscrollbar_policy(gtk::PolicyType::Never)
                 .propagate_natural_height(true)
                 .max_content_height(400)
-                .width_request(340)
+                .width_request(380)
                 .child(&self.list)
                 .build();
             self.obj().set_child(Some(&scrolled));
@@ -53,6 +61,43 @@ glib::wrapper! {
         @extends gtk::Popover, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Native,
                     gtk::ShortcutManager;
+}
+
+/// The line under the name: whose track it is, of which show the episode.
+fn detail(item: &Item) -> String {
+    match item.kind {
+        ItemKind::Episode => item.grandparent_title.clone().unwrap_or_default(),
+        ItemKind::Track => crate::util::detail_line([
+            item.grandparent_title.clone(),
+            item.parent_title.clone(),
+        ]),
+        _ => item.year.map(|year| year.to_string()).unwrap_or_default(),
+    }
+}
+
+/// The parts of a row, as [`QueuePopover::new`] puts them in it.
+struct RowParts {
+    cover: gtk::Image,
+    title: gtk::Label,
+    detail: gtk::Label,
+    length: gtk::Label,
+    remove: gtk::Button,
+}
+
+fn parts(row: &gtk::Widget) -> Option<RowParts> {
+    let cover = row.first_child().and_downcast::<gtk::Image>()?;
+    let texts = cover.next_sibling()?;
+    let title = texts.first_child().and_downcast::<gtk::Label>()?;
+    let detail = title.next_sibling().and_downcast::<gtk::Label>()?;
+    let length = texts.next_sibling().and_downcast::<gtk::Label>()?;
+    let remove = length.next_sibling().and_downcast::<gtk::Button>()?;
+    Some(RowParts {
+        cover,
+        title,
+        detail,
+        length,
+        remove,
+    })
 }
 
 fn label(item: &Item) -> String {
@@ -78,10 +123,29 @@ impl QueuePopover {
                 let Some(list_item) = object.downcast_ref::<gtk::ListItem>() else {
                     return;
                 };
+                let cover = gtk::Image::builder()
+                    .pixel_size(40)
+                    .overflow(gtk::Overflow::Hidden)
+                    .css_classes(["queue-cover"])
+                    .build();
                 let text = gtk::Label::builder()
                     .xalign(0.0)
-                    .hexpand(true)
                     .ellipsize(pango::EllipsizeMode::End)
+                    .build();
+                let detail = gtk::Label::builder()
+                    .xalign(0.0)
+                    .ellipsize(pango::EllipsizeMode::End)
+                    .css_classes(["caption", "dim-label"])
+                    .build();
+                let texts = gtk::Box::builder()
+                    .orientation(gtk::Orientation::Vertical)
+                    .valign(gtk::Align::Center)
+                    .hexpand(true)
+                    .build();
+                texts.append(&text);
+                texts.append(&detail);
+                let length = gtk::Label::builder()
+                    .css_classes(["caption", "dim-label", "numeric"])
                     .build();
                 let remove = gtk::Button::builder()
                     .icon_name("list-remove-symbolic")
@@ -89,8 +153,10 @@ impl QueuePopover {
                     .valign(gtk::Align::Center)
                     .css_classes(["flat", "circular"])
                     .build();
-                let row = gtk::Box::builder().spacing(6).build();
-                row.append(&text);
+                let row = gtk::Box::builder().spacing(10).build();
+                row.append(&cover);
+                row.append(&texts);
+                row.append(&length);
                 row.append(&remove);
                 list_item.set_child(Some(&row));
 
@@ -155,28 +221,68 @@ impl QueuePopover {
                 let Some(list_item) = object.downcast_ref::<gtk::ListItem>() else {
                     return;
                 };
-                let (Some(row), Some(title)) = (
+                let (Some(row), Some(entry)) = (
                     list_item.child(),
-                    list_item.item().and_downcast::<gtk::StringObject>(),
+                    list_item.item().and_downcast::<glib::BoxedAnyObject>(),
                 ) else {
                     return;
                 };
-                let (Some(text), Some(remove)) = (
-                    row.first_child().and_downcast::<gtk::Label>(),
-                    row.last_child(),
-                ) else {
+                let Some(parts) = parts(&row) else {
                     return;
                 };
-                text.set_label(&title.string());
+                let item = entry.borrow::<Item>();
+                parts.title.set_label(&label(&item));
+                let detail = detail(&item);
+                parts.detail.set_label(&detail);
+                parts.detail.set_visible(!detail.is_empty());
+                parts.length.set_label(
+                    &item
+                        .duration
+                        .filter(|duration| *duration > 0)
+                        .map(crate::util::format_duration)
+                        .unwrap_or_default(),
+                );
                 // The entry that is playing stands out, and stays: only
                 // what is waiting is taken out, of a queue the server keeps.
                 let playing = list_item.position() as usize == player.queue_index();
                 if playing {
-                    text.add_css_class("heading");
+                    parts.title.add_css_class("now-playing");
                 } else {
-                    text.remove_css_class("heading");
+                    parts.title.remove_css_class("now-playing");
                 }
-                remove.set_visible(!playing && player.server_queue().is_some());
+                parts
+                    .remove
+                    .set_visible(!playing && player.server_queue().is_some());
+
+                parts.cover.set_paintable(gdk::Paintable::NONE);
+                parts.cover.set_icon_name(Some("folder-music-symbolic"));
+                let (Some(thumb), Some(server)) = (
+                    item.cover().map(str::to_owned),
+                    crate::session::Session::current().server(),
+                ) else {
+                    return;
+                };
+                // The cache is keyed by the item whose image it is.
+                let key = match item.kind {
+                    ItemKind::Episode => item.grandparent_rating_key.unwrap_or(item.rating_key),
+                    ItemKind::Track => item.parent_rating_key.unwrap_or(item.rating_key),
+                    _ => item.rating_key,
+                };
+                let shown = item.rating_key;
+                let cover = parts.cover.downgrade();
+                let list_item = list_item.downgrade();
+                glib::spawn_future_local(async move {
+                    let texture = crate::images::cover(&server, key, &thumb, (80, 80)).await;
+                    // The row may show something else by now.
+                    let still = list_item
+                        .upgrade()
+                        .and_then(|list_item| list_item.item())
+                        .and_downcast::<glib::BoxedAnyObject>()
+                        .is_some_and(|entry| entry.borrow::<Item>().rating_key == shown);
+                    if let (true, Some(cover), Some(texture)) = (still, cover.upgrade(), texture) {
+                        cover.set_paintable(Some(&texture));
+                    }
+                });
             }
         ));
         imp.list.set_factory(Some(&factory));
@@ -215,9 +321,12 @@ impl QueuePopover {
     }
 
     fn fill(&self, player: &Player) {
-        let titles: Vec<String> = player.queue_items().iter().map(label).collect();
-        let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
-        let model = &self.imp().titles;
-        model.splice(0, model.n_items(), &titles);
+        let items: Vec<glib::BoxedAnyObject> = player
+            .queue_items()
+            .into_iter()
+            .map(glib::BoxedAnyObject::new)
+            .collect();
+        let model = &self.imp().items;
+        model.splice(0, model.n_items(), &items);
     }
 }

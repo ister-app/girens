@@ -455,6 +455,12 @@ impl PlayerView {
         self.toggle_fullscreen();
     }
 
+    /// Shows the controls over the video, as moving the pointer does; for
+    /// a test.
+    pub fn debug_controls(&self) {
+        self.show_controls();
+    }
+
     pub fn connect_fullscreen(&self, callback: impl Fn(bool) + 'static) {
         self.imp().on_fullscreen.replace(Some(Box::new(callback)));
     }
@@ -507,6 +513,7 @@ impl PlayerView {
         let imp = self.imp();
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
         for (title, row) in [
+            (gettext("Version"), &imp._version_box),
             (gettext("Audio"), &imp._audio_box),
             (gettext("Subtitle"), &imp._subtitle_box),
             (gettext("Speed"), &imp._speed_box),
@@ -528,13 +535,104 @@ impl PlayerView {
                 content.append(widget);
             }
         }
+        // How it plays: each a switch, set as things are when the choice
+        // opens.
+        content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let switch = |title: String| {
+            let toggle = gtk::Switch::builder().valign(gtk::Align::Center).build();
+            let label = gtk::Label::builder()
+                .label(title)
+                .xalign(0.0)
+                .hexpand(true)
+                .build();
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            row.append(&label);
+            row.append(&toggle);
+            content.append(&row);
+            toggle
+        };
+        let shuffle = switch(gettext("Shuffle"));
+        let repeat = switch(gettext("Repeat"));
+        let fill = switch(gettext("Fill the screen"));
+        fill.set_tooltip_text(Some(&gettext(
+            "Cuts off the sides of the picture where it would leave black bars",
+        )));
+        let sleep = gtk::Button::builder()
+            .css_classes(["flat"])
+            .child(
+                &adw::ButtonContent::builder()
+                    .icon_name("weather-clear-night-symbolic")
+                    .label(gettext("Sleep Timer…"))
+                    .halign(gtk::Align::Start)
+                    .build(),
+            )
+            .build();
+        content.append(&sleep);
+        let updating = std::rc::Rc::new(Cell::new(false));
+        shuffle.connect_active_notify(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            #[strong]
+            updating,
+            move |toggle| {
+                if let (false, Some(player)) = (updating.get(), view.imp().player.get()) {
+                    player.set_shuffle(toggle.is_active());
+                }
+            }
+        ));
+        repeat.connect_active_notify(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            #[strong]
+            updating,
+            move |toggle| {
+                if let (false, Some(player)) = (updating.get(), view.imp().player.get()) {
+                    player.set_repeat(toggle.is_active());
+                }
+            }
+        ));
+        fill.connect_active_notify(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |toggle| {
+                if let Some(player) = view.imp().player.get() {
+                    player.set_fill(toggle.is_active());
+                }
+            }
+        ));
         let popover = gtk::Popover::builder().child(&content).build();
+        sleep.connect_clicked(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            #[weak]
+            popover,
+            move |_| {
+                popover.popdown();
+                super::sleep::present(&view);
+            }
+        ));
         let button = imp._media_bottom.tracks_button();
         button.set_popover(Some(&popover));
-        imp._options_list
-            .bind_property("visible", &button, "visible")
-            .sync_create()
-            .build();
+        popover.connect_show(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_| {
+                let Some(player) = view.imp().player.get() else {
+                    return;
+                };
+                updating.set(true);
+                shuffle.set_active(player.is_shuffled());
+                repeat.set_active(player.repeat_mode() != girens_ister::remote::Repeat::None);
+                updating.set(false);
+                // How long the timer has left, when it runs.
+                if let Some(content) = sleep.child().and_downcast::<adw::ButtonContent>() {
+                    content.set_label(&match super::sleep::left() {
+                        Some(left) => gettext_f("Sleep Timer: {}", &[&left]),
+                        None => gettext("Sleep Timer…"),
+                    });
+                }
+            }
+        ));
         // Keep the controls up while the choice is open.
         popover.connect_show(glib::clone!(
             #[weak(rename_to = view)]
@@ -567,8 +665,15 @@ impl PlayerView {
         if intro {
             imp._skip_button.set_label(&gettext("Skip intro"));
         }
-        imp._skip_button.set_visible(intro);
-        if segment == Some(SegmentKind::Outro) && has_next && !imp.next_cancelled.get() {
+        let outro = segment == Some(SegmentKind::Outro);
+        let counts = outro && has_next && !imp.next_cancelled.get();
+        // The credits can be skipped as well, when nothing follows them
+        // by itself.
+        if outro && !counts {
+            imp._skip_button.set_label(&gettext("Skip credits"));
+        }
+        imp._skip_button.set_visible(intro || (outro && !counts));
+        if counts {
             self.start_next_countdown();
         } else {
             self.stop_next_countdown();
@@ -1030,8 +1135,8 @@ impl PlayerView {
 
         imp._audio_box.set_visible(audio.len() > 1);
         imp._subtitle_box.set_visible(!subtitles.is_empty());
-        imp._options_list
-            .set_visible(audio.len() > 1 || !subtitles.is_empty() || versions.len() > 1);
+        // The speed can always be chosen.
+        imp._options_list.set_visible(true);
     }
 
     /// What is on deck in the library of the playing item.

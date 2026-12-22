@@ -1,63 +1,90 @@
 using Gtk 4.0;
 using Adw 1;
 
+// The controls over the head of the video: what plays, and the ways out
+// of it.
 template $media_box_video_top : Adw.Bin {
   Revealer _revealer {
-  Box {
-    height-request: 50;
+    transition-type: crossfade;
 
     Box {
-      Button _fullscreen_button {
-        tooltip-text: _("Fullscreen");
-        width-request: 50;
-        height-request: 50;
-        Image {
-          icon-name: "view-fullscreen-symbolic";
+      spacing: 6;
+
+      styles [
+        "player-top",
+      ]
+
+      Box {
+        orientation: vertical;
+        valign: center;
+        hexpand: true;
+        margin-start: 6;
+
+        Label _title_label {
+          label: "Title";
+          xalign: 0;
+          ellipsize: end;
+
+          styles [
+            "heading",
+          ]
+        }
+
+        Label _subtitle_label {
+          label: "subtitle";
+          xalign: 0;
+          ellipsize: end;
+
+          styles [
+            "caption",
+          ]
         }
       }
+
+      MenuButton _remote_button {
+        visible: false;
+        valign: center;
+
+        styles [
+          "flat",
+          "circular",
+        ]
+      }
+
       Button _fullscreen_windowed_button {
         tooltip-text: _("Fill window");
-        width-request: 50;
-        height-request: 50;
-        Image {
-          icon-name: "video-display-symbolic";
-        }
-      }
-      styles [
-        "linked",
-      ]
-    }
+        valign: center;
+        icon-name: "video-display-symbolic";
 
-    Box {
-      orientation: vertical;
-      Label _title_label {
-        margin-top: 5;
-        hexpand: true;
-        label: "Title";
-        ellipsize: end;
+        styles [
+          "flat",
+          "circular",
+        ]
       }
-      Label _subtitle_label {
-        margin-bottom: 5;
-        label: "subtitle";
-        ellipsize: end;
+
+      // The button for this is with the other controls, at the foot.
+      Button _fullscreen_button {
+        visible: false;
+        tooltip-text: _("Fullscreen");
+        valign: center;
+        icon-name: "view-fullscreen-symbolic";
+
+        styles [
+          "flat",
+          "circular",
+        ]
       }
-    }
-    MenuButton _remote_button {
-      visible: false;
-      width-request: 50;
-      height-request: 50;
-    }
-    Button _close_button {
-      tooltip-text: _("Stop");
-      width-request: 50;
-      height-request: 50;
-      Image {
+
+      Button _close_button {
+        tooltip-text: _("Stop");
+        valign: center;
         icon-name: "media-playback-stop-symbolic";
+
+        styles [
+          "flat",
+          "circular",
+        ]
       }
     }
-    styles [
-      "media_box",
-    ]
   }
-}
 }

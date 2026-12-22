@@ -78,6 +78,8 @@ mod imp {
         pub _player_view: views::PlayerView,
         #[template_child]
         pub _media_box_music: TemplateChild<views::MediaBoxMusic>,
+        #[template_child]
+        pub _sheet: TemplateChild<adw::BottomSheet>,
 
         #[template_child]
         pub _sync_button: TemplateChild<gtk::Button>,
@@ -151,6 +153,7 @@ mod imp {
                 busy_pulse: RefCell::new(None),
                 _player_view: views::PlayerView::default(),
                 _media_box_music: TemplateChild::default(),
+                _sheet: TemplateChild::default(),
                 _sync_button: TemplateChild::default(),
                 _sync_image: TemplateChild::default(),
                 _download_button: TemplateChild::default(),
@@ -716,6 +719,8 @@ impl PlexWindow {
                 player.move_queued(index as usize, last);
             }
             (Some("fullscreen"), _) => self.imp()._player_view.debug_fullscreen(),
+            (Some("controls"), _) => self.imp()._player_view.debug_controls(),
+            (Some("sheet"), _) => self.imp()._sheet.set_open(true),
             (Some("paused"), _) => eprintln!("paused: {}", player.is_paused()),
             (Some("seek"), Some(seconds)) => player.seek_to(seconds * 1000),
             (Some("subtitle"), Some(nth)) => {

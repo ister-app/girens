@@ -7,181 +7,207 @@ Adjustment _scale_adjustment {
   page-increment: 0.01;
 }
 
+// The bar of the music that plays: what it is at the start, the buttons
+// over where it is in the middle, the queue and the sound at the end.
+// Clicking it opens the sheet with all of that large.
 template $media_box_music : Adw.Bin {
   Revealer _revealer {
-  reveal-child: true;
-  Grid {
+    reveal-child: true;
+    transition-type: none;
+
     Box {
-      margin-top: 5;
-
-      Label _time_left_label {
-        halign: start;
-        valign: center;
-        label: "00:00";
-        margin-start: 10;
-        width-chars: 7;
-      }
-
-      Scale _scale_bar {
-        hexpand: true;
-        adjustment: _scale_adjustment;
-        restrict-to-fill-level: false;
-        fill-level: 0.5;
-        digits: 2;
-        draw-value: false;
-        value-pos: left;
-      }
-
-      Label _time_right_label {
-        halign: end;
-        valign: center;
-        label: "99:00";
-        margin-end: 10;
-        width-chars: 7;
-      }
-
-      layout {
-        row: 0;
-        column: 0;
-      }
-    }
-
-    Box _label2_box {
-      halign: center;
-      hexpand: true;
       orientation: vertical;
-      layout {
-        row: 1;
-        column: 0;
-      }
-    }
 
-    Grid {
-      height-request: 50;
-      margin-top: 5;
-      hexpand: true;
-
-      Overlay {
-        Image _cover_image {
-          pixel-size: 50;
-        }
-
-        [overlay]
-        Image _watched_image {
-          visible: false;
-        }
-      }
-
-      MenuButton _playqueue_button {
-        styles [
-          "flat",
-          "circular",
-        ]
-
-        icon-name: "view-list-symbolic";
-        tooltip-text: _("Play queue");
-        valign: center;
+      // Where the music is, in a narrow window.
+      Box _seek_top {
         margin-start: 6;
-        direction: up;
-      }
-
-      Box _label_box {
-        halign: center;
-        hexpand: true;
-        orientation: vertical;
-
-        Label _title_label {
-          label: "Title";
-          ellipsize: end;
-        }
-
-        Label _subtitle_label {
-          label: "subtitle";
-          ellipsize: end;
-        }
-      }
-
-      // Round buttons like elsewhere in the application; the one to play
-      // and pause with stands out. Stopping is in the menu.
-      Box {
-        spacing: 4;
         margin-end: 6;
-        valign: center;
+      }
 
-        Button _prev_button {
-          styles [
-            "flat",
-            "circular",
-          ]
+      CenterBox {
+        margin-top: 6;
+        margin-bottom: 6;
+        margin-start: 8;
+        margin-end: 8;
+        shrink-center-last: true;
 
-          tooltip-text: _("Previous");
-          valign: center;
-          icon-name: "media-seek-backward-symbolic";
-        }
+        [start]
+        Box {
+          spacing: 12;
 
-        Button _play_button {
-          styles [
-            "circular",
-            "media-play-button",
-          ]
+          Image _cover_image {
+            pixel-size: 48;
+            overflow: hidden;
 
-          tooltip-text: _("Play");
-          valign: center;
+            styles [
+              "queue-cover",
+            ]
+          }
 
-          Image _play_image {
-            icon-name: "media-playback-start-symbolic";
+          Box {
+            orientation: vertical;
+            valign: center;
+
+            Label _title_label {
+              label: "Title";
+              xalign: 0;
+              ellipsize: end;
+
+              styles [
+                "heading",
+              ]
+            }
+
+            Label _subtitle_label {
+              label: "subtitle";
+              xalign: 0;
+              ellipsize: end;
+
+              styles [
+                "caption",
+                "dim-label",
+              ]
+            }
           }
         }
 
-        Button _next_button {
-          styles [
-            "flat",
-            "circular",
-          ]
-
-          tooltip-text: _("Next");
+        [center]
+        Box {
+          orientation: vertical;
           valign: center;
-          icon-name: "media-seek-forward-symbolic";
+          margin-start: 12;
+          margin-end: 12;
+
+          // Round buttons like elsewhere in the application; the one to
+          // play and pause with stands out. Stopping is in the menu.
+          Box {
+            spacing: 4;
+            halign: center;
+
+            Button _prev_button {
+              styles [
+                "flat",
+                "circular",
+              ]
+
+              tooltip-text: _("Previous");
+              valign: center;
+              icon-name: "media-skip-backward-symbolic";
+            }
+
+            Button _play_button {
+              styles [
+                "circular",
+                "suggested-action",
+                "media-play-button",
+              ]
+
+              tooltip-text: _("Play");
+              valign: center;
+
+              Image _play_image {
+                icon-name: "media-playback-start-symbolic";
+              }
+            }
+
+            Button _next_button {
+              styles [
+                "flat",
+                "circular",
+              ]
+
+              tooltip-text: _("Next");
+              valign: center;
+              icon-name: "media-skip-forward-symbolic";
+            }
+          }
+
+          Box _seek_center {
+            Box _seek_row {
+              hexpand: true;
+
+              Label _time_left_label {
+                halign: start;
+                valign: center;
+                label: "00:00";
+                width-chars: 6;
+
+                styles [
+                  "caption",
+                  "numeric",
+                  "dim-label",
+                ]
+              }
+
+              Scale _scale_bar {
+                hexpand: true;
+                width-request: 320;
+                adjustment: _scale_adjustment;
+                draw-value: false;
+              }
+
+              Label _time_right_label {
+                halign: end;
+                valign: center;
+                label: "99:00";
+                width-chars: 6;
+
+                styles [
+                  "caption",
+                  "numeric",
+                  "dim-label",
+                ]
+              }
+            }
+          }
         }
 
-        ScaleButton _volume_button {
-          styles [
-            "circular",
-          ]
-
-          tooltip-text: _("Volume");
+        [end]
+        Box {
+          spacing: 4;
           valign: center;
-          margin-start: 6;
-          icons: ["audio-volume-muted-symbolic", "audio-volume-high-symbolic", "audio-volume-low-symbolic", "audio-volume-medium-symbolic"];
-          adjustment: Adjustment {
-            upper: 100;
-            step-increment: 5;
-            page-increment: 10;
-          };
+
+          ScaleButton _volume_button {
+            styles [
+              "flat",
+              "circular",
+            ]
+
+            tooltip-text: _("Volume");
+            valign: center;
+            icons: ["audio-volume-muted-symbolic", "audio-volume-high-symbolic", "audio-volume-low-symbolic", "audio-volume-medium-symbolic"];
+            adjustment: Adjustment {
+              upper: 100;
+              step-increment: 5;
+              page-increment: 10;
+            };
+          }
+
+          MenuButton _playqueue_button {
+            styles [
+              "flat",
+              "circular",
+            ]
+
+            icon-name: "view-list-symbolic";
+            tooltip-text: _("Play queue");
+            valign: center;
+            direction: up;
+          }
+
+          MenuButton _media_settings {
+            styles [
+              "flat",
+              "circular",
+            ]
+
+            icon-name: "view-more-symbolic";
+            tooltip-text: _("Options");
+            valign: center;
+            direction: up;
+          }
         }
-
-        MenuButton _media_settings {
-          styles [
-            "flat",
-            "circular",
-          ]
-
-          icon-name: "view-more-symbolic";
-          tooltip-text: _("Options");
-          valign: center;
-          direction: up;
-        }
-      }
-
-      layout {
-        row: 2;
-        column: 0;
       }
     }
-
-    styles [
-      "media_box",
-    ]
   }
-}
 }

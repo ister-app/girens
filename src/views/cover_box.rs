@@ -320,6 +320,11 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
 
 /// What can be done with `item`, for the menu of its tile, of its row and
 /// of its page: the same everywhere.
+/// Whether `item` is a book with nothing to listen to: one to read.
+fn only_read(item: &Item) -> bool {
+    item.rating_key.as_str().starts_with("book-") && item.leaf_count == Some(0)
+}
+
 /// How far the user is in `item`, between nothing and all of it: the place
 /// in a film or an episode, the part that was played of a show, a season or
 /// an album. `None` where there is nothing to show of that.
@@ -366,7 +371,7 @@ pub fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
 
     // Playing it.
     let play = new_section();
-    if !photo {
+    if !photo && !only_read(item) {
         add(&play, &gettext("Play"), "win.play-item", item.rating_key);
         if many {
             add(&play, &gettext("Shuffle"), "win.shuffle-by-id", item.rating_key);
@@ -595,7 +600,7 @@ impl CoverBox {
         // There is nothing to do with a photo but open it.
         imp._menu_button.set_visible(item.kind != ItemKind::Photo);
         imp._play_button
-            .set_visible(item.kind != ItemKind::Photo && !round);
+            .set_visible(item.kind != ItemKind::Photo && !round && !only_read(item));
         imp._watched_image
             .set_visible(has_watched_state && item.is_watched());
 

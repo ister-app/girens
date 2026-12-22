@@ -19,11 +19,36 @@ impl PlexWindow {
         imp._player_view.set_player(&player);
         let music_controls = MediaControls::new(&player, false);
         music_controls.add_music(&imp._media_box_music);
+        // The bar is there while music plays, and opens into the sheet
+        // that shows it large.
+        let sheet = imp._sheet.get();
+        imp._media_box_music
+            .revealer()
+            .bind_property("reveal-child", &sheet, "reveal-bottom-bar")
+            .sync_create()
+            .build();
+        imp._media_box_music
+            .revealer()
+            .connect_reveal_child_notify(glib::clone!(
+                #[weak]
+                sheet,
+                move |revealer| {
+                    if !revealer.reveals_child() {
+                        sheet.set_open(false);
+                    }
+                }
+            ));
+        let close = glib::clone!(
+            #[weak]
+            sheet,
+            move || sheet.set_open(false)
+        );
+        sheet.set_sheet(Some(&views::now_playing::sheet(&player, &music_controls, close)));
         let _ = imp.music_controls.set(music_controls);
         // Where the music bar was once the queue ran out: what to go on with.
-        if let Some(parent) = imp._media_box_music.parent().and_downcast::<gtk::Box>() {
+        if let Some(parent) = sheet.parent().and_downcast::<gtk::Box>() {
             let ended = views::queue_end::bar(&player);
-            parent.insert_child_after(&ended, imp._media_box_music.prev_sibling().as_ref());
+            parent.insert_child_after(&ended, Some(&sheet));
         }
 
         player.connect(glib::clone!(

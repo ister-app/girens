@@ -93,11 +93,6 @@ template $player_view : Adw.Bin {
           valign: start;
           Box _controlls_top {
             valign: start;
-            opacity: 0.8;
-
-            styles [
-              "media_box",
-            ]
             $media_box_video_top _media_top {
               hexpand: true;
             }
@@ -171,7 +166,7 @@ template $player_view : Adw.Bin {
           halign: end;
           valign: end;
           margin-end: 24;
-          margin-bottom: 96;
+          margin-bottom: 124;
 
           styles [
             "osd",
@@ -187,7 +182,7 @@ template $player_view : Adw.Bin {
           halign: end;
           valign: end;
           margin-end: 24;
-          margin-bottom: 96;
+          margin-bottom: 124;
 
           Label _next_label {
             halign: end;
@@ -229,11 +224,6 @@ template $player_view : Adw.Bin {
         [overlay]
         Box _controlls_bottom {
           valign: end;
-          opacity: 0.8;
-
-          styles [
-            "media_box",
-          ]
           $media_box_video_bottom _media_bottom {
             hexpand: true;
           }

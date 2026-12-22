@@ -312,3 +312,46 @@ label.row-heading {
 .hero-cover.round {
   border-radius: 9999px;
 }
+
+/* The controls over the foot of the video: a bar of their own that floats
+   over the picture, as the controls of any video do. */
+.player-bar {
+  border-radius: 18px;
+  padding: 6px 8px 8px 8px;
+}
+
+.player-bar button.flat,
+.player-top button.flat {
+  color: white;
+  min-width: 38px;
+  min-height: 38px;
+}
+
+.player-bar button.player-play {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+/* What plays, over the head of the video: light on a shade that fades. */
+.player-top {
+  color: white;
+  padding: 8px 10px 28px 10px;
+  background-image: linear-gradient(to bottom, alpha(black, 0.7), alpha(black, 0));
+}
+
+/* The cover of what waits in the queue. */
+.queue-cover {
+  border-radius: 6px;
+  background-color: alpha(currentColor, 0.08);
+}
+
+/* The sheet with what plays: its cover out of focus behind everything. */
+.now-backdrop {
+  filter: blur(60px) saturate(1.3);
+  opacity: 0.35;
+}
+
+button.now-play {
+  min-width: 64px;
+  min-height: 64px;
+}

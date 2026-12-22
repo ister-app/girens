@@ -108,25 +108,33 @@ template $PlexWindow : Adw.ApplicationWindow {
           button-label: _("Try again");
         }
 
-        Overlay {
+        // The music that plays has a bar under the pages, which opens
+        // into a sheet that shows it large.
+        Adw.BottomSheet _sheet {
           vexpand: true;
+          reveal-bottom-bar: false;
+          show-drag-handle: true;
 
-          // Runs while what was clicked is being fetched for playing.
-          [overlay]
-          ProgressBar _busy_bar {
-            styles ["osd"]
-            valign: start;
-            visible: false;
-            can-target: false;
-            pulse-step: 0.08;
-          }
+          content: Overlay {
+            vexpand: true;
 
-          // The pages: each with a header bar of its own, one on top of
-          // the other as the user goes deeper.
-          Adw.NavigationView _nav {}
+            // Runs while what was clicked is being fetched for playing.
+            [overlay]
+            ProgressBar _busy_bar {
+              styles ["osd"]
+              valign: start;
+              visible: false;
+              can-target: false;
+              pulse-step: 0.08;
+            }
+
+            // The pages: each with a header bar of its own, one on top of
+            // the other as the user goes deeper.
+            Adw.NavigationView _nav {}
+          };
+
+          bottom-bar: $media_box_music _media_box_music {};
         }
-
-        $media_box_music _media_box_music {}
       };
     };
     }
