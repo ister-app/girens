@@ -200,6 +200,40 @@ pub const TRACKS: &str = document!(
     file_brief
 );
 
+/// What fits the rules of a playlist that is made by them, of each kind
+/// such a playlist can hold.
+pub const FILTERED_TRACKS: &str = document!(
+    "query FilteredTracks($library: ID, $page: Int, $size: Int, $sorting: SortingEnum, $order: SortingOrder, $filter: MediaFilterInput) { \
+     tracks(libraryId: $library, page: $page, size: $size, sorting: $sorting, sortingOrder: $order, filter: $filter) { \
+     totalElements content { ...TrackF } } }",
+    track,
+    image,
+    metadata,
+    file_brief
+);
+
+pub const FILTERED_MOVIES: &str = document!(
+    "query FilteredMovies($library: ID, $page: Int, $size: Int, $sorting: SortingEnum, $order: SortingOrder, $filter: MediaFilterInput) { \
+     movies(libraryId: $library, page: $page, size: $size, sorting: $sorting, sortingOrder: $order, filter: $filter) { \
+     totalElements content { ...MovieF } } }",
+    movie,
+    image,
+    metadata,
+    status,
+    file_brief
+);
+
+pub const FILTERED_EPISODES: &str = document!(
+    "query FilteredEpisodes($library: ID, $page: Int, $size: Int, $sorting: SortingEnum, $order: SortingOrder, $filter: MediaFilterInput) { \
+     episodes(libraryId: $library, page: $page, size: $size, sorting: $sorting, sortingOrder: $order, filter: $filter) { \
+     totalElements content { ...EpisodeF } } }",
+    episode,
+    image,
+    metadata,
+    status,
+    file_brief
+);
+
 pub const EPISODES: &str = document!(
     "query Episodes($library: ID, $page: Int, $size: Int, $sorting: SortingEnum, $order: SortingOrder) { \
      episodes(libraryId: $library, page: $page, size: $size, sorting: $sorting, sortingOrder: $order) { \
@@ -498,6 +532,9 @@ pub const PLAYLISTS: &str = document!(
 
 pub const PLAYLIST: &str = document!(
     "query Playlist($id: ID!) { playlistById(id: $id) { id name type libraryType itemCount \
+     libraryId filterKind sorting sortingOrder \
+     filter { match limit conditions { field operator value } \
+     groups { match conditions { field operator value } } } \
      coverImages { ...Img } \
      items { id type movie { ...MovieF } episode { ...EpisodeF } track { ...TrackF } } } }",
     movie,
@@ -1034,6 +1071,9 @@ pub const ALL: &[&str] = &[
     DISCOVER_PODCASTS,
     PLAYLISTS,
     PLAYLIST,
+    FILTERED_TRACKS,
+    FILTERED_MOVIES,
+    FILTERED_EPISODES,
     CREATE_PLAY_QUEUE,
     GET_PLAY_QUEUE,
     ADD_PLAY_QUEUE_ITEM,

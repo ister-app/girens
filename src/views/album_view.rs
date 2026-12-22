@@ -411,10 +411,14 @@ impl AlbumHeader {
         let imp = header.imp();
         header.describe(
             playlist,
-            &if items == 0 {
+            &if items == 0 && playlist.smart {
+                gettext("Nothing fits the rules of this playlist now")
+            } else if items == 0 {
                 gettext("This playlist is empty")
             } else {
                 util::detail_line([
+                    // One that fills itself says so.
+                    playlist.smart.then(|| gettext("Dynamic")),
                     Some(item_count(items)),
                     (duration > 0).then(|| playing_time(duration)),
                 ])
@@ -427,11 +431,16 @@ impl AlbumHeader {
         imp._summary_label.set_visible(!summary.is_empty());
 
         let menu = super::cover_box::menu(playlist, false);
-        // A list that fills itself is the server's to change.
+        // What is in a list that fills itself is not the user's to change;
+        // where it can be made here it can be thrown away here as well.
+        let own = gio::Menu::new();
         if !playlist.smart {
-            let own = gio::Menu::new();
             own.append(Some(&gettext("Rename…")), Some("playlist.rename"));
+        }
+        if !playlist.smart || super::smart_playlist::offered() {
             own.append(Some(&gettext("Delete…")), Some("playlist.delete"));
+        }
+        if own.n_items() > 0 {
             menu.append_section(None, &own);
         }
         imp._menu_button.set_menu_model(Some(&menu));

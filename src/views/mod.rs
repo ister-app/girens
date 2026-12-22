@@ -20,6 +20,7 @@ pub mod queue_end;
 pub mod section_discover;
 pub mod server_prefs;
 pub mod sleep;
+pub mod smart_playlist;
 pub mod epub;
 pub mod reading;
 mod downloads_view;

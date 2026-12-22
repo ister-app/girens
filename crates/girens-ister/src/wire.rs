@@ -419,6 +419,13 @@ pub struct Playlist {
     pub cover_images: Vec<Image>,
     /// Only asked for with a single playlist.
     pub items: Option<Vec<Entry>>,
+    /// Of a playlist that is made by rules, and only asked for with a
+    /// single one: its library, what it holds, the rules and the order.
+    pub library_id: Option<String>,
+    pub filter_kind: Option<String>,
+    pub filter: Option<serde_json::Value>,
+    pub sorting: Option<String>,
+    pub sorting_order: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

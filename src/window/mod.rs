@@ -1045,6 +1045,9 @@ impl PlexWindow {
             }
         });
         plain("go-home", |window| window.imp()._sidebar_box.select_home());
+        plain("new-dynamic-playlist", |window| {
+            views::smart_playlist::present(window, &window.imp()._sidebar_box.sections());
+        });
         // The libraries by their place in the sidebar.
         let action = gio::SimpleAction::new("go-library", Some(glib::VariantTy::INT32));
         action.connect_activate(glib::clone!(

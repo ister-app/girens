@@ -260,6 +260,33 @@ pub struct CastMember {
     pub thumb: Option<String>,
 }
 
+/// One thing a dynamic playlist asks of what is in it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SmartRule {
+    /// What is looked at, as the server names it: `TITLE`, `GENRE`, …
+    pub field: String,
+    /// How it is compared: `CONTAINS`, `GREATER_THAN`, …
+    pub operator: String,
+    /// What it is compared with; not there for `IS_SET` and `IS_NOT_SET`.
+    pub value: Option<String>,
+}
+
+/// A playlist that holds whatever fits its rules at the moment it is
+/// looked at.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SmartPlaylist {
+    pub name: String,
+    /// The library it is of.
+    pub section: ItemId,
+    /// Whether one rule that fits is enough, rather than all of them.
+    pub any: bool,
+    pub rules: Vec<SmartRule>,
+    /// How many items it holds at most.
+    pub limit: Option<u32>,
+    /// The order, as a library is sorted: `addedAt:desc`.
+    pub sort: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Tag {
     pub tag: String,

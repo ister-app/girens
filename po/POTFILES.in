@@ -69,3 +69,4 @@ src/views/reading.rs
 src/views/section_discover.rs
 src/views/server_prefs.rs
 src/views/sleep.rs
+src/views/smart_playlist.rs

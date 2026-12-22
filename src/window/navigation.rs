@@ -438,7 +438,18 @@ impl PlexWindow {
             Location::Playlists => {
                 let view = self.grid();
                 view.show_playlists();
-                let (page, ..) = self.wrap(&view, Ok(gettext("Playlists")), Vec::new(), true);
+                // A server that keeps playlists made by rules gets a
+                // button to make one.
+                let mut tools = Vec::new();
+                if views::smart_playlist::offered() {
+                    let dynamic = gtk::Button::builder()
+                        .icon_name("list-add-symbolic")
+                        .tooltip_text(gettext("New Dynamic Playlist"))
+                        .action_name("win.new-dynamic-playlist")
+                        .build();
+                    tools.push(dynamic.upcast());
+                }
+                let (page, ..) = self.wrap(&view, Ok(gettext("Playlists")), tools, true);
                 (page, PageView::Grid(view))
             }
             Location::Downloads => {

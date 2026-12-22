@@ -4,7 +4,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 use girens_model::time::{Duration, Instant};
 
-use girens_model::model::{CastMember, Item, ItemKind, LibrarySection, Part, SortOption};
+use girens_model::model::{
+    CastMember, Item, ItemKind, LibrarySection, Part, SmartPlaylist, SortOption,
+};
 use girens_model::subtitles::PictureSubtitles;
 use girens_model::{Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
 use serde::de::DeserializeOwned;
@@ -1029,6 +1031,9 @@ impl IsterServer {
 
     pub async fn playlist_items(&self, id: ItemId) -> Result<Vec<Item>> {
         let playlist = self.playlist(id).await?;
+        if playlist.kind == "SMART" {
+            return self.smart_items(&playlist).await;
+        }
         let context = self.context();
         Ok(playlist
             .items
@@ -1040,6 +1045,105 @@ impl IsterServer {
                 Some(item)
             })
             .collect())
+    }
+
+    /// What fits the rules of a playlist that is made by them, as it is
+    /// now, in its order and no more than it may hold.
+    async fn smart_items(&self, playlist: &wire::Playlist) -> Result<Vec<Item>> {
+        /// As many as are fetched at a time, and at most in all.
+        const PAGE: u32 = 200;
+        const MOST: u32 = 1000;
+        #[derive(Deserialize)]
+        struct Answer {
+            tracks: Option<wire::Page<wire::Track>>,
+            movies: Option<wire::Page<wire::Movie>>,
+            episodes: Option<wire::Page<wire::Episode>>,
+        }
+        let query = match playlist.filter_kind.as_deref() {
+            Some("TRACK") => queries::FILTERED_TRACKS,
+            Some("MOVIE") => queries::FILTERED_MOVIES,
+            Some("EPISODE") => queries::FILTERED_EPISODES,
+            _ => return Ok(Vec::new()),
+        };
+        let filter = playlist.filter.clone().map(filter_input);
+        let most = filter
+            .as_ref()
+            .and_then(|filter| filter["limit"].as_u64())
+            .map_or(MOST, |limit| (limit as u32).min(MOST));
+        let context = self.context();
+        let mut items: Vec<Item> = Vec::new();
+        for page in 0..MOST.div_ceil(PAGE) {
+            let variables = json!({
+                "library": playlist.library_id,
+                "page": page,
+                "size": PAGE,
+                "sorting": playlist.sorting,
+                "order": playlist.sorting_order,
+                "filter": filter,
+            });
+            let answer: Answer = self.query(query, variables).await?;
+            let before = items.len();
+            let mut total = 0;
+            if let Some(found) = answer.tracks {
+                total = found.total_elements;
+                items.extend(found.content.iter().map(|track| context.track(track)));
+            }
+            if let Some(found) = answer.movies {
+                total = found.total_elements;
+                items.extend(found.content.iter().map(|movie| context.movie(movie)));
+            }
+            if let Some(found) = answer.episodes {
+                total = found.total_elements;
+                items.extend(found.content.iter().map(|episode| context.episode(episode)));
+            }
+            let enough = items.len() as u32 >= most.min(total);
+            if enough || items.len() == before {
+                break;
+            }
+        }
+        items.truncate(most as usize);
+        Ok(items)
+    }
+
+    /// Makes a playlist that holds whatever fits the rules of `wanted`.
+    pub async fn create_smart_playlist(&self, wanted: &SmartPlaylist) -> Result<ItemId> {
+        #[derive(Deserialize)]
+        struct Made {
+            id: String,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            create_playlist: Made,
+        }
+        let (kind, library) = map::split(wanted.section).ok_or(Error::NotFound(wanted.section))?;
+        let holds = match kind {
+            Kind::Movie => "MOVIE",
+            Kind::Show => "EPISODE",
+            Kind::Artist => "TRACK",
+            _ => return Err(Error::NotFound(wanted.section)),
+        };
+        let conditions: Vec<Value> = wanted
+            .rules
+            .iter()
+            .map(|rule| json!({ "field": rule.field, "operator": rule.operator, "value": rule.value }))
+            .collect();
+        let sorted = paging(None, 0, 1, wanted.sort.as_deref());
+        let input = json!({ "input": {
+            "name": wanted.name,
+            "libraryId": library,
+            "type": "SMART",
+            "filterKind": holds,
+            "filter": {
+                "match": if wanted.any { "ANY" } else { "ALL" },
+                "conditions": conditions,
+                "limit": wanted.limit,
+            },
+            "sorting": sorted["sorting"],
+            "sortingOrder": sorted["order"],
+        } });
+        let made: Answer = self.query(queries::CREATE_PLAYLIST, input).await?;
+        Ok(map::id(Kind::Playlist, &made.create_playlist.id))
     }
 
     pub async fn playlist_page(&self, id: ItemId, offset: u32, size: u32) -> Result<Page<Item>> {
@@ -2056,6 +2160,23 @@ fn by_id(id: ItemId) -> Result<Value> {
 
 /// The variables of a paged, sorted list. `sort` is `<key>:<asc|desc>` with
 /// the keys of [`IsterServer::section_sorts`].
+/// The rules of a playlist as the server gave them, as it takes them: the
+/// same, less what it adds to tell what kind of thing each part is.
+fn filter_input(mut filter: Value) -> Value {
+    fn clean(value: &mut Value) {
+        match value {
+            Value::Object(fields) => {
+                fields.remove("__typename");
+                fields.values_mut().for_each(clean);
+            }
+            Value::Array(values) => values.iter_mut().for_each(clean),
+            _ => {}
+        }
+    }
+    clean(&mut filter);
+    filter
+}
+
 fn paging(library: Option<&str>, offset: u32, size: u32, sort: Option<&str>) -> Value {
     let size = size.clamp(1, 200);
     let (key, direction) = sort

@@ -5,9 +5,11 @@
 //! leave it out.
 
 use girens_ister::IsterServer;
-use girens_model::model::{CastMember, Item, ItemKind, LibrarySection, Part, SortOption};
+use girens_model::model::{
+    CastMember, Item, ItemKind, LibrarySection, Part, SmartPlaylist, SortOption,
+};
 use girens_model::subtitles::PictureSubtitles;
-use girens_model::{Discover, ItemId, Page, PlayQueue, PlaybackState, Result};
+use girens_model::{Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
 use girens_plex::playback::TranscodeRequest;
 use girens_plex::PlexServer;
 
@@ -21,6 +23,8 @@ pub enum Feature {
     /// Seeing what plays on other players, controlling them and playing
     /// along with them.
     Remote,
+    /// Making playlists that hold whatever fits their rules.
+    SmartPlaylists,
 }
 
 /// How to play an item.
@@ -110,6 +114,8 @@ impl Server {
         match (self, feature) {
             // Any player can ask a Plex server for commands.
             (Server::Plex(_), Feature::Remote) => true,
+            (Server::Plex(_), Feature::SmartPlaylists) => false,
+            (Server::Ister(_), Feature::SmartPlaylists) => true,
             (Server::Plex(_), _) => true,
             // Ister decides itself what it converts to.
             (Server::Ister(_), Feature::TranscodeResolution) => false,
@@ -554,6 +560,15 @@ impl Server {
     /// Makes a playlist with `item` as the first in it.
     pub async fn create_playlist(&self, name: &str, item: &Item) -> Result<ItemId> {
         each!(self, server => server.create_playlist(name, item).await)
+    }
+
+    /// Makes a playlist that holds whatever fits its rules; see
+    /// [`Feature::SmartPlaylists`].
+    pub async fn create_smart_playlist(&self, wanted: &SmartPlaylist) -> Result<ItemId> {
+        match self {
+            Server::Plex(_) => Err(Error::NotFound(wanted.section)),
+            Server::Ister(server) => server.create_smart_playlist(wanted).await,
+        }
     }
 
     pub async fn delete_playlist(&self, playlist: ItemId) -> Result<()> {

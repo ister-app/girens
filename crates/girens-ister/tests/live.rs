@@ -681,3 +681,43 @@ async fn a_stop_ends_the_session_on_a_real_server() {
     server.update_timeline(playing, 6_000, PlaybackState::Stopped, None, &last).await.unwrap();
     assert!(!mine(&server.sessions().await.unwrap()), "the session is gone after the stop");
 }
+
+#[tokio::test]
+#[ignore = "needs ISTER_URL, ISTER_USER and ISTER_PASSWORD; makes a playlist and deletes it"]
+async fn make_a_playlist_by_rules_on_a_real_server() {
+    use girens_model::model::{ItemKind, SmartPlaylist, SmartRule};
+
+    let Some(server) = connect().await else {
+        return;
+    };
+    let sections = server.sections().await.unwrap();
+    let music = sections
+        .iter()
+        .find(|section| section.key.as_str().starts_with("artist-"))
+        .expect("a music library");
+    let wanted = SmartPlaylist {
+        name: "Girens test by rules".to_owned(),
+        section: music.key,
+        any: false,
+        rules: vec![SmartRule {
+            field: "TITLE".to_owned(),
+            operator: "CONTAINS".to_owned(),
+            value: Some("a".to_owned()),
+        }],
+        limit: Some(3),
+        sort: Some("addedAt:desc".to_owned()),
+    };
+    let playlist = server.create_smart_playlist(&wanted).await.unwrap();
+    let listed = server.playlists().await.unwrap();
+    let found = listed.iter().find(|item| item.rating_key == playlist);
+    let items = server.playlist_items(playlist).await;
+    server.delete_playlist(playlist).await.unwrap();
+
+    assert!(found.is_some_and(|item| item.smart), "the playlist is listed as one by rules");
+    let items = items.unwrap();
+    assert!(!items.is_empty() && items.len() <= 3, "{} items", items.len());
+    assert!(items.iter().all(|item| item.kind == ItemKind::Track));
+    assert!(items
+        .iter()
+        .all(|item| item.title.to_lowercase().contains('a')));
+}
