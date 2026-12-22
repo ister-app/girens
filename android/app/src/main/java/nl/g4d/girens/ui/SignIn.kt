@@ -194,19 +194,25 @@ private fun Folded(title: String, about: String, content: @Composable () -> Unit
 
 @Composable
 private fun PlexSignIn(model: AppModel) {
-    MainButton(onClick = model::signInPlex, Modifier.fillMaxWidth(), enabled = !model.busy) {
-        Text(stringResource(R.string.sign_in_plex_browser))
+    // The usual way, as a card like the others, but open and with the one yellow button.
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column {
+                Text(stringResource(R.string.sign_in_plex_browser), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.sign_in_plex_browser_about),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            MainButton(onClick = model::signInPlex, Modifier.fillMaxWidth(), enabled = !model.busy) {
+                Text(stringResource(R.string.sign_in_title))
+            }
+        }
     }
     Text(
-        stringResource(R.string.sign_in_plex_browser_about),
-        Modifier.fillMaxWidth(),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-    )
-    Text(
         stringResource(R.string.sign_in_other_ways),
-        Modifier.padding(top = 16.dp),
+        Modifier.padding(top = 8.dp),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
