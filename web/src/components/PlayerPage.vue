@@ -38,6 +38,7 @@ import { videoElement } from "@/core/player-engine";
 import { n, t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
+import ItemSubtitle from "./ItemSubtitle.vue";
 import SeekBar from "./SeekBar.vue";
 import SubtitlePictures from "./SubtitlePictures.vue";
 import VolumeControl from "./VolumeControl.vue";
@@ -206,7 +207,11 @@ const sleepText = computed(() => {
             </button>
             <div class="what">
                 <div class="title">{{ item.title }}</div>
-                <div class="subtitle">{{ subtitleOf(item) }}</div>
+                <div class="subtitle">
+                    <!-- Video has no other place to be: leaving its page would stop it. -->
+                    <template v-if="video">{{ subtitleOf(item) }}</template>
+                    <ItemSubtitle v-else :item="item" @go="player.open = false" />
+                </div>
             </div>
         </header>
 

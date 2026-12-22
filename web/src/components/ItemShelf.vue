@@ -2,11 +2,18 @@
 // A row of tiles under a heading, that scrolls sideways.
 import { ref } from "vue";
 import { ChevronLeft, ChevronRight } from "@lucide/vue";
+import type { RouteLocationRaw } from "vue-router";
 import type { Item } from "@/core/bridge";
 import { t } from "@/i18n";
 import ItemTile from "./ItemTile.vue";
 
-defineProps<{ title: string; items: Item[]; wide?: boolean }>();
+defineProps<{
+    title: string;
+    items: Item[];
+    wide?: boolean;
+    /** Where the heading leads, when there is more of this. */
+    to?: RouteLocationRaw;
+}>();
 const emit = defineEmits<{ changed: [] }>();
 const row = ref<HTMLElement>();
 
@@ -19,7 +26,10 @@ function scroll(direction: number): void {
 <template>
     <section v-if="items.length" class="shelf">
         <header>
-            <h2>{{ title }}</h2>
+            <h2>
+                <RouterLink v-if="to" class="on" :to="to">{{ title }} <ChevronRight :size="18" /></RouterLink>
+                <template v-else>{{ title }}</template>
+            </h2>
             <slot name="more" />
             <div class="arrows">
                 <button class="icon-button" :aria-label="t('Previous')" @click="scroll(-1)">
@@ -55,6 +65,16 @@ header {
     padding-inline: var(--page-pad);
 }
 
+.on {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.on:hover {
+    color: var(--accent);
+}
+
 .arrows {
     margin-inline-start: auto;
     display: flex;
@@ -81,18 +101,28 @@ header {
     display: none;
 }
 
-/* Every tile as wide as its shape asks, so that all are equally high. */
+/* Every picture is as high as the next, and as wide as what it shows asks. */
+.row {
+    --shelf-height: 190px;
+}
+
 .row > * {
     flex: none;
-    width: var(--tile-width);
+    width: calc(var(--shelf-height) * 2 / 3);
     scroll-snap-align: start;
 }
 
 .row > :deep(.wide) {
-    width: calc(var(--tile-width) * 16 / 9 * 1.5);
+    width: calc(var(--shelf-height) * 16 / 9);
 }
 
 .row > :deep(.square) {
-    width: calc(var(--tile-width) * 1.5);
+    width: var(--shelf-height);
+}
+
+@media (max-width: 700px) {
+    .row {
+        --shelf-height: 150px;
+    }
 }
 </style>

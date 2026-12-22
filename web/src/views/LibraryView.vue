@@ -8,10 +8,10 @@ import {
     DropdownMenuRoot,
     DropdownMenuTrigger,
 } from "reka-ui";
-import { ArrowDown, ArrowUp, ArrowUpDown, Play, Plus, Shuffle } from "@lucide/vue";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Play, Plus, Shuffle, Sparkles } from "@lucide/vue";
 import { bridge, failureText } from "@/core/bridge";
 import type { Discover, Item, Kind, Sort } from "@/core/bridge";
-import { n, t } from "@/i18n";
+import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import ItemGrid from "@/components/ItemGrid.vue";
 import ItemShelf from "@/components/ItemShelf.vue";
@@ -35,6 +35,7 @@ const discover = shallowRef<Discover>();
 const onDeck = shallowRef<Item[]>([]);
 const end = ref<HTMLElement>();
 let asked = 0;
+let opened = 0;
 let observer: IntersectionObserver | undefined;
 
 // Who runs the server may have it follow another podcast.
@@ -56,6 +57,31 @@ const kind = computed<Kind | undefined>(() => of.value ?? section.value?.kind);
 const wide = computed(() => kind.value === "episode" || kind.value === "clip");
 const descending = computed(() => sort.value?.endsWith(":desc") ?? false);
 const sortKey = computed(() => sort.value?.replace(/:desc$/, ""));
+const currentSort = computed(() => sorts.value.find((one) => one.key === sortKey.value));
+/** Whether what the library suggests is shown instead of what it holds. */
+const discovers = ref(false);
+/** Whether what it suggests is still being asked for. */
+const discovering = ref(true);
+const hasDiscover = computed(
+    () =>
+        onDeck.value.length > 0 ||
+        !!discover.value?.recentlyPlayed.length ||
+        !!discover.value?.mostPlayed.length ||
+        !!discover.value?.highestRated.length,
+);
+/** What the library can be listed by; of one that has no choice, what it holds. */
+const kinds = computed<Kind[]>(() => {
+    const here = section.value;
+    if (!here) return [];
+    return here.kinds.length ? here.kinds : [here.kind];
+});
+const countText = computed(() => {
+    // A library without a choice may hold something else than its kind
+    // says (podcasts are artists to the core): only the number then.
+    const name =
+        section.value?.kinds.length && kind.value ? kindNames[kind.value]?.().toLowerCase() : undefined;
+    return name ? `${total.value} ${name}` : String(total.value);
+});
 
 async function more(): Promise<void> {
     const here = section.value;
@@ -87,6 +113,9 @@ async function open(): Promise<void> {
     const here = section.value;
     if (!here) return;
     asked++;
+    // What the library suggests comes first, as long as it suggests anything.
+    discovers.value = true;
+    discovering.value = true;
     items.value = [];
     discover.value = undefined;
     onDeck.value = [];
@@ -95,12 +124,16 @@ async function open(): Promise<void> {
     of.value = view && view !== here.kind && here.kinds.includes(view) ? view : undefined;
     await loadSorts();
     restart();
-    core.sectionOnDeck(here.id)
-        .then((found) => (onDeck.value = found))
-        .catch(() => {});
-    core.sectionDiscover(here.id, here.kind, 20)
-        .then((found) => (discover.value = found))
-        .catch(() => {});
+    const mine = ++opened;
+    const [deck, found] = await Promise.all([
+        core.sectionOnDeck(here.id).catch(() => []),
+        core.sectionDiscover(here.id, here.kind, 20).catch(() => undefined),
+    ]);
+    if (mine !== opened) return;
+    onDeck.value = deck;
+    discover.value = found;
+    discovering.value = false;
+    if (!hasDiscover.value) discovers.value = false;
 }
 
 async function loadSorts(): Promise<void> {
@@ -116,16 +149,26 @@ async function loadSorts(): Promise<void> {
 async function browseBy(to: Kind): Promise<void> {
     const here = section.value;
     if (!here) return;
+    const was = discovers.value;
+    discovers.value = false;
+    if (to === kind.value) {
+        if (was && !items.value.length) restart();
+        return;
+    }
     of.value = to === here.kind ? undefined : to;
     void bridge().setSectionView(here.uuid, of.value);
+    document.getElementById("page")?.scrollTo({ top: 0 });
     await loadSorts();
     restart();
 }
 
-function sortBy(chosen: Sort): void {
+/** Sorts by `chosen`; `flip` turns the order it is in around. */
+function sortBy(chosen: Sort, flip: boolean): void {
     const here = section.value;
     if (!here) return;
-    const down = sortKey.value === chosen.key ? !descending.value : chosen.descendingByDefault;
+    const same = sortKey.value === chosen.key;
+    if (same && !flip) return;
+    const down = same ? !descending.value : chosen.descendingByDefault;
     sort.value = down ? `${chosen.key}:desc` : chosen.key;
     void bridge().setSectionSort(here.uuid, of.value, sort.value);
     restart();
@@ -153,68 +196,86 @@ onBeforeUnmount(() => observer?.disconnect());
 <template>
     <div v-if="section" class="library">
         <header class="head">
-            <div>
-                <h1>{{ section.title }}</h1>
-                <p v-if="total" class="count">{{ n("{count} item", "{count} items", total) }}</p>
-            </div>
+            <h1>{{ section.title }}</h1>
             <div class="actions">
                 <button class="button primary" @click="play(false)"><Play :size="18" fill="currentColor" /> {{ t("Play") }}</button>
                 <button class="button" @click="play(true)"><Shuffle :size="18" /> {{ t("Shuffle") }}</button>
                 <button v-if="canAddPodcast" class="button" @click="addsPodcast = true"><Plus :size="18" /> {{ t("Add a podcast") }}</button>
-                <DropdownMenuRoot v-if="sorts.length">
-                    <DropdownMenuTrigger class="button">
-                        <ArrowUpDown :size="18" />
-                        {{ sorts.find((one) => one.key === sortKey)?.title ?? t("Sort") }}
-                    </DropdownMenuTrigger>
-                    <DropdownMenuPortal>
-                        <DropdownMenuContent class="menu" align="end" :side-offset="6">
-                            <DropdownMenuItem
-                                v-for="one in sorts"
-                                :key="one.key"
-                                class="menu-item"
-                                :data-state="one.key === sortKey ? 'checked' : undefined"
-                                @select="sortBy(one)"
-                            >
-                                {{ one.title }}
-                                <template v-if="one.key === sortKey">
-                                    <ArrowDown v-if="descending" class="way" :size="16" />
-                                    <ArrowUp v-else class="way" :size="16" />
-                                </template>
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenuPortal>
-                </DropdownMenuRoot>
             </div>
         </header>
 
-        <div v-if="section.kinds.length > 1" class="kinds" role="tablist">
-            <button
-                v-for="one in section.kinds"
-                :key="one"
-                class="kind"
-                role="tab"
-                :aria-selected="one === kind"
-                @click="browseBy(one)"
-            >
-                {{ kindNames[one]?.() ?? one }}
-            </button>
+        <!-- The choices right above what they change: what is listed, and in
+             which order. The last one shows what the library suggests instead. -->
+        <div class="browse">
+            <div class="kinds" role="tablist" :aria-label="t('Browse by')">
+                <button v-if="hasDiscover || discovering" class="kind" role="tab" :aria-selected="discovers" @click="discovers = true">
+                    <Sparkles :size="15" /> {{ t("Discover") }}
+                </button>
+                <button
+                    v-for="one in kinds"
+                    :key="one"
+                    class="kind"
+                    role="tab"
+                    :aria-selected="!discovers && one === kind"
+                    @click="browseBy(one)"
+                >
+                    {{ section.kinds.length ? (kindNames[one]?.() ?? one) : t("Everything") }}
+                </button>
+            </div>
+            <template v-if="!discovers">
+                <span v-if="total" class="count">{{ countText }}</span>
+                <div v-if="sorts.length" class="sorting">
+                    <DropdownMenuRoot>
+                        <DropdownMenuTrigger class="button quiet" :aria-label="t('Sort')">
+                            <ArrowUpDown :size="18" />
+                            {{ currentSort?.title ?? t("Sort") }}
+                        </DropdownMenuTrigger>
+                        <DropdownMenuPortal>
+                            <DropdownMenuContent class="menu" align="end" :side-offset="6">
+                                <DropdownMenuItem
+                                    v-for="one in sorts"
+                                    :key="one.key"
+                                    class="menu-item"
+                                    :data-state="one.key === sortKey ? 'checked' : undefined"
+                                    @select="sortBy(one, false)"
+                                >
+                                    {{ one.title }}
+                                    <Check v-if="one.key === sortKey" class="way" :size="16" />
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenuPortal>
+                    </DropdownMenuRoot>
+                    <button
+                        v-if="currentSort"
+                        class="icon-button"
+                        :aria-label="descending ? t('Descending') : t('Ascending')"
+                        :title="descending ? t('Descending') : t('Ascending')"
+                        @click="sortBy(currentSort, true)"
+                    >
+                        <ArrowDown v-if="descending" :size="18" />
+                        <ArrowUp v-else :size="18" />
+                    </button>
+                </div>
+            </template>
         </div>
 
-        <template v-if="!of">
+        <div v-if="discovers" class="discover">
+            <PageState v-if="discovering" loading />
             <ItemShelf :title="t('Continue watching')" :items="onDeck" wide />
             <ItemShelf :title="t('Recently played')" :items="discover?.recentlyPlayed ?? []" />
             <ItemShelf :title="t('Most played')" :items="discover?.mostPlayed ?? []" />
             <ItemShelf :title="t('Highest rated')" :items="discover?.highestRated ?? []" />
+        </div>
+        <template v-else>
+            <ItemGrid :items="items" :wide="wide" />
+            <PageState
+                v-if="loading || error || !items.length"
+                :loading="loading"
+                :error="error"
+                :empty="t('There is nothing here yet')"
+                @retry="more"
+            />
         </template>
-
-        <ItemGrid :items="items" :wide="wide" />
-        <PageState
-            v-if="loading || error || !items.length"
-            :loading="loading"
-            :error="error"
-            :empty="t('There is nothing here yet')"
-            @retry="more"
-        />
         <div ref="end" class="end" />
         <PodcastDialog v-if="addsPodcast" @close="addsPodcast = false" @followed="restart" />
     </div>
@@ -225,16 +286,10 @@ onBeforeUnmount(() => observer?.disconnect());
 .head {
     display: flex;
     flex-wrap: wrap;
-    align-items: end;
+    align-items: center;
     justify-content: space-between;
     gap: var(--gap-4);
-    padding: var(--gap-4) var(--page-pad) var(--gap-5);
-}
-
-.count {
-    color: var(--text-dim);
-    font-size: var(--text-s);
-    margin-top: var(--gap-1);
+    padding: var(--gap-4) var(--page-pad) var(--gap-3);
 }
 
 .actions {
@@ -243,32 +298,69 @@ onBeforeUnmount(() => observer?.disconnect());
     gap: var(--gap-2);
 }
 
-.way {
-    margin-inline-start: auto;
+/* Stays in view while the list scrolls, so that what is listed and in
+   which order can always be seen and changed. */
+.browse {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-2) var(--gap-4);
+    min-height: 62px;
+    margin-bottom: var(--gap-4);
+    padding: var(--gap-3) var(--page-pad);
+    background: color-mix(in oklab, var(--bg) 88%, transparent);
+    backdrop-filter: blur(14px);
+    border-block: 1px solid var(--line);
 }
 
 .kinds {
     display: flex;
-    gap: var(--gap-2);
-    padding: 0 var(--page-pad) var(--gap-5);
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
     overflow-x: auto;
 }
 
 .kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     min-height: 34px;
     padding-inline: var(--gap-4);
     border-radius: var(--radius-pill);
-    border: 1px solid var(--line);
     color: var(--text-dim);
     font-weight: 600;
     font-size: var(--text-s);
     white-space: nowrap;
+    transition: background var(--quick) var(--ease), color var(--quick) var(--ease);
+}
+
+.kind:hover {
+    color: var(--text);
 }
 
 .kind[aria-selected="true"] {
-    background: var(--text);
-    border-color: var(--text);
-    color: var(--bg);
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.count {
+    color: var(--text-dim);
+    font-size: var(--text-s);
+    font-variant-numeric: tabular-nums;
+}
+
+.sorting {
+    margin-inline-start: auto;
+    display: flex;
+    align-items: center;
+}
+
+.way {
+    margin-inline-start: auto;
 }
 
 .end {

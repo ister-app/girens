@@ -19,10 +19,15 @@ test("signing in to Ister shows what is on the server", async ({ page }) => {
         await libraries.nth(index).click();
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await page.waitForTimeout(1500);
+        await page.screenshot({ path: `test-results/library-${index}-discover.png` });
+        // A library opens on what it suggests; the list is one choice on.
+        await page.getByRole("tab").filter({ hasNotText: "Discover" }).first().click();
+        await page.waitForTimeout(800);
         await page.screenshot({ path: `test-results/library-${index}.png` });
     }
 
     await libraries.first().click();
+    await page.getByRole("tab").filter({ hasNotText: "Discover" }).first().click();
     await page.locator(".grid .tile a.open").first().click();
     await expect(page.locator("article.item h1")).toBeVisible();
     await page.waitForTimeout(1500);

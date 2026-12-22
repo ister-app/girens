@@ -3,6 +3,7 @@
 // until it is there.
 import { computed, ref, watch } from "vue";
 import { blurUrl, coverUrl } from "@/core/covers";
+import { useQueuedPicture } from "@/core/queued-picture";
 
 const props = withDefaults(
     defineProps<{
@@ -20,6 +21,9 @@ const props = withDefaults(
 );
 
 const url = ref<string>();
+const root = ref<HTMLElement>();
+// The address is known at once; the picture is fetched in its turn.
+const picture = useQueuedPicture(root, url);
 const loaded = ref(false);
 const failed = ref(false);
 const placeholder = computed(() => blurUrl(props.blur));
@@ -40,6 +44,7 @@ watch(
 
 <template>
     <div
+        ref="root"
         class="cover"
         :class="{ round }"
         :style="{
@@ -48,14 +53,13 @@ watch(
         }"
     >
         <img
-            v-if="url && !failed"
-            :src="url"
+            v-if="picture.src.value && !failed"
+            :src="picture.src.value"
             :alt="alt"
-            loading="lazy"
             decoding="async"
             :class="{ loaded }"
-            @load="loaded = true"
-            @error="failed = true"
+            @load="((loaded = true), picture.settled())"
+            @error="((failed = true), picture.settled())"
         />
         <div v-if="(!url || failed) && !placeholder" class="empty"><slot /></div>
     </div>

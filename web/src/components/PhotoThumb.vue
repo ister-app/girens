@@ -1,32 +1,24 @@
 <script setup lang="ts">
 // A photo as a small square, fetched when it comes into view.
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { ref } from "vue";
 import { Heart, Play } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
 import type { Photo } from "@/core/bridge";
 import { blurUrl } from "@/core/covers";
+import { useQueuedPicture } from "@/core/queued-picture";
 
 const props = defineProps<{ photo: Photo }>();
 const root = ref<HTMLElement>();
 const url = ref<string>();
 const loaded = ref(false);
-let observer: IntersectionObserver | undefined;
+const picture = useQueuedPicture(root, url);
 
-onMounted(() => {
-    observer = new IntersectionObserver(
-        (entries) => {
-            if (!entries.some((entry) => entry.isIntersecting)) return;
-            observer?.disconnect();
-            void bridge()
-                .photoPicture(props.photo.id, props.photo.nodeUrl, 320)
-                .then((found) => (url.value = found))
-                .catch(() => {});
-        },
-        { rootMargin: "400px" },
-    );
-    if (root.value) observer.observe(root.value);
-});
-onBeforeUnmount(() => observer?.disconnect());
+// The address is asked for at once (it costs the server nothing); the
+// picture itself is fetched when it is in view and its turn.
+void bridge()
+    .photoPicture(props.photo.id, props.photo.nodeUrl, 320)
+    .then((found) => (url.value = found))
+    .catch(() => {});
 </script>
 
 <template>
@@ -36,7 +28,14 @@ onBeforeUnmount(() => observer?.disconnect());
         :style="{ backgroundImage: blurUrl(photo.blurHash) ? `url(${blurUrl(photo.blurHash)})` : undefined }"
         :aria-label="photo.fileName"
     >
-        <img v-if="url" :src="url" alt="" :class="{ loaded }" @load="loaded = true" />
+        <img
+            v-if="picture.src.value"
+            :src="picture.src.value"
+            alt=""
+            :class="{ loaded }"
+            @load="((loaded = true), picture.settled())"
+            @error="picture.settled()"
+        />
         <Play v-if="photo.kind !== 'image'" class="mark video" :size="16" fill="currentColor" />
         <Heart v-if="photo.favorite" class="mark heart" :size="14" fill="currentColor" />
     </button>

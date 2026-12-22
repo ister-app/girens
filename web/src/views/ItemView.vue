@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One item: a film, a show with its seasons, an album with its tracks, a
 // playlist with what is on it.
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
 import { BookOpen, Check, Ellipsis, History, MonitorSmartphone, Play, Shuffle, Star, Trash2, X } from "@lucide/vue";
 import { useRouter } from "vue-router";
@@ -16,8 +16,11 @@ import { useRemote } from "@/stores/remote";
 import { useSession } from "@/stores/session";
 import HistoryDialog from "@/components/HistoryDialog.vue";
 import CoverImage from "@/components/CoverImage.vue";
+import EpisodeList from "@/components/EpisodeList.vue";
+import SeasonPicker from "@/components/SeasonPicker.vue";
 import ItemGrid from "@/components/ItemGrid.vue";
 import ItemMenu from "@/components/ItemMenu.vue";
+import ItemSubtitle from "@/components/ItemSubtitle.vue";
 import ItemShelf from "@/components/ItemShelf.vue";
 import PageState from "@/components/PageState.vue";
 
@@ -40,6 +43,37 @@ const children = useLoaded(async (): Promise<Item[]> => {
 const cast = useLoaded(() => bridge().cast(props.id).catch(() => []), [() => props.id]);
 const related = useLoaded(() => bridge().related(props.id, 20).catch(() => []), [() => props.id]);
 const rating = ref<number>();
+// A long text about the item shows its first lines, and the rest when asked.
+const summary = ref<HTMLElement>();
+const wholeSummary = ref(false);
+const longSummary = ref(false);
+watch(
+    [summary, item],
+    () => {
+        wholeSummary.value = false;
+        void nextTick(() => {
+            const text = summary.value;
+            longSummary.value = !!text && text.scrollHeight > text.clientHeight + 2;
+        });
+    },
+    { flush: "post" },
+);
+// Of a series the episodes of one season show: the one that was chosen, or
+// else the first that is not watched through.
+const chosenSeason = ref<string>();
+const season = computed(() => {
+    if (kind.value !== "show") return undefined;
+    const seasons = children.value.value ?? [];
+    return (
+        seasons.find((one) => one.id === chosenSeason.value) ??
+        seasons.find((one) => (one.viewedLeafCount ?? 0) < (one.leafCount ?? 1)) ??
+        seasons[0]
+    );
+});
+const episodes = useLoaded(
+    async (): Promise<Item[]> => (season.value ? bridge().children(season.value.id) : []),
+    [() => season.value?.id, () => session.version],
+);
 const remote = useRemote();
 // A book of an Ister server: what there is to read of it.
 const book = useLoaded(() => bridge().bookInfo(props.id).catch(() => undefined), sources);
@@ -66,7 +100,6 @@ watch(item, (now) => (rating.value = now?.userRating), { immediate: true });
 
 const square = computed(() => ["artist", "album", "track", "playlist"].includes(kind.value ?? ""));
 const rows = computed(() => kind.value === "album" || kind.value === "playlist");
-const episodes = computed(() => kind.value === "season");
 const many = computed(() => ["show", "season", "artist", "album", "playlist"].includes(kind.value ?? ""));
 const progress = computed(() => (item.value ? progressOf(item.value) : undefined));
 
@@ -180,7 +213,7 @@ async function deleteList(): Promise<void> {
                     >
                         {{ t("From the beginning") }}
                     </button>
-                    <button v-if="!item.playable" class="button" @click="player.play(item, true)">
+                    <button v-if="!item.playable && (!readable || book.value.value?.listens)" class="button" @click="player.play(item, true)">
                         <Shuffle :size="18" /> {{ t("Shuffle") }}
                     </button>
                     <DropdownMenuRoot>
@@ -228,29 +261,35 @@ async function deleteList(): Promise<void> {
                         </button>
                     </div>
                 </div>
-                <p v-if="item.summary" class="summary">{{ item.summary }}</p>
+                <div v-if="item.summary" class="summary" :class="{ open: wholeSummary }">
+                    <p ref="summary">{{ item.summary }}</p>
+                    <button v-if="longSummary" class="more" :aria-expanded="wholeSummary" @click="wholeSummary = !wholeSummary">
+                        {{ wholeSummary ? t("Less") : t("More") }}
+                    </button>
+                </div>
             </div>
         </header>
 
         <section v-if="children.value.value?.length" class="children">
             <ol v-if="rows" class="tracks">
                 <li v-for="(child, index) in children.value.value" :key="child.playlistEntry ?? child.id" :class="{ now: player.current?.id === child.id }">
-                    <button class="track" @click="playChild(child)">
-                        <span class="number">
+                    <!-- The whole line plays; the names in it that lead somewhere are links. -->
+                    <div class="track" @click="playChild(child)">
+                        <button class="number" :aria-label="t('Play')">
                             <Play class="go" :size="14" fill="currentColor" />
                             <span class="digit">{{ kind === "album" ? (child.index ?? index + 1) : index + 1 }}</span>
-                        </span>
+                        </button>
                         <span v-if="kind === 'playlist'" class="thumb">
                             <CoverImage :id="child.id" :picture="child.cover ?? child.still" :blur="child.coverBlur" :ratio="1" :width="40" />
                         </span>
                         <span class="names">
                             <span class="name">{{ child.title }}</span>
                             <span v-if="kind === 'playlist' || child.grandparentTitle !== item.parentTitle" class="by">
-                                {{ child.grandparentTitle ?? child.parentTitle }}
+                                <ItemSubtitle :item="child" />
                             </span>
                         </span>
                         <span class="time">{{ child.durationMs ? clock(child.durationMs) : "" }}</span>
-                    </button>
+                    </div>
                     <button
                         v-if="kind === 'playlist' && !item.smart"
                         class="icon-button"
@@ -261,11 +300,21 @@ async function deleteList(): Promise<void> {
                     </button>
                 </li>
             </ol>
+            <template v-else-if="kind === 'show'">
+                <h2 class="sub">{{ t("Seasons") }}</h2>
+                <div class="seasons">
+                    <SeasonPicker :seasons="children.value.value" :chosen="season?.id" @choose="(id) => (chosenSeason = id)" />
+                    <RouterLink v-if="season" class="whole" :to="{ name: 'item', params: { id: season.id } }">
+                        {{ t("Open the season") }}
+                    </RouterLink>
+                </div>
+                <EpisodeList v-if="episodes.value.value?.length" :items="episodes.value.value" @changed="session.changed()" />
+                <PageState v-else :loading="episodes.loading.value" :error="episodes.error.value" @retry="episodes.reload" />
+            </template>
+            <EpisodeList v-else-if="kind === 'season'" :items="children.value.value" @changed="children.reload" />
             <template v-else>
-                <h2 class="sub">
-                    {{ kind === "show" ? t("Seasons") : kind === "season" ? t("Episodes") : kind === "artist" ? t("Albums") : "" }}
-                </h2>
-                <ItemGrid :items="children.value.value" :wide="episodes" @changed="children.reload" />
+                <h2 class="sub">{{ kind === "artist" ? t("Albums") : "" }}</h2>
+                <ItemGrid :items="children.value.value" @changed="children.reload" />
             </template>
         </section>
         <PageState v-else-if="children.loading.value && many" loading />
@@ -320,7 +369,8 @@ async function deleteList(): Promise<void> {
     display: grid;
     grid-template-columns: minmax(140px, 240px) minmax(0, 1fr);
     gap: var(--gap-6);
-    align-items: end;
+    /* The picture stands beside the top of the text, however long that is. */
+    align-items: start;
     padding: var(--gap-7) var(--page-pad) var(--gap-6);
 }
 
@@ -421,7 +471,30 @@ async function deleteList(): Promise<void> {
     max-width: 72ch;
     color: var(--text-dim);
     line-height: 1.6;
+}
+
+.summary p {
     white-space: pre-line;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    overflow: hidden;
+}
+
+.summary.open p {
+    display: block;
+}
+
+.more {
+    margin-top: var(--gap-1);
+    color: var(--accent);
+    font-weight: 650;
+    font-size: var(--text-s);
+}
+
+.more:hover {
+    text-decoration: underline;
 }
 
 .sub {
@@ -432,6 +505,25 @@ async function deleteList(): Promise<void> {
 .cast {
     position: relative;
     margin-bottom: var(--gap-6);
+}
+
+.seasons {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-2);
+    padding: 0 var(--page-pad) var(--gap-3);
+}
+
+.whole {
+    margin-inline-start: auto;
+    padding-inline: var(--gap-2);
+    font-size: var(--text-s);
+    color: var(--text-dim);
+    white-space: nowrap;
+}
+
+.whole:hover {
+    color: var(--accent);
 }
 
 .tracks {
@@ -458,7 +550,7 @@ async function deleteList(): Promise<void> {
     gap: var(--gap-3);
     min-height: 48px;
     padding: 4px var(--gap-2);
-    text-align: start;
+    cursor: pointer;
 }
 
 .number {

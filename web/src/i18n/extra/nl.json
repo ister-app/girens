@@ -3,7 +3,10 @@
     "Add to playlist": "Aan afspeellijst toevoegen",
     "Add to queue": "Aan wachtrij toevoegen",
     "Added to {name}": "Toegevoegd aan {name}",
-    "After {count} item": ["Na {count} item", "Na {count} items"],
+    "After {count} item": [
+        "Na {count} item",
+        "Na {count} items"
+    ],
     "Album": "Album",
     "Appearance": "Uiterlijk",
     "At {time}": "Om {time}",
@@ -89,14 +92,44 @@
     "You sign in at the server and come back here": "Je meldt je aan bij de server en komt hier terug",
     "You stopped watching this earlier.": "Je bent hier eerder mee gestopt.",
     "Your devices": "Je apparaten",
-    "{count} episode": ["{count} aflevering", "{count} afleveringen"],
+    "{count} episode": [
+        "{count} aflevering",
+        "{count} afleveringen"
+    ],
     "{count} h": "{count} u",
-    "{count} item": ["{count} item", "{count} items"],
+    "{count} item": [
+        "{count} item",
+        "{count} items"
+    ],
     "{count} min": "{count} min",
-    "{count} minute": ["{count} minuut", "{count} minuten"],
-    "{count} photo": ["{count} foto", "{count} foto's"],
-    "{count} season": ["{count} seizoen", "{count} seizoenen"],
-    "{count} star": ["{count} ster", "{count} sterren"],
-    "{count} task running": ["{count} taak bezig", "{count} taken bezig"],
-    "{count} waiting": ["{count} wacht", "{count} wachten"]
+    "{count} minute": [
+        "{count} minuut",
+        "{count} minuten"
+    ],
+    "{count} photo": [
+        "{count} foto",
+        "{count} foto's"
+    ],
+    "{count} season": [
+        "{count} seizoen",
+        "{count} seizoenen"
+    ],
+    "{count} star": [
+        "{count} ster",
+        "{count} sterren"
+    ],
+    "{count} task running": [
+        "{count} taak bezig",
+        "{count} taken bezig"
+    ],
+    "{count} waiting": [
+        "{count} wacht",
+        "{count} wachten"
+    ],
+    "Browse by": "Bladeren op",
+    "Everything": "Alles",
+    "Descending": "Aflopend",
+    "Ascending": "Oplopend",
+    "Open the season": "Seizoen openen",
+    "Less": "Minder"
 }

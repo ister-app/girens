@@ -2,10 +2,10 @@
 // What plays, at the bottom of every page.
 import { computed } from "vue";
 import { ChevronUp, LoaderCircle, Pause, Play, SkipBack, SkipForward, Square } from "@lucide/vue";
-import { subtitleOf } from "@/core/format";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
+import ItemSubtitle from "./ItemSubtitle.vue";
 import SeekBar from "./SeekBar.vue";
 import VolumeControl from "./VolumeControl.vue";
 
@@ -14,9 +14,9 @@ const item = computed(() => player.playing!.item);
 </script>
 
 <template>
-    <footer class="bar" :aria-label="t('Player')">
-        <button class="now" :aria-label="t('Open the player')" @click="player.open = true">
-            <div class="art">
+    <footer class="playing-bar" :aria-label="t('Player')">
+        <div class="now">
+            <button class="art" tabindex="-1" aria-hidden="true" @click="player.open = true">
                 <CoverImage
                     :id="item.id"
                     :picture="item.cover ?? item.still"
@@ -24,13 +24,15 @@ const item = computed(() => player.playing!.item);
                     :ratio="1"
                     :width="56"
                 />
-            </div>
+            </button>
             <div class="text">
-                <div class="title">{{ item.title }}</div>
-                <div class="subtitle">{{ subtitleOf(item) }}</div>
+                <button class="title" @click="player.open = true">{{ item.title }}</button>
+                <div class="subtitle"><ItemSubtitle :item="item" /></div>
             </div>
-            <ChevronUp class="up" :size="18" />
-        </button>
+            <button class="icon-button up" :aria-label="t('Open the player')" @click="player.open = true">
+                <ChevronUp :size="18" />
+            </button>
+        </div>
         <div class="middle">
             <div class="buttons">
                 <button
@@ -77,7 +79,7 @@ const item = computed(() => player.playing!.item);
 </template>
 
 <style scoped>
-.bar {
+.playing-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
     align-items: center;
@@ -93,13 +95,6 @@ const item = computed(() => player.playing!.item);
     align-items: center;
     gap: var(--gap-3);
     min-width: 0;
-    text-align: start;
-    border-radius: var(--radius);
-    padding: 4px;
-}
-
-.now:hover {
-    background: var(--surface-2);
 }
 
 .art {
@@ -119,8 +114,15 @@ const item = computed(() => player.playing!.item);
 }
 
 .title {
+    display: block;
+    max-width: 100%;
+    text-align: start;
     font-weight: 650;
     font-size: var(--text-s);
+}
+
+.title:hover {
+    text-decoration: underline;
 }
 
 .subtitle {
@@ -130,7 +132,6 @@ const item = computed(() => player.playing!.item);
 
 .up {
     flex: none;
-    color: var(--text-faint);
 }
 
 .middle {
@@ -173,7 +174,7 @@ const item = computed(() => player.playing!.item);
 }
 
 @media (max-width: 860px) {
-    .bar {
+    .playing-bar {
         grid-template-columns: minmax(0, 1fr) auto;
         position: relative;
         padding-bottom: var(--gap-3);

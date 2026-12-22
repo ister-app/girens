@@ -64,6 +64,9 @@ export function progressOf(item: Item): number | undefined {
 
 /** Whether a tile is wide, square or a poster. */
 export function shapeOf(item: Item): "poster" | "square" | "wide" {
+    // A book of an Ister server is an album to the core, but has a cover
+    // that stands upright.
+    if (item.id.startsWith("book-")) return "poster";
     switch (item.kind) {
         case "artist":
         case "album":

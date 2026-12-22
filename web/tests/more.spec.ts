@@ -9,6 +9,7 @@ test("books, comics, photos, devices and the server can be opened", async ({ pag
 
     // A book to read.
     await nav.getByRole("link", { name: "Books", exact: true }).click();
+    await page.getByRole("tab").filter({ hasNotText: "Discover" }).first().click();
     await expect(page.locator(".grid .tile").first()).toBeVisible();
     await page.screenshot({ path: "test-results/books.png" });
     const tiles = page.locator(".grid .tile a.open");

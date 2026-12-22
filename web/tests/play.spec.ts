@@ -4,7 +4,8 @@ import { signIn, watchErrors } from "./ister";
 test("a film plays", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page);
-    await page.getByRole("link", { name: "Movies" }).click();
+    await page.getByRole("navigation").getByRole("link", { name: "Movies" }).click();
+    await page.getByRole("tab", { name: "Everything" }).click();
     await page.locator(".grid .tile a.open").first().click();
     await expect(page.locator("article.item h1")).toBeVisible();
     await page.locator("article.item .actions .button.primary").click();
@@ -36,12 +37,12 @@ test("a film plays", async ({ page }) => {
 test("an album plays, one track after the other", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page);
-    await page.getByRole("link", { name: "Music", exact: true }).click();
+    await page.getByRole("navigation").getByRole("link", { name: "Music" }).click();
     await page.getByRole("tab", { name: "Albums" }).click();
     await page.locator(".grid .tile a.open").first().click();
     await expect(page.locator("article.item .tracks li").first()).toBeVisible();
     await page.screenshot({ path: "test-results/album.png" });
-    await page.locator("article.item .tracks li button.track").first().click();
+    await page.locator("article.item .tracks li .track .name").first().click();
 
     const bar = page.getByRole("contentinfo", { name: "Player" });
     await expect(bar).toBeVisible({ timeout: 30_000 });

@@ -4,11 +4,12 @@ import { computed } from "vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
 import { Check, EllipsisVertical, Play } from "@lucide/vue";
 import type { Item } from "@/core/bridge";
-import { progressOf, shapeOf, subtitleOf } from "@/core/format";
+import { progressOf, shapeOf } from "@/core/format";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
 import ItemMenu from "./ItemMenu.vue";
+import ItemSubtitle from "./ItemSubtitle.vue";
 
 const props = defineProps<{
     item: Item;
@@ -22,7 +23,9 @@ const emit = defineEmits<{ changed: [] }>();
 const player = usePlayer();
 // Only what has a still is shown wide; an album among episodes stays square.
 const shape = computed(() =>
-    props.wide && ["episode", "movie", "clip"].includes(props.item.kind) ? "wide" : shapeOf(props.item),
+    props.wide && ["episode", "movie", "clip", "show", "season"].includes(props.item.kind)
+        ? "wide"
+        : shapeOf(props.item),
 );
 const ratio = computed(() => (shape.value === "poster" ? 2 / 3 : shape.value === "square" ? 1 : 16 / 9));
 const picture = computed(() =>
@@ -32,7 +35,6 @@ const blur = computed(() =>
     shape.value === "wide" ? (props.item.stillBlur ?? props.item.artBlur) : props.item.coverBlur,
 );
 const progress = computed(() => progressOf(props.item));
-const subtitle = computed(() => subtitleOf(props.item));
 const playsNow = computed(() => player.current?.id === props.item.id);
 const opens = computed(() =>
     props.item.kind === "track" ? undefined : { name: "item", params: { id: props.item.id } },
@@ -91,7 +93,7 @@ function activate(event: MouseEvent): void {
         </DropdownMenuRoot>
         <div class="text">
             <div class="title" :title="item.title">{{ item.title }}</div>
-            <div v-if="!plain && subtitle" class="subtitle">{{ subtitle }}</div>
+            <div v-if="!plain" class="subtitle"><ItemSubtitle :item="item" /></div>
         </div>
     </article>
 </template>

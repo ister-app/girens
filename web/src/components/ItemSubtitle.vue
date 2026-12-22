@@ -1,0 +1,66 @@
+<script setup lang="ts">
+// The line under the name of an item, in which what it belongs to (the
+// artist of an album, the series of an episode) leads there.
+import { computed } from "vue";
+import type { Item } from "@/core/bridge";
+import { subtitleOf } from "@/core/format";
+
+const props = defineProps<{ item: Item }>();
+defineEmits<{ go: [] }>();
+
+interface Part {
+    text: string;
+    /** The item this part of the line leads to. */
+    id?: string;
+}
+
+const parts = computed<Part[]>(() => {
+    const item = props.item;
+    let found: (Part | undefined)[];
+    switch (item.kind) {
+        case "episode":
+            found = [
+                item.grandparentTitle ? { text: item.grandparentTitle, id: item.grandparentId } : undefined,
+                item.seasonEpisode ? { text: item.seasonEpisode.toUpperCase(), id: item.parentId } : undefined,
+            ];
+            break;
+        case "season":
+            found = [item.parentTitle ? { text: item.parentTitle, id: item.parentId } : undefined];
+            break;
+        case "album":
+            found = [
+                item.parentTitle ? { text: item.parentTitle, id: item.parentId } : undefined,
+                item.year ? { text: String(item.year) } : undefined,
+            ];
+            break;
+        case "track":
+            found = [
+                item.grandparentTitle ? { text: item.grandparentTitle, id: item.grandparentId } : undefined,
+                item.parentTitle ? { text: item.parentTitle, id: item.parentId } : undefined,
+            ];
+            break;
+        default:
+            found = [{ text: subtitleOf(item) }];
+    }
+    return found.filter((part): part is Part => !!part?.text);
+});
+</script>
+
+<template>
+    <span v-if="parts.length" class="line">
+        <template v-for="(part, index) in parts" :key="index">
+            <span v-if="index" class="dot"> · </span>
+            <RouterLink v-if="part.id" class="to" :to="{ name: 'item', params: { id: part.id } }" @click.stop="$emit('go')">
+                {{ part.text }}
+            </RouterLink>
+            <template v-else>{{ part.text }}</template>
+        </template>
+    </span>
+</template>
+
+<style scoped>
+.to:hover {
+    color: var(--text);
+    text-decoration: underline;
+}
+</style>

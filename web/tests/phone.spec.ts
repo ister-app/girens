@@ -18,7 +18,8 @@ test("the page fits a phone, in Dutch and in the dark", async ({ page }) => {
     await page.getByRole("button", { name: "Hoofdmenu" }).click();
     await page.waitForTimeout(400);
     await page.screenshot({ path: "test-results/phone-menu.png" });
-    await page.getByRole("link", { name: "Shows" }).click();
+    await page.getByRole("navigation").getByRole("link", { name: "Shows" }).click();
+    await page.getByRole("tab").filter({ hasNotText: "Ontdekken" }).first().click();
     await page.locator(".grid .tile a.open").first().click();
     await expect(page.locator("article.item h1")).toBeVisible();
     await page.waitForTimeout(1200);
