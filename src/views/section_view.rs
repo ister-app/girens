@@ -44,6 +44,20 @@ fn kind_label(kind: ItemKind) -> String {
     }
 }
 
+/// `12 albums`: how many there are of a kind.
+fn count_label(kind: ItemKind, count: u32) -> String {
+    use crate::i18n::ngettext_f;
+    match kind {
+        ItemKind::Movie => ngettext_f("{} film", "{} films", count),
+        ItemKind::Show => ngettext_f("{} show", "{} shows", count),
+        ItemKind::Episode => ngettext_f("{} episode", "{} episodes", count),
+        ItemKind::Artist => ngettext_f("{} artist", "{} artists", count),
+        ItemKind::Album => super::album_view::album_count(count),
+        ItemKind::Track => super::album_view::song_count(count),
+        _ => ngettext_f("{} item", "{} items", count),
+    }
+}
+
 /// Hears the library to play, what it is browsed by, its order and whether
 /// to shuffle.
 type OnPlay = Box<dyn Fn(LibrarySection, Option<ItemKind>, Option<String>, bool)>;
@@ -74,6 +88,14 @@ mod imp {
         pub _load_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub _kind_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _kind_bar: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _controls_row: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _count_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub _sort_box: TemplateChild<gtk::Box>,
 
         /// `None` while the playlists or an album of photos are shown.
         pub section: RefCell<Option<LibrarySection>>,
@@ -203,6 +225,7 @@ impl SectionView {
         let controls = self.imp()._section_controll_box.get();
         if let Some(parent) = controls.parent().and_downcast::<gtk::Box>() {
             parent.remove(&controls);
+            parent.set_visible(false);
         }
         controls.set_margin_top(0);
         controls.set_margin_bottom(0);
@@ -234,7 +257,7 @@ impl SectionView {
         let imp = self.imp();
         self.reset("");
         imp.section.replace(None);
-        imp._kind_box.set_visible(false);
+        imp._kind_bar.set_visible(false);
         imp.playlists.set(false);
         imp.folder.set(Some(rating_key));
         imp._section_controll_box.set_visible(false);
@@ -289,6 +312,7 @@ impl SectionView {
         imp.offset.set(0);
         imp.total.set(0);
         imp._title_label.set_label(title);
+        imp._count_label.set_label("");
         imp._section_flow.clear();
         imp._section_flow.set_empty_message(None);
     }
@@ -324,6 +348,9 @@ impl SectionView {
         let kinds = section.browse_kinds();
         let discover = imp.on_view.borrow().is_some();
         imp._kind_box.set_visible(discover || !kinds.is_empty());
+        imp._kind_bar.set_visible(true);
+        imp._sort_box.set_visible(!imp.discovers.get());
+        imp._count_label.set_opacity(if imp.discovers.get() { 0.0 } else { 1.0 });
         let user = Session::current().user_key().unwrap_or_default();
         let last = store::section_view(&user, &section.uuid).filter(|kind| kinds.contains(kind));
         imp.of.set(last);
@@ -338,6 +365,7 @@ impl SectionView {
                         .label(gettext("Discover"))
                         .build(),
                 )
+                .css_classes(["season-choice"])
                 .build();
             button.set_active(imp.discovers.get());
             button.connect_toggled(glib::clone!(
@@ -369,7 +397,7 @@ impl SectionView {
         for (label, of) in ways {
             let button = gtk::ToggleButton::builder()
                 .label(label)
-                .css_classes(["library-way"])
+                .css_classes(["season-choice"])
                 .build();
             button.set_group(first.as_ref());
             button.set_active(!imp.discovers.get() && of == last);
@@ -393,6 +421,9 @@ impl SectionView {
     fn set_discovers(&self, discovers: bool) {
         let imp = self.imp();
         imp.discovers.set(discovers);
+        // The order and the number are of the library itself.
+        imp._sort_box.set_visible(!discovers);
+        imp._count_label.set_opacity(if discovers { 0.0 } else { 1.0 });
         if let Some(callback) = imp.on_view.borrow().as_ref() {
             callback(discovers);
         }
@@ -423,7 +454,7 @@ impl SectionView {
     /// The row to choose with between what the library suggests and what
     /// it is browsed by, taken out of the page to go above both.
     pub fn take_kind_bar(&self) -> gtk::Widget {
-        let bar = self.imp()._kind_box.get();
+        let bar = self.imp()._kind_bar.get();
         if let Some(parent) = bar.parent().and_downcast::<gtk::Box>() {
             parent.remove(&bar);
         }
@@ -579,7 +610,8 @@ impl SectionView {
             return;
         }
         imp.loading.set(true);
-        imp._load_box.set_visible(true);
+        // What is there stays in view while more of it is fetched.
+        imp._load_box.set_visible(offset == 0);
         let sort = self.sort_parameter();
         let of = imp.of.get();
 
@@ -611,6 +643,13 @@ impl SectionView {
                 match page {
                     Ok(page) => {
                         imp.total.set(page.total);
+                        // How many there are of what is listed.
+                        imp._count_label.set_label(&match imp.section.borrow().as_ref() {
+                            Some(section) if page.total > 0 => {
+                                count_label(of.unwrap_or(section.kind), page.total)
+                            }
+                            _ => String::new(),
+                        });
                         imp.offset.set(offset + PAGE_SIZE);
                         imp._section_flow.append(page.items);
                         let empty = imp._section_flow.len() == 0;
@@ -642,7 +681,7 @@ impl SectionView {
         let imp = self.imp();
         self.reset(&gettext("Playlists"));
         imp.section.replace(None);
-        imp._kind_box.set_visible(false);
+        imp._kind_bar.set_visible(false);
         imp.folder.set(None);
         imp.playlists.set(true);
         imp._section_controll_box.set_visible(false);

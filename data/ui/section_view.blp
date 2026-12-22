@@ -13,7 +13,8 @@ template $section_view : Adw.Bin {
         visible: false;
       }
 
-      Box {
+      Box _controls_row {
+        // To play all of it: in the header bar of the page of a library.
         Box _section_controll_box {
           margin-top: 8;
           margin-bottom: 6;
@@ -35,6 +36,38 @@ template $section_view : Adw.Bin {
             }
           }
 
+          styles [
+            "linked",
+          ]
+        }
+      }
+
+      // What the library is browsed by, how much there is of that, and at
+      // the end the order it is in.
+      Box _kind_bar {
+        margin-top: 8;
+        margin-bottom: 6;
+        margin-start: 12;
+        margin-end: 12;
+        spacing: 12;
+        visible: false;
+
+        Box _kind_box {
+          spacing: 6;
+          visible: false;
+        }
+
+        Label _count_label {
+          styles [
+            "dim-label",
+          ]
+
+          hexpand: true;
+          xalign: 0;
+          ellipsize: end;
+        }
+
+        Box _sort_box {
           DropDown _filter_box {}
 
           Button _order_button {
@@ -49,18 +82,6 @@ template $section_view : Adw.Bin {
             "linked",
           ]
         }
-      }
-
-      // What the library is browsed by, when there is something to choose.
-      Box _kind_box {
-        halign: center;
-        margin-top: 6;
-        margin-bottom: 6;
-        visible: false;
-
-        styles [
-          "linked",
-        ]
       }
 
       $list _section_flow {}

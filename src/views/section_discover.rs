@@ -91,18 +91,13 @@ pub fn page(
                             continue;
                         }
                         any = true;
-                        let heading = gtk::Label::builder()
-                            .label(title)
-                            .halign(gtk::Align::Start)
-                            .margin_top(18)
-                            .margin_start(18)
-                            .margin_bottom(6)
-                            .css_classes(["row-heading"])
-                            .build();
                         let list = super::List::default();
                         list.set_margin_start(6);
                         list.set_cover_width(cover_width);
+                        // Episodes by their own picture, as on the start page.
+                        list.set_stills(true);
                         list.set_items(items);
+                        let heading = super::list::shelf_heading(&title, None, &list);
                         rows.append(&heading);
                         rows.append(&list);
                     }

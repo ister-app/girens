@@ -497,16 +497,6 @@ impl PlexWindow {
                 );
                 stack.add_named(&discover, Some("discover"));
                 stack.add_named(&view, Some("browse"));
-                // The buttons to sort and play are of the whole library.
-                for tool in &tools {
-                    stack
-                        .bind_property("visible-child-name", tool, "visible")
-                        .transform_to(|_, name: Option<String>| {
-                            Some(name.as_deref() == Some("browse"))
-                        })
-                        .sync_create()
-                        .build();
-                }
                 let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 content.append(&view.take_kind_bar());
                 content.append(&stack);
@@ -663,8 +653,8 @@ impl PlexWindow {
             view,
             move |entry| {
                 let query = entry.text();
-                // A letter or two finds half the library.
-                if query.chars().count() >= 3 && view.query() != query {
+                // A single letter finds half the library.
+                if query.chars().count() >= 2 && view.query() != query {
                     view.search(&query);
                 }
             }

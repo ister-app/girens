@@ -12,18 +12,39 @@ use crate::i18n::gettext;
 use crate::runtime;
 use crate::session::Session;
 
-const RESULTS_PER_KIND: u32 = 10;
+/// How many results are asked for, of all kinds together.
+const RESULTS: u32 = 60;
 
-/// The kinds that are searched, with the heading of their row.
-fn kinds() -> [(ItemKind, String); 6] {
+/// The kinds a row is made of, with the heading of their row; what is of
+/// none of these comes last, under "More".
+fn kinds() -> [(Option<ItemKind>, String); 10] {
     [
-        (ItemKind::Movie, gettext("Movies")),
-        (ItemKind::Show, gettext("Shows")),
-        (ItemKind::Season, gettext("Seasons")),
-        (ItemKind::Episode, gettext("Episodes")),
-        (ItemKind::Artist, gettext("Artists")),
-        (ItemKind::Album, gettext("Albums")),
+        (Some(ItemKind::Movie), gettext("Movies")),
+        (Some(ItemKind::Show), gettext("Shows")),
+        (Some(ItemKind::Episode), gettext("Episodes")),
+        (Some(ItemKind::Artist), gettext("Artists")),
+        (Some(ItemKind::Album), gettext("Albums")),
+        (Some(ItemKind::Track), gettext("Tracks")),
+        (Some(ItemKind::Playlist), gettext("Playlists")),
+        (Some(ItemKind::Clip), gettext("Videos")),
+        (Some(ItemKind::Season), gettext("Seasons")),
+        (None, gettext("More")),
     ]
+}
+
+/// The results kind by kind, in the order of [`kinds`] and each in the
+/// order the server gave them: the best first.
+fn by_kind(items: Vec<Item>) -> Vec<Vec<Item>> {
+    let kinds = kinds();
+    let mut rows: Vec<Vec<Item>> = kinds.iter().map(|_| Vec::new()).collect();
+    for item in items {
+        let row = kinds
+            .iter()
+            .position(|(kind, _)| *kind == Some(item.kind))
+            .unwrap_or(kinds.len() - 1);
+        rows[row].push(item);
+    }
+    rows
 }
 
 mod imp {
@@ -37,7 +58,7 @@ mod imp {
         #[template_child]
         pub _results_box: TemplateChild<gtk::Box>,
         /// Heading and row of each kind, in the order of [`kinds`].
-        pub rows: RefCell<Vec<(gtk::Label, List)>>,
+        pub rows: RefCell<Vec<(gtk::Box, List)>>,
         pub task: RefCell<Option<glib::JoinHandle<()>>>,
         pub query: RefCell<String>,
     }
@@ -62,18 +83,14 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let mut rows = Vec::new();
-            for (_, title) in kinds() {
-                let heading = gtk::Label::builder()
-                    .label(title)
-                    .halign(gtk::Align::Start)
-                    .margin_top(20)
-                    .margin_bottom(5)
-                    .margin_start(5)
-                    .visible(false)
-                    .build();
-                heading.add_css_class("title-3");
+            for (kind, title) in kinds() {
                 let list: List = glib::Object::new();
                 list.set_visible(false);
+                list.set_margin_start(6);
+                // Episodes by their own picture, as on the start page.
+                list.set_stills(kind == Some(ItemKind::Episode));
+                let heading = crate::views::list::shelf_heading(&title, None, &list);
+                heading.set_visible(false);
                 self._results_box.append(&heading);
                 self._results_box.append(&list);
                 rows.push((heading, list));
@@ -143,40 +160,30 @@ impl SearchView {
             #[weak(rename_to = view)]
             self,
             async move {
-                // One request per kind, all under way at once.
-                let mut searches: Vec<_> = kinds()
-                    .into_iter()
-                    .map(|(kind, _)| {
-                        let (server, query) = (server.clone(), query.clone());
-                        Box::pin(runtime::run(async move {
-                            server.search(&query, kind, RESULTS_PER_KIND).await
-                        }))
-                    })
-                    .collect();
+                let asked = {
+                    let query = query.clone();
+                    runtime::run(async move { server.search_all(&query, None, RESULTS).await }).await
+                };
                 let mut found = false;
-                for (index, search) in searches.iter_mut().enumerate() {
-                    match search.await {
-                        Ok(items) => {
-                            if !items.is_empty() {
-                                found = true;
-                                view.imp()._stack.set_visible_child_name("results");
-                            }
+                match asked {
+                    Ok(items) => {
+                        for (index, items) in by_kind(items).into_iter().enumerate() {
+                            found |= !items.is_empty();
                             view.show_row(index, items);
                         }
-                        Err(err) => {
-                            let retry = glib::clone!(
-                                #[weak]
-                                view,
-                                #[strong]
-                                query,
-                                move || view.search(&query)
-                            );
-                            crate::notify::failure_with_retry(
-                                &crate::messages::search(),
-                                &err,
-                                retry,
-                            );
+                        if found {
+                            view.imp()._stack.set_visible_child_name("results");
                         }
+                    }
+                    Err(err) => {
+                        let retry = glib::clone!(
+                            #[weak]
+                            view,
+                            #[strong]
+                            query,
+                            move || view.search(&query)
+                        );
+                        crate::notify::failure_with_retry(&crate::messages::search(), &err, retry);
                     }
                 }
                 if !found {
@@ -187,5 +194,30 @@ impl SearchView {
         if let Some(previous) = imp.task.replace(Some(task)) {
             previous.abort();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn results_are_shown_kind_by_kind_in_the_order_they_came() {
+        let item = |kind, key: u64| Item {
+            kind,
+            rating_key: key.into(),
+            ..Item::default()
+        };
+        let rows = by_kind(vec![
+            item(ItemKind::Track, 1),
+            item(ItemKind::Movie, 2),
+            item(ItemKind::Photo, 3),
+            item(ItemKind::Track, 4),
+        ]);
+        let keys = |row: &Vec<Item>| row.iter().map(|item| item.rating_key).collect::<Vec<_>>();
+        assert_eq!(keys(&rows[0]), [2.into()]);
+        assert_eq!(keys(&rows[5]), [1.into(), 4.into()]);
+        // What has no row of its own comes last.
+        assert_eq!(keys(&rows[9]), [3.into()]);
     }
 }
