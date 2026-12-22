@@ -34,4 +34,7 @@
     <string name="open_season">Seizoen openen</string>
     <string name="previous_season">Vorig seizoen</string>
     <string name="next_season">Volgend seizoen</string>
+    <string name="search_movies">Films</string>
+    <string name="search_videos">Video\'s</string>
+    <string name="search_for">Zoeken: %1$s</string>
 </resources>

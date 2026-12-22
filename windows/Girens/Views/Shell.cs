@@ -77,7 +77,21 @@ internal sealed class Shell : Grid
         {
             if (change.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
             model.Query = search.Text;
-            if (model.Place is not Place.Search || model.Pages.Count > 0) model.Go(new Place.Search());
+            // Nothing to look for any more: back to where every visit begins.
+            if (search.Text.Length == 0)
+            {
+                if (model.Place is Place.Search) model.Go(new Place.Home());
+            }
+            else if (model.Place is not Place.Search || model.Pages.Count > 0) model.Go(new Place.Search());
+        };
+        // Escape empties the field and leaves the search.
+        search.PreviewKeyDown += (_, pressed) =>
+        {
+            if (pressed.Key != Windows.System.VirtualKey.Escape || search.Text.Length == 0) return;
+            search.Text = "";
+            model.Query = "";
+            if (model.Place is Place.Search) model.Go(new Place.Home());
+            pressed.Handled = true;
         };
         search.QuerySubmitted += (_, _) =>
         {
@@ -170,6 +184,8 @@ internal sealed class Shell : Grid
     /// <summary>Shows the page that is on top, or the first one of the place.</summary>
     private void Show()
     {
+        // Elsewhere than in the search the field is empty again.
+        if (model.Place is not Place.Search && model.Query.Length > 0) model.Query = "";
         Select();
         // What is no longer under the page on top is forgotten, so that
         // opening it again starts it anew.

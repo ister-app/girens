@@ -15,7 +15,24 @@ internal sealed class SearchView : Grid
         VerticalContentAlignment = VerticalAlignment.Stretch,
     };
     private readonly ProgressBar asking = new() { IsIndeterminate = true, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
+    private readonly TextBlock title = Ui.Text(Texts.Get("search"), "Title", wrap: false);
     private int asked;
+
+    /// <summary>What is found, kind by kind, in the order and under the names the rows have.</summary>
+    private static readonly (Kind Kind, string Name)[] Groups =
+    [
+        (Kind.Movie, "search_movies"),
+        (Kind.Show, "shows"),
+        (Kind.Episode, "episodes"),
+        (Kind.Artist, "artists"),
+        (Kind.Album, "albums"),
+        (Kind.Track, "tracks"),
+        (Kind.Playlist, "playlists"),
+        (Kind.Clip, "search_videos"),
+        (Kind.Season, "seasons"),
+        (Kind.Photo, "photos"),
+        (Kind.Other, "more"),
+    ];
 
     public SearchView(AppModel model)
     {
@@ -26,7 +43,7 @@ internal sealed class SearchView : Grid
         foreach (var section in model.Sections) where.Items.Add(new ComboBoxItem { Content = section.Title, Tag = section });
         where.SelectedIndex = 0;
         where.SelectionChanged += (_, _) => Search();
-        var head = Ui.Across(1, 16, Ui.Text(Texts.Get("search"), "Title"), new Border(), where);
+        var head = Ui.Across(1, 16, title, new Border(), where);
         head.Margin = new Thickness(36, 8, 36, 12);
         Children.Add(head);
         SetRow(body, 1);
@@ -54,6 +71,7 @@ internal sealed class SearchView : Grid
     {
         var mine = ++asked;
         var text = model.Query.Trim();
+        title.Text = text.Length > 0 ? Texts.Get("search_for", text) : Texts.Get("search");
         if (text.Length < 2)
         {
             asking.Visibility = Visibility.Collapsed;
@@ -75,13 +93,23 @@ internal sealed class SearchView : Grid
             body.Content = Said(Texts.Get("nothing_found"));
             return;
         }
-        var lines = Repeated.List<Item>((item, _) => new ItemLine(model, item, numbered: false, () =>
+        // A row of cards for every kind that was found, as the home page has for every library.
+        var rows = new StackPanel { Padding = new Thickness(30, 0, 24, 24) };
+        void Open(Item item)
         {
+            // A track has no page of its own: it plays.
             if (item.Kind == Kind.Track) model.Play(item); else model.Open(new Page.Details(item));
-        }));
-        lines.ItemsSource = Repeated.Places(found);
-        lines.Margin = new Thickness(30, 0, 24, 24);
-        body.Content = new ScrollViewer { Content = lines };
+        }
+        foreach (var (kind, name) in Groups)
+        {
+            var of = found.Where(item => item.Kind == kind).ToList();
+            if (of.Count == 0) continue;
+            var row = new ItemRow(Texts.Get(name));
+            var wide = kind is Kind.Episode or Kind.Clip;
+            row.Show(of, wide ? 130 : kind is Kind.Movie or Kind.Show or Kind.Season ? 200 : 150, Open, wide);
+            rows.Children.Add(row);
+        }
+        body.Content = new ScrollViewer { Content = rows };
     }
 }
 

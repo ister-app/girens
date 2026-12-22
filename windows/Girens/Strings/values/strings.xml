@@ -36,4 +36,7 @@
     <string name="open_season">Open the season</string>
     <string name="previous_season">Previous season</string>
     <string name="next_season">Next season</string>
+    <string name="search_movies">Movies</string>
+    <string name="search_videos">Videos</string>
+    <string name="search_for">Search: %1$s</string>
 </resources>
