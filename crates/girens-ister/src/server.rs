@@ -869,7 +869,14 @@ impl IsterServer {
                 Ok(context.track(&answer.track_by_id.ok_or_else(missing)?))
             }
             Kind::Playlist => Ok(context.playlist(&self.playlist(id).await?)),
-            Kind::Book => Ok(context.book(&self.book(id).await?.0)),
+            Kind::Book => {
+                let mut book = context.book(&self.book(id).await?.0);
+                // How far the user is in all of it, where the server tells.
+                if let Some((progress, _)) = self.book_progress(None).await.get(&id) {
+                    book.progress = Some(*progress);
+                }
+                Ok(book)
+            }
             Kind::Chapter => {
                 #[derive(Deserialize)]
                 #[serde(rename_all = "camelCase")]

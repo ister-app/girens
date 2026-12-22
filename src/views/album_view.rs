@@ -300,6 +300,12 @@ mod header {
         pub _rating_bin: TemplateChild<adw::Bin>,
         #[template_child]
         pub _summary_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub _progress_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _progress_bar: TemplateChild<gtk::ProgressBar>,
+        #[template_child]
+        pub _progress_label: TemplateChild<gtk::Label>,
         /// Rating key of the album or playlist.
         pub key: Cell<Option<ItemId>>,
         pub cover_task: RefCell<Option<glib::JoinHandle<()>>>,
@@ -397,6 +403,14 @@ impl AlbumHeader {
         let summary = album.summary.as_deref().unwrap_or_default().trim();
         imp._summary_label.set_text(summary);
         imp._summary_label.set_visible(!summary.is_empty());
+        let progress = album.progress.filter(|progress| *progress > 0.0);
+        imp._progress_box.set_visible(progress.is_some());
+        if let Some(progress) = progress {
+            let progress = progress.min(1.0);
+            imp._progress_bar.set_fraction(progress);
+            imp._progress_label
+                .set_text(&format!("{}%", (progress * 100.0).round() as u32));
+        }
         imp._rating_bin
             .set_child(Some(&super::extras::stars(album.rating_key, album.user_rating)));
 

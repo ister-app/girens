@@ -80,6 +80,28 @@ template $album_header : Box {
         wrap: true;
       }
 
+      // How far the user is in all of it, where the server tells: a book.
+      Box _progress_box {
+        spacing: 10;
+        visible: false;
+
+        ProgressBar _progress_bar {
+          width-request: 220;
+          valign: center;
+
+          styles [
+            "tile-progress",
+          ]
+        }
+
+        Label _progress_label {
+          styles [
+            "caption",
+            "dim-label",
+          ]
+        }
+      }
+
       Adw.WrapBox _buttons {
         child-spacing: 8;
         line-spacing: 8;
