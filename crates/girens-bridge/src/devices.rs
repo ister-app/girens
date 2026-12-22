@@ -136,6 +136,17 @@ impl Bridge {
             .await
     }
 
+    /// Lists the episodes of a podcast with the newest or the oldest
+    /// first from now on, on every player of the user.
+    pub async fn set_podcast_order(&self, podcast: String, newest_first: bool) -> Result<(), BridgeError> {
+        self.ister(move |server| async move {
+            server
+                .set_podcast_order(girens_model::ItemId::new(&podcast), newest_first)
+                .await
+        })
+        .await
+    }
+
     /// Stops following a podcast: the server forgets it and its episodes.
     pub async fn unfollow_podcast(&self, podcast: String) -> Result<(), BridgeError> {
         self.ister(move |server| async move { server.unsubscribe_podcast(girens_model::ItemId::new(&podcast)).await })

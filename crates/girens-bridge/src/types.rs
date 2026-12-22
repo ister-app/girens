@@ -75,6 +75,18 @@ pub struct Item {
     pub duration_ms: Option<u64>,
     /// Where to resume.
     pub view_offset_ms: u64,
+    /// Whether what is in it is listed with the newest first, where the
+    /// user chooses that on the server: the episodes of a podcast.
+    pub newest_first: Option<bool>,
+    /// For whom it is fit, as the country of the server says it: `PG-13`.
+    pub content_rating: Option<String>,
+    /// What people at large think of it, from 0 to 10.
+    pub audience_rating: Option<f32>,
+    /// Who made it, or the network a show is on.
+    pub studio: Option<String>,
+    /// Whether a show still runs or a film is out, in the words of the
+    /// server.
+    pub status: Option<String>,
     /// Not on the server yet, which fetches it when asked: an episode of
     /// a podcast that is only known from the feed.
     pub pending: bool,
@@ -139,6 +151,11 @@ impl From<&model::Item> for Item {
             parent_index: item.parent_index,
             duration_ms: item.duration,
             view_offset_ms: item.view_offset,
+            newest_first: item.newest_first,
+            content_rating: item.content_rating.clone(),
+            audience_rating: item.audience_rating,
+            studio: item.studio.clone(),
+            status: item.status.clone(),
             pending: item.pending,
             whole_progress: item.progress,
             watched: item.is_watched(),

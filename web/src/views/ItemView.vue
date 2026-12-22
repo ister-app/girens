@@ -3,7 +3,7 @@
 // playlist with what is on it.
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
-import { BookOpen, Check, CloudDownload, Ellipsis, History, MonitorSmartphone, Pause, Play, Shuffle, Star, Trash2, X } from "@lucide/vue";
+import { ArrowUpDown, BookOpen, Check, CloudDownload, Ellipsis, History, MonitorSmartphone, Pause, Play, Shuffle, Star, Trash2, X } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { DropdownMenuItem, DropdownMenuSeparator } from "reka-ui";
 import { bridge, failureText } from "@/core/bridge";
@@ -111,6 +111,15 @@ const hasHistory = computed(() => {
 });
 const isPodcast = computed(() => props.id.startsWith("podcast-"));
 
+/** Lists the episodes of the podcast the other way round, which the server keeps. */
+async function turnOrder(): Promise<void> {
+    const newest = !(item.value?.newestFirst ?? true);
+    if (await session.guarded(() => bridge().setPodcastOrder(props.id, newest))) {
+        void loaded.reload();
+        void children.reload();
+    }
+}
+
 async function unfollow(): Promise<void> {
     if (!confirm(t("Stop following {name}?", { name: item.value?.title ?? "" }))) return;
     if (await session.guarded(() => bridge().unfollowPodcast(props.id))) {
@@ -138,7 +147,11 @@ const facts = computed(() => {
                 ? n("{count} episode", "{count} episodes", now.leafCount)
                 : n("{count} item", "{count} items", now.leafCount)
             : undefined,
+        now.contentRating,
+        now.audienceRating ? `★ ${now.audienceRating.toFixed(1)}` : undefined,
         ...now.genres.slice(0, 3),
+        now.studio,
+        now.status,
     ].filter(Boolean);
 });
 
@@ -289,6 +302,14 @@ async function deleteList(): Promise<void> {
                                     </template>
                                     <DropdownMenuItem v-if="hasHistory" class="menu-item" @select="showHistory = true">
                                         <History :size="18" /> {{ t("Play history") }}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        v-if="isPodcast && item.newestFirst !== undefined && item.newestFirst !== null"
+                                        class="menu-item"
+                                        @select="turnOrder"
+                                    >
+                                        <ArrowUpDown :size="18" />
+                                        {{ item.newestFirst ? t("Oldest episodes first") : t("Newest episodes first") }}
                                     </DropdownMenuItem>
                                     <DropdownMenuItem v-if="isPodcast && session.admin" class="menu-item" @select="unfollow">
                                         <Trash2 :size="18" /> {{ t("Stop following") }}
