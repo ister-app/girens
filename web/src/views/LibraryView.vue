@@ -198,8 +198,8 @@ onBeforeUnmount(() => observer?.disconnect());
         <header class="head">
             <h1>{{ section.title }}</h1>
             <div class="actions">
-                <button class="button primary" @click="play(false)"><Play :size="18" fill="currentColor" /> {{ t("Play") }}</button>
-                <button class="button" @click="play(true)"><Shuffle :size="18" /> {{ t("Shuffle") }}</button>
+                <button v-if="section.kind !== 'photo'" class="button primary" @click="play(false)"><Play :size="18" fill="currentColor" /> {{ t("Play") }}</button>
+                <button v-if="section.kind !== 'photo'" class="button" @click="play(true)"><Shuffle :size="18" /> {{ t("Shuffle") }}</button>
                 <button v-if="canAddPodcast" class="button" @click="addsPodcast = true"><Plus :size="18" /> {{ t("Add a podcast") }}</button>
             </div>
         </header>

@@ -74,6 +74,7 @@ function activate(event: MouseEvent): void {
             </span>
         </component>
         <button
+            v-if="item.kind !== 'photo'"
             class="play"
             :style="{ marginTop: `calc(${100 / ratio}% - 52px)` }"
             :aria-label="t('Play')"

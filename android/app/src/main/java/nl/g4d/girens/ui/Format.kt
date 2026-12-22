@@ -20,7 +20,7 @@ fun Item.isBook() = id.startsWith("book-") || id.startsWith("chapter-")
 
 /** Width over height of the picture of the item. */
 fun Item.coverRatio() = when {
-    isSquare() -> 1f
+    isSquare() || kind == Kind.PHOTO -> 1f
     kind == Kind.CLIP -> 16f / 9f
     else -> 2f / 3f
 }

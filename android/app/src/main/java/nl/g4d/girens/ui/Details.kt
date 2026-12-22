@@ -29,6 +29,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
@@ -98,6 +101,8 @@ fun DetailsScreen(model: AppModel, opened: Item, padding: PaddingValues) {
         }
     }
     when (item.kind) {
+        // A Plex server calls an album of photos a photo too.
+        Kind.PHOTO -> if (item.photoAlbum) PhotoAlbumScreen(model, item, padding) else PlexPhotoScreen(item, padding)
         Kind.ALBUM, Kind.ARTIST, Kind.PLAYLIST -> MusicDetails(model, item, padding)
         else -> VideoDetails(model, item, padding)
     }
@@ -504,18 +509,7 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 item(key = "seasons") {
                     Column {
                         Heading(stringResource(R.string.seasons))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(seasons, key = { it.id }) { one ->
-                                FilterChip(
-                                    selected = one.id == season?.id,
-                                    onClick = { chosen = one.id },
-                                    label = { Text(one.title) },
-                                )
-                            }
-                        }
+                        SeasonPicker(seasons, season) { chosen = it.id }
                     }
                 }
                 val shown = episodes
@@ -560,6 +554,71 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
             ItemRow(stringResource(R.string.related), related) { model.open(Page.Details(it)) }
         }
         item(key = "end") { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/** From how many seasons they are chosen from a list. */
+private const val MANY_SEASONS = 6
+
+/**
+ * Chooses the season whose episodes show. A few stand side by side; many
+ * make way for a list to pick from, with an arrow to the season before and
+ * the one after, so that nothing has to be scrolled sideways.
+ */
+@Composable
+private fun SeasonPicker(seasons: List<Item>, chosen: Item?, choose: (Item) -> Unit) {
+    if (seasons.size <= MANY_SEASONS) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(seasons, key = { it.id }) { one ->
+                FilterChip(
+                    selected = one.id == chosen?.id,
+                    onClick = { choose(one) },
+                    label = { Text(one.title) },
+                )
+            }
+        }
+        return
+    }
+    val at = seasons.indexOfFirst { it.id == chosen?.id }
+    var list by remember { mutableStateOf(false) }
+    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { seasons.getOrNull(at - 1)?.let(choose) }, enabled = at > 0) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.previous))
+        }
+        Box {
+            FilterChip(
+                selected = true,
+                onClick = { list = true },
+                label = { Text("${chosen?.title.orEmpty()}  ${at + 1} / ${seasons.size}") },
+                trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
+            )
+            DropdownMenu(list, onDismissRequest = { list = false }) {
+                for (one in seasons) {
+                    val seen = one.leafCount != null && one.viewedLeafCount == one.leafCount
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                one.title,
+                                color = if (one.id == chosen?.id) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                            )
+                        },
+                        trailingIcon = {
+                            if (seen) Icon(painterResource(R.drawable.ic_check_circle), null, Modifier.size(18.dp))
+                        },
+                        onClick = {
+                            list = false
+                            choose(one)
+                        },
+                    )
+                }
+            }
+        }
+        IconButton(onClick = { seasons.getOrNull(at + 1)?.let(choose) }, enabled = at < seasons.size - 1) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.next))
+        }
     }
 }
 

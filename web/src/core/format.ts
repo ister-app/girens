@@ -72,9 +72,9 @@ export function shapeOf(item: Item): "poster" | "square" | "wide" {
         case "album":
         case "track":
         case "playlist":
+        case "photo":
             return "square";
         case "clip":
-        case "photo":
             return "wide";
         default:
             return "poster";

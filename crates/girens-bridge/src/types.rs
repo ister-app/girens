@@ -115,6 +115,9 @@ pub struct Item {
     pub genres: Vec<String>,
     /// Whether the item itself can be played (as opposed to opened).
     pub playable: bool,
+    /// Whether this is an album of a library of photos rather than a
+    /// photo: a Plex server calls both a photo.
+    pub photo_album: bool,
 }
 
 impl From<&model::Item> for Item {
@@ -152,6 +155,7 @@ impl From<&model::Item> for Item {
             season_episode: item.season_episode(),
             genres: item.genres.iter().map(|genre| genre.tag.clone()).collect(),
             playable: item.kind.is_playable(),
+            photo_album: item.is_photo_album(),
         }
     }
 }

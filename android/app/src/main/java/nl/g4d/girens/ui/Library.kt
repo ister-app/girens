@@ -57,6 +57,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import nl.g4d.girens.core.Discover
 import nl.g4d.girens.core.Sort
 
@@ -128,6 +129,7 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, of:
         // Books come as albums, with a cover that stands upright.
         section.id.startsWith("book-") -> 2f / 3f
         section.kind == Kind.ARTIST || section.kind == Kind.ALBUM || section.kind == Kind.TRACK -> 1f
+        section.kind == Kind.PHOTO -> 1f
         else -> 2f / 3f
     }
     LazyVerticalGrid(
@@ -269,9 +271,8 @@ fun LibraryTopBar(model: AppModel) {
 @Composable
 fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
     val section = model.librarySection ?: model.sections.firstOrNull()
-    // Which of the two views was used last on this server.
-    val kept = LocalContext.current.getSharedPreferences("views", Context.MODE_PRIVATE)
-    LaunchedEffect(server) { model.browsing = kept.getBoolean("browsing-$server", false) }
+    // A library opens on what there is to discover in it.
+    LaunchedEffect(server) { model.browsing = false }
     // What the library was browsed by last, and in which order.
     LaunchedEffect(section?.uuid, section?.let(model::browsedBy)) { section?.let { model.recallView(it) } }
     Column(Modifier.fillMaxSize().padding(padding)) {
@@ -283,6 +284,7 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
                 FilterChip(
                     selected = one.id == section?.id && !model.inPhotos && model.inComics == null,
                     onClick = {
+                        if (one.id != section?.id) model.browsing = false
                         model.librarySection = one
                         model.inPhotos = false
                         model.inComics = null
@@ -321,16 +323,34 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
             ComicsTab(model, it)
             return@Column
         }
+        // One row chooses what shows below it: what the library suggests,
+        // or the library itself by one of the kinds it can be browsed by.
+        val kinds = section?.kinds?.ifEmpty { listOf(section.kind) }.orEmpty()
+        val by = section?.let { model.browsedBy(it) ?: it.kind }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            for ((index, browsing) in listOf(false, true).withIndex()) {
+            SegmentedButton(
+                selected = !model.browsing,
+                onClick = { model.browsing = false },
+                shape = SegmentedButtonDefaults.itemShape(0, kinds.size + 1),
+                // No mark: four names side by side need the room.
+                icon = {},
+            ) { Text(stringResource(R.string.discover), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            for ((index, kind) in kinds.withIndex()) {
                 SegmentedButton(
-                    selected = model.browsing == browsing,
+                    selected = model.browsing && kind == by,
                     onClick = {
-                        model.browsing = browsing
-                        kept.edit().putBoolean("browsing-$server", browsing).apply()
+                        section?.let { model.browseBy(it, kind) }
+                        model.browsing = true
                     },
-                    shape = SegmentedButtonDefaults.itemShape(index, 2),
-                ) { Text(stringResource(if (browsing) R.string.browse else R.string.discover)) }
+                    shape = SegmentedButtonDefaults.itemShape(index + 1, kinds.size + 1),
+                    icon = {},
+                ) {
+                    Text(
+                        if (section?.kinds.isNullOrEmpty()) stringResource(R.string.all_of) else kind.shownTitle(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         when {
@@ -339,24 +359,8 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
             }
             // Until it is known what to browse it by there is nothing to ask for.
             model.browsing && section.uuid !in model.views -> Unit
-            model.browsing -> {
-                if (section.kinds.isNotEmpty()) {
-                    val by = model.browsedBy(section) ?: section.kind
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(section.kinds) { kind ->
-                            FilterChip(
-                                selected = kind == by,
-                                onClick = { model.browseBy(section, kind) },
-                                label = { Text(kind.shownTitle()) },
-                            )
-                        }
-                    }
-                }
+            model.browsing ->
                 LibraryScreen(model, section, PaddingValues(0.dp), model.browsedBy(section), model.sortOf(section))
-            }
             else -> DiscoverScreen(model, section)
         }
     }

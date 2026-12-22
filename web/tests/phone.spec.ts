@@ -5,7 +5,7 @@ test.use({ viewport: { width: 390, height: 800 }, locale: "nl-NL", colorScheme: 
 
 test("the page fits a phone, in Dutch and in the dark", async ({ page }) => {
     await page.goto("./");
-    await expect(page.getByRole("heading", { name: "Aanmelden" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Aanmelden", level: 1 })).toBeVisible({ timeout: 30_000 });
     await page.getByRole("tab", { name: "Ister" }).click();
     await page.getByRole("textbox").fill(process.env.GIRENS_TEST_ISTER ?? "localhost:8080");
     await page.getByRole("button", { name: /Ister/ }).click();

@@ -215,6 +215,15 @@ impl Bridge {
             .await
     }
 
+    /// One page of what an item holds, for what may hold thousands: an
+    /// album of photos.
+    pub async fn children_page(&self, id: String, offset: u32, size: u32) -> Result<ItemPage, BridgeError> {
+        self.ask(move |server| async move {
+            Ok(server.children_page(ItemId::new(&id), offset, size).await?.into())
+        })
+        .await
+    }
+
     pub async fn playlists(&self) -> Result<Vec<Item>, BridgeError> {
         self.ask(|server| async move { Ok(items(&server.playlists().await?)) })
             .await

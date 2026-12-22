@@ -17,6 +17,7 @@ import { useSession } from "@/stores/session";
 import HistoryDialog from "@/components/HistoryDialog.vue";
 import CoverImage from "@/components/CoverImage.vue";
 import EpisodeList from "@/components/EpisodeList.vue";
+import PhotoItem from "@/components/PhotoItem.vue";
 import SeasonPicker from "@/components/SeasonPicker.vue";
 import ItemGrid from "@/components/ItemGrid.vue";
 import ItemMenu from "@/components/ItemMenu.vue";
@@ -171,6 +172,7 @@ async function deleteList(): Promise<void> {
 
 <template>
     <PageState v-if="!item" :loading="loaded.loading.value" :error="loaded.error.value" @retry="loaded.reload" />
+    <PhotoItem v-else-if="kind === 'photo'" :item="item" />
     <article v-else class="item">
         <div class="art" aria-hidden="true">
             <CoverImage :id="item.id" :picture="item.art ?? item.still" :blur="item.artBlur" :ratio="16 / 9" :width="1280" />

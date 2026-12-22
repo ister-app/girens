@@ -67,12 +67,29 @@ export const useSession = defineStore("session", () => {
         }
     }
 
+    /** The address to ask a server at, as the core makes it of what was typed. */
+    function addressOf(typed: string): string {
+        const address = typed.trim().replace(/\/+$/, "");
+        if (address.includes("://")) return address;
+        const host = address.replace(/^\[([^\]]*)\].*$/, "$1").split(/[/:]/)[0].toLowerCase();
+        const atHome =
+            !host.includes(".") ||
+            /^\d+(\.\d+){3}$/.test(host) ||
+            [".local", ".lan", ".internal", ".home.arpa"].some((ending) => host.endsWith(ending));
+        return `${atHome ? "http" : "https"}://${address}`;
+    }
+
     function checkReachable(): void {
         reachable.value = {};
         for (const one of accounts.value) {
-            bridge()
-                .accountReachable(one.id)
-                .catch(() => false)
+            // Asked without reading the answer: a server need not let this
+            // page read its front page to be there. Any answer counts.
+            const url = one.serverUrl ? addressOf(one.serverUrl) : "https://plex.tv/api/v2/ping";
+            fetch(url, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(6000) })
+                .then(
+                    () => true,
+                    () => false,
+                )
                 .then((answers) => {
                     reachable.value = { ...reachable.value, [one.id]: answers };
                 });
@@ -264,6 +281,13 @@ export const useSession = defineStore("session", () => {
         if (done) await nowConnected();
     }
 
+    async function signInWithPassword(login: string, password: string, code: string): Promise<void> {
+        busy.value = true;
+        const done = await guarded(() => bridge().plexPasswordLogin(login.trim(), password, code.trim()));
+        busy.value = false;
+        if (done) await chooseOrSignIn();
+    }
+
     async function cancelSignIn(): Promise<void> {
         waiting++;
         stage.value = { is: "signIn" };
@@ -319,6 +343,7 @@ export const useSession = defineStore("session", () => {
         signInPlex,
         signInIster,
         connectWithToken,
+        signInWithPassword,
         cancelSignIn,
         otherServer,
         signOut,

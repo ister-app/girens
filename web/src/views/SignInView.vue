@@ -9,6 +9,9 @@ const session = useSession();
 const address = ref("");
 const url = ref("");
 const token = ref("");
+const login = ref("");
+const password = ref("");
+const code = ref("");
 </script>
 
 <template>
@@ -22,12 +25,37 @@ const token = ref("");
                 <TabsTrigger class="tab" value="ister">Ister</TabsTrigger>
             </TabsList>
             <TabsContent value="plex" class="panel">
-                <button class="button primary" :disabled="session.busy" @click="session.signInPlex()">
-                    {{ t("Sign in on plex.tv") }}
-                </button>
-                <p class="hint">{{ t("Opens a page of plex.tv; also for accounts with two-factor authentication") }}</p>
-                <details>
-                    <summary>{{ t("Server address and token") }}</summary>
+                <!-- Every way to sign in is in view, each with what it is for. -->
+                <section class="way">
+                    <h2>{{ t("Sign in on plex.tv") }}</h2>
+                    <p>{{ t("Opens a page of plex.tv; also for accounts with two-factor authentication") }}</p>
+                    <button class="button primary" :disabled="session.busy" @click="session.signInPlex()">
+                        {{ t("Sign in on plex.tv") }}
+                    </button>
+                </section>
+                <section class="way">
+                    <h2>{{ t("Username and password") }}</h2>
+                    <p>{{ t("Sign in here, without the browser") }}</p>
+                    <form class="form" @submit.prevent="session.signInWithPassword(login, password, code)">
+                        <label>
+                            <span>{{ t("Username or Email") }}</span>
+                            <input v-model="login" class="field" required autocomplete="username" autocapitalize="off" spellcheck="false" />
+                        </label>
+                        <label>
+                            <span>{{ t("Password") }}</span>
+                            <input v-model="password" class="field" type="password" required autocomplete="current-password" />
+                        </label>
+                        <label>
+                            <span>{{ t("Verification code") }}</span>
+                            <input v-model="code" class="field" inputmode="numeric" autocomplete="one-time-code" />
+                            <small>{{ t("Only for accounts with two-factor authentication") }}</small>
+                        </label>
+                        <button class="button" :disabled="session.busy">{{ t("Sign in") }}</button>
+                    </form>
+                </section>
+                <section class="way">
+                    <h2>{{ t("Server address and token") }}</h2>
+                    <p>{{ t("Without a plex.tv account") }}</p>
                     <form class="form" @submit.prevent="session.connectWithToken(url, token)">
                         <label>
                             <span>{{ t("The URL to the Plex server with the port number") }}</span>
@@ -39,7 +67,7 @@ const token = ref("");
                         </label>
                         <button class="button" :disabled="session.busy">{{ t("Connect") }}</button>
                     </form>
-                </details>
+                </section>
             </TabsContent>
             <TabsContent value="ister" class="panel">
                 <form class="form" @submit.prevent="session.signInIster(address)">
@@ -107,15 +135,23 @@ label {
     text-align: center;
 }
 
-details {
-    border-top: 1px solid var(--line);
-    padding-top: var(--gap-3);
+.way {
+    display: grid;
+    gap: var(--gap-3);
+    padding: var(--gap-4);
+    border-radius: var(--radius);
+    background: var(--surface-2);
 }
 
-summary {
-    cursor: pointer;
-    color: var(--text-dim);
+.way h2 {
+    margin: 0;
+    font-size: var(--text-m, 1rem);
+}
+
+.way p,
+.way small {
+    margin: 0;
     font-size: var(--text-s);
-    margin-bottom: var(--gap-3);
+    color: var(--text-dim);
 }
 </style>

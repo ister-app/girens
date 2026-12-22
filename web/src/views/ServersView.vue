@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, Trash2 } from "@lucide/vue";
+import { Check, Plus, Trash2 } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import StagePage from "@/components/StagePage.vue";
@@ -14,19 +14,27 @@ function kind(name: string): string {
 <template>
     <StagePage :title="t('Accounts')">
         <ul class="list">
-            <li v-for="account in session.accounts" :key="account.id" class="entry">
-                <button class="row" @click="session.openAccount(account)">
+            <li v-for="account in session.accounts" :key="account.id" class="entry" :class="{ current: account.active }">
+                <button class="row" :aria-current="account.active || undefined" @click="session.openAccount(account)">
                     <span
                         class="dot"
                         :class="{
                             on: session.reachable[account.id] === true,
                             off: session.reachable[account.id] === false,
                         }"
+                        :title="
+                            session.reachable[account.id] === undefined
+                                ? undefined
+                                : session.reachable[account.id]
+                                  ? t('Reachable')
+                                  : t('Not reachable')
+                        "
                     />
                     <span class="name">
                         {{ account.name }}
                         <small>{{ account.serverUrl ?? "plex.tv" }} · {{ kind(account.kind) }}</small>
                     </span>
+                    <span v-if="account.active" class="using"><Check :size="14" :stroke-width="3" /> {{ t("In use") }}</span>
                 </button>
                 <button
                     class="icon-button"
@@ -62,8 +70,29 @@ function kind(name: string): string {
     padding-inline-end: var(--gap-2);
 }
 
+/* The one in use stands out: a line around it and a word that says so. */
+.entry.current {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.using {
+    margin-inline-start: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px var(--gap-3);
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: var(--text-xs);
+    font-weight: 650;
+    white-space: nowrap;
+}
+
 .row {
     flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: var(--gap-3);
@@ -73,7 +102,9 @@ function kind(name: string): string {
     border-radius: var(--radius);
 }
 
-.row:hover {
+/* The whole entry lights up, not only the part that opens it: a patch of
+   another colour inside the line around it looked broken. */
+.entry:has(.row:hover) {
     background: var(--surface-3);
 }
 
@@ -94,6 +125,8 @@ function kind(name: string): string {
 
 .name {
     display: grid;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 600;
 }
 
