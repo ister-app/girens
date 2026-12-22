@@ -113,15 +113,15 @@ struct PhotoViewerScreen: View {
             close = false
         }
         .onChange(of: slides) {
-            UIApplication.shared.isIdleTimerDisabled = slides
+            Awake.keep(slides)
         }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
+            Awake.keep(false)
         }
         .task(id: Slide(slides: slides, current: current, playing: playing)) {
             await slide(photo)
         }
-        .sheet(isPresented: $info) {
+        .sizedSheet(isPresented: $info) {
             PhotoInfoSheet(photo: photo).presentationDetents([.medium, .large])
         }
         .background {

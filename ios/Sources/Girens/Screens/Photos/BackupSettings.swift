@@ -1,5 +1,8 @@
+#if os(iOS)
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// The backup of the photos of this device to the server in use: whether
 /// it is on, when it may run, how it is doing and a way to run it now.
@@ -131,3 +134,4 @@ struct SwitchLine: View {
         }
     }
 }
+#endif

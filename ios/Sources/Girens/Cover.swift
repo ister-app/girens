@@ -1,10 +1,12 @@
 import ImageIO
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// Decoded pictures, by file and the size they were read for.
-private let pictures: NSCache<NSString, UIImage> = {
-    let cache = NSCache<NSString, UIImage>()
+private let pictures: NSCache<NSString, PlatformImage> = {
+    let cache = NSCache<NSString, PlatformImage>()
     // A fifth of the memory of the device at most, and never more than 256 MB.
     cache.totalCostLimit = Int(min(ProcessInfo.processInfo.physicalMemory / 5, 256 << 20))
     return cache
@@ -15,12 +17,12 @@ private let pictures: NSCache<NSString, UIImage> = {
 @MainActor private var files: [String: String] = [:]
 
 /// Pictures made of BlurHashes, by hash.
-private let blurs = NSCache<NSString, UIImage>()
+private let blurs = NSCache<NSString, PlatformImage>()
 
 /// Reads the picture in `file`, upright, no larger than about twice
 /// `pixels` on its long side: a photo as the camera made it would not fit
 /// in memory many times.
-private func decoded(_ file: String, pixels: CGFloat) -> UIImage? {
+private func decoded(_ file: String, pixels: CGFloat) -> PlatformImage? {
     let url = URL(fileURLWithPath: file)
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
     let options: [CFString: Any] = [
@@ -33,7 +35,7 @@ private func decoded(_ file: String, pixels: CGFloat) -> UIImage? {
     guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
         return nil
     }
-    return UIImage(cgImage: image)
+    return PlatformImage(cgImage: image)
 }
 
 /// The picture of an item: its cover, or with `art` the wide picture behind
@@ -87,8 +89,8 @@ struct FetchedPicture: View {
     let fetch: (CGSize) async throws -> String?
 
     @Environment(\.displayScale) private var scale
-    @State private var image: UIImage?
-    @State private var colours: UIImage?
+    @State private var image: PlatformImage?
+    @State private var colours: PlatformImage?
     /// What `image` is the picture of.
     @State private var shownKey: String?
 
@@ -197,7 +199,7 @@ private func signedSquare(_ value: Float) -> Float {
 /// The small picture a BlurHash stands for (https://blurha.sh): a few waves
 /// of colour, stretched over the place of the real picture. `nil` when the
 /// text is not one.
-private func blurred(_ hash: String) -> UIImage? {
+private func blurred(_ hash: String) -> PlatformImage? {
     if let known = blurs.object(forKey: hash as NSString) {
         return known
     }
@@ -254,7 +256,7 @@ private func blurred(_ hash: String) -> UIImage? {
           ) else {
         return nil
     }
-    let made = UIImage(cgImage: image)
+    let made = PlatformImage(cgImage: image)
     blurs.setObject(made, forKey: hash as NSString)
     return made
 }

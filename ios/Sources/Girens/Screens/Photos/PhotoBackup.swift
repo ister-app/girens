@@ -1,8 +1,11 @@
+#if os(iOS)
 import BackgroundTasks
 import Foundation
 import Network
 import Photos
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// How the backup of the photos of this device is doing.
 struct BackupStatus: Equatable {
@@ -444,3 +447,4 @@ final class PhotoBackup: ObservableObject {
         }
     }
 }
+#endif

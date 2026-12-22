@@ -55,3 +55,8 @@ extension Item {
         return min(1, max(0, Double(viewOffsetMs) / Double(duration)))
     }
 }
+
+extension String {
+    /// As a name in a list of the system reads: with a capital.
+    var capitalizedFirst: String { prefix(1).capitalized + dropFirst() }
+}

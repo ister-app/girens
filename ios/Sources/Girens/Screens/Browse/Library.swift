@@ -210,6 +210,34 @@ struct LibraryTab: View {
     @State private var admin = false
     @State private var adds = false
 
+    #if os(macOS)
+    /// The name of the library, large, with beside it what plays all of it.
+    private func head(_ section: Section) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(section.title.capitalizedFirst)
+                .font(.largeTitle.weight(.bold))
+                .lineLimit(1)
+            Spacer(minLength: 16)
+            Button {
+                model.play(section, shuffle: false)
+            } label: {
+                Label(L("play"), systemImage: "play.fill").padding(.horizontal, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            Button {
+                model.shuffle(section)
+            } label: {
+                Label(L("shuffle"), systemImage: "shuffle").padding(.horizontal, 6)
+            }
+            .buttonStyle(.bordered)
+        }
+        .controlSize(.large)
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
+    }
+    #endif
+
     private struct Browsed: Hashable {
         var section: String?
         var of: Kind?
@@ -224,13 +252,22 @@ struct LibraryTab: View {
         let section = section
         let of = section.flatMap { model.browsedBy($0) }
         VStack(spacing: 0) {
+            // A Mac has the libraries down the side of the window.
+            #if os(iOS)
             chips(section)
+            #endif
             if model.inPhotos {
                 PhotosTab()
             } else if let comics = model.inComics {
                 ComicsTab(library: comics)
             } else {
-                views(section)
+                #if os(iOS)
+                views(section).pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.bottom, 8)
+                #else
+                if let section {
+                    head(section)
+                }
+                #endif
                 if let section {
                     if !model.browsing {
                         DiscoverScreen(section: section).id(section.id)
@@ -248,9 +285,27 @@ struct LibraryTab: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        #if os(macOS)
+        .navigationTitle(
+            model.inPhotos ? L("photos") : (model.inComics?.title ?? section?.title ?? L("library")).capitalizedFirst
+        )
+        #else
         .navigationTitle(L("library"))
+        #endif
         .navigationBarTitleDisplayMode(.inline)
+        #if os(macOS)
+        // The name of a library is large on its page.
+        .toolbar(removing: inItems ? .title : nil)
+        #endif
         .toolbar {
+            #if os(macOS)
+            // In the bar of the window, where a Mac has what a page is shown by.
+            if inItems {
+                ToolbarItem(placement: .principal) {
+                    views(section).pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+            }
+            #endif
             if let section, inItems {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if admin {
@@ -260,17 +315,22 @@ struct LibraryTab: View {
                             Label(L("add_podcast"), systemImage: "plus")
                         }
                     }
+                    // A Mac has the field to search with in the bar of every page.
+                    #if os(iOS)
                     Button {
                         model.searchIn(section)
                     } label: {
                         Label(L("search"), systemImage: "magnifyingglass")
                     }
+                    #endif
                     Menu {
+                        #if os(iOS)
                         Button {
                             model.shuffle(section)
                         } label: {
                             Label(L("shuffle_library"), systemImage: "shuffle")
                         }
+                        #endif
                         if model.browsing && !sorts.isEmpty {
                             Menu {
                                 sortChoices(section)
@@ -289,7 +349,7 @@ struct LibraryTab: View {
                 }
             }
         }
-        .sheet(isPresented: $adds) {
+        .sizedSheet(isPresented: $adds) {
             AddPodcastSheet { adds = false }.environmentObject(model)
         }
         .task(id: server.id) {
@@ -374,10 +434,6 @@ struct LibraryTab: View {
                 Text(section?.kinds.isEmpty != false ? L("all_of") : kind.shownTitle).tag(Kind?.some(kind))
             }
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
     }
 
     /// The orders to browse the library in; choosing the one that is in use

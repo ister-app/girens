@@ -15,7 +15,7 @@ struct LibraryChip: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .foregroundStyle(selected ? Color.white : Color.primary)
-                .background(selected ? Color.accentColor : Color(.secondarySystemFill), in: Capsule())
+                .background(selected ? girensYellow : Color(.secondarySystemFill), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -67,6 +67,17 @@ private func grouped(_ found: [Item]) -> [Found] {
     }
 }
 
+#if os(macOS)
+/// How wide the card of a kind is in a row of what was found.
+private func width(of kind: Kind) -> CGFloat {
+    switch kind {
+    case .episode, .clip: return 260
+    case .artist, .album, .track, .playlist: return 150
+    default: return 140
+    }
+}
+#endif
+
 /// Looks for what was typed in all libraries or in one of them, and shows
 /// what was found kind by kind.
 struct SearchScreen: View {
@@ -75,6 +86,15 @@ struct SearchScreen: View {
     /// What was found; `nil` when the server found nothing.
     @State private var found: [Item]? = []
     @State private var searching = false
+
+    /// A track plays; anything else has a page.
+    private func chosen(_ item: Item) {
+        if item.kind == .track {
+            model.play(item)
+        } else {
+            model.open(.details(item: item))
+        }
+    }
 
     private struct Asked: Hashable {
         var text: String
@@ -87,27 +107,46 @@ struct SearchScreen: View {
             LibraryChips {
                 LibraryChip(title: L("all_libraries"), selected: section == nil) { model.searchSection = nil }
                 ForEach(model.sections, id: \.id) { one in
-                    LibraryChip(title: one.title, selected: one.id == section?.id) { model.searchSection = one }
+                    LibraryChip(title: one.title.capitalizedFirst, selected: one.id == section?.id) { model.searchSection = one }
                 }
             }
             if searching && (found ?? []).isEmpty {
                 ScrollView { SkeletonLines(count: 8) }.scrollDisabled(true)
             } else if let found {
                 ScrollView {
-                    LazyVStack(spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        #if os(macOS)
+                        // With room to spare: a row of covers for each kind.
+                        let asked = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !asked.isEmpty {
+                            Text("\(L("search")): \(asked)")
+                                .font(.largeTitle.weight(.bold))
+                                .lineLimit(1)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 8)
+                        }
+                        ForEach(grouped(found)) { group in
+                            Heading(group.title)
+                            ShelfScroll {
+                                LazyHStack(alignment: .top, spacing: 12) {
+                                    ForEach(group.items, id: \.id) { item in
+                                        ItemCard(item: item, still: group.kind == .episode) { chosen(item) }
+                                            .frame(width: width(of: group.kind))
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                            }
+                        }
+                        #else
                         ForEach(grouped(found)) { group in
                             Heading(group.title)
                             ForEach(group.items, id: \.id) { item in
-                                ItemLine(item: item, numbered: false) {
-                                    if item.kind == .track {
-                                        model.play(item)
-                                    } else {
-                                        model.open(.details(item: item))
-                                    }
-                                }
+                                ItemLine(item: item, numbered: false) { chosen(item) }
                             }
                         }
+                        #endif
                     }
+                    .padding(.bottom, 16)
                 }
                 .scrollDismissesKeyboard(.immediately)
             } else {
@@ -119,12 +158,15 @@ struct SearchScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle(L("search"))
         .navigationBarTitleDisplayMode(.inline)
+        // On a Mac the field is in the bar of the window, on every page.
+        #if os(iOS)
         .searchable(
             text: $model.query,
-            placement: .navigationBarDrawer(displayMode: .always),
+            placement: .underTitle,
             prompt: L("search_hint")
         )
         .autocorrectionDisabled()
+        #endif
         .task(id: Asked(text: model.query.trimmingCharacters(in: .whitespacesAndNewlines), section: section?.id)) {
             await search(model.query.trimmingCharacters(in: .whitespacesAndNewlines), in: section?.id)
         }

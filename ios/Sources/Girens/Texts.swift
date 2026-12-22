@@ -5,7 +5,7 @@ import Foundation
 /// with `values` put where it asks for them: a `String` for `%1$@`, an
 /// `Int` for `%1$ld`.
 func L(_ name: String, _ values: CVarArg...) -> String {
-    let text = Bundle.module.localizedString(forKey: name, value: nil, table: nil)
+    let text = texts.localizedString(forKey: name, value: nil, table: nil)
     return values.isEmpty ? text : String(format: text, locale: Locale.current, arguments: values)
 }
 
@@ -13,7 +13,7 @@ func L(_ name: String, _ values: CVarArg...) -> String {
 /// number put in it.
 func LP(_ name: String, _ count: Int) -> String {
     let form = count == 1 ? "one" : "other"
-    let text = Bundle.module.localizedString(forKey: "\(name).\(form)", value: nil, table: nil)
+    let text = texts.localizedString(forKey: "\(name).\(form)", value: nil, table: nil)
     return String(format: text, locale: Locale.current, arguments: [count])
 }
 

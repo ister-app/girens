@@ -1,6 +1,8 @@
 import AVFoundation
 import MediaPlayer
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// What plays, as iOS knows it: the lock screen, the control centre, a
 /// headset and a watch show it and control it, and the sound goes on when
@@ -45,7 +47,7 @@ final class Playback {
             return
         }
         started = true
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        Sound.prepare()
 
         let commands = MPRemoteCommandCenter.shared()
         on(commands.playCommand) { try await bridge.resume() }
@@ -68,6 +70,7 @@ final class Playback {
             return .success
         }
 
+        #if os(iOS)
         // A call or an alarm: the system pauses the player itself, and what
         // played goes on when it says so. Headphones that are pulled out
         // pause the player of the system too, which the core hears of.
@@ -84,6 +87,7 @@ final class Playback {
                 Playback.shared.interruption(type, resumes: resumes)
             }
         }
+        #endif
     }
 
     private func on(_ command: MPRemoteCommand, _ work: @escaping @MainActor () async throws -> Void) {
@@ -95,6 +99,7 @@ final class Playback {
         }
     }
 
+    #if os(iOS)
     private func interruption(_ type: AVAudioSession.InterruptionType?, resumes: Bool) {
         switch type {
         case .began:
@@ -106,7 +111,7 @@ final class Playback {
             if interrupted {
                 interrupted = false
                 if resumes {
-                    try? AVAudioSession.sharedInstance().setActive(true)
+                    Sound.active(true)
                     act { try await bridge.resume() }
                 }
             }
@@ -114,6 +119,7 @@ final class Playback {
             break
         }
     }
+    #endif
 
     /// What plays now, as the model of the app knows it; `nil` when nothing
     /// does. Called whenever that changes, which while it plays is a few
@@ -126,7 +132,7 @@ final class Playback {
         }
         var tells = false
         if item == nil {
-            try? AVAudioSession.sharedInstance().setActive(true)
+            Sound.active(true)
             tells = true
         }
         if item?.id != playing.item.id {
@@ -138,7 +144,7 @@ final class Playback {
             tells = true
         }
         if paused && !playing.paused {
-            try? AVAudioSession.sharedInstance().setActive(true)
+            Sound.active(true)
         }
         item = playing.item
         video = playing.video || playing.item.isVideo
@@ -161,7 +167,10 @@ final class Playback {
         picture = nil
         interrupted = false
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #if os(macOS)
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
+        #endif
+        Sound.active(false)
     }
 
     /// The cover of what plays, for the lock screen.
@@ -169,7 +178,7 @@ final class Playback {
         guard let key = playing.cover else { return }
         Task { @MainActor in
             guard let file = try? await bridge.cover(item: playing.id, picture: key, width: 640, height: 640),
-                  let image = await Task.detached(operation: { UIImage(contentsOfFile: file) }).value,
+                  let image = await Task.detached(operation: { PlatformImage(contentsOfFile: file) }).value,
                   self.item?.id == playing.id else {
                 return
             }
@@ -180,7 +189,7 @@ final class Playback {
 
     /// Made apart from the main thread's own: the system asks for the
     /// picture from whichever thread it likes.
-    private nonisolated static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
+    private nonisolated static func artwork(_ image: PlatformImage) -> MPMediaItemArtwork {
         MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 
@@ -210,6 +219,10 @@ final class Playback {
             info[MPMediaItemPropertyArtwork] = picture
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        #if os(macOS)
+        // A Mac sends its media keys to the app that says it plays.
+        MPNowPlayingInfoCenter.default().playbackState = paused ? .paused : .playing
+        #endif
 
         // The system has room for one pair of buttons beside the one that
         // pauses: a little back and on in a video, the queue for sound.
@@ -219,5 +232,22 @@ final class Playback {
         commands.previousTrackCommand.isEnabled = !video
         commands.nextTrackCommand.isEnabled = !video && hasNext
         commands.changePlaybackPositionCommand.isEnabled = item.durationMs != nil
+    }
+}
+
+/// The sound of the app as the system knows it. An iPhone has to be told
+/// that this is something to listen to, and when it starts and ends; a Mac
+/// plays whatever it is given.
+private enum Sound {
+    static func prepare() {
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        #endif
+    }
+
+    static func active(_ on: Bool) {
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setActive(on, options: on ? [] : .notifyOthersOnDeactivation)
+        #endif
     }
 }

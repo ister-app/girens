@@ -106,7 +106,7 @@ private struct LanguagePicker: View {
             .listStyle(.plain)
             .searchable(
                 text: $query,
-                placement: .navigationBarDrawer(displayMode: .always),
+                placement: .underTitle,
                 prompt: L("search_language")
             )
             .autocorrectionDisabled()
@@ -206,10 +206,12 @@ struct LanguageSettings: View {
         }
         .toolbar {
             if known.audioLanguages.count > 1 || known.subtitleLanguages.count > 1 {
+                #if os(iOS)
                 EditButton()
+                #endif
             }
         }
-        .sheet(item: $adds) { kind in
+        .sizedSheet(item: $adds) { kind in
             LanguagePicker(taken: kind == .audio ? known.audioLanguages : known.subtitleLanguages) { code in
                 // Read again: what was known when the sheet opened may be old.
                 guard var next = settings else { return }

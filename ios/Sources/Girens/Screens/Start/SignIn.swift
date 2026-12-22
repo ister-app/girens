@@ -60,7 +60,7 @@ private struct KindLine: View {
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(.tint)
                     .frame(width: 44, height: 44)
-                    .background(Color.accentColor.opacity(0.15), in: Circle())
+                    .background(girensYellow.opacity(0.15), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.headline).foregroundStyle(Color.primary)

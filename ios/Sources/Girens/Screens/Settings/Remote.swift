@@ -167,7 +167,7 @@ private struct SessionCard: View {
                 }
             }
             if let progress = session.progress {
-                ProgressView(value: progress).progressViewStyle(.linear)
+                ProgressLine(value: progress)
             }
         }
         .padding(.vertical, 4)
@@ -325,7 +325,7 @@ struct RemoteScreen: View {
         .task(id: [id, session?.title ?? ""]) {
             queue = try? await bridge.sessionQueue(sessionId: id)
         }
-        .sheet(isPresented: $shares) {
+        .sizedSheet(isPresented: $shares) {
             SessionSharingDialog(id: id).environmentObject(model)
         }
     }
@@ -427,7 +427,7 @@ struct RemoteScreen: View {
                 Image(systemName: session.paused ? "play.fill" : "pause.fill")
                     .font(.largeTitle)
                     .frame(width: 72, height: 72)
-                    .background(Color.accentColor.opacity(0.18), in: Circle())
+                    .background(girensYellow.opacity(0.18), in: Circle())
             }
             .accessibilityLabel(L(session.paused ? "play" : "pause"))
             Spacer()

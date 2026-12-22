@@ -35,6 +35,8 @@ struct VideoPlayerView: View {
     @State private var sleeps = false
     @State private var seeking = false
     @State private var fill = false
+    /// The queue down the side of the film, on a Mac.
+    @State private var queue = queueAtStart
     /// What a gesture on the picture is doing, to show while it lasts.
     @State private var feedback: String?
     /// Counts the touches of the controls: each postpones their leaving.
@@ -68,7 +70,7 @@ struct VideoPlayerView: View {
     private var duration: Int64 { Int64(playing.item.durationMs ?? 0) }
 
     var body: some View {
-        let mayHide = !playing.paused && !playing.loading && !tracks && !sleeps && !seeking
+        let mayHide = !playing.paused && !playing.loading && !tracks && !sleeps && !seeking && !queue
         ZStack {
             Color.black.ignoresSafeArea()
             VideoSurface(fill: fill, pictureInPicture: small).ignoresSafeArea()
@@ -88,10 +90,25 @@ struct VideoPlayerView: View {
             if playing.loading {
                 ProgressView().controlSize(.large).tint(.white)
             }
-            if controls {
-                shownControls.transition(.opacity)
+            // Beside the queue, not under it.
+            Group {
+                if controls {
+                    shownControls.transition(.opacity)
+                }
+                skip
             }
-            skip
+            .padding(.trailing, queue ? 360 : 0)
+            #if os(macOS)
+            if queue {
+                QueuePanel()
+                    .background(Color.black.opacity(0.75))
+                    .frame(width: 360)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .foregroundStyle(.white)
+                    .tint(.white)
+                    .transition(.move(edge: .trailing))
+            }
+            #endif
             if let feedback {
                 Text(feedback)
                     .font(.headline.monospacedDigit())
@@ -106,6 +123,23 @@ struct VideoPlayerView: View {
         }
         .environment(\.colorScheme, .dark)
         .animation(.easeInOut(duration: 0.3), value: controls)
+        .animation(.easeInOut(duration: 0.2), value: queue)
+        #if os(macOS)
+        // The pointer that moves brings the controls back, as a touch does.
+        .onContinuousHover { phase in
+            if case .active = phase {
+                controls = true
+                touched += 1
+            }
+        }
+        // The pointer leaves with the controls, until it is moved again.
+        .onChange(of: controls) { _, shown in
+            if !shown {
+                NSCursor.setHiddenUntilMouseMoves(true)
+            }
+        }
+        .onDisappear { NSCursor.setHiddenUntilMouseMoves(false) }
+        #endif
         .statusBarHidden(!controls)
         .persistentSystemOverlays(controls ? .automatic : .hidden)
         .task(id: Hides(controls: controls, mayHide: mayHide, touched: touched)) {
@@ -131,10 +165,10 @@ struct VideoPlayerView: View {
                 controls = true
             }
         }
-        .sheet(isPresented: $tracks) {
+        .sizedSheet(isPresented: $tracks) {
             TracksSheet(onClose: { tracks = false }).environmentObject(model)
         }
-        .sheet(isPresented: $sleeps) {
+        .sizedSheet(isPresented: $sleeps) {
             SleepDialog(onClose: { sleeps = false }).environmentObject(model)
         }
     }
@@ -239,6 +273,20 @@ struct VideoPlayerView: View {
                     .background(Color.white.opacity(0.2), in: Capsule())
             }
             RoutePicker().frame(width: 44, height: 44)
+            #if os(macOS)
+            // Only where there is more to come than this film.
+            if (model.player?.queue.count ?? 0) > 1 || queue {
+                Button {
+                    queue.toggle()
+                } label: {
+                    Image(systemName: "list.bullet")
+                        .foregroundStyle(queue ? AnyShapeStyle(girensYellow) : AnyShapeStyle(Color.white))
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(L("show_queue"))
+                .accessibilityAddTraits(queue ? .isSelected : [])
+            }
+            #endif
             Button {
                 model.stop()
             } label: {
@@ -297,7 +345,7 @@ struct VideoPlayerView: View {
                     sleeps = true
                 } label: {
                     Image(systemName: "moon.zzz")
-                        .foregroundStyle(model.sleeps ? Color.accentColor : Color.white)
+                        .foregroundStyle(model.sleeps ? girensYellow : Color.white)
                         .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(L("sleep_timer"))
@@ -314,19 +362,36 @@ struct VideoPlayerView: View {
                     touched += 1
                     fill.toggle()
                 } label: {
+                    #if os(macOS)
+                    // The arrows are those of the whole screen on a Mac.
+                    Image(systemName: fill ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                        .frame(width: 44, height: 44)
+                    #else
                     Image(
                         systemName: fill
                             ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
                     )
                     .frame(width: 44, height: 44)
+                    #endif
                 }
                 .accessibilityLabel(L(fill ? "fit_screen" : "fill_screen"))
+                .help(L(fill ? "fit_screen" : "fill_screen"))
                 Button {
                     tracks = true
                 } label: {
                     Image(systemName: "captions.bubble").frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(L("tracks"))
+                #if os(macOS)
+                Button {
+                    touched += 1
+                    NSApp.keyWindow?.toggleFullScreen(nil)
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(L("full_screen"))
+                .help(L("full_screen"))
+                #endif
             }
         }
         .padding(.horizontal, 12)
@@ -380,17 +445,32 @@ private struct SubtitleLine: View {
 }
 
 /// The button of the system to play on another screen or other speakers.
+#if os(iOS)
 private struct RoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
         view.tintColor = .white
-        view.activeTintColor = UIColor(Color.accentColor)
+        view.activeTintColor = UIColor(girensYellow)
         view.prioritizesVideoDevices = true
         return view
     }
 
     func updateUIView(_ view: AVRoutePickerView, context: Context) {}
 }
+#else
+private struct RoutePicker: NSViewRepresentable {
+    func makeNSView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.isRoutePickerButtonBordered = false
+        view.setRoutePickerButtonColor(.white, for: .normal)
+        view.setRoutePickerButtonColor(NSColor(girensYellow), for: .active)
+        view.player = PlayerEngine.shared.player
+        return view
+    }
+
+    func updateNSView(_ view: AVRoutePickerView, context: Context) {}
+}
+#endif
 
 /// What can be chosen of what plays: the version of the video, the sound,
 /// the subtitles, the pace and the chapter. What a sheet shows:

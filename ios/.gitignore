@@ -6,3 +6,6 @@
 .swiftpm/
 /Sources/Girens/Resources/*.lproj/
 .bsp
+.build-macos
+macos
+.build-macos-app

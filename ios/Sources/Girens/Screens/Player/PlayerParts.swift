@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// The line of the queue that is being dragged to another place, and how
 /// far from its own.
@@ -36,7 +38,7 @@ struct QueueLine: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title)
                             .fontWeight(plays ? .bold : .regular)
-                            .foregroundStyle(plays ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary))
+                            .foregroundStyle(plays ? AnyShapeStyle(girensYellow) : AnyShapeStyle(.primary))
                             .lineLimit(1)
                         if let under = item.subtitle {
                             Text(under).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -200,19 +202,19 @@ func speedName(_ speed: Double) -> String {
 }
 
 /// The sheets subtitles are cut out of, by their address.
-private let sheets: NSCache<NSString, UIImage> = {
-    let cache = NSCache<NSString, UIImage>()
+private let sheets: NSCache<NSString, PlatformImage> = {
+    let cache = NSCache<NSString, PlatformImage>()
     cache.countLimit = 6
     return cache
 }()
 
-private func fetchedSheet(_ address: String) async -> UIImage? {
+private func fetchedSheet(_ address: String) async -> PlatformImage? {
     if let known = sheets.object(forKey: address as NSString) {
         return known
     }
     guard let url = URL(string: address),
           let (data, _) = try? await URLSession.shared.data(from: url),
-          let image = UIImage(data: data) else {
+          let image = PlatformImage(data: data) else {
         return nil
     }
     sheets.setObject(image, forKey: address as NSString)
@@ -226,7 +228,7 @@ struct SubtitleOverlay: View {
     let subtitles: SubtitlePictures?
     var fill = false
 
-    @State private var loaded: [String: UIImage] = [:]
+    @State private var loaded: [String: PlatformImage] = [:]
 
     var body: some View {
         let pictures = subtitles?.pictures ?? []
@@ -261,7 +263,7 @@ struct SubtitleOverlay: View {
         }
         .allowsHitTesting(false)
         .task(id: addresses) {
-            var found: [String: UIImage] = [:]
+            var found: [String: PlatformImage] = [:]
             for address in addresses {
                 if let image = await fetchedSheet(address) {
                     found[address] = image

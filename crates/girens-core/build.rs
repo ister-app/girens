@@ -3,11 +3,12 @@
 
 fn main() {
     // `page_player`: the interface plays and stands in for mpv, as the
-    // page of a browser does and the application on iOS.
+    // page of a browser does and the application on iOS and macOS.
     println!("cargo:rustc-check-cfg=cfg(page_player)");
     let os = std::env::var("CARGO_CFG_TARGET_OS");
+    let vendor = std::env::var("CARGO_CFG_TARGET_VENDOR");
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH");
-    if arch.as_deref() == Ok("wasm32") || os.as_deref() == Ok("ios") {
+    if arch.as_deref() == Ok("wasm32") || vendor.as_deref() == Ok("apple") {
         println!("cargo:rustc-cfg=page_player");
         return;
     }

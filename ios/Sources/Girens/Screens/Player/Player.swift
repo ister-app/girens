@@ -1,13 +1,30 @@
 import AVKit
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// The view the system draws the video in.
+#if os(iOS)
 final class VideoView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
 
     var video: AVPlayerLayer { layer as! AVPlayerLayer }
 }
+#else
+final class VideoView: NSView {
+    let video = AVPlayerLayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        video.backgroundColor = NSColor.black.cgColor
+        layer = video
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not made from a file") }
+}
+#endif
 
 /// The video in a small window of its own, over whatever else is on screen.
 @MainActor
@@ -22,7 +39,9 @@ final class PictureInPicture: ObservableObject {
         guard possible else { return }
         controller = AVPictureInPictureController(playerLayer: layer)
         // Also when the app is left while the video plays.
+        #if os(iOS)
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
+        #endif
     }
 
     /// To the small window, or back from it.
@@ -38,23 +57,41 @@ final class PictureInPicture: ObservableObject {
 
 /// Where the video is drawn: the whole of it within the frame, or with
 /// `fill` cut so that it covers the frame.
-struct VideoSurface: UIViewRepresentable {
+struct VideoSurface {
     var fill = false
     var pictureInPicture: PictureInPicture?
 
-    func makeUIView(context: Context) -> VideoView {
+    @MainActor
+    private func made() -> VideoView {
         let view = VideoView()
-        view.backgroundColor = .black
         view.video.player = PlayerEngine.shared.player
         view.video.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         pictureInPicture?.attach(view.video)
         return view
     }
 
-    func updateUIView(_ view: VideoView, context: Context) {
+    private func changed(_ view: VideoView) {
         view.video.videoGravity = fill ? .resizeAspectFill : .resizeAspect
     }
 }
+
+#if os(iOS)
+extension VideoSurface: UIViewRepresentable {
+    func makeUIView(context: Context) -> VideoView {
+        let view = made()
+        view.backgroundColor = .black
+        return view
+    }
+
+    func updateUIView(_ view: VideoView, context: Context) { changed(view) }
+}
+#else
+extension VideoSurface: NSViewRepresentable {
+    func makeNSView(context: Context) -> VideoView { made() }
+
+    func updateNSView(_ view: VideoView, context: Context) { changed(view) }
+}
+#endif
 
 /// The slider with the position, which follows the finger while it drags:
 /// playback goes to where the finger lets go, not to every place it passes.
@@ -107,10 +144,13 @@ struct PlayerScreen: View {
         // The pages show behind what sounds while it is dragged away.
         .presentationBackground(video ? Color.black : Color.clear)
         .modifier(AsksResume(active: true))
+        #if os(macOS)
+        .modifier(PlayerKeys())
+        #endif
         // The screen stays on while a video shows.
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = video }
-        .onChange(of: video) { _, video in UIApplication.shared.isIdleTimerDisabled = video }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onAppear { Awake.keep(video) }
+        .onChange(of: video) { _, video in Awake.keep(video) }
+        .onDisappear { Awake.keep(false) }
     }
 }
 
@@ -123,7 +163,7 @@ private struct SoundPlayer: View {
     let playing: Playing
 
     @State private var sleeps = false
-    @State private var queue = false
+    @State private var queue = queueAtStart
     @State private var left: Double?
     /// How far down the finger has dragged the player.
     @State private var down: CGFloat = 0
@@ -131,14 +171,22 @@ private struct SoundPlayer: View {
     private var item: Item { playing.item }
 
     var body: some View {
+        HStack(spacing: 0) {
         GeometryReader { space in
             let wide = space.size.width > space.size.height
             Group {
                 if wide {
                     HStack(spacing: 0) {
                         VStack(spacing: 0) {
+                            #if os(iOS)
                             top
                             cover.padding(.horizontal, 40).padding(.bottom, 32)
+                            #else
+                            // The button to close is in the corner of the window.
+                            Spacer(minLength: 0)
+                            cover.padding(.horizontal, 40).padding(.vertical, 56)
+                            Spacer(minLength: 0)
+                            #endif
                         }
                         .frame(width: space.size.width * 0.45)
                         .contentShape(Rectangle())
@@ -155,7 +203,11 @@ private struct SoundPlayer: View {
                 } else {
                     VStack(spacing: 0) {
                         VStack(spacing: 0) {
+                            #if os(iOS)
                             top
+                            #else
+                            Color.clear.frame(height: 56)
+                            #endif
                             Spacer(minLength: 8)
                             cover.frame(maxWidth: 380).padding(.horizontal, 32)
                             Spacer(minLength: 8)
@@ -168,7 +220,19 @@ private struct SoundPlayer: View {
                 }
             }
             .frame(width: space.size.width, height: space.size.height)
+            #if os(macOS)
+            // Under the buttons of the window, where a Mac has what closes.
+            .overlay(alignment: .topLeading) { top.padding(.top, 26) }
+            #endif
         }
+        #if os(macOS)
+        // Beside the player, as long as it is asked for: a Mac has the room.
+        if queue {
+            QueuePanel().frame(width: 360).transition(.move(edge: .trailing))
+        }
+        #endif
+        }
+        .animation(.easeInOut(duration: 0.2), value: queue)
         .foregroundStyle(.white)
         .tint(.white)
         .background {
@@ -182,12 +246,14 @@ private struct SoundPlayer: View {
         }
         .environment(\.colorScheme, .dark)
         .offset(y: down)
-        .sheet(isPresented: $sleeps) {
+        .sizedSheet(isPresented: $sleeps) {
             SleepDialog(onClose: { sleeps = false }).environmentObject(model)
         }
-        .sheet(isPresented: $queue) {
+        #if os(iOS)
+        .sizedSheet(isPresented: $queue) {
             QueueSheet().environmentObject(model)
         }
+        #endif
     }
 
     /// Follows the finger down; let go of, the player goes away when it is
@@ -322,7 +388,7 @@ private struct SoundPlayer: View {
     private var bar: some View {
         let track = item.kind == .track
         return HStack {
-            LitButton(symbol: "list.bullet", name: L("show_queue"), on: false) { queue = true }
+            LitButton(symbol: "list.bullet", name: L("show_queue"), on: queue) { queue.toggle() }
             Spacer()
             LitButton(symbol: "repeat", name: L("repeat"), on: model.repeat) {
                 model.act { try await bridge.setRepeat(repeat: !model.repeat) }
@@ -418,6 +484,48 @@ private struct QueueSheet: View {
     }
 }
 
+#if os(macOS)
+/// The whole queue down the side of the player, with what plays marked:
+/// a click plays a line, the cross takes it out, and what is still to come
+/// can be dragged to another place.
+struct QueuePanel: View {
+    @EnvironmentObject private var model: AppModel
+    @StateObject private var drag = QueueDrag()
+
+    var body: some View {
+        let queue = model.player?.queue ?? []
+        let current = min(max(Int(model.player?.queueIndex ?? 0), 0), max(queue.count - 1, 0))
+        let ahead: ClosedRange<Int>? = current + 1 < queue.count ? (current + 1)...(queue.count - 1) : nil
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L("queue"))
+                .font(.title2.weight(.semibold))
+                .padding(.horizontal, 16)
+                .padding(.top, 40)
+                .padding(.bottom, 10)
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(queue.enumerated()), id: \.offset) { index, item in
+                            QueueLine(
+                                item: item, index: index, plays: index == current, drag: drag,
+                                among: index > current ? ahead : nil
+                            )
+                            .padding(.leading, 16)
+                            .id(index)
+                        }
+                    }
+                    .padding(.bottom, 12)
+                }
+                .onAppear { reader.scrollTo(current, anchor: .center) }
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Color.black.opacity(0.45))
+        .overlay(alignment: .leading) { Divider() }
+    }
+}
+#endif
+
 /// A button that is on or off, like repeating and shuffling.
 private struct LitButton: View {
     let symbol: String
@@ -429,7 +537,7 @@ private struct LitButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 20))
-                .foregroundStyle(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.white.opacity(0.6)))
+                .foregroundStyle(on ? AnyShapeStyle(girensYellow) : AnyShapeStyle(Color.white.opacity(0.6)))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -449,7 +557,7 @@ struct MiniPlayer: View {
             if duration > 0 {
                 GeometryReader { space in
                     let part = min(1, max(0, Double(playing.positionMs) / duration))
-                    Rectangle().fill(Color.accentColor).frame(width: space.size.width * part)
+                    Rectangle().fill(girensYellow).frame(width: space.size.width * part)
                 }
                 .frame(height: 2)
                 .background(Color(.systemFill))
@@ -493,7 +601,13 @@ struct MiniPlayer: View {
             .padding(.vertical, 6)
         }
         .foregroundStyle(.primary)
+        // The bar of a Mac lets too much of the covers under it through.
+        #if os(macOS)
+        .background(Color.pageBackground)
+        .overlay(alignment: .top) { Divider() }
+        #else
         .background(.bar)
+        #endif
         .contentShape(Rectangle())
         .onTapGesture { model.playerOpen = true }
         .accessibilityAddTraits(.isButton)
@@ -545,3 +659,11 @@ struct ResumeDialog: View {
         Playback.shared.hear(model.playing, hasNext: model.player?.hasNext == true, speed: model.speed)
     }
 }
+
+/// Whether the queue shows beside a player from the start: only for a
+/// check without a pointer.
+#if os(macOS)
+@MainActor var queueAtStart: Bool { ShelfPointer.everywhere }
+#else
+let queueAtStart = false
+#endif

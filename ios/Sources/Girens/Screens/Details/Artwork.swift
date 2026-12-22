@@ -53,7 +53,7 @@ struct ArtworkSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("close")) { model.choosesArtwork = nil }
                 }
-                ToolbarItem(placement: .bottomBar) {
+                ToolbarItem(placement: .belowPage) {
                     if (choices ?? []).contains(where: \.selected) {
                         Button(L("artwork_automatic")) {
                             let id = item.id
@@ -146,13 +146,13 @@ struct ArtworkSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay {
                         if choice.selected {
-                            RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 3)
+                            RoundedRectangle(cornerRadius: 8).strokeBorder(girensYellow, lineWidth: 3)
                         }
                     }
                 if !about.isEmpty {
                     Text(about)
                         .font(.caption2)
-                        .foregroundStyle(choice.selected ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(choice.selected ? girensYellow : Color.secondary)
                         .lineLimit(1)
                 }
             }

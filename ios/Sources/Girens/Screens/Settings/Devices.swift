@@ -236,7 +236,7 @@ private struct SettingsPlain: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).foregroundStyle(Color.primary)
             if let about, !about.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(about).font(.footnote).foregroundStyle(Color.secondary)
+                Text(about).font(.footnote).foregroundStyle(Color.secondary).multilineTextAlignment(.leading)
             }
         }
     }

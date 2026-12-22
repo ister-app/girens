@@ -18,7 +18,7 @@ struct DownloadsScreen: View {
     @State private var clears = false
 
     var body: some View {
-        List {
+        SettingsList {
             SwiftUI.Section {
                 Toggle(isOn: $wifi) {
                     Text(L("download_wifi_only"))

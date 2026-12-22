@@ -8,23 +8,23 @@ use crate::server::LIBRARY_IDENTIFIER;
 use crate::{PlexServer, Result};
 
 /// The client profile the transcoder uses for streams played by Girens.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(target_vendor = "apple"))]
 const TRANSCODE_PLATFORM: &str = "Chrome";
-/// The player of iOS plays what Safari plays.
-#[cfg(target_os = "ios")]
+/// The player of iOS and macOS plays what Safari plays.
+#[cfg(target_vendor = "apple")]
 const TRANSCODE_PLATFORM: &str = "Safari";
 
 /// How the transcoder hands over what it makes: as a list of short files,
-/// which is DASH for mpv and a browser. The player of iOS only knows HLS.
-#[cfg(not(target_os = "ios"))]
+/// which is DASH for mpv and a browser. The player of iOS and macOS only knows HLS.
+#[cfg(not(target_vendor = "apple"))]
 const TRANSCODE_PROTOCOL: &str = "dash";
-#[cfg(target_os = "ios")]
+#[cfg(target_vendor = "apple")]
 const TRANSCODE_PROTOCOL: &str = "hls";
 
 /// The name of the list in that protocol.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(target_vendor = "apple"))]
 const TRANSCODE_LIST: &str = "start.mpd";
-#[cfg(target_os = "ios")]
+#[cfg(target_vendor = "apple")]
 const TRANSCODE_LIST: &str = "start.m3u8";
 
 /// A client profile with nothing in it. The one of [`TRANSCODE_PLATFORM`]
@@ -35,13 +35,13 @@ const SURROUND_PLATFORM: &str = "Generic";
 /// What the transcoder may make with [`SURROUND_PLATFORM`]: the same DASH
 /// stream, with Dolby and DTS sound left as it is in the file. Other sound
 /// becomes AAC, with its channels kept.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(target_vendor = "apple"))]
 const SURROUND_TARGET: &str = "add-transcode-target(type=videoProfile&context=streaming\
 &protocol=dash&container=mp4&videoCodec=h264&audioCodec=eac3,ac3,dca,truehd,aac)";
 
 /// The same as an HLS stream, with the Dolby sound the player of iOS hands
 /// on; it does not know DTS.
-#[cfg(target_os = "ios")]
+#[cfg(target_vendor = "apple")]
 const SURROUND_TARGET: &str = "add-transcode-target(type=videoProfile&context=streaming\
 &protocol=hls&container=mpegts&videoCodec=h264&audioCodec=eac3,ac3,aac)";
 

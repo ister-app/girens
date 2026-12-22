@@ -27,12 +27,14 @@ struct SettingsScreen: View {
                 if server.canDownload {
                     line("arrow.down.circle", .downloads, about: model.downloading ? L("downloading") : nil)
                 }
+                #if os(iOS)
                 if model.photoConfig?.canUpload == true {
                     line(
                         "arrow.clockwise.icloud", .photoBackup,
                         about: PhotoBackup.isFor(model.account?.id) ? L("on") : nil
                     )
                 }
+                #endif
                 if server.canRemote {
                     line("play.tv", .nowPlaying)
                 }
@@ -221,6 +223,10 @@ struct SettingsLine<Icon: View>: View {
                 }
                 .contentShape(Rectangle())
             }
+            #if os(macOS)
+            // A line of the page, not a button on it.
+            .buttonStyle(.plain)
+            #endif
         } else {
             line
         }

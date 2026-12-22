@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// The core of Girens, started once for the application.
 @MainActor
@@ -13,9 +15,8 @@ final class Core {
     let events: AsyncStream<Event>
 
     private init() {
-        let files = FileManager.default
-        let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let caches = files.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let support = ownFolder(.applicationSupportDirectory)
+        let caches = ownFolder(.cachesDirectory)
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         let (events, reported) = AsyncStream.makeStream(
             of: Event.self, bufferingPolicy: .bufferingNewest(512)
@@ -28,7 +29,7 @@ final class Core {
                     configDir: support.appendingPathComponent("config").path,
                     cacheDir: caches.appendingPathComponent("cache").path,
                     version: version ?? "0",
-                    deviceName: UIDevice.current.name,
+                    deviceName: deviceName,
                     languages: Locale.preferredLanguages
                 ),
                 settings: DefaultsSettings(),

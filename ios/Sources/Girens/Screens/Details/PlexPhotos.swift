@@ -98,7 +98,9 @@ struct PlexPhotoScreen: View {
                 .tag(one.id)
             }
         }
+        #if os(iOS)
         .tabViewStyle(.page(indexDisplayMode: .never))
+        #endif
         .background(Color.black)
         .overlay(alignment: .bottom) {
             if around.count > 1, let at = around.firstIndex(where: { $0.id == shown.wrappedValue }) {

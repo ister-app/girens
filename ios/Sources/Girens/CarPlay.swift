@@ -1,5 +1,7 @@
-import CarPlay
 import Combine
+import Foundation
+#if os(iOS)
+import CarPlay
 import UIKit
 
 /// What there is to listen to, on the screen of a car: the libraries with
@@ -374,6 +376,8 @@ private extension Item {
         }
     }
 }
+
+#endif
 
 /// Tells the system what plays whenever the model of the app says so: also
 /// when a car started the app and none of its pages is on screen.

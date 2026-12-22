@@ -210,7 +210,7 @@ struct SeriesScreen: View {
                 }
             }
             if let underway = book.underway {
-                ProgressView(value: underway).progressViewStyle(.linear).padding(.horizontal, 2)
+                ProgressLine(value: underway).padding(.horizontal, 2)
             }
             KeepBook(book: turned)
         }
@@ -242,7 +242,7 @@ struct BookReading: View {
                         }
                     }
                     if let underway = book.underway {
-                        ProgressView(value: underway).progressViewStyle(.linear)
+                        ProgressLine(value: underway)
                     }
                     KeepBook(book: book)
                 }

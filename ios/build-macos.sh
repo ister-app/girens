@@ -1,0 +1,29 @@
+#!/bin/sh
+# Builds the application for the Mac, on Linux or on a Mac: `Girens.app`
+# in `ios/macos/`. Run `build-core.sh --macos` before it.
+#
+#     ios/build-macos.sh [--debug]
+#
+# It needs the Swift toolchain with the SDK of Apple that `xtool sdk
+# install` took out of Xcode (see README.md). The program is signed by the
+# linker only, which is enough to run it on the Mac it is copied to.
+set -eu
+
+cd "$(dirname "$0")"
+profile=release
+[ "${1:-}" = "--debug" ] && profile=debug
+
+GIRENS_MACOS=1 swift build --swift-sdk arm64-apple-macosx --build-system native \
+    --scratch-path .build-macos-app -c "$profile" --product Girens
+built=".build-macos-app/arm64-apple-macosx/$profile"
+
+app=macos/Girens.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$built/Girens" "$app/Contents/MacOS/Girens"
+cp Info-macos.plist "$app/Contents/Info.plist"
+# The texts; `Platform.swift` looks for them here.
+cp -R "$built/Girens_Girens.bundle" "$app/Contents/Resources/"
+python3 make-icns.py "$app/Contents/Resources/Girens.icns"
+printf 'APPL????' > "$app/Contents/PkgInfo"
+echo "The application for the Mac is in ios/$app ($profile)"

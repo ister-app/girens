@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 
 /// Which photos: all of a scope, unless narrowed.
@@ -86,15 +87,17 @@ struct PhotosTab: View {
 
     var body: some View {
         let shown = parts.contains(part) ? part : .timeline
-        VStack(spacing: 0) {
-            Picker(L("photos"), selection: Binding(get: { shown }, set: { part = $0 })) {
-                ForEach(parts, id: \.self) { part in
-                    Text(part.name).tag(part)
-                }
+        let picker = Picker(L("photos"), selection: Binding(get: { shown }, set: { part = $0 })) {
+            ForEach(parts, id: \.self) { part in
+                Text(part.name).tag(part)
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        VStack(spacing: 0) {
+            #if os(iOS)
+            picker.padding(.horizontal, 16).padding(.vertical, 8)
+            #endif
             UploadProgress()
             switch shown {
             case .albums: PhotoAlbums()
@@ -104,6 +107,21 @@ struct PhotosTab: View {
             }
         }
         .rememberPhotoAdder(shown: $adds, album: nil)
+        #if os(macOS)
+        // Photos and videos dragged here from the Finder are added.
+        .dropDestination(for: URL.self) { files, _ in
+            let seen = files.filter { file in
+                guard let type = UTType(filenameExtension: file.pathExtension) else { return false }
+                return type.conforms(to: .image) || type.conforms(to: .movie)
+            }
+            model.uploadFiles(seen, album: nil)
+            return !seen.isEmpty
+        }
+        // In the bar of the window, where a Mac has what a page is shown by.
+        .toolbar {
+            ToolbarItem(placement: .principal) { picker.fixedSize() }
+        }
+        #endif
     }
 
     /// What is not on a part of its own.
@@ -577,7 +595,7 @@ private struct PhotoTile: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.title3)
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Color.accentColor)
+                        .foregroundStyle(.white, girensYellow)
                         .padding(4)
                 }
             }
@@ -881,7 +899,7 @@ struct AlbumPicker: View {
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
-            .sheet(isPresented: $shown, onDismiss: onClose) {
+            .sizedSheet(isPresented: $shown, onDismiss: onClose) {
                 AlbumList(onClose: { shown = false }, onChosen: onChosen)
                     .environmentObject(model)
                     .presentationDetents([.medium, .large])
@@ -916,7 +934,7 @@ private struct AlbumList: View {
                     } label: {
                         HStack(spacing: 12) {
                             HolderCover(cover: album.cover, corner: 6).frame(width: 40, height: 40)
-                            Text(album.name).foregroundStyle(Color(.label))
+                            Text(album.name).foregroundStyle(Color.pageText)
                             Spacer(minLength: 0)
                         }
                         .contentShape(Rectangle())

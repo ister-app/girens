@@ -60,14 +60,14 @@ struct UploadProgress: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemBackground))
+            .background(Color.secondPageBackground)
         }
     }
 }
 
 /// Where the files wait that are on their way to the server.
 func uploadFolder() -> URL {
-    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("upload")
+    ownFolder(.cachesDirectory).appendingPathComponent("upload")
 }
 
 /// A file to send, copied out of what the picker handed over: the core
@@ -93,7 +93,7 @@ private struct PickedFile: Transferable {
 private struct Unreadable: Error {}
 
 /// When the photo in `file` was taken, as the camera wrote it in the file.
-private func takenPhoto(_ file: URL) -> Date? {
+func takenPhoto(_ file: URL) -> Date? {
     guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
           let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
           let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any],
@@ -114,7 +114,7 @@ private func takenPhoto(_ file: URL) -> Date? {
 }
 
 /// When the video in `file` was made, as the camera wrote it in the file.
-private func takenVideo(_ file: URL) async -> Date? {
+func takenVideo(_ file: URL) async -> Date? {
     guard let written = try? await AVURLAsset(url: file).load(.creationDate) else { return nil }
     return try? await written.load(.dateValue)
 }
@@ -188,18 +188,74 @@ extension AppModel {
         uploading = Uploading(done: 0, total: chosen.count)
         Task {
             // Also for a while after the app left the screen.
+            #if os(iOS)
             var background = UIBackgroundTaskIdentifier.invalid
             background = UIApplication.shared.beginBackgroundTask(withName: "photo-upload") {
                 UIApplication.shared.endBackgroundTask(background)
                 background = .invalid
             }
+            #endif
             let said = await upload(chosen, album: album) { self.uploading = $0 }
             uploading = nil
             photosVersion += 1
             say(said)
+            #if os(iOS)
             if background != .invalid {
                 UIApplication.shared.endBackgroundTask(background)
             }
+            #endif
         }
     }
 }
+
+#if os(macOS)
+extension AppModel {
+    /// Sends files that were dropped on the photos to the photos of the user.
+    func uploadFiles(_ files: [URL], album: String?) {
+        if uploading != nil || files.isEmpty {
+            return
+        }
+        uploading = Uploading(done: 0, total: files.count)
+        Task {
+            var added = 0
+            var known = 0
+            var failed = 0
+            for (index, file) in files.enumerated() {
+                uploading = Uploading(done: index, total: files.count)
+                let reachable = file.startAccessingSecurityScopedResource()
+                defer {
+                    if reachable {
+                        file.stopAccessingSecurityScopedResource()
+                    }
+                }
+                do {
+                    var taken = takenPhoto(file)
+                    if taken == nil {
+                        taken = await takenVideo(file)
+                    }
+                    let sent = try await bridge.uploadPhoto(
+                        path: file.path,
+                        name: file.lastPathComponent,
+                        takenMs: taken.map { Int64($0.timeIntervalSince1970 * 1000) },
+                        album: album
+                    )
+                    switch sent {
+                    case .added: added += 1
+                    case .duplicate: known += 1
+                    }
+                } catch {
+                    NSLog("girens: a photo was not sent: %@", String(describing: error))
+                    failed += 1
+                }
+            }
+            uploading = nil
+            photosVersion += 1
+            say([
+                added > 0 ? LP("photos_added", added) : nil,
+                known > 0 ? LP("photos_known", known) : nil,
+                failed > 0 ? LP("photos_failed", failed) : nil,
+            ].compactMap { $0 }.joined(separator: " · "))
+        }
+    }
+}
+#endif

@@ -1,5 +1,13 @@
 import SwiftUI
 
+/// How large the heading of a row is: on a Mac there is room for one that
+/// stands out.
+#if os(macOS)
+private let shelfFont = Font.title2.weight(.semibold)
+#else
+private let shelfFont = Font.title3.weight(.semibold)
+#endif
+
 /// How many of the newest items of a library the start page shows.
 private let newestCount: UInt32 = 12
 
@@ -60,7 +68,7 @@ struct HomeScreen: View {
                     Answered("newest:\(section.id):\(newestCount)", again: model.homeVersion) {
                         try await bridge.sectionNewest(section: section.id, kind: section.kind, size: newestCount)
                     } content: { items in
-                        WideRow(title: section.title, items: items, shape: section.cardShape) {
+                        WideRow(title: section.title.capitalizedFirst, items: items, shape: section.cardShape) {
                             model.showLibrary(section)
                         }
                     }
@@ -112,7 +120,7 @@ private struct WideRow: View {
         if items?.isEmpty != true {
             VStack(alignment: .leading, spacing: 0) {
                 heading
-                ScrollView(.horizontal, showsIndicators: false) {
+                ShelfScroll {
                     LazyHStack(alignment: .top, spacing: 10) {
                         if let items {
                             ForEach(items, id: \.id) { item in
@@ -140,7 +148,7 @@ private struct WideRow: View {
         if let onTitle {
             Button(action: onTitle) {
                 HStack(spacing: 4) {
-                    Text(title).font(.title3.weight(.semibold))
+                    Text(title).font(shelfFont)
                     Image(systemName: "chevron.forward")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -154,7 +162,7 @@ private struct WideRow: View {
             .padding(.bottom, 10)
         } else {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(shelfFont)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.top, 20)
@@ -166,6 +174,7 @@ private struct WideRow: View {
 /// An item as a card: its picture, with under it what it is called and a
 /// line about it.
 private struct WideCard: View {
+    @EnvironmentObject private var model: AppModel
     let item: Item
     let action: () -> Void
 
@@ -181,7 +190,7 @@ private struct WideCard: View {
                     .frame(width: shape.width, height: artHeight)
                     .overlay(alignment: .bottom) {
                         if let progress = item.progress {
-                            ProgressView(value: progress).progressViewStyle(.linear).frame(height: 4)
+                            ProgressLine(value: progress).frame(height: 4)
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: wideCorner))
@@ -199,6 +208,7 @@ private struct WideCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu { CardMenu(model: model, item: item, open: action) }
     }
 
     private var about: String? {

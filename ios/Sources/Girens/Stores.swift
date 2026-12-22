@@ -14,6 +14,7 @@ final class DefaultsSettings: SettingsStore, @unchecked Sendable {
     }
 }
 
+#if os(iOS)
 /// The tokens of the servers, in the Keychain of the device.
 final class KeychainKeys: KeyStore, @unchecked Sendable {
     private func query(_ key: String) -> [String: Any] {
@@ -64,6 +65,60 @@ final class KeychainKeys: KeyStore, @unchecked Sendable {
         }
     }
 }
+#else
+/// The tokens of the servers, in a file only the user can read.
+///
+/// The keychain of a Mac lets a program at what it kept there by its
+/// signature, and asks the user for a password for any other. A build that
+/// is not signed by a developer is another program every time it is built,
+/// so the user would be asked for each token, again and again.
+final class KeychainKeys: KeyStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private let file = ownFolder(.applicationSupportDirectory).appendingPathComponent("keys.json")
+
+    private func read() -> [String: String] {
+        guard let data = try? Data(contentsOf: file) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }
+
+    private func write(_ keys: [String: String]) throws {
+        do {
+            let data = try JSONEncoder().encode(keys)
+            // Made for the user alone before anything is in it.
+            if !FileManager.default.fileExists(atPath: file.path) {
+                FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
+            }
+            try data.write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        } catch {
+            throw HostError.Failed(reason: error.localizedDescription)
+        }
+    }
+
+    func lookup(key: String) throws -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return read()[key]
+    }
+
+    func store(key: String, label: String, token: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        var keys = read()
+        keys[key] = token
+        try write(keys)
+    }
+
+    func clear(key: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        var keys = read()
+        if keys.removeValue(forKey: key) != nil {
+            try write(keys)
+        }
+    }
+}
+#endif
 
 final class Storage: Device, @unchecked Sendable {
     func freeSpace(path: String) -> UInt64? {

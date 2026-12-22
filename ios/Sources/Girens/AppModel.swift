@@ -36,6 +36,9 @@ enum Stage: Hashable {
 }
 
 /// The parts of a server, each with pages of its own above it.
+/// Where a Mac keeps the library its window last showed.
+let lastLibraryKey = "last-library"
+
 enum Tab: Hashable, CaseIterable {
     case home, search, library, settings
 }
@@ -54,6 +57,8 @@ enum Page: Hashable {
     case photos(title: String, filter: PhotoFilter, album: PhotoAlbum?)
     /// A series of comics with its volumes.
     case series(series: ComicSeries)
+    /// All the playlists.
+    case playlists
 }
 
 /// A book that is being read, and the file of it that is open.
@@ -138,6 +143,15 @@ final class AppModel: ObservableObject {
     /// The pages above the first one of each tab.
     @Published var stacks: [Tab: [Page]] = [:]
 
+    /// On a Mac: a page chosen at the side that shows as the first one of
+    /// its tab, while that tab shows.
+    @Published var aside: Aside?
+
+    struct Aside: Equatable {
+        var tab: Tab
+        var page: Page
+    }
+
     /// The pages above the first one of the tab that shows.
     var pages: [Page] {
         get { stacks[tab] ?? [] }
@@ -165,6 +179,12 @@ final class AppModel: ObservableObject {
 
     /// What is being searched for.
     @Published var query = ""
+    #if os(macOS)
+    /// A window that is asked for from where no window can be opened.
+    @Published var windowAsked: String?
+    #endif
+    /// Counts up when the field to search with is asked for with a key.
+    @Published var searchAsked = 0
 
     /// The library that is searched; all of them while `nil`.
     @Published var searchSection: Section?
@@ -645,6 +665,13 @@ final class AppModel: ObservableObject {
         photoConfig = try? await bridge.photoConfig()
         downloading = (try? await bridge.downloadsBusy()) ?? false
         sections = (try? await bridge.sections()) ?? []
+        #if os(macOS)
+        // A window opens on the library it was closed on.
+        if tab == .home, pages.isEmpty, let last = UserDefaults.standard.string(forKey: lastLibraryKey),
+           let section = sections.first(where: { $0.id == last }) {
+            showLibrary(section)
+        }
+        #endif
     }
 
     /// Whether the server lets the user keep copies on this device.
@@ -790,6 +817,7 @@ final class AppModel: ObservableObject {
 
     /// To a tab; to its first page when it is showing already.
     func select(_ to: Tab) {
+        aside = nil
         if to == tab {
             pages = []
         } else {
@@ -865,9 +893,14 @@ final class AppModel: ObservableObject {
     }
 
     func shuffle(_ section: Section) {
+        play(section, shuffle: true)
+    }
+
+    /// Plays a library as it is browsed: in its order, or shuffled.
+    func play(_ section: Section, shuffle: Bool) {
         act {
             try await bridge.playSection(
-                section: section.id, of: self.browsedBy(section), sort: self.sortOf(section), shuffle: true
+                section: section.id, of: self.browsedBy(section), sort: self.sortOf(section), shuffle: shuffle
             )
         }
     }

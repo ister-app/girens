@@ -100,7 +100,7 @@ struct RatingStars: View {
         if star > given {
             return light ? Color.white.opacity(0.35) : Color(.tertiaryLabel)
         }
-        return light ? Color.yellow : Color.accentColor
+        return light ? Color.yellow : girensYellow
     }
 }
 
@@ -122,6 +122,8 @@ private struct DetailsSummary: View {
                 Text(text)
                     .font(.subheadline)
                     .lineLimit(whole ? nil : 4)
+                    // No wider than reads well.
+                    .frame(maxWidth: 760, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { whole.toggle() }
@@ -131,6 +133,18 @@ private struct DetailsSummary: View {
                 }
             }
         }
+    }
+}
+
+/// How wide a button to play with is: on an iPhone as wide as the room it
+/// gets, on a Mac as wide as a button is there.
+private struct ButtonWidth: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.frame(minWidth: 120)
+        #else
+        content.frame(maxWidth: .infinity)
+        #endif
     }
 }
 
@@ -150,7 +164,7 @@ private struct PlayButtons: View {
                     systemImage: "play.fill"
                 )
                 .lineLimit(1)
-                .frame(maxWidth: .infinity)
+                .modifier(ButtonWidth())
             }
             .buttonStyle(.borderedProminent)
             if !item.playable {
@@ -159,7 +173,7 @@ private struct PlayButtons: View {
                 } label: {
                     Label(L("shuffle"), systemImage: "shuffle")
                         .lineLimit(1)
-                        .frame(maxWidth: .infinity)
+                        .modifier(ButtonWidth())
                 }
                 .buttonStyle(.bordered)
             }
@@ -351,7 +365,7 @@ private struct ItemMenu: ViewModifier {
 }
 
 /// The ways to put an item in a queue or a playlist, as lines of a menu.
-private struct QueueChoices: View {
+struct QueueChoices: View {
     let model: AppModel
     let item: Item
 
@@ -521,8 +535,12 @@ private struct VideoDetails: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                #if os(macOS)
+                wideHead
+                #else
                 DetailsHero(item: item)
                 about
+                #endif
                 if item.kind == .show {
                     Seasons(show: item)
                 } else if item.kind == .season {
@@ -562,6 +580,90 @@ private struct VideoDetails: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
     }
+
+    #if os(macOS)
+    /// Opens the page of what the item is part of.
+    private func openParent(_ id: String?) {
+        guard let id else { return }
+        model.act {
+            let parent = try await bridge.item(id: id)
+            model.open(.details(item: parent))
+        }
+    }
+
+    /// On a window with room: the cover beside what the item is, over its
+    /// wide picture, which fades into the page.
+    private var wideHead: some View {
+        // An episode and a clip have a wide picture of their own.
+        let own = item.kind == .episode || item.kind == .clip
+        let resumes = item.playable && item.viewOffsetMs > 0
+        let above = [item.grandparentTitle, item.kind == .episode ? item.parentTitle : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+        return HStack(alignment: .top, spacing: 28) {
+            Cover(item: item, still: own)
+                .aspectRatio(own ? 16.0 / 9.0 : 2.0 / 3.0, contentMode: .fit)
+                .frame(width: own ? 300 : 190)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+            VStack(alignment: .leading, spacing: 10) {
+                if !above.isEmpty {
+                    // The series and the season lead to their pages.
+                    HStack(spacing: 6) {
+                        if let series = item.grandparentTitle {
+                            Button(series) { openParent(item.grandparentId) }
+                                .disabled(item.grandparentId == nil)
+                        }
+                        if item.kind == .episode, let season = item.parentTitle {
+                            if item.grandparentTitle != nil {
+                                Text("·")
+                            }
+                            Button(season) { openParent(item.parentId) }
+                                .disabled(item.parentId == nil)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.headline)
+                    .foregroundStyle(.tint)
+                    .lineLimit(1)
+                }
+                Text(item.title + (item.kind != .episode ? item.year.map { " (\($0))" } ?? "" : ""))
+                    .font(.largeTitle.weight(.bold))
+                if !facts.isEmpty {
+                    Text(facts).font(.subheadline).foregroundStyle(.secondary)
+                }
+                if let progress = item.progress {
+                    ProgressLine(value: progress).frame(maxWidth: 320)
+                }
+                HStack(spacing: 14) {
+                    PlayButtons(item: item).fixedSize()
+                    if resumes {
+                        Button(L("from_beginning")) { model.play(item, start: .beginning) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                    }
+                    if item.rates {
+                        RatingStars(item: item)
+                    }
+                }
+                .padding(.top, 4)
+                DetailsSummary(item: item).padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 32)
+        .padding(.bottom, 16)
+        .background(alignment: .top) {
+            Cover(item: item, art: true)
+                .frame(maxWidth: .infinity)
+                .frame(height: 460)
+                .clipped()
+                .opacity(0.45)
+                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom))
+                .allowsHitTesting(false)
+        }
+    }
+    #endif
 
     private var facts: String {
         let genres = item.genres.prefix(3).joined(separator: ", ")
@@ -656,7 +758,7 @@ private struct CastRow: View {
             VStack(spacing: 0) {
                 if let cast, !cast.isEmpty {
                     Heading(L("cast"))
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    ShelfScroll {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(cast, id: \.self) { member in
                                 CastCard(member: member) { model.open(.person(member: member)) }
@@ -683,7 +785,7 @@ private struct SeasonPicker: View {
 
     var body: some View {
         if seasons.count <= manySeasons {
-            ScrollView(.horizontal, showsIndicators: false) {
+            ShelfScroll {
                 HStack(spacing: 8) {
                     ForEach(seasons, id: \.id) { one in
                         Chip(title: one.title, selected: one.id == chosen?.id) { choose(one) }
@@ -725,7 +827,7 @@ private struct SeasonPicker: View {
                     .font(.subheadline)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(Color.accentColor.opacity(0.18), in: Capsule())
+                    .background(girensYellow.opacity(0.18), in: Capsule())
                 }
                 Button {
                     if at + 1 < seasons.count {
@@ -756,11 +858,28 @@ private struct Chip: View {
                 .lineLimit(1)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                .background(selected ? Color.accentColor.opacity(0.18) : Color(.secondarySystemFill), in: Capsule())
+                .foregroundStyle(selected ? girensYellow : Color.primary)
+                .background(selected ? girensYellow.opacity(0.18) : Color(.secondarySystemFill), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Gives what is in it the whole width and the height of a wide picture
+/// of that width, up to `highest`.
+private struct WideAndLow: Layout {
+    let highest: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 320
+        return CGSize(width: width, height: min(width * 9 / 16, highest))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for view in subviews {
+            view.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
     }
 }
 
@@ -772,12 +891,21 @@ private struct DetailsHero: View {
     var body: some View {
         // An episode and a clip have a wide picture of their own.
         let own = item.kind == .episode || item.kind == .clip
-        Cover(item: item, art: !own, still: true)
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
-            .frame(maxWidth: .infinity)
-            // On a wide screen the middle of the picture shows, no higher than this.
-            .frame(maxHeight: 360)
+        // As wide as the page; on a wide one the middle of the picture
+        // shows, no higher than this.
+        WideAndLow(highest: 420) {
+            Cover(item: item, art: !own, still: true)
+        }
             .clipped()
+            .overlay(alignment: .bottom) {
+                // The picture ends in the page, not at an edge.
+                LinearGradient(
+                    colors: [Color.pageBackground.opacity(0), Color.pageBackground],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .frame(height: 72)
+                .allowsHitTesting(false)
+            }
             .overlay {
                 if item.playable {
                     Button {
@@ -797,7 +925,7 @@ private struct DetailsHero: View {
             }
             .overlay(alignment: .bottom) {
                 if let progress = item.progress {
-                    ProgressView(value: progress).progressViewStyle(.linear).frame(height: 3)
+                    ProgressLine(value: progress).frame(height: 3)
                 }
             }
     }
@@ -855,14 +983,81 @@ private struct MusicDetails: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                #if os(macOS)
+                wideHead
+                #else
                 MusicHead(item: item)
                 about
+                #endif
                 held
             }
             .padding(.bottom, 16)
         }
         .modifier(ItemMenu(item: item))
     }
+
+    #if os(macOS)
+    /// On a window with room: the cover large beside what the item is, over
+    /// a blur of itself that fades into the page.
+    private var wideHead: some View {
+        let round = item.kind == .artist
+        return HStack(alignment: .top, spacing: 28) {
+            Cover(item: item)
+                .aspectRatio(item.isBook ? 2.0 / 3.0 : 1, contentMode: .fit)
+                .frame(width: item.isBook ? 170 : 220)
+                .clipShape(round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 10)))
+                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+            VStack(alignment: .leading, spacing: 10) {
+                if item.kind == .album, let artist = item.parentTitle {
+                    Button {
+                        guard let parent = item.parentId else { return }
+                        model.act {
+                            let artist = try await bridge.item(id: parent)
+                            model.open(.details(item: artist))
+                        }
+                    } label: {
+                        Text(artist).font(.headline).foregroundStyle(.tint).lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(item.parentId == nil)
+                }
+                Text(item.title)
+                    .font(.largeTitle.weight(.bold))
+                    .lineLimit(3)
+                if !facts.isEmpty && item.kind == .album {
+                    Text(facts).font(.subheadline).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 14) {
+                    if plays {
+                        PlayButtons(item: item).fixedSize()
+                    }
+                    if item.rates {
+                        RatingStars(item: item)
+                    }
+                }
+                .padding(.top, 4)
+                BookReading(item: item)
+                if let summary = item.summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    DetailsSummary(item: item).padding(.top, 4)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 32)
+        .padding(.bottom, 16)
+        .background(alignment: .top) {
+            Cover(item: item)
+                .frame(maxWidth: .infinity)
+                .frame(height: 420)
+                .clipped()
+                .blur(radius: 50)
+                .opacity(0.4)
+                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom))
+                .allowsHitTesting(false)
+        }
+    }
+    #endif
 
     private var about: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1016,7 +1211,7 @@ private struct MusicHead: View {
                     stops: [
                         .init(color: Color.black.opacity(0.45), location: 0),
                         .init(color: Color.black.opacity(0.35), location: 0.7),
-                        .init(color: Color(.systemBackground), location: 1),
+                        .init(color: Color.pageBackground, location: 1),
                     ],
                     startPoint: .top,
                     endPoint: .bottom

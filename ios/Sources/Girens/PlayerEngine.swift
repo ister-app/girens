@@ -13,6 +13,13 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
 
     /// What the interface shows the video of. Main thread only.
     let player = AVPlayer()
+    /// Set by a check that plays where people are: no sound, whatever is asked.
+    var silenced = false {
+        didSet {
+            // Without it the sound is back; the player mutes anew when asked.
+            player.isMuted = silenced
+        }
+    }
     /// What the interface draws itself. Main thread only.
     let shown = Shown()
 
@@ -156,6 +163,19 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
             let select = args.count > 1 && args[1] == "select"
             let title = args.count > 2 ? args[2] : nil
             DispatchQueue.main.async { self.addSubtitles(url, select: select, title: title) }
+        case "seek":
+            // So many seconds from where it is: forward, or back when negative.
+            guard let first = args.first, let seconds = Double(first) else {
+                return "no time to seek by"
+            }
+            DispatchQueue.main.async {
+                guard self.loaded else { return }
+                var to = max(0, self.player.currentTime().seconds + seconds)
+                if let length = self.player.currentItem?.duration.seconds, length.isFinite {
+                    to = min(to, max(0, length - 1))
+                }
+                self.apply("time-pos", .double(value: to))
+            }
         default:
             break
         }
@@ -218,7 +238,7 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
         case ("volume", .int(let volume)):
             player.volume = Float(min(1, max(0, Double(volume) / 100)))
         case ("mute", .flag(let muted)):
-            player.isMuted = muted
+            player.isMuted = muted || silenced
         case ("loop-file", .text(let loop)):
             player.actionAtItemEnd = loop == "inf" ? .none : .pause
         case ("sub-delay", .double(let delay)):
@@ -290,7 +310,16 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
             self?.failed(error?.localizedDescription ?? "playback broke off", of: of)
         })
         player.replaceCurrentItem(with: item)
+        // A server that has no stream to give can take minutes to say so,
+        // and the player waits as long: that is no way to find out.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self, weak item] in
+            guard let self, let item, item.status == .unknown else { return }
+            self.failed("the server gave no stream within \(Int(Self.patience)) seconds", of: of)
+        }
     }
+
+    /// How long a stream may take to start, in seconds.
+    private static let patience: TimeInterval = 30
 
     private func stop() {
         guard loaded else { return }
@@ -300,8 +329,19 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
         tell(.endFile)
     }
 
+    /// Why the last stream that failed did, with what the player logged.
+    private(set) var lastFailure: String?
+
     private func failed(_ reason: String, of: Int) {
         guard of == generation, loaded else { return }
+        let item = player.currentItem
+        let logged = (item?.errorLog()?.events.suffix(3) ?? []).map {
+            "\($0.errorStatusCode) \($0.errorDomain) \($0.errorComment ?? "")"
+        }
+        let under = ((item?.error as NSError?)?.userInfo[NSUnderlyingErrorKey] as? NSError)
+            .map { " (\($0.domain) \($0.code) \($0.localizedDescription))" } ?? ""
+        lastFailure = ([reason + under] + logged).joined(separator: " | ")
+        NSLog("girens: playback failed: %@", lastFailure ?? "")
         loaded = false
         change { $0.loaded = false }
         release()

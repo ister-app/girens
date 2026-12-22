@@ -89,7 +89,7 @@ struct QueueEnded: View {
             .padding(.leading, 16)
             .padding(.trailing, 6)
             .padding(.top, 4)
-            ScrollView(.horizontal, showsIndicators: false) {
+            ShelfScroll {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(shown.items.prefix(most), id: \.id) { item in
                         Button {

@@ -32,24 +32,23 @@ struct OfflineScreen: View {
             books = bridge.keptBooks()
             copies = items
         }
+        .covered(Binding(
+            get: { model.playerOpen && model.playing != nil },
+            set: { if !$0 { model.playerOpen = false } }
+        )) {
+            if let playing = model.playing {
+                PlayerScreen(playing: playing).environmentObject(model)
+            }
+        }
+        .covered(Binding(
+            get: { model.reading != nil },
+            set: { if !$0 { model.reading = nil } }
+        )) {
+            if let reading = model.reading {
+                ReaderScreen(reading: reading).environmentObject(model)
+            }
+        }
         .background {
-            // Each on a view of its own: one view presents one thing.
-            Color.clear.fullScreenCover(isPresented: Binding(
-                get: { model.playerOpen && model.playing != nil },
-                set: { if !$0 { model.playerOpen = false } }
-            )) {
-                if let playing = model.playing {
-                    PlayerScreen(playing: playing).environmentObject(model)
-                }
-            }
-            Color.clear.fullScreenCover(isPresented: Binding(
-                get: { model.reading != nil },
-                set: { if !$0 { model.reading = nil } }
-            )) {
-                if let reading = model.reading {
-                    ReaderScreen(reading: reading).environmentObject(model)
-                }
-            }
             ResumeDialog()
         }
     }

@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// Whether what was typed is the address of a feed, and not words to look for.
 private func isFeed(_ text: String) -> Bool {
@@ -131,7 +133,7 @@ struct AddPodcastSheet: View {
 struct WebPicture: View {
     let url: String?
 
-    @State private var picture: UIImage?
+    @State private var picture: PlatformImage?
 
     var body: some View {
         GeometryReader { space in
@@ -152,7 +154,7 @@ struct WebPicture: View {
             var request = URLRequest(url: address)
             request.timeoutInterval = 8
             guard let (data, _) = try? await URLSession.shared.data(for: request), !Task.isCancelled else { return }
-            picture = UIImage(data: data)
+            picture = PlatformImage(data: data)
         }
     }
 }

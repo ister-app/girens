@@ -6,6 +6,7 @@ let coverCorner: CGFloat = 8
 /// The cover of an item, or with `still` the picture of an episode itself,
 /// with its title under it. As wide as the frame it is given.
 struct ItemCard: View {
+    @EnvironmentObject private var model: AppModel
     let item: Item
     var still = false
     let action: () -> Void
@@ -20,13 +21,13 @@ struct ItemCard: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 18))
                                 .symbolRenderingMode(.palette)
-                                .foregroundStyle(.white, Color.accentColor)
+                                .foregroundStyle(.white, girensYellow)
                                 .padding(6)
                         }
                     }
                     .overlay(alignment: .bottom) {
                         if let progress = item.progress {
-                            ProgressView(value: progress).progressViewStyle(.linear).frame(height: 3)
+                            ProgressLine(value: progress).frame(height: 3)
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: coverCorner))
@@ -44,6 +45,7 @@ struct ItemCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu { CardMenu(model: model, item: item, open: action) }
     }
 
     private var under: String? {
@@ -67,7 +69,7 @@ struct ItemRow: View {
             if !items.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Heading(title)
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    ShelfScroll {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(items, id: \.id) { item in
                                 ItemCard(item: item) { action(item) }.frame(width: cardWidth)
@@ -83,6 +85,13 @@ struct ItemRow: View {
     }
 }
 
+/// How large a heading is: on a Mac there is room for one that stands out.
+#if os(macOS)
+private let headingFont = Font.title2.weight(.semibold)
+#else
+private let headingFont = Font.headline
+#endif
+
 /// The heading over a part of a page.
 struct Heading: View {
     let title: String
@@ -93,7 +102,7 @@ struct Heading: View {
 
     var body: some View {
         Text(title)
-            .font(.headline)
+            .font(headingFont)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.top, 20)
@@ -105,6 +114,7 @@ struct Heading: View {
 /// album. `numbered` shows its number in place of its picture. Put a menu
 /// behind it with `.contextMenu` or as `trailing`.
 struct ItemLine<Trailing: View>: View {
+    @EnvironmentObject private var model: AppModel
     let item: Item
     let numbered: Bool
     let action: () -> Void
@@ -139,7 +149,7 @@ struct ItemLine<Trailing: View>: View {
                             Text(under).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         if let progress = item.progress {
-                            ProgressView(value: progress).progressViewStyle(.linear).padding(.top, 2)
+                            ProgressLine(value: progress).padding(.top, 2)
                         }
                     }
                     Spacer(minLength: 0)
@@ -163,6 +173,8 @@ struct ItemLine<Trailing: View>: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .contextMenu { CardMenu(model: model, item: item, open: action) }
     }
 
     private var title: String {
@@ -184,5 +196,86 @@ struct ItemLine<Trailing: View>: View {
 extension ItemLine where Trailing == EmptyView {
     init(item: Item, numbered: Bool, action: @escaping () -> Void) {
         self.init(item: item, numbered: numbered, action: action) { EmptyView() }
+    }
+}
+
+/// How far something is, as a line in the colour of the app. Drawn here:
+/// the bar of the system takes the colour of the system on a Mac, and
+/// loses the one it was given when the page turns light or dark.
+struct ProgressLine: View {
+    let value: Double
+
+    var body: some View {
+        GeometryReader { room in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.18))
+                Capsule().fill(girensYellow).frame(width: room.size.width * min(1, max(0, value)))
+            }
+        }
+        .frame(height: 4)
+        .accessibilityElement()
+        .accessibilityValue(Text("\(Int((min(1, max(0, value)) * 100).rounded())) %"))
+    }
+}
+
+/// What the secondary click on an item offers, wherever it shows: on a Mac
+/// that is where one looks for what can be done with it.
+struct CardMenu: View {
+    let model: AppModel
+    let item: Item
+    /// What a click on the item does.
+    let open: () -> Void
+
+    var body: some View {
+        if item.kind != .photo {
+            Button {
+                model.play(item)
+            } label: {
+                Label(L("play"), systemImage: "play")
+            }
+            if !item.playable {
+                Button {
+                    model.play(item, shuffle: true)
+                } label: {
+                    Label(L("shuffle"), systemImage: "shuffle")
+                }
+            }
+            if item.playable && item.viewOffsetMs > 0 {
+                Button {
+                    model.play(item, start: .beginning)
+                } label: {
+                    Label(L("from_beginning"), systemImage: "backward.end")
+                }
+            }
+            Divider()
+            QueueChoices(model: model, item: item)
+            if item.isVideo || item.kind == .show || item.kind == .season {
+                Divider()
+                Button {
+                    let item = item
+                    model.act {
+                        if item.watched {
+                            try await bridge.markUnwatched(id: item.id)
+                        } else {
+                            try await bridge.markWatched(id: item.id)
+                        }
+                        model.changed()
+                    }
+                } label: {
+                    Label(
+                        item.watched ? L("mark_unwatched") : L("mark_watched"),
+                        systemImage: item.watched ? "circle" : "checkmark.circle"
+                    )
+                }
+            }
+            if item.kind != .track {
+                Divider()
+                Button {
+                    model.open(.details(item: item))
+                } label: {
+                    Label(L("open"), systemImage: "arrow.up.forward.square")
+                }
+            }
+        }
     }
 }

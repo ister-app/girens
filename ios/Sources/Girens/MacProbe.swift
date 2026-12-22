@@ -1,0 +1,357 @@
+#if os(macOS)
+import AppKit
+import AVFoundation
+import SwiftUI
+
+/// Tries the app without hands, for whoever builds it: started with
+/// `GIRENS_PROBE=<folder>` in its environment, the app does what is written
+/// in `<folder>/command`, a line at a time, and then writes `<folder>/done`.
+/// Without that variable none of this runs.
+///
+///     shot <name>        a picture of the window, as <folder>/<name>.png
+///     state              what the app shows, as <folder>/state.txt
+///     signin <address>   signs in to an Ister server; the page to sign in
+///                        on is also written to <folder>/url.txt
+///     tab <home|search|library|settings>
+///     section <id>       the page of a library
+///     open <item id>     the page of an item
+///     play <item id>     plays it, from where it was left
+///     player <open|close>
+///     query <words>      searches
+///     back               one page back
+///     stop               stops what plays
+///     photos, comics     those parts of the library
+///     settings <part>    a page of the settings
+///     read [<item id>]   opens a book, or without an id the first comic
+///     unread             closes the book
+///     setting <key> <value>
+///     playlists          the page of the playlists
+///     arrows             shows the arrows of the rows without a pointer
+///     silent             plays without sound from here on
+///     wait <seconds>
+@MainActor
+enum MacProbe {
+    private static var folder: URL?
+    private static var timer: Timer?
+    private static var working = false
+
+    static func start(_ model: AppModel) {
+        guard let path = ProcessInfo.processInfo.environment["GIRENS_PROBE"], !path.isEmpty else { return }
+        let folder = URL(fileURLWithPath: path)
+        self.folder = folder
+        // A check never makes a sound in the room, unless `loud` is asked.
+        PlayerEngine.shared.silenced = true
+        timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
+            Task { @MainActor in await look(model) }
+        }
+    }
+
+    /// Writes down the page the user would sign in on.
+    static func asked(_ url: URL) {
+        guard let folder else { return }
+        try? url.absoluteString.write(to: folder.appendingPathComponent("url.txt"), atomically: true, encoding: .utf8)
+    }
+
+    private static func look(_ model: AppModel) async {
+        guard let folder, !working else { return }
+        let file = folder.appendingPathComponent("command")
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return }
+        working = true
+        try? FileManager.default.removeItem(at: file)
+        var said: [String] = []
+        for line in text.split(separator: "\n") {
+            let words = line.split(separator: " ", maxSplits: 1).map(String.init)
+            guard let what = words.first else { continue }
+            let rest = words.count > 1 ? words[1] : ""
+            do {
+                try await run(what, rest, model, folder)
+                said.append("ok \(line)")
+            } catch {
+                said.append("failed \(line): \(error)")
+            }
+        }
+        try? said.joined(separator: "\n").write(
+            to: folder.appendingPathComponent("done"), atomically: true, encoding: .utf8
+        )
+        working = false
+    }
+
+    private static func run(_ what: String, _ rest: String, _ model: AppModel, _ folder: URL) async throws {
+        switch what {
+        case "shot":
+            try shot(to: folder.appendingPathComponent("\(rest.isEmpty ? "shot" : rest).png"))
+        case "state":
+            try await state(model).write(
+                to: folder.appendingPathComponent("state.txt"), atomically: true, encoding: .utf8
+            )
+        case "signin":
+            model.signInIster(rest)
+        case "tab":
+            let tabs: [String: Tab] = ["home": .home, "search": .search, "library": .library, "settings": .settings]
+            if let tab = tabs[rest] {
+                model.select(tab)
+            }
+        case "section":
+            if let section = model.sections.first(where: { $0.id == rest }) {
+                model.open(.library(section: section))
+            }
+        case "open":
+            model.open(.details(item: try await bridge.item(id: rest)))
+        case "play":
+            model.play(try await bridge.item(id: rest), start: .resume)
+        case "player":
+            model.playerOpen = rest == "open"
+        case "query":
+            model.select(.search)
+            model.query = rest
+        case "back":
+            model.back()
+        case "stop":
+            model.stop()
+        case "fetch":
+            // What the server answers for what plays, without what gives access to it.
+            guard let url = (PlayerEngine.shared.player.currentItem?.asset as? AVURLAsset)?.url else {
+                throw ProbeError.unknown
+            }
+            var asked = URLRequest(url: url)
+            asked.timeoutInterval = 170
+            let began = Date()
+            let (data, answer) = try await URLSession.shared.data(for: asked)
+            let text = String(decoding: data.prefix(3000), as: UTF8.self)
+                .replacingOccurrences(of: #"(token|key|sig|auth)[A-Za-z_]*=[^&\s"]+"#, with: "$1=…", options: .regularExpression)
+            let head = "after \(Int(Date().timeIntervalSince(began) * 1000)) ms status \((answer as? HTTPURLResponse)?.statusCode ?? 0) \(answer.mimeType ?? "") query \(url.query == nil ? "none" : "has")\n"
+            var report = head + text
+            // The lists the first one names, and the first piece of each.
+            let hidden = #"(token|key|sig|auth)[A-Za-z_]*=[^&\s"]+"#
+            let whole = String(decoding: data, as: UTF8.self)
+            var lists: [String] = whole.split(separator: "\n").filter { !$0.hasPrefix("#") && !$0.isEmpty }.prefix(1).map(String.init)
+            if let sound = whole.range(of: #"URI="([^"]+)""#, options: .regularExpression) {
+                lists.append(String(whole[sound].dropFirst(5).dropLast()))
+            }
+            for name in lists {
+                guard let list = URL(string: name, relativeTo: url) else { continue }
+                var ask = URLRequest(url: list)
+                ask.timeoutInterval = 60
+                let start = Date()
+                guard let (body, reply) = try? await URLSession.shared.data(for: ask) else {
+                    report += "\n\n== \(list.lastPathComponent): no answer after \(Int(Date().timeIntervalSince(start) * 1000)) ms"
+                    continue
+                }
+                let listed = String(decoding: body, as: UTF8.self)
+                report += "\n\n== \(list.lastPathComponent) after \(Int(Date().timeIntervalSince(start) * 1000)) ms status "
+                    + "\((reply as? HTTPURLResponse)?.statusCode ?? 0)\n"
+                    + String(listed.prefix(900)).replacingOccurrences(of: hidden, with: "$1=…", options: .regularExpression)
+                let pieces = listed.split(separator: "\n").filter { !$0.hasPrefix("#") && !$0.isEmpty }
+                var first: [String] = pieces.prefix(1).map(String.init)
+                if let map = listed.range(of: #"EXT-X-MAP:URI="([^"]+)""#, options: .regularExpression) {
+                    first.insert(String(listed[map].dropFirst(15).dropLast()), at: 0)
+                }
+                for piece in first {
+                    guard let at = URL(string: piece, relativeTo: list) else { continue }
+                    var want = URLRequest(url: at)
+                    want.timeoutInterval = 60
+                    let from = Date()
+                    if let (bytes, said) = try? await URLSession.shared.data(for: want) {
+                        report += "\n-- \(at.lastPathComponent): \(bytes.count) bytes after "
+                            + "\(Int(Date().timeIntervalSince(from) * 1000)) ms status \((said as? HTTPURLResponse)?.statusCode ?? 0) "
+                            + "\(said.mimeType ?? "") starts \(bytes.prefix(12).map { String(format: "%02x", $0) }.joined())"
+                    } else {
+                        report += "\n-- \(at.lastPathComponent): no answer after \(Int(Date().timeIntervalSince(from) * 1000)) ms"
+                    }
+                }
+            }
+            try report.write(to: folder.appendingPathComponent("fetch.txt"), atomically: true, encoding: .utf8)
+        case "photos":
+            model.inPhotos = true
+            model.inComics = nil
+            model.select(.library)
+        case "comics":
+            model.inComics = model.comicLibraries.first
+            model.inPhotos = false
+            model.select(.library)
+        case "settings":
+            let parts: [String: SettingsPart] = [
+                "playback": .playback, "sleep": .sleep, "language": .language, "sharing": .sharing,
+                "downloads": .downloads, "nowPlaying": .nowPlaying, "devices": .devices, "about": .about,
+                "server": .server, "users": .users, "activity": .activity,
+            ]
+            model.select(.settings)
+            if let part = parts[rest] {
+                model.open(.settings(part: part))
+            }
+        case "read":
+            // A book by its item, or the first volume of the first comic.
+            if rest.isEmpty, let library = model.comicLibraries.first,
+               let series = try await bridge.comicSeries(library: library.id, offset: 0, size: 1).series.first,
+               let book = try await bridge.comicSeriesDetails(id: series.id).books.first {
+                model.read(book)
+            } else if let book = try await bridge.bookInfo(item: rest) {
+                model.read(book)
+            }
+        case "unread":
+            model.reading = nil
+        case "setting":
+            let both = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            if both.count == 2 {
+                try await bridge.setSetting(key: both[0], value: both[1])
+            }
+        case "playlists":
+            model.select(.home)
+            model.aside = AppModel.Aside(tab: .home, page: .playlists)
+        case "arrows":
+            // As if the pointer were over every row.
+            ShelfPointer.everywhere = true
+        case "soundcheck":
+            // Plays some tracks from all over the library for a moment each,
+            // without a sound, and notes how each of them went.
+            PlayerEngine.shared.silenced = true
+            notes = []
+            guard let section = model.sections.first(where: { $0.id.hasPrefix("artist-") }) else {
+                throw ProbeError.unknown
+            }
+            let count = UInt32(rest) ?? 8
+            let all = try await bridge.sectionItems(section: section.id, of: .track, offset: 0, size: 1, sort: nil).total
+            for index in 0..<count {
+                let offset = UInt32(UInt64(all) * UInt64(index) / UInt64(count))
+                guard let track = try await bridge.sectionItems(
+                    section: section.id, of: .track, offset: offset, size: 1, sort: nil
+                ).items.first else { continue }
+                model.play(track)
+                try await Task.sleep(nanoseconds: 9_000_000_000)
+                let player = PlayerEngine.shared.player
+                var line = "check \(track.id) \(track.title): "
+                if let item = player.currentItem {
+                    line += "status \(item.status.rawValue) at \(item.currentTime().seconds) error "
+                        + "\((item.error as NSError?).map { "\($0.domain) \($0.code) \($0.localizedDescription)" } ?? "-")"
+                    for event in item.errorLog()?.events.suffix(2) ?? [] {
+                        line += " | log \(event.errorStatusCode) \(event.errorComment ?? "")"
+                    }
+                    if let url = (item.asset as? AVURLAsset)?.url,
+                       let (data, answer) = try? await URLSession.shared.data(from: url) {
+                        let text = String(decoding: data, as: UTF8.self)
+                        let told = text.split(separator: "\n").filter { $0.contains("CODECS") || $0.contains("detail") }
+                            .map { String($0.prefix(160)) }.joined(separator: " ")
+                        line += " | list \((answer as? HTTPURLResponse)?.statusCode ?? 0) \(told)"
+                            .replacingOccurrences(of: #"token=[^&"\s]*"#, with: "token=…", options: .regularExpression)
+                    }
+                } else {
+                    line += "no stream"
+                }
+                line += " | message \(model.message?.text ?? "-")"
+                notes.append(line)
+                model.stop()
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        case "look":
+            // Light or dark for this app alone; the Mac keeps its own.
+            NSApp.appearance = rest == "light" ? NSAppearance(named: .aqua)
+                : rest == "dark" ? NSAppearance(named: .darkAqua) : nil
+        case "find":
+            // What a search finds, with the ids to open or play it by.
+            notes = try await bridge.searchAll(query: rest, section: nil, limit: 12).map {
+                "found \($0.id) \($0.kind) \($0.grandparentTitle ?? "") \($0.title)"
+            }
+            notes.append("direct \((try? await bridge.setting(key: "play-media-direct")) ?? "-")")
+        case "window":
+            // `window mini`, `window main`: opens it; `window close` closes the large one.
+            if rest == "close" {
+                NSApp.windows.first { $0.toolbar != nil && $0.isVisible }?.performClose(nil)
+            } else {
+                model.windowAsked = rest
+            }
+        case "windows":
+            notes = NSApp.windows.filter(\.isVisible).map {
+                "window \($0.title) \(Int($0.frame.width))x\(Int($0.frame.height)) bar \($0.toolbar != nil) level \($0.level.rawValue)"
+            }
+            let dock = (NSApp.delegate as? NSApplicationDelegate)?.applicationDockMenu?(NSApp)
+            notes.append("dock " + (dock?.items.map { $0.isSeparatorItem ? "|" : $0.title + ($0.isEnabled ? "" : " (off)") }
+                .joined(separator: ", ") ?? "-"))
+        case "minishot":
+            guard let window = NSApp.windows.first(where: { $0.isVisible && $0.toolbar == nil && $0.frame.width < 400 }),
+                  let view = window.contentView?.superview ?? window.contentView,
+                  let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                throw ProbeError.noWindow
+            }
+            view.cacheDisplay(in: view.bounds, to: picture)
+            try picture.representation(using: .png, properties: [:])?
+                .write(to: folder.appendingPathComponent("\(rest.isEmpty ? "mini" : rest).png"))
+        case "seekby":
+            try await bridge.seekBy(seconds: Int32(rest) ?? 10)
+        case "loud":
+            PlayerEngine.shared.silenced = false
+        case "silent":
+            // Tried without a sound in the room.
+            PlayerEngine.shared.silenced = true
+        case "wait":
+            try await Task.sleep(nanoseconds: UInt64((Double(rest) ?? 1) * 1_000_000_000))
+        default:
+            throw ProbeError.unknown
+        }
+    }
+
+    private enum ProbeError: Error { case unknown, noWindow }
+
+    /// The window as it is drawn, bar and all.
+    private static func shot(to file: URL) throws {
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
+              let content = window.contentView else {
+            throw ProbeError.noWindow
+        }
+        let view = content.superview ?? content
+        guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            throw ProbeError.noWindow
+        }
+        view.cacheDisplay(in: view.bounds, to: picture)
+        try picture.representation(using: .png, properties: [:])?.write(to: file)
+    }
+
+    /// What a check that takes a while found.
+    private static var notes: [String] = []
+
+    private static func state(_ model: AppModel) async -> String {
+        var lines = ["stage \(model.stage)".prefix(300).description]
+        lines.append(contentsOf: notes)
+        lines.append("tab \(model.tab) pages \(model.stacks[model.tab]?.count ?? 0)")
+        lines.append("message \(model.message?.text ?? "-")")
+        if let playing = model.playing {
+            lines.append(
+                "playing \(playing.item.id) \(playing.item.title) at \(playing.positionMs) "
+                    + "paused \(playing.paused) loading \(playing.loading) video \(playing.video)"
+            )
+        }
+        lines.append("player open \(model.playerOpen)")
+        lines.append("last failure \(PlayerEngine.shared.lastFailure ?? "-")")
+        let player = PlayerEngine.shared.player
+        if let item = player.currentItem {
+            // Where it comes from, without what gives access to it.
+            let from = (item.asset as? AVURLAsset).map { "\($0.url.host ?? "")\($0.url.path)" } ?? "-"
+            lines.append("stream \(from)")
+            // How it was asked for, without what gives access to it.
+            let asked = (item.asset as? AVURLAsset)?.url.query?
+                .replacingOccurrences(of: #"token=[^&]*"#, with: "token=…", options: .regularExpression)
+            lines.append("stream asked \(asked ?? "-")")
+            lines.append(
+                "stream status \(item.status.rawValue) control \(player.timeControlStatus.rawValue) "
+                    + "waits \(player.reasonForWaitingToPlay?.rawValue ?? "-") rate \(player.rate) "
+                    + "at \(item.currentTime().seconds) likely \(item.isPlaybackLikelyToKeepUp) "
+                    + "size \(item.presentationSize)"
+            )
+            lines.append("stream error \(String(describing: item.error))")
+            for event in item.errorLog()?.events.suffix(3) ?? [] {
+                lines.append("stream log \(event.errorStatusCode) \(event.errorDomain) \(event.errorComment ?? "")")
+            }
+        }
+        for section in model.sections {
+            lines.append("section \(section.id) \(section.kind) \(section.title)")
+            let items = (try? await bridge.sectionNewest(section: section.id, kind: section.kind, size: 3)) ?? []
+            for item in items {
+                lines.append("  item \(item.id) \(item.kind) \(item.title)")
+            }
+        }
+        for window in NSApp.windows where window.isVisible {
+            lines.append("window \(window.frame) \(window.title)")
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+#endif

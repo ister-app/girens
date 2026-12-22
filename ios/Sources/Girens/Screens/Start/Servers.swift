@@ -169,7 +169,7 @@ private struct ServerLine: View {
                     Image(systemName: account.kind == .plex ? "person.fill" : "server.rack")
                         .foregroundStyle(used ? Color.white : Color.secondary)
                         .frame(width: 40, height: 40)
-                        .background(used ? Color.accentColor : Color(.tertiarySystemFill), in: Circle())
+                        .background(used ? girensYellow : Color(.tertiarySystemFill), in: Circle())
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
