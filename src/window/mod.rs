@@ -715,6 +715,7 @@ impl PlexWindow {
                 let last = player.queue_items().len().saturating_sub(1);
                 player.move_queued(index as usize, last);
             }
+            (Some("fullscreen"), _) => self.imp()._player_view.debug_fullscreen(),
             (Some("paused"), _) => eprintln!("paused: {}", player.is_paused()),
             (Some("seek"), Some(seconds)) => player.seek_to(seconds * 1000),
             (Some("subtitle"), Some(nth)) => {

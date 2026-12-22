@@ -28,7 +28,13 @@ pub fn schedule_screenshot(window: &gtk::Window) {
                 Ok(()) => eprintln!("Screenshot written to {path}"),
                 Err(err) => eprintln!("Could not write {path}: {err}"),
             },
-            None => eprintln!("Could not render the window"),
+            None => eprintln!(
+                "Could not render the window ({}x{}, mapped {}, visible {})",
+                window.width(),
+                window.height(),
+                window.is_mapped(),
+                window.is_visible()
+            ),
         }
         // An open dialog keeps the window from closing, so then the process
         // simply ends; otherwise closing exercises the normal shutdown.

@@ -450,6 +450,11 @@ impl PlayerView {
         ));
     }
 
+    /// Enters or leaves fullscreen, as the key does; for a test.
+    pub fn debug_fullscreen(&self) {
+        self.toggle_fullscreen();
+    }
+
     pub fn connect_fullscreen(&self, callback: impl Fn(bool) + 'static) {
         self.imp().on_fullscreen.replace(Some(Box::new(callback)));
     }
