@@ -28,6 +28,18 @@ template $album_item : Box {
     }
   }
 
+  // The cover of what the track is on, where the tracks come from
+  // anywhere: in a playlist.
+  Image _cover_image {
+    visible: false;
+    pixel-size: 36;
+    overflow: hidden;
+
+    styles [
+      "queue-cover",
+    ]
+  }
+
   Label _title_label {
     hexpand: true;
     xalign: 0;

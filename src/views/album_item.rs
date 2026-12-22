@@ -30,6 +30,8 @@ mod imp {
         pub _music_clip_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub _menu_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub _cover_image: TemplateChild<gtk::Image>,
         /// The track the row shows.
         pub track: RefCell<Option<Item>>,
         /// Whether the menu leads to the album: in a playlist, where the
@@ -136,6 +138,36 @@ impl AlbumItem {
         );
         imp._time_label
             .set_text(&util::format_duration(track.duration.unwrap_or(0)));
+
+        imp._cover_image.set_visible(album_link);
+        if album_link {
+            imp._cover_image.set_paintable(gtk::gdk::Paintable::NONE);
+            imp._cover_image.set_icon_name(Some("folder-music-symbolic"));
+            if let (Some(thumb), Some(server)) = (
+                track.cover().map(str::to_owned),
+                crate::session::Session::current().server(),
+            ) {
+                let key = track.parent_rating_key.unwrap_or(track.rating_key);
+                let shown = track.rating_key;
+                glib::spawn_future_local(glib::clone!(
+                    #[weak(rename_to = row)]
+                    self,
+                    async move {
+                        let texture = crate::images::cover(&server, key, &thumb, (72, 72)).await;
+                        // The row may show another track by now.
+                        let still = row
+                            .imp()
+                            .track
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|track| track.rating_key == shown);
+                        if let (true, Some(texture)) = (still, texture) {
+                            row.imp()._cover_image.set_paintable(Some(&texture));
+                        }
+                    }
+                ));
+            }
+        }
 
         // A track with a music video gets a button to play that instead.
         let clip = track

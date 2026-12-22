@@ -255,9 +255,15 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
             item.grandparent_title.clone().or_else(|| item.parent_title.clone()),
             Shape::Square,
         ),
-        ItemKind::Artist | ItemKind::Playlist | ItemKind::Photo => {
-            (item.title.clone(), None, Shape::Square)
-        }
+        // How much there is in a playlist, as far as the server told.
+        ItemKind::Playlist => (
+            item.title.clone(),
+            item.leaf_count
+                .filter(|count| *count > 0)
+                .map(|count| crate::i18n::ngettext_f("{} item", "{} items", count)),
+            Shape::Square,
+        ),
+        ItemKind::Artist | ItemKind::Photo => (item.title.clone(), None, Shape::Square),
         _ if backdrop => (item.title.clone(), year(), Shape::Wide),
         _ => (item.title.clone(), year(), Shape::Poster),
     };
