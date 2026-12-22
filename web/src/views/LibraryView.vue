@@ -8,15 +8,16 @@ import {
     DropdownMenuRoot,
     DropdownMenuTrigger,
 } from "reka-ui";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Play, Plus, Shuffle, Sparkles } from "@lucide/vue";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Funnel, Play, Plus, Shuffle, Sparkles, X } from "@lucide/vue";
 import { bridge, failureText } from "@/core/bridge";
-import type { Discover, Item, Kind, Sort } from "@/core/bridge";
+import type { Discover, Item, Kind, SmartPlaylist, Sort } from "@/core/bridge";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import ItemGrid from "@/components/ItemGrid.vue";
 import ItemShelf from "@/components/ItemShelf.vue";
 import PageState from "@/components/PageState.vue";
 import PodcastDialog from "@/components/PodcastDialog.vue";
+import SmartPlaylistDialog from "@/components/SmartPlaylistDialog.vue";
 
 const props = defineProps<{ id: string }>();
 const session = useSession();
@@ -41,6 +42,45 @@ let observer: IntersectionObserver | undefined;
 // Who runs the server may have it follow another podcast.
 const addsPodcast = ref(false);
 const canAddPodcast = computed(() => session.admin && props.id.startsWith("podcast-"));
+
+// All books or all podcasts are not played one after the other, and an
+// Ister server plays a whole library only in a random order.
+const followed = computed(() => /^(book|audiobook|podcast)-/.test(props.id));
+const plays = computed(() => section.value?.kind !== "photo" && !followed.value);
+
+// What in the library fits rules, where the server can tell: the rules
+// that are asked for, what fits them, and whether they are being asked.
+const canFilter = computed(() => !!session.server?.canSmartPlaylists && /^(movie|show|artist)-/.test(props.id));
+const asksRules = ref(false);
+const savesRules = ref(false);
+const rules = ref<SmartPlaylist>();
+const fitting = shallowRef<Item[]>([]);
+const fits = ref(false);
+let filtered = 0;
+
+async function filterBy(wanted: SmartPlaylist): Promise<void> {
+    asksRules.value = false;
+    rules.value = wanted;
+    fits.value = true;
+    fitting.value = [];
+    const mine = ++filtered;
+    let found: Item[] = [];
+    await session.guarded(async () => void (found = await bridge().filteredItems(wanted)));
+    // Not when other rules were asked for meanwhile.
+    if (mine === filtered) {
+        fitting.value = found;
+        fits.value = false;
+    }
+}
+
+function clearRules(): void {
+    filtered++;
+    fits.value = false;
+    rules.value = undefined;
+    fitting.value = [];
+}
+
+watch(() => props.id, clearRules);
 
 const kindNames: Partial<Record<Kind, () => string>> = {
     movie: () => t("Movies"),
@@ -198,8 +238,9 @@ onBeforeUnmount(() => observer?.disconnect());
         <header class="head">
             <h1>{{ section.title }}</h1>
             <div class="actions">
-                <button v-if="section.kind !== 'photo'" class="button primary" @click="play(false)"><Play :size="18" fill="currentColor" /> {{ t("Play") }}</button>
-                <button v-if="section.kind !== 'photo'" class="button" @click="play(true)"><Shuffle :size="18" /> {{ t("Shuffle") }}</button>
+                <button v-if="plays && !session.isIster" class="button primary" @click="play(false)"><Play :size="18" fill="currentColor" /> {{ t("Play") }}</button>
+                <button v-if="plays" class="button" @click="play(true)"><Shuffle :size="18" /> {{ t("Shuffle") }}</button>
+                <button v-if="canFilter" class="button" @click="asksRules = true"><Funnel :size="18" /> {{ t("Filter") }}</button>
                 <button v-if="canAddPodcast" class="button" @click="addsPodcast = true"><Plus :size="18" /> {{ t("Add a podcast") }}</button>
             </div>
         </header>
@@ -259,7 +300,18 @@ onBeforeUnmount(() => observer?.disconnect());
             </template>
         </div>
 
-        <div v-if="discovers" class="discover">
+        <!-- What fits the rules comes instead of the library itself. -->
+        <div v-if="rules" class="fitting">
+            <div class="fits">
+                <strong>{{ t("What fits the rules") }}</strong>
+                <button class="button quiet" @click="asksRules = true">{{ t("Change the rules") }}</button>
+                <button class="button quiet" @click="savesRules = true"><Plus :size="18" /> {{ t("Save as dynamic playlist") }}</button>
+                <button class="icon-button" :aria-label="t('Close')" :title="t('Close')" @click="clearRules"><X :size="18" /></button>
+            </div>
+            <ItemGrid :items="fitting" />
+            <PageState v-if="fits || !fitting.length" :loading="fits" :empty="t('Nothing in the library fits these rules')" />
+        </div>
+        <div v-else-if="discovers" class="discover">
             <PageState v-if="discovering" loading />
             <ItemShelf :title="t('Continue watching')" :items="onDeck" wide />
             <ItemShelf :title="t('Recently played')" :items="discover?.recentlyPlayed ?? []" />
@@ -278,6 +330,15 @@ onBeforeUnmount(() => observer?.disconnect());
         </template>
         <div ref="end" class="end" />
         <PodcastDialog v-if="addsPodcast" @close="addsPodcast = false" @followed="restart" />
+        <SmartPlaylistDialog
+            v-if="asksRules"
+            filter
+            :library="props.id"
+            :known="rules"
+            @close="asksRules = false"
+            @chosen="filterBy"
+        />
+        <SmartPlaylistDialog v-if="savesRules && rules" :known="rules" @close="savesRules = false" @saved="savesRules = false" />
     </div>
     <PageState v-else :empty="t('This library is not there any more')" />
 </template>
@@ -290,6 +351,18 @@ onBeforeUnmount(() => observer?.disconnect());
     justify-content: space-between;
     gap: var(--gap-4);
     padding: var(--gap-4) var(--page-pad) var(--gap-3);
+}
+
+.fits {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-2);
+    padding: 0 var(--page-pad) var(--gap-3);
+}
+
+.fits strong {
+    margin-right: auto;
 }
 
 .actions {

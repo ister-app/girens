@@ -16,43 +16,39 @@ const lists = useLoaded(() => bridge().playlists(), [() => session.version]);
 const making = ref(false);
 
 function made(id: string): void {
-  making.value = false;
-  if (id) void router.push({ name: "item", params: { id } });
+    making.value = false;
+    if (id) void router.push({ name: "item", params: { id } });
 }
 </script>
 
 <template>
-  <div>
-    <div class="heading">
-      <h1>{{ t("Playlists") }}</h1>
-      <!-- A server that keeps playlists made by rules gets a button to make one. -->
-      <button
-        v-if="session.server?.canSmartPlaylists"
-        class="button"
-        @click="making = true"
-      >
-        <Plus :size="18" /> {{ t("New dynamic playlist") }}
-      </button>
+    <div>
+        <div class="heading">
+            <h1>{{ t("Playlists") }}</h1>
+            <!-- A server that keeps playlists made by rules gets a button to make one. -->
+            <button v-if="session.server?.canSmartPlaylists" class="button" @click="making = true">
+                <Plus :size="18" /> {{ t("New dynamic playlist") }}
+            </button>
+        </div>
+        <SmartPlaylistDialog v-if="making" @close="making = false" @saved="made" />
+        <ItemGrid :items="lists.value.value ?? []" />
+        <PageState
+            v-if="!lists.value.value?.length"
+            :loading="lists.loading.value"
+            :error="lists.error.value"
+            :empty="t('There is nothing here yet')"
+            @retry="lists.reload"
+        />
     </div>
-    <SmartPlaylistDialog v-if="making" @close="making = false" @saved="made" />
-    <ItemGrid :items="lists.value.value ?? []" />
-    <PageState
-      v-if="!lists.value.value?.length"
-      :loading="lists.loading.value"
-      :error="lists.error.value"
-      :empty="t('There is nothing here yet')"
-      @retry="lists.reload"
-    />
-  </div>
 </template>
 
 <style scoped>
 .heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-3);
-  padding: var(--gap-4) var(--page-pad) var(--gap-5);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-3);
+    padding: var(--gap-4) var(--page-pad) var(--gap-5);
 }
 </style>
