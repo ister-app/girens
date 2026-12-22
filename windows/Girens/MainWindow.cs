@@ -320,7 +320,21 @@ internal sealed class MainWindow : Window
         bar.ButtonHoverBackgroundColor = Microsoft.UI.ColorHelper.FromArgb(30, ink.R, ink.G, ink.B);
         bar.ButtonPressedBackgroundColor = Microsoft.UI.ColorHelper.FromArgb(50, ink.R, ink.G, ink.B);
         bar.ButtonInactiveForegroundColor = Microsoft.UI.ColorHelper.FromArgb(140, ink.R, ink.G, ink.B);
+        // Going full screen and back the title bar of Windows shows for a
+        // moment: black over the player, so that nothing lights up.
+        Windows.UI.Color? black = player != null ? Microsoft.UI.Colors.Black : null;
+        bar.BackgroundColor = bar.InactiveBackgroundColor = black;
+        bar.ForegroundColor = bar.InactiveForegroundColor = black;
+        DarkenButtons(false);
     }
+
+    /// <summary>The buttons of the window on black, for the moment the window changes to or from full screen; otherwise they lie over what the window shows.</summary>
+    public void DarkenButtons(bool dark)
+    {
+        var bar = AppWindow.TitleBar;
+        bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = dark ? Microsoft.UI.Colors.Black : Microsoft.UI.Colors.Transparent;
+    }
+
 
     private readonly Windows.UI.ViewManagement.UISettings colours = new();
 

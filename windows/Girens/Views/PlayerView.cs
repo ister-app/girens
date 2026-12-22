@@ -95,6 +95,11 @@ internal sealed class PlayerView : Grid
         Children.Add(skip);
 
         hiding.Tick += (_, _) => Rest();
+        changed.Tick += (_, _) =>
+        {
+            changed.Stop();
+            window.DarkenButtons(false);
+        };
         PointerMoved += (_, _) => Wake();
         PointerPressed += (_, _) => Wake();
         // A click pauses only once it is sure no second one follows: the
@@ -232,17 +237,31 @@ internal sealed class PlayerView : Grid
         if (IsFullScreen) LeaveFullScreen();
         else
         {
-            // With the title bar drawn by the window itself a line of it
-            // would stay above the picture.
+            // A window that draws its own title bar keeps a line of it
+            // above the picture when full screen, so full screen it does
+            // not draw one. The title bar of Windows would show for a
+            // moment in its place: it is black for that moment.
+            Changing();
             window.ExtendsContentIntoTitleBar = false;
             window.AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
             PlayerParts.SetGlyph(full, "\uE73F", Texts.Get("leave_fullscreen"));
         }
     }
 
+    private readonly DispatcherTimer changed = new() { Interval = TimeSpan.FromMilliseconds(400) };
+
+    /// <summary>Has the buttons of the window black while it changes to or from full screen.</summary>
+    private void Changing()
+    {
+        window.DarkenButtons(true);
+        changed.Stop();
+        changed.Start();
+    }
+
     private void LeaveFullScreen()
     {
         if (!IsFullScreen) return;
+        Changing();
         window.AppWindow.SetPresenter(AppWindowPresenterKind.Default);
         window.ExtendsContentIntoTitleBar = true;
         PlayerParts.SetGlyph(full, "\uE740", Texts.Get("fullscreen"));
