@@ -336,6 +336,19 @@ impl SidebarBox {
         self.select(HOME_ROW);
     }
 
+    /// The libraries, in the order they are listed.
+    pub fn sections(&self) -> Vec<LibrarySection> {
+        self.imp().sections.borrow().clone()
+    }
+
+    /// Selects the library that is `number`th in the list, from one.
+    pub fn select_library(&self, number: i32) {
+        let count = self.imp().sections.borrow().len() as i32;
+        if (1..=count).contains(&number) {
+            self.select(HOME_ROW + number);
+        }
+    }
+
     pub fn select_player(&self) {
         self.select(PLAYER_ROW);
     }

@@ -54,6 +54,14 @@ mod imp {
             app.set_accels_for_action("win.preferences", &["<Primary>comma"]);
             app.set_accels_for_action("win.shortcuts", &["<Primary>question"]);
             app.set_accels_for_action("win.main-menu", &["F10"]);
+            app.set_accels_for_action("win.refresh", &["<Primary>r", "F5"]);
+            app.set_accels_for_action("win.go-home", &["<Alt>Home"]);
+            for number in 1..=9 {
+                app.set_accels_for_action(
+                    &format!("win.go-library({number})"),
+                    &[&format!("<Alt>{number}")],
+                );
+            }
             app.add_main_option(
                 "show-id",
                 glib::Char::from(b's'),

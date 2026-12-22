@@ -61,6 +61,8 @@ mod imp {
         pub rows: RefCell<Vec<(gtk::Box, List)>>,
         pub task: RefCell<Option<glib::JoinHandle<()>>>,
         pub query: RefCell<String>,
+        /// The library the search is kept to, if it is.
+        pub section: RefCell<Option<girens_model::ItemId>>,
     }
 
     #[glib::object_subclass]
@@ -121,6 +123,19 @@ impl SearchView {
         self.imp().query.borrow().clone()
     }
 
+    /// Keeps the search to one library, or to none with `None`, and
+    /// searches again for what was asked last.
+    pub fn set_section(&self, section: Option<girens_model::ItemId>) {
+        if *self.imp().section.borrow() == section {
+            return;
+        }
+        self.imp().section.replace(section);
+        let query = self.query();
+        if !query.is_empty() {
+            self.search(&query);
+        }
+    }
+
     pub fn set_cover_width(&self, width: i32) {
         for (_, list) in self.imp().rows.borrow().iter() {
             list.set_cover_width(width);
@@ -155,6 +170,7 @@ impl SearchView {
         };
         imp._stack.set_visible_child_name("loading");
         let query = query.to_owned();
+        let section = *imp.section.borrow();
 
         let task = glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
@@ -162,7 +178,7 @@ impl SearchView {
             async move {
                 let asked = {
                     let query = query.clone();
-                    runtime::run(async move { server.search_all(&query, None, RESULTS).await }).await
+                    runtime::run(async move { server.search_all(&query, section, RESULTS).await }).await
                 };
                 let mut found = false;
                 match asked {

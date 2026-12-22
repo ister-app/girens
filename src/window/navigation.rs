@@ -635,6 +635,27 @@ impl PlexWindow {
         view
     }
 
+    /// Lists the libraries a search can be kept to, as they are now.
+    pub(super) fn fill_search_places(&self) {
+        let imp = self.imp();
+        let Some(places) = imp.search_places.borrow().clone() else {
+            return;
+        };
+        let mut names = vec![gettext("Everywhere")];
+        names.extend(imp._sidebar_box.sections().into_iter().map(|section| section.title));
+        let shown: Vec<String> = places
+            .model()
+            .and_downcast::<gtk::StringList>()
+            .map(|list| (0..list.n_items()).filter_map(|at| list.string(at)).map(Into::into).collect())
+            .unwrap_or_default();
+        if shown != names {
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            places.set_model(Some(&gtk::StringList::new(&names)));
+            places.set_selected(0);
+        }
+        places.set_visible(names.len() > 2);
+    }
+
     /// The page to search on: there is one, with what was typed last.
     fn search_page(&self) -> Shown {
         let imp = self.imp();
@@ -672,6 +693,30 @@ impl PlexWindow {
             .child(&entry)
             .build();
         header.set_title_widget(Some(&clamp));
+        // Where to search: everywhere, or in one library.
+        let places = gtk::DropDown::builder()
+            .tooltip_text(gettext("Where to search"))
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        places.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[weak]
+            view,
+            move |places| {
+                // The first one is everywhere.
+                let sections = window.imp()._sidebar_box.sections();
+                let section = (places.selected() as usize)
+                    .checked_sub(1)
+                    .and_then(|index| sections.get(index))
+                    .map(|section| section.key);
+                view.set_section(section);
+            }
+        ));
+        header.pack_end(&places);
+        imp.search_places.replace(Some(places));
+        self.fill_search_places();
         let shown = Shown {
             page,
             location: Location::Search(String::new()),

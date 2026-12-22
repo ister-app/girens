@@ -72,7 +72,7 @@ pub fn stars(key: ItemId, rating: Option<f32>) -> gtk::Box {
 /// Someone of the cast: their picture, their name and who they play.
 /// Leads to what else they are in.
 fn person(member: &CastMember) -> gtk::Widget {
-    let avatar = adw::Avatar::new(72, Some(&member.name), true);
+    let avatar = adw::Avatar::new(96, Some(&member.name), true);
     let name = gtk::Label::builder()
         .label(&member.name)
         .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -94,7 +94,7 @@ fn person(member: &CastMember) -> gtk::Widget {
         .child(&content)
         .css_classes(["flat", "cover-tile"])
         .valign(gtk::Align::Start)
-        .width_request(104)
+        .width_request(124)
         .action_name("win.show-person")
         .action_target(&(member.id.as_str(), member.name.as_str()).to_variant())
         .build();
@@ -104,7 +104,7 @@ fn person(member: &CastMember) -> gtk::Widget {
             #[weak]
             avatar,
             async move {
-                if let Some(texture) = images::cover(&server, key, &thumb, (72, 72)).await {
+                if let Some(texture) = images::cover(&server, key, &thumb, (192, 192)).await {
                     avatar.set_custom_image(Some(texture.upcast_ref::<gdk::Paintable>()));
                 }
             }

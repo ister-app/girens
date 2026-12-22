@@ -67,6 +67,7 @@ mod imp {
         pub roots: RefCell<Vec<navigation::Shown>>,
         pub search_page: RefCell<Option<navigation::Shown>>,
         pub search_entry: RefCell<Option<gtk::SearchEntry>>,
+        pub search_places: RefCell<Option<gtk::DropDown>>,
         pub player_page: OnceCell<navigation::Shown>,
         /// What is around the video, to hide its header bar.
         pub player_toolbar: OnceCell<adw::ToolbarView>,
@@ -147,6 +148,7 @@ mod imp {
                 roots: RefCell::default(),
                 search_page: RefCell::new(None),
                 search_entry: RefCell::new(None),
+                search_places: RefCell::new(None),
                 player_page: OnceCell::new(),
                 player_toolbar: OnceCell::new(),
                 _busy_bar: TemplateChild::default(),
@@ -1001,6 +1003,7 @@ impl PlexWindow {
                 .as_ref()
                 .map(|entry| entry.text().to_string())
                 .unwrap_or_default();
+            window.fill_search_places();
             window.open(Location::Search(typed));
         });
         plain("back", |window| window.go_back());
@@ -1011,6 +1014,31 @@ impl PlexWindow {
                 window.open(Location::PhotoSet(Box::new(what)));
             }
         });
+        // Asks the server again for what the pages show.
+        plain("refresh", |window| {
+            for shown in window.all_pages() {
+                match &shown.view {
+                    navigation::PageView::Grid(view) => view.reload(),
+                    navigation::PageView::Home(view) => view.refresh(),
+                    navigation::PageView::Show(view) => view.refresh(),
+                    navigation::PageView::Downloads(view) => view.refresh(),
+                    _ => {}
+                }
+            }
+        });
+        plain("go-home", |window| window.imp()._sidebar_box.select_home());
+        // The libraries by their place in the sidebar.
+        let action = gio::SimpleAction::new("go-library", Some(glib::VariantTy::INT32));
+        action.connect_activate(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, number| {
+                if let Some(number) = number.and_then(|number| number.get::<i32>()) {
+                    window.imp()._sidebar_box.select_library(number);
+                }
+            }
+        ));
+        self.add_action(&action);
         // Something was added to a library or taken from it: the pages
         // that list one ask again.
         plain("library-changed", |window| {

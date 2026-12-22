@@ -593,10 +593,16 @@ impl CoverBox {
         imp._title_label.set_xalign(align);
         imp._subtitle_label.set_xalign(align);
 
-        let has_watched_state = !matches!(
-            item.kind,
-            ItemKind::Playlist | ItemKind::Album | ItemKind::Artist | ItemKind::Photo
-        );
+        // A song is played over and over: only what is followed, like the
+        // episode of a podcast, tells it was heard.
+        let song = item.kind == ItemKind::Track
+            && !item.rating_key.as_str().starts_with("podcast")
+            && !item.rating_key.as_str().starts_with("chapter");
+        let has_watched_state = !song
+            && !matches!(
+                item.kind,
+                ItemKind::Playlist | ItemKind::Album | ItemKind::Artist | ItemKind::Photo
+            );
         // There is nothing to do with a photo but open it.
         imp._menu_button.set_visible(item.kind != ItemKind::Photo);
         imp._play_button
