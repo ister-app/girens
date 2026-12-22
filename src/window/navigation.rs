@@ -440,7 +440,58 @@ impl PlexWindow {
                     tools.push(follow.upcast());
                 }
                 view.show_section(section);
-                let (page, ..) = self.wrap(&view, Err(view.title_label()), tools, true);
+                // Next to all of the library: what there is to discover in it.
+                let stack = adw::ViewStack::new();
+                stack.add_titled_with_icon(
+                    &view,
+                    Some("browse"),
+                    &gettext("Browse"),
+                    "view-grid-symbolic",
+                );
+                stack.add_titled_with_icon(
+                    &views::section_discover::page(section, self.cover_width(20)),
+                    Some("discover"),
+                    &gettext("Discover"),
+                    "starred-symbolic",
+                );
+                // The buttons to sort and play are of the whole library.
+                for tool in &tools {
+                    stack
+                        .bind_property("visible-child-name", tool, "visible")
+                        .transform_to(|_, name: Option<String>| {
+                            Some(name.as_deref() == Some("browse"))
+                        })
+                        .sync_create()
+                        .build();
+                }
+                let switcher = adw::ViewSwitcher::builder()
+                    .stack(&stack)
+                    .policy(adw::ViewSwitcherPolicy::Wide)
+                    .build();
+                let (page, toolbar, header) =
+                    self.wrap(&stack, Err(view.title_label()), tools, true);
+                header.set_title_widget(Some(&switcher));
+                // In a narrow window the choice goes to the bottom.
+                let bar = adw::ViewSwitcherBar::builder().stack(&stack).build();
+                toolbar.add_bottom_bar(&bar);
+                let split_view = self.imp()._split_view.get();
+                split_view
+                    .bind_property("collapsed", &bar, "reveal")
+                    .sync_create()
+                    .build();
+                // And the header names the library again.
+                let title = glib::clone!(
+                    #[weak]
+                    header,
+                    #[strong]
+                    switcher,
+                    move |split_view: &adw::OverlaySplitView| {
+                        let wide = !split_view.is_collapsed();
+                        header.set_title_widget(wide.then_some(&switcher));
+                    }
+                );
+                title(&split_view);
+                split_view.connect_collapsed_notify(title);
                 (page, PageView::Grid(view))
             }
             // A grid like that of a library.

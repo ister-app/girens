@@ -138,6 +138,29 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                         crate::views::sleep::set_seconds(key.parse().unwrap_or(5));
                         return;
                     }
+                    // `stack <name>` shows that page of the first view
+                    // stack on the page in view.
+                    if action == "stack" {
+                        fn find(widget: &gtk::Widget) -> Option<adw::ViewStack> {
+                            use gtk::prelude::*;
+                            if let Some(stack) = widget.downcast_ref::<adw::ViewStack>() {
+                                return Some(stack.clone());
+                            }
+                            let mut child = widget.first_child();
+                            while let Some(next) = child {
+                                if let Some(found) = find(&next) {
+                                    return Some(found);
+                                }
+                                child = next.next_sibling();
+                            }
+                            None
+                        }
+                        match window.page_content().as_ref().and_then(find) {
+                            Some(stack) => stack.set_visible_child_name(&key),
+                            None => eprintln!("stack: none on this page"),
+                        }
+                        return;
+                    }
                     if action == "press" {
                         let index = parts_after.as_deref().and_then(|n| n.parse().ok()).unwrap_or(0);
                         let mut found = Vec::new();

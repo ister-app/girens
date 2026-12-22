@@ -153,7 +153,8 @@ button.row-heading {
   padding: 4px 8px;
 }
 
-button.row-heading > box > label {
+button.row-heading > box > label,
+label.row-heading {
   font-weight: 800;
   font-size: 1.15em;
 }

@@ -17,6 +17,7 @@ pub mod ister;
 pub mod photos;
 pub mod podcasts;
 pub mod queue_end;
+pub mod section_discover;
 pub mod server_prefs;
 pub mod sleep;
 pub mod epub;
