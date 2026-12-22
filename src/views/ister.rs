@@ -133,7 +133,7 @@ pub fn present_history(parent: &impl IsA<gtk::Widget>, item: ItemId) {
                 Ok(plays) => plays,
                 Err(err) => {
                     dialog.close();
-                    crate::notify::failure(&gettext("Could not load the play history"), &err);
+                    crate::notify::failure(&crate::messages::could_not_load_play_history(), &err);
                     return;
                 }
             };
@@ -147,7 +147,7 @@ pub fn present_history(parent: &impl IsA<gtk::Widget>, item: ItemId) {
                     play.album.clone(),
                     play.chapter
                         .map(|chapter| gettext_f("Chapter {}", &[&chapter.to_string()])),
-                    (!play.finished).then(|| gettext("Not to the end")),
+                    (!play.finished).then(|| crate::messages::not_end()),
                 ]);
                 let row = adw::ActionRow::builder()
                     .title(moment(&play.at))
@@ -155,7 +155,7 @@ pub fn present_history(parent: &impl IsA<gtk::Widget>, item: ItemId) {
                     .build();
                 let remove = gtk::Button::builder()
                     .icon_name("user-trash-symbolic")
-                    .tooltip_text(gettext("Remove from history"))
+                    .tooltip_text(crate::messages::remove_from_history())
                     .valign(gtk::Align::Center)
                     .css_classes(["flat"])
                     .build();
@@ -196,7 +196,7 @@ pub fn present_history(parent: &impl IsA<gtk::Widget>, item: ItemId) {
                                     Err(err) => {
                                         button.set_sensitive(true);
                                         crate::notify::failure(
-                                            &gettext("Could not remove it from the history"),
+                                            &crate::messages::could_not_remove_from_history(),
                                             &err,
                                         );
                                     }
@@ -346,7 +346,7 @@ impl Artwork {
                             .await;
                             if let Err(err) = done {
                                 crate::notify::failure(
-                                    &gettext("Could not choose the picture"),
+                                    &crate::messages::could_not_choose_picture(),
                                     &err,
                                 );
                             } else {
@@ -459,7 +459,7 @@ pub fn present_artwork(parent: &impl IsA<gtk::Widget>, item: ItemId) {
                 let done =
                     runtime::run(async move { server.reset_artwork(item, background).await }).await;
                 if let Err(err) = done {
-                    crate::notify::failure(&gettext("Could not reset the picture"), &err);
+                    crate::notify::failure(&crate::messages::could_not_reset_picture(), &err);
                 } else {
                     state.changed();
                 }

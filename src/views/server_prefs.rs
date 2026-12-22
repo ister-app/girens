@@ -6,7 +6,7 @@ use adw::prelude::*;
 use girens_ister::IsterServer;
 use gtk::glib;
 
-use crate::i18n::{gettext, gettext_f};
+use crate::i18n::gettext;
 use crate::runtime;
 
 /// The pages there are for the connected server.
@@ -100,7 +100,7 @@ fn languages_page(server: IsterServer) -> adw::PreferencesPage {
                 })
                 .await;
                 if let Err(err) = saved {
-                    crate::notify::failure(&gettext("Could not save the settings"), &err);
+                    crate::notify::failure(&crate::messages::could_not_save_settings(), &err);
                 }
             });
         }
@@ -126,7 +126,7 @@ fn languages_page(server: IsterServer) -> adw::PreferencesPage {
             let settings = match settings {
                 Ok(settings) => settings,
                 Err(err) => {
-                    crate::notify::failure(&gettext("Could not load the settings"), &err);
+                    crate::notify::failure(&crate::messages::could_not_load_settings(), &err);
                     return;
                 }
             };
@@ -277,7 +277,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
         glib::clone!(
             #[strong]
             server,
-            move || start(&server, gettext("The scan was started"), |server| async move {
+            move || start(&server, crate::messages::scan_was_started(), |server| async move {
                 server.scan_libraries(None).await
             })
         ),
@@ -288,7 +288,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
         glib::clone!(
             #[strong]
             server,
-            move || start(&server, gettext("Fetching was started"), |server| async move {
+            move || start(&server, crate::messages::fetching_was_started(), |server| async move {
                 server.fetch_missing_metadata(None).await
             })
         ),
@@ -299,7 +299,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
         glib::clone!(
             #[strong]
             server,
-            move || start(&server, gettext("Rebuilding was started"), |server| async move {
+            move || start(&server, crate::messages::rebuilding_was_started(), |server| async move {
                 server.rebuild_search_index().await
             })
         ),
@@ -331,15 +331,14 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
             for library in &all {
                 let row = adw::SwitchRow::builder()
                     .title(glib::markup_escape_text(&library.name))
-                    .subtitle(gettext_f(
-                        "{} · visible to everyone",
+                    .subtitle(crate::messages::visible_everyone(
                         &[&kind_name(&library.kind)],
                     ))
                     .active(library.visible_to_all)
                     .build();
                 let scan = gtk::Button::builder()
                     .icon_name("view-refresh-symbolic")
-                    .tooltip_text(gettext("Scan this library"))
+                    .tooltip_text(crate::messages::scan_library())
                     .valign(gtk::Align::Center)
                     .css_classes(["flat"])
                     .build();
@@ -349,7 +348,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                     server,
                     move |_| {
                         let id = id.clone();
-                        start(&server, gettext("The scan was started"), move |server| async move {
+                        start(&server, crate::messages::scan_was_started(), move |server| async move {
                             server.scan_libraries(Some(&id)).await
                         })
                     }
@@ -367,7 +366,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                             })
                             .await;
                             if let Err(err) = saved {
-                                crate::notify::failure(&gettext("Could not save that"), &err);
+                                crate::notify::failure(&crate::messages::could_not_save(), &err);
                             }
                         });
                     }
@@ -383,7 +382,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                 let row = adw::ExpanderRow::builder()
                     .title(glib::markup_escape_text(&name))
                     .subtitle(glib::markup_escape_text(&if user.is_admin {
-                        gettext("Runs the server and sees everything")
+                        crate::messages::runs_server_and_sees_everything()
                     } else {
                         user.email.clone().unwrap_or_default()
                     }))
@@ -414,7 +413,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                                 })
                                 .await;
                                 if let Err(err) = saved {
-                                    crate::notify::failure(&gettext("Could not save that"), &err);
+                                    crate::notify::failure(&crate::messages::could_not_save(), &err);
                                 }
                             });
                         }
@@ -458,8 +457,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                             let busy = node.processing.as_ref().map_or(0, Vec::len);
                             made.push(line(
                                 node.node_name.clone(),
-                                gettext_f(
-                                    "{0} in hand · {1} done · {2} failed",
+                                crate::messages::in_hand_done_failed(
                                     &[
                                         &busy.to_string(),
                                         &node.processed_count.unwrap_or(0).to_string(),
@@ -469,10 +467,10 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                             ));
                         }
                         let waiting: u32 = found.queue_stats.iter().map(|queue| queue.depth).sum();
-                        made.push(line(gettext("Waiting"), waiting.to_string()));
+                        made.push(line(crate::messages::waiting(), waiting.to_string()));
                         for transcode in &found.transcodes {
                             made.push(line(
-                                gettext("Converting"),
+                                crate::messages::converting(),
                                 girens_core::util::detail_line([
                                     transcode.title.clone(),
                                     Some(transcode.quality.clone()),
@@ -482,7 +480,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                         }
                         for failure in found.recent_failures.iter().take(5) {
                             made.push(line(
-                                gettext("Failed"),
+                                crate::messages::failed(),
                                 girens_core::util::detail_line([
                                     failure.event_type.clone(),
                                     failure.error_message.clone(),
@@ -490,7 +488,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                             ));
                         }
                     }
-                    Err(err) => made.push(line(gettext("Not known"), err.to_string())),
+                    Err(err) => made.push(line(crate::messages::not_known(), err.to_string())),
                 }
                 for row in made {
                     activity.add(&row);
@@ -531,7 +529,7 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                     .build()
             };
             about.add(&line(gettext("Name"), info.name.clone()));
-            about.add(&line(gettext("Address"), info.url.clone()));
+            about.add(&line(crate::messages::address(), info.url.clone()));
             for node in &info.nodes {
                 about.add(&line(
                     node.name.clone(),

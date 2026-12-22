@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 15:38+0100\n"
+"POT-Creation-Date: 2026-12-22 01:26+0100\n"
 "PO-Revision-Date: 2025-02-04 13:02+0000\n"
 "Last-Translator: Ricky Tigg <ricky.tigg@gmail.com>\n"
 "Language-Team: Finnish <https://hosted.weblate.org/projects/girens/girens/fi/"
@@ -23,7 +23,7 @@ msgstr ""
 msgid "Girens"
 msgstr ""
 
-#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:843
+#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:795
 msgid "Play the movies, shows and music of your Plex or Ister server"
 msgstr ""
 
@@ -62,19 +62,20 @@ msgstr ""
 
 #: data/ui/album_header.blp:92 data/ui/artist_view.blp:82
 #: data/ui/media_box_music.blp:128 data/ui/media_box_video_bottom.blp:123
-#: data/ui/section_view.blp:25 data/ui/show_view.blp:102
+#: data/ui/section_view.blp:25 data/ui/show_view.blp:107
 #: src/views/album_view.rs:187 src/views/remote.rs:387 src/views/remote.rs:635
 msgid "Play"
 msgstr ""
 
 #: data/ui/album_header.blp:103 data/ui/artist_view.blp:93
 #: data/ui/music_popover_menu.blp:58 data/ui/section_view.blp:32
-#: data/ui/show_view.blp:113 src/views/cover_box.rs:322
+#: data/ui/show_view.blp:118 src/views/cover_box.rs:334
 msgid "Shuffle"
 msgstr "Sekoita"
 
 #: data/ui/album_header.blp:113 data/ui/album_item.blp:47
-#: data/ui/cover_box.blp:78
+#: data/ui/cover_box.blp:80 data/ui/show_view.blp:124 src/views/photos.rs:931
+#: src/views/photos.rs:1054 src/views/photos.rs:1766
 msgid "More"
 msgstr ""
 
@@ -82,39 +83,25 @@ msgstr ""
 msgid "Play music clip"
 msgstr ""
 
-#: data/ui/cover_box.blp:67 data/ui/sync_item.blp:31
-#: src/views/section_view.rs:27
+#: data/ui/cover_box.blp:69 data/ui/sync_item.blp:31
+#: src/views/section_view.rs:27 data/ui/download_row.blp:32
+#: data/ui/show_view_item.blp:42
 msgid "Unwatched"
 msgstr "Katsomaton"
 
-#: data/ui/cover_box.blp:96
+#: data/ui/cover_box.blp:98
 msgid "Available offline"
-msgstr ""
-
-#: data/ui/discover_view.blp:20 data/ui/player_view.blp:323
-#: src/views/player_view.rs:1045
-msgid "Continue watching"
-msgstr ""
-
-#: data/ui/discover_view.blp:33
-msgid "Recently added Shows"
-msgstr ""
-
-#: data/ui/discover_view.blp:46
-msgid "Recently added Movies"
-msgstr ""
-
-#: data/ui/discover_view.blp:59
-msgid "Recently added Music"
 msgstr ""
 
 #: data/ui/list.blp:40 data/ui/media_box_music.blp:117
 #: data/ui/media_box_video_bottom.blp:114 src/views/remote.rs:386
+#: src/views/photos.rs:1556
 msgid "Previous"
 msgstr ""
 
 #: data/ui/list.blp:55 data/ui/media_box_music.blp:142
 #: data/ui/media_box_video_bottom.blp:132 src/views/remote.rs:391
+#: src/views/photos.rs:1557
 msgid "Next"
 msgstr ""
 
@@ -127,11 +114,11 @@ msgid "Copy the link"
 msgstr ""
 
 #: data/ui/loading_view.blp:74 data/ui/login_view.blp:10
-#: src/window/connection.rs:725 src/window/connection.rs:809
+#: src/window/connection.rs:734 src/window/connection.rs:818
 msgid "Cancel"
 msgstr ""
 
-#: data/ui/loading_view.blp:79 src/window/connection.rs:810
+#: data/ui/loading_view.blp:79 src/window/connection.rs:819
 msgid "Sign out"
 msgstr ""
 
@@ -210,51 +197,48 @@ msgstr ""
 msgid "Opens your browser to sign in"
 msgstr ""
 
-#: data/ui/main_window.blp:37
+#: data/ui/main_window.blp:40
 msgid "Account"
 msgstr ""
 
-#: data/ui/main_window.blp:64
-msgid "Back"
+#: data/ui/main_window.blp:48
+msgid "Main menu"
 msgstr ""
 
-#: data/ui/main_window.blp:70
-msgid "Toggle Sidebar"
-msgstr ""
-
-#: data/ui/main_window.blp:74 src/window/navigation.rs:249
+#: data/ui/main_window.blp:56 src/window/navigation.rs:368
+#: src/window/navigation.rs:652 src/window/navigation.rs:672
 msgid "Search"
 msgstr ""
 
 #: data/ui/main_window.blp:81 data/ui/sync_dialog.blp:32
 #: data/ui/sync_dialog.blp:33 data/ui/sync_settings.blp:46
-#: data/ui/sync_settings.blp:47 src/views/album_view.rs:373
-#: src/views/album_view.rs:409 src/views/cover_box.rs:316
+#: data/ui/sync_settings.blp:47 src/views/album_view.rs:394
+#: src/views/album_view.rs:451 src/views/cover_box.rs:328
 msgid "Sync"
 msgstr "Synkronoi"
 
-#: data/ui/main_window.blp:88 src/views/sidebar_box.rs:164
-#: src/views/sidebar_box.rs:197 src/window/navigation.rs:248
+#: data/ui/main_window.blp:89 src/views/sidebar_box.rs:208
+#: src/views/sidebar_box.rs:258 src/window/navigation.rs:454
 msgid "Downloads"
 msgstr ""
 
-#: data/ui/main_window.blp:102
-msgid "Main menu"
-msgstr ""
-
-#: data/ui/main_window.blp:115 src/window/connection.rs:430
+#: data/ui/main_window.blp:108 src/window/connection.rs:430
 msgid "Try again"
 msgstr ""
 
-#: data/ui/main_window.blp:195 src/views/preferences.rs:122
+#: data/ui/main_window.blp:151 src/views/sleep.rs:204 src/views/sleep.rs:319
+msgid "Sleep Timer"
+msgstr ""
+
+#: data/ui/main_window.blp:157 src/views/preferences.rs:123
 msgid "Preferences"
 msgstr ""
 
-#: data/ui/main_window.blp:201
+#: data/ui/main_window.blp:163
 msgid "Shortcuts"
 msgstr "Pikanäppäimet"
 
-#: data/ui/main_window.blp:207
+#: data/ui/main_window.blp:169
 msgid "About Girens"
 msgstr "Tietoja - Girens"
 
@@ -316,8 +300,8 @@ msgid ""
 "may solve this."
 msgstr ""
 
-#: data/ui/player_view.blp:153 src/views/cover_box.rs:326
-#: src/window/playback.rs:169
+#: data/ui/player_view.blp:153 src/views/cover_box.rs:338
+#: src/window/playback.rs:165
 msgid "Start from the beginning"
 msgstr "Aloita alusta"
 
@@ -361,11 +345,16 @@ msgstr "Ääni "
 msgid "Subtitle "
 msgstr "Tekstitys "
 
-#: data/ui/player_view.blp:311 src/views/player_view.rs:501
+#: data/ui/player_view.blp:311 src/views/player_view.rs:512
 msgid "Speed"
 msgstr ""
 
-#: data/ui/profile_dialog.blp:9 src/window/connection.rs:600
+#: data/ui/player_view.blp:323 src/views/player_view.rs:1056
+#: src/views/discover_view.rs:182
+msgid "Continue watching"
+msgstr ""
+
+#: data/ui/profile_dialog.blp:9 src/window/connection.rs:616
 msgid "Who is watching?"
 msgstr ""
 
@@ -529,6 +518,14 @@ msgctxt "shortcut window"
 msgid "Play musicclips instead of audio track"
 msgstr "Toista musiikkileikkeitä kappaleiden sijaan"
 
+#: data/ui/show_view.blp:154
+msgid "Cast"
+msgstr ""
+
+#: data/ui/show_view.blp:175
+msgid "More like this"
+msgstr ""
+
 #: data/ui/sync_dialog.blp:5
 msgid "Sync items"
 msgstr "Synkronoi kohteet"
@@ -641,12 +638,203 @@ msgstr ""
 msgid "No playlists"
 msgstr ""
 
+#: src/messages.rs:82
+#, rust-format
+msgid "Read on · {}%"
+msgstr ""
+
+#: src/messages.rs:86
+#, fuzzy
+msgid "Could not change the playlist"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:90
+#, fuzzy
+msgid "Could not save the rating"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:94
+#, fuzzy
+msgid "Could not load the play history"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:98
+#, fuzzy
+msgid "Not to the end"
+msgstr "Yhdistetään kohteeseen "
+
+#: src/messages.rs:102
+msgid "Remove from history"
+msgstr ""
+
+#: src/messages.rs:106
+#, fuzzy
+msgid "Could not remove it from the history"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:110
+#, fuzzy
+msgid "Could not choose the picture"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:114
+#, fuzzy
+msgid "Could not reset the picture"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:118
+#, fuzzy
+msgid "Could not load the photos"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:122
+msgid "Rename Album"
+msgstr ""
+
+#: src/messages.rs:126
+#, fuzzy
+msgid "Could not rename the album"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:130
+msgid "The album goes; the photos in it stay."
+msgstr ""
+
+#: src/messages.rs:134
+#, fuzzy
+msgid "Could not delete the album"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:138
+#, fuzzy
+msgid "Could not add it to the album"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:142
+#, fuzzy
+msgid "Could not change the favorite"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:146
+#, fuzzy
+msgid "Could not follow the podcast"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:150
+msgid "Follow this feed"
+msgstr ""
+
+#: src/messages.rs:154
+msgid "Follow"
+msgstr ""
+
+#: src/messages.rs:158
+#, fuzzy
+msgid "Could not search for podcasts"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:162
+msgid "Remove from the queue"
+msgstr ""
+
+#: src/messages.rs:166
+#, rust-format
+msgid "{} volume"
+msgid_plural "{} volumes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/messages.rs:170
+msgid "This book has no file that can be read here."
+msgstr ""
+
+#: src/messages.rs:174
+msgid "Recently played"
+msgstr ""
+
+#: src/messages.rs:178
+#, fuzzy
+msgid "Most played"
+msgstr "Merkitse toistamattomaksi"
+
+#: src/messages.rs:182
+msgid "Highest rated"
+msgstr ""
+
+#: src/messages.rs:186
+#, fuzzy
+msgid "Could not save the settings"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:190
+#, fuzzy
+msgid "Could not load the settings"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:194
+msgid "The scan was started"
+msgstr ""
+
+#: src/messages.rs:198
+msgid "Fetching was started"
+msgstr ""
+
+#: src/messages.rs:202
+msgid "Rebuilding was started"
+msgstr ""
+
+#: src/messages.rs:206
+#, rust-format
+msgid "{} · visible to everyone"
+msgstr ""
+
+#: src/messages.rs:210
+msgid "Scan this library"
+msgstr ""
+
+#: src/messages.rs:214
+#, fuzzy
+msgid "Could not save that"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/messages.rs:218
+msgid "Runs the server and sees everything"
+msgstr ""
+
+#: src/messages.rs:222
+#, rust-format
+msgid "{0} in hand · {1} done · {2} failed"
+msgstr ""
+
+#: src/messages.rs:226
+#, fuzzy
+msgid "Waiting"
+msgstr "Arvio"
+
+#: src/messages.rs:230
+#, fuzzy
+msgid "Converting"
+msgstr "Muunna"
+
+#: src/messages.rs:234
+#, fuzzy
+msgid "Failed"
+msgstr " epäonnistui."
+
+#: src/messages.rs:238
+msgid "Not known"
+msgstr ""
+
+#: src/messages.rs:242
+msgid "Address"
+msgstr ""
+
 #: src/notify.rs:32
 msgid "Retry"
 msgstr ""
 
 #: crates/girens-core/src/player/mod.rs:543
-#: crates/girens-core/src/player/mod.rs:620
+#: crates/girens-core/src/player/mod.rs:691
 msgid "Nothing to play"
 msgstr ""
 
@@ -654,25 +842,25 @@ msgstr ""
 msgid "Could not create a play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:596
+#: crates/girens-core/src/player/mod.rs:667
 #, fuzzy
 msgid "Plays next"
 msgstr "Soittolistat"
 
-#: crates/girens-core/src/player/mod.rs:598 src/views/remote.rs:923
+#: crates/girens-core/src/player/mod.rs:669 src/views/remote.rs:923
 msgid "Added to the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:602 src/views/remote.rs:925
+#: crates/girens-core/src/player/mod.rs:673 src/views/remote.rs:925
 msgid "Could not add to the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:948
+#: crates/girens-core/src/player/mod.rs:1025
 msgid "Could not shuffle the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:1315
-#: crates/girens-core/src/player/mod.rs:1705
+#: crates/girens-core/src/player/mod.rs:1392
+#: crates/girens-core/src/player/mod.rs:1782
 msgid "Could not start playback"
 msgstr ""
 
@@ -780,7 +968,7 @@ msgstr ""
 msgid "Track {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:627 src/views/player_view.rs:657
+#: crates/girens-core/src/session.rs:627 src/views/player_view.rs:668
 #, rust-format
 msgid "Chapter {}"
 msgstr ""
@@ -804,7 +992,7 @@ msgstr ""
 msgid "Could not download an item"
 msgstr ""
 
-#: crates/girens-core/src/sync.rs:714
+#: crates/girens-core/src/sync.rs:739
 msgid "Not enough disk space for the download"
 msgstr ""
 
@@ -825,20 +1013,37 @@ msgstr ""
 msgid "Add to playlist…"
 msgstr ""
 
-#: src/views/album_item.rs:190 src/views/album_view.rs:377
-#: src/views/cover_box.rs:344
+#: src/views/album_item.rs:190 src/views/album_view.rs:398
+#: src/views/cover_box.rs:377
 msgid "Play on another device…"
 msgstr ""
 
-#: src/views/album_item.rs:197 src/views/cover_box.rs:265
+#: src/views/album_item.rs:197 src/views/cover_box.rs:277
 msgid "Go to album view"
 msgstr "Siirry albuminäkymään"
 
-#: src/views/album_item.rs:210 src/views/cover_box.rs:300
+#: src/views/album_item.rs:210 src/views/album_view.rs:412
+#: src/views/cover_box.rs:352
+msgid "Play history…"
+msgstr ""
+
+#: src/views/album_item.rs:219
+msgid "Move up"
+msgstr ""
+
+#: src/views/album_item.rs:220
+msgid "Move down"
+msgstr ""
+
+#: src/views/album_item.rs:221
+msgid "Remove from playlist"
+msgstr ""
+
+#: src/views/album_item.rs:228 src/views/cover_box.rs:312
 msgid "Mark as Played"
 msgstr "Merkitse toistetuksi"
 
-#: src/views/album_item.rs:212 src/views/cover_box.rs:307
+#: src/views/album_item.rs:230 src/views/cover_box.rs:319
 msgid "Mark as Unplayed"
 msgstr "Merkitse toistamattomaksi"
 
@@ -881,8 +1086,8 @@ msgstr ""
 msgid "Pause"
 msgstr "Toista/keskeytä"
 
-#: src/views/album_view.rs:189 src/views/player_view.rs:900
-#: src/window/playback.rs:170
+#: src/views/album_view.rs:189 src/views/player_view.rs:911
+#: src/window/playback.rs:166
 msgid "Resume"
 msgstr "Palaa"
 
@@ -891,20 +1096,78 @@ msgstr "Palaa"
 msgid "Disc {}"
 msgstr "Levy {}"
 
-#: src/views/album_view.rs:367 src/views/cover_box.rs:272
-#: src/views/cover_box.rs:279
+#: src/views/album_view.rs:338 src/views/show_view.rs:275
+#, rust-format
+msgid "{} episode"
+msgid_plural "{} episodes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/album_view.rs:340
+#, rust-format
+msgid "{} chapter"
+msgid_plural "{} chapters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/album_view.rs:388 src/views/cover_box.rs:284
+#: src/views/cover_box.rs:291
 msgid "Go to artist view"
 msgstr "Siirry esittäjänäkymään"
 
-#: src/views/album_view.rs:396
+#: src/views/album_view.rs:405 src/views/cover_box.rs:345
+msgid "Unfollow…"
+msgstr ""
+
+#: src/views/album_view.rs:419 src/views/cover_box.rs:359
+msgid "Choose artwork…"
+msgstr ""
+
+#: src/views/album_view.rs:438
 msgid "This playlist is empty"
 msgstr ""
 
-#: src/views/cover_box.rs:295
+#: src/views/album_view.rs:459 src/views/photos.rs:1050
+msgid "Rename…"
+msgstr ""
+
+#: src/views/album_view.rs:460 src/views/photos.rs:1051
+msgid "Delete…"
+msgstr ""
+
+#: src/views/album_view.rs:723
+#, fuzzy
+msgid "Rename Playlist"
+msgstr "Soittolistat"
+
+#: src/views/album_view.rs:728 src/views/album_view.rs:761
+#: src/views/photos.rs:793 src/views/photos.rs:808 src/views/podcasts.rs:275
+msgid "_Cancel"
+msgstr ""
+
+#: src/views/album_view.rs:728
+msgid "_Rename"
+msgstr ""
+
+#: src/views/album_view.rs:752
+#, rust-format
+msgid "Delete “{}”?"
+msgstr ""
+
+#: src/views/album_view.rs:756
+msgid ""
+"The playlist is removed from the server. What is on it stays in the library."
+msgstr ""
+
+#: src/views/album_view.rs:761 src/views/photos.rs:1687
+msgid "_Delete"
+msgstr ""
+
+#: src/views/cover_box.rs:307
 msgid "Go to show view"
 msgstr "Siirry ohjelmanäkymään"
 
-#: src/views/downloads_view.rs:69
+#: src/views/downloads_view.rs:84
 msgid "Nothing downloaded yet"
 msgstr ""
 
@@ -935,7 +1198,7 @@ msgid "The receiver sets the volume while the sound is passed through"
 msgstr ""
 
 #. A star says nothing to someone who cannot see it.
-#: src/views/music_popover_menu.rs:92
+#: src/views/music_popover_menu.rs:92 src/views/extras.rs:42
 #, rust-format
 msgid "{} star"
 msgid_plural "{} stars"
@@ -958,32 +1221,32 @@ msgstr ""
 msgid "The photo has no picture"
 msgstr ""
 
-#: src/views/player_view.rs:499
+#: src/views/player_view.rs:510
 msgid "Audio"
 msgstr ""
 
-#: src/views/player_view.rs:500
+#: src/views/player_view.rs:511
 msgid "Subtitle"
 msgstr ""
 
-#: src/views/player_view.rs:557
+#: src/views/player_view.rs:568
 msgid "Skip intro"
 msgstr ""
 
-#: src/views/player_view.rs:622
+#: src/views/player_view.rs:633
 #, rust-format
 msgid "Next in {0} s: {1}"
 msgstr ""
 
-#: src/views/player_view.rs:966
+#: src/views/player_view.rs:977
 msgid "None"
 msgstr "Ei mitään"
 
-#: src/views/player_view.rs:1043
+#: src/views/player_view.rs:1054
 msgid "More of this season"
 msgstr ""
 
-#: src/views/player_view.rs:1118
+#: src/views/player_view.rs:1129
 #, rust-format
 msgid "Speed {}×"
 msgstr ""
@@ -1040,7 +1303,7 @@ msgstr ""
 msgid "The server in use decides this itself"
 msgstr ""
 
-#: src/views/preferences.rs:84
+#: src/views/preferences.rs:84 src/views/server_prefs.rs:62
 msgid "Playback"
 msgstr ""
 
@@ -1195,7 +1458,7 @@ msgstr ""
 msgid "People I choose"
 msgstr ""
 
-#: src/views/remote.rs:1038
+#: src/views/remote.rs:1038 src/views/server_prefs.rs:259
 msgid "People"
 msgstr ""
 
@@ -1227,7 +1490,7 @@ msgstr "Yhdistetään kohteeseen {}."
 msgid "Could not load the devices"
 msgstr "Yhdistetään kohteeseen {}."
 
-#: src/views/remote.rs:1217
+#: src/views/remote.rs:1217 src/views/photos.rs:1321
 msgid "Name"
 msgstr ""
 
@@ -1322,7 +1585,7 @@ msgstr ""
 msgid "Plex account"
 msgstr ""
 
-#: src/views/profile_dialog.rs:202
+#: src/views/profile_dialog.rs:202 src/views/server_prefs.rs:204
 msgid "Server"
 msgstr ""
 
@@ -1335,11 +1598,11 @@ msgstr ""
 msgid "Sign out {}"
 msgstr ""
 
-#: src/views/search_view.rs:20
+#: src/views/search_view.rs:20 src/views/server_prefs.rs:190
 msgid "Movies"
 msgstr ""
 
-#: src/views/search_view.rs:21
+#: src/views/search_view.rs:21 src/views/server_prefs.rs:191
 msgid "Shows"
 msgstr ""
 
@@ -1355,7 +1618,7 @@ msgstr ""
 msgid "Artists"
 msgstr ""
 
-#: src/views/search_view.rs:25
+#: src/views/search_view.rs:25 src/views/photos.rs:914 src/views/photos.rs:1370
 msgid "Albums"
 msgstr ""
 
@@ -1387,32 +1650,38 @@ msgstr "Käyttäjäarvio"
 msgid "Media height"
 msgstr "Median korkeus"
 
-#: src/views/section_view.rs:427 src/views/sidebar_box.rs:158
-#: src/window/navigation.rs:247
+#: src/views/section_view.rs:454 src/views/sidebar_box.rs:202
+#: src/window/navigation.rs:447
 msgid "Playlists"
 msgstr "Soittolistat"
 
-#: src/views/show_view.rs:220
+#: src/views/show_view.rs:271
 #, rust-format
 msgid "{} season"
 msgid_plural "{} seasons"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/show_view.rs:224
-#, rust-format
-msgid "{} episode"
-msgid_plural "{} episodes"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/views/sidebar_box.rs:152 src/views/sidebar_box.rs:192
+#: src/views/sidebar_box.rs:164 src/views/sidebar_box.rs:253
 msgid "Player"
 msgstr "Soitin"
 
-#: src/views/sidebar_box.rs:156 src/window/navigation.rs:246
+#: src/views/sidebar_box.rs:168 src/window/navigation.rs:441
 msgid "Home"
 msgstr "Koti"
+
+#: src/views/sidebar_box.rs:195 src/window/navigation.rs:552
+#: src/views/server_prefs.rs:196
+msgid "Photos"
+msgstr ""
+
+#: src/views/sidebar_box.rs:216
+msgid "Library"
+msgstr ""
+
+#: src/views/sidebar_box.rs:217
+msgid "Collection"
+msgstr ""
 
 #: src/window/connection.rs:59
 msgid "Starting Girens"
@@ -1442,7 +1711,7 @@ msgid "Signing in to plex.tv…"
 msgstr ""
 
 #: src/window/connection.rs:311 src/window/connection.rs:359
-#: src/window/connection.rs:878
+#: src/window/connection.rs:887
 #, rust-format
 msgid "Connecting to {} failed."
 msgstr "Kohteeseen {} yhdistäminen epäonnistui."
@@ -1471,79 +1740,79 @@ msgstr ""
 msgid "Connecting to {}…"
 msgstr "Yhdistetään kohteeseen {}."
 
-#: src/window/connection.rs:504
+#: src/window/connection.rs:519
 msgid "Could not load the libraries"
 msgstr ""
 
-#: src/window/connection.rs:706
+#: src/window/connection.rs:715
 msgid "That PIN is not correct. Try again."
 msgstr ""
 
-#: src/window/connection.rs:708
+#: src/window/connection.rs:717
 msgid "Enter the PIN of this profile."
 msgstr ""
 
-#: src/window/connection.rs:720
+#: src/window/connection.rs:729
 msgid "PIN"
 msgstr ""
 
-#: src/window/connection.rs:726
+#: src/window/connection.rs:735
 msgid "Continue"
 msgstr ""
 
-#: src/window/connection.rs:757
+#: src/window/connection.rs:766
 msgid "Could not switch to this profile"
 msgstr ""
 
-#: src/window/connection.rs:804
+#: src/window/connection.rs:813
 #, rust-format
 msgid "Sign out {}?"
 msgstr ""
 
-#: src/window/connection.rs:806
+#: src/window/connection.rs:815
 msgid ""
 "The downloads and preferences of this account are removed from this device."
 msgstr ""
 
-#: src/window/connection.rs:915
+#: src/window/connection.rs:924
 msgid ""
 "The username or password is not right. An account with two-factor "
 "authentication also needs its verification code."
 msgstr ""
 
-#: src/window/connection.rs:918
+#: src/window/connection.rs:927
 msgid "The username, password or verification code is not right."
 msgstr ""
 
-#: src/window/connection.rs:921
+#: src/window/connection.rs:930
 #, rust-format
 msgid "Could not reach plex.tv: {}"
 msgstr ""
 
-#: src/window/connection.rs:924
+#: src/window/connection.rs:933
 msgid "The server does not accept this token."
 msgstr ""
 
-#: src/window/connection.rs:927 src/window/connection.rs:930
+#: src/window/connection.rs:936 src/window/connection.rs:939
 #, fuzzy, rust-format
 msgid "Could not connect to {}."
 msgstr "Yhdistetään kohteeseen {}."
 
-#: src/window/connection.rs:935
+#: src/window/connection.rs:944
 #, fuzzy, rust-format
 msgid "No Ister server was found at {}."
 msgstr "Siirry Plex-palvelimelle URL-osoitteen perusteella"
 
-#: src/window/mod.rs:376
+#: src/window/mod.rs:344
 msgid "This item is on a server that is not in use"
 msgstr ""
 
 #. Translators put their names here.
-#: src/window/mod.rs:848
+#: src/window/mod.rs:800
 msgid "translator-credits"
 msgstr ""
 
-#: src/window/mod.rs:851
+#: src/window/mod.rs:803
 msgid "Help with translating"
 msgstr "Auta kääntämisessä"
 
@@ -1551,21 +1820,757 @@ msgstr "Auta kääntämisessä"
 #. / browser, with a way to get to that page again and to give up. With
 #. / a `code`, that can be typed at plex.tv/link on another device
 #. / instead.
-#: src/window/mod.rs:884
+#: src/window/mod.rs:836
 msgid "Waiting for you to sign in in the browser…"
 msgstr ""
 
-#: src/window/navigation.rs:250
+#: src/window/navigation.rs:352
+msgid "Toggle Sidebar"
+msgstr ""
+
+#: src/window/navigation.rs:476 src/views/podcasts.rs:82
+#: src/views/podcasts.rs:115
+msgid "Follow a Podcast"
+msgstr ""
+
+#: src/window/navigation.rs:487
+msgid "Browse"
+msgstr ""
+
+#: src/window/navigation.rs:493
+#, fuzzy
+msgid "Discover"
+msgstr "Levy "
+
+#: src/window/navigation.rs:546
 msgid "Photo"
 msgstr ""
 
-#: src/window/playback.rs:85
+#: src/window/playback.rs:81
 msgid "This is not available without a connection to the server"
 msgstr ""
 
-#: src/window/playback.rs:166
+#: src/window/playback.rs:162
 msgid "Do you want to resume watching or start from the beginning?"
 msgstr "Haluatko palata katseluun vai aloittaa katselun alusta?"
+
+#: src/views/discover_view.rs:120
+msgid "Show all"
+msgstr ""
+
+#: src/views/discover_view.rs:183
+msgid "Recently added"
+msgstr ""
+
+#: src/views/epub.rs:193
+#, rust-format
+msgid "Chapter {0} of {1} · {2}%"
+msgstr ""
+
+#: src/views/epub.rs:349 src/views/reading.rs:512
+#, fuzzy
+msgid "Nothing to Read"
+msgstr "Yhdistetään kohteeseen "
+
+#: src/views/epub.rs:394
+msgid "Contents"
+msgstr ""
+
+#: src/views/epub.rs:409
+#, fuzzy
+msgid "Could not open the book"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/epub.rs:410
+msgid "The book could not be opened."
+msgstr ""
+
+#: src/views/epub.rs:414
+#, fuzzy
+msgid "The server found no text in this book."
+msgstr "Tällä tilillä ei löydy palvelimia."
+
+#: src/views/epub.rs:469
+#, fuzzy
+msgid "Previous chapter"
+msgstr "Edellinen"
+
+#: src/views/epub.rs:474
+msgid "Next chapter"
+msgstr ""
+
+#: src/views/epub.rs:520
+msgid "Smaller text"
+msgstr ""
+
+#: src/views/epub.rs:524
+msgid "Larger text"
+msgstr ""
+
+#: src/views/ister.rs:105
+#, fuzzy
+msgid "Not Played Yet"
+msgstr "Soittolistat"
+
+#: src/views/ister.rs:106
+msgid "Every time this is played is listed here."
+msgstr ""
+
+#: src/views/ister.rs:114
+#, fuzzy
+msgid "Play History"
+msgstr "Soittolistat"
+
+#: src/views/ister.rs:256
+#, fuzzy
+msgid "Could not load the pictures"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/ister.rs:310
+msgid "Chosen"
+msgstr ""
+
+#: src/views/ister.rs:311
+msgid "On the server"
+msgstr ""
+
+#: src/views/ister.rs:405
+#, fuzzy
+msgid "No Pictures"
+msgstr "Soittolistat"
+
+#: src/views/ister.rs:406
+msgid "Nothing was found to choose from."
+msgstr ""
+
+#: src/views/ister.rs:429
+msgid "Cover"
+msgstr ""
+
+#: src/views/ister.rs:433
+msgid "Background"
+msgstr ""
+
+#: src/views/ister.rs:448
+msgid "Reset"
+msgstr ""
+
+#: src/views/ister.rs:449
+msgid "Leave the choice to the server again"
+msgstr ""
+
+#: src/views/ister.rs:474
+msgid "Artwork"
+msgstr ""
+
+#: src/views/photos.rs:380
+msgid "The Trash Is Empty"
+msgstr ""
+
+#: src/views/photos.rs:382
+msgid "No Photos"
+msgstr ""
+
+#: src/views/photos.rs:545
+#, rust-format
+msgid "{} photo"
+msgid_plural "{} photos"
+msgstr[0] ""
+msgstr[1] ""
+
+#. / The albums of the user and the ones shared with them.
+#: src/views/photos.rs:613
+msgid "No Albums"
+msgstr ""
+
+#: src/views/photos.rs:619
+#, fuzzy
+msgid "Could not load the albums"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/photos.rs:631
+#, rust-format
+msgid "by {}"
+msgstr ""
+
+#: src/views/photos.rs:663
+msgid "My Photos"
+msgstr ""
+
+#: src/views/photos.rs:667 src/views/photos.rs:923 src/views/photos.rs:972
+msgid "Shared with Me"
+msgstr ""
+
+#: src/views/photos.rs:687
+msgid "No Folders"
+msgstr ""
+
+#: src/views/photos.rs:704
+msgid "Loose Files"
+msgstr ""
+
+#. / Where the photos were taken.
+#: src/views/photos.rs:744
+#, fuzzy
+msgid "No Places"
+msgstr "Soittolistat"
+
+#: src/views/photos.rs:817
+msgid "New Album"
+msgstr ""
+
+#: src/views/photos.rs:817
+msgid "C_reate"
+msgstr ""
+
+#: src/views/photos.rs:826
+#, fuzzy
+msgid "Could not create the album"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/photos.rs:839
+msgid "Photos and videos"
+msgstr ""
+
+#: src/views/photos.rs:845 src/views/photos.rs:999 src/views/photos.rs:1138
+msgid "Add Photos"
+msgstr ""
+
+#: src/views/photos.rs:861
+#, rust-format
+msgid "Sending photo {0} of {1}…"
+msgstr ""
+
+#: src/views/photos.rs:888
+#, rust-format
+msgid "{} photo added"
+msgid_plural "{} photos added"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/photos.rs:891
+#, rust-format
+msgid "{} was there already"
+msgid_plural "{} were there already"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/photos.rs:897
+#, fuzzy, rust-format
+msgid "{} failed"
+msgid_plural "{} failed"
+msgstr[0] " epäonnistui."
+msgstr[1] " epäonnistui."
+
+#: src/views/photos.rs:911
+msgid "Timeline"
+msgstr ""
+
+#: src/views/photos.rs:915
+msgid "Folders"
+msgstr ""
+
+#: src/views/photos.rs:917
+msgid "Places"
+msgstr ""
+
+#: src/views/photos.rs:922 src/views/photos.rs:961
+msgid "Favorites"
+msgstr ""
+
+#: src/views/photos.rs:924 src/views/photos.rs:983
+msgid "Trash"
+msgstr ""
+
+#: src/views/photos.rs:927
+msgid "New Album…"
+msgstr ""
+
+#: src/views/photos.rs:1018
+msgid "Empty Trash"
+msgstr ""
+
+#: src/views/photos.rs:1027
+msgid "Empty the Trash?"
+msgstr ""
+
+#: src/views/photos.rs:1029
+#, rust-format
+msgid "The photos in it are gone for good. Left alone, a photo stays {} day."
+msgid_plural ""
+"The photos in it are gone for good. Left alone, a photo stays {} days."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/photos.rs:1033
+msgid "_Empty Trash"
+msgstr ""
+
+#: src/views/photos.rs:1041
+#, fuzzy
+msgid "Could not empty the trash"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/photos.rs:1300 src/views/photos.rs:1737
+msgid "Details"
+msgstr ""
+
+#: src/views/photos.rs:1322
+msgid "Taken"
+msgstr ""
+
+#: src/views/photos.rs:1331
+msgid "Size"
+msgstr ""
+
+#: src/views/photos.rs:1341
+msgid "Camera"
+msgstr ""
+
+#: src/views/photos.rs:1344
+msgid "Lens"
+msgstr ""
+
+#: src/views/photos.rs:1346
+msgid "Exposure"
+msgstr ""
+
+#: src/views/photos.rs:1355
+msgid "Place"
+msgstr ""
+
+#: src/views/photos.rs:1364
+msgid "Folder"
+msgstr ""
+
+#: src/views/photos.rs:1366
+msgid "Sent by"
+msgstr ""
+
+#: src/views/photos.rs:1407
+msgid "Add to Album"
+msgstr ""
+
+#: src/views/photos.rs:1508
+msgid "Save Photo"
+msgstr ""
+
+#: src/views/photos.rs:1522
+msgid "Photo saved"
+msgstr ""
+
+#: src/views/photos.rs:1523
+#, fuzzy
+msgid "Could not save the photo"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/photos.rs:1567
+msgid "Favorite"
+msgstr ""
+
+#: src/views/photos.rs:1659
+#, fuzzy
+msgid "Could not move the photo to the trash"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/photos.rs:1660
+msgid "Moved to the trash"
+msgstr ""
+
+#: src/views/photos.rs:1670
+#, fuzzy
+msgid "Could not put the photo back"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/photos.rs:1671
+msgid "Photo put back"
+msgstr ""
+
+#: src/views/photos.rs:1685
+msgid "Delete This Photo for Good?"
+msgstr ""
+
+#: src/views/photos.rs:1686
+msgid "It cannot be brought back."
+msgstr ""
+
+#: src/views/photos.rs:1692
+#, fuzzy
+msgid "Could not delete the photo"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/photos.rs:1708
+#, fuzzy
+msgid "Could not take the photo out of the album"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/photos.rs:1723
+#, fuzzy
+msgid "Could not set the cover of the album"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/photos.rs:1724
+msgid "This is the cover of the album now"
+msgstr ""
+
+#: src/views/photos.rs:1741
+msgid "Put Back"
+msgstr ""
+
+#: src/views/photos.rs:1742
+msgid "Delete for Good…"
+msgstr ""
+
+#: src/views/photos.rs:1746
+msgid "Add to Album…"
+msgstr ""
+
+#: src/views/photos.rs:1750
+msgid "Remove from This Album"
+msgstr ""
+
+#: src/views/photos.rs:1755
+msgid "Use as Album Cover"
+msgstr ""
+
+#: src/views/photos.rs:1758
+msgid "Save a Copy…"
+msgstr ""
+
+#: src/views/photos.rs:1761
+msgid "Move to Trash"
+msgstr ""
+
+#: src/views/photos.rs:1774
+msgid "Slideshow"
+msgstr ""
+
+#: src/views/podcasts.rs:59
+msgid "Name of a podcast or address of a feed"
+msgstr ""
+
+#: src/views/podcasts.rs:84
+msgid "Search for a podcast by its name, or paste the address of its feed."
+msgstr ""
+
+#: src/views/podcasts.rs:91
+msgid "No Podcasts Found"
+msgstr ""
+
+#: src/views/podcasts.rs:267
+#, rust-format
+msgid "Unfollow “{}”?"
+msgstr ""
+
+#: src/views/podcasts.rs:269
+msgid ""
+"The server forgets the podcast, its episodes and where you were in them."
+msgstr ""
+
+#: src/views/podcasts.rs:276
+msgid "_Unfollow"
+msgstr ""
+
+#: src/views/podcasts.rs:291
+#, fuzzy
+msgid "Could not unfollow the podcast"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/queue_end.rs:34
+msgid "The queue ended"
+msgstr ""
+
+#: src/views/queue_end.rs:51
+msgid "Close"
+msgstr ""
+
+#: src/views/queue_end.rs:146
+msgid "Episodes not heard yet"
+msgstr ""
+
+#: src/views/queue_end.rs:157
+#, rust-format
+msgid "More from {}"
+msgstr ""
+
+#: src/views/queue_end.rs:158
+msgid "More from this artist"
+msgstr ""
+
+#: src/views/queue_end.rs:164
+msgid "You might also like"
+msgstr ""
+
+#: src/views/reading.rs:138
+msgid "No Comics"
+msgstr ""
+
+#: src/views/reading.rs:139
+msgid "This library is empty."
+msgstr ""
+
+#. / What a volume says under its name: which one it is and how far the
+#. / user is.
+#. Not when the book is named after it already.
+#: src/views/reading.rs:204 src/views/reading.rs:211
+#, rust-format
+msgid "Volume {}"
+msgstr ""
+
+#: src/views/reading.rs:214
+msgid "Read"
+msgstr ""
+
+#: src/views/reading.rs:426
+#, rust-format
+msgid "{0} of {1}"
+msgstr ""
+
+#: src/views/reading.rs:436
+#, fuzzy
+msgid "Could not load the page"
+msgstr "Yhdistetään kohteeseen {}."
+
+#: src/views/reading.rs:513
+#, fuzzy
+msgid "The server found no pages in this comic."
+msgstr "Tällä tilillä ei löydy palvelimia."
+
+#: src/views/reading.rs:548
+#, fuzzy
+msgid "Previous page"
+msgstr "Edellinen"
+
+#: src/views/reading.rs:553
+#, fuzzy
+msgid "Next page"
+msgstr "Seuraava"
+
+#: src/views/reading.rs:621
+msgid "Read from right to left"
+msgstr ""
+
+#: src/views/section_discover.rs:29
+msgid "Nothing to Discover Yet"
+msgstr ""
+
+#: src/views/section_discover.rs:30
+msgid "What you play and rate of this library shows here."
+msgstr ""
+
+#: src/views/server_prefs.rs:31 src/views/server_prefs.rs:41
+#: src/views/server_prefs.rs:52
+msgid "Languages"
+msgstr ""
+
+#: src/views/server_prefs.rs:35
+msgid "Sound"
+msgstr ""
+
+#: src/views/server_prefs.rs:37
+msgid "The languages to hear, the most wanted first, as codes: “en, nl”."
+msgstr ""
+
+#: src/views/server_prefs.rs:46
+#, fuzzy
+msgid "Subtitles"
+msgstr "Tekstitys "
+
+#: src/views/server_prefs.rs:48
+msgid ""
+"The languages to read, the most wanted first. Without any, subtitles do not "
+"come up by themselves."
+msgstr ""
+
+#: src/views/server_prefs.rs:56
+msgid "Not in the language that is spoken"
+msgstr ""
+
+#: src/views/server_prefs.rs:57
+msgid "No subtitles when the sound is in a language you read."
+msgstr ""
+
+#: src/views/server_prefs.rs:65
+msgid "Skip intros"
+msgstr ""
+
+#: src/views/server_prefs.rs:66
+msgid "Go past the intro of an episode without asking."
+msgstr ""
+
+#: src/views/server_prefs.rs:182
+msgid "The server could not start that"
+msgstr ""
+
+#: src/views/server_prefs.rs:192
+msgid "Music"
+msgstr ""
+
+#: src/views/server_prefs.rs:193
+msgid "Books"
+msgstr ""
+
+#: src/views/server_prefs.rs:194
+msgid "Podcasts"
+msgstr ""
+
+#: src/views/server_prefs.rs:195
+msgid "Comics"
+msgstr ""
+
+#: src/views/server_prefs.rs:213
+msgid "Attributions"
+msgstr ""
+
+#: src/views/server_prefs.rs:214
+msgid "Where the server gets what it knows from."
+msgstr ""
+
+#: src/views/server_prefs.rs:253
+msgid "Libraries"
+msgstr ""
+
+#: src/views/server_prefs.rs:255
+msgid "A library everyone sees, or only the people it is opened to below."
+msgstr ""
+
+#: src/views/server_prefs.rs:262
+msgid "Upkeep"
+msgstr ""
+
+#: src/views/server_prefs.rs:265
+msgid "Activity"
+msgstr ""
+
+#: src/views/server_prefs.rs:268
+#, fuzzy
+msgid "About This Server"
+msgstr "Tietoja - Girens"
+
+#: src/views/server_prefs.rs:275
+msgid "Scan All Libraries"
+msgstr ""
+
+#: src/views/server_prefs.rs:276
+msgid "Look for files that were added, changed or removed."
+msgstr ""
+
+#: src/views/server_prefs.rs:286
+msgid "Fetch Missing Details"
+msgstr ""
+
+#: src/views/server_prefs.rs:287
+msgid "Ask again for descriptions and pictures that are not there."
+msgstr ""
+
+#: src/views/server_prefs.rs:297
+msgid "Rebuild the Search Index"
+msgstr ""
+
+#: src/views/server_prefs.rs:298
+msgid "For when searching does not find what is there."
+msgstr ""
+
+#: src/views/server_prefs.rs:502
+msgid "Look again"
+msgstr ""
+
+#: src/views/sleep.rs:63
+msgid "The sleep timer paused playback"
+msgstr ""
+
+#: src/views/sleep.rs:110
+#, rust-format
+msgid "Sleep timer started: {}"
+msgstr ""
+
+#: src/views/sleep.rs:147
+msgid "At the end of this item"
+msgstr ""
+
+#: src/views/sleep.rs:150
+#, fuzzy, rust-format
+msgid "After {} item"
+msgid_plural "After {} items"
+msgstr[0] "Kohteita enintään"
+msgstr[1] "Kohteita enintään"
+
+#: src/views/sleep.rs:159
+#, rust-format
+msgid "{} minute"
+msgid_plural "{} minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/sleep.rs:173
+#, rust-format
+msgid "playback pauses in {}"
+msgstr ""
+
+#: src/views/sleep.rs:177
+msgid "playback pauses at the end of this item"
+msgstr ""
+
+#: src/views/sleep.rs:179
+#, rust-format
+msgid "playback pauses after {} item"
+msgid_plural "playback pauses after {} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/sleep.rs:197
+msgid "Off"
+msgstr ""
+
+#: src/views/sleep.rs:211
+msgid "Pauses playback by itself, after a while or after what plays."
+msgstr ""
+
+#: src/views/sleep.rs:233
+msgid "Turn Off"
+msgstr ""
+
+#: src/views/sleep.rs:238
+msgid "After a While"
+msgstr ""
+
+#: src/views/sleep.rs:247
+msgid "After What Plays"
+msgstr ""
+
+#: src/views/sleep.rs:281
+msgid "Hours"
+msgstr ""
+
+#: src/views/sleep.rs:282
+msgid "Minutes"
+msgstr ""
+
+#: src/views/sleep.rs:321
+msgid ""
+"The sleep timer pauses playback by itself. It is started from the main menu, "
+"or by itself at night."
+msgstr ""
+
+#: src/views/sleep.rs:325
+msgid "Start by itself"
+msgstr ""
+
+#: src/views/sleep.rs:326
+msgid "When playback begins between these times."
+msgstr ""
+
+#: src/views/sleep.rs:329
+msgid "From"
+msgstr ""
+
+#: src/views/sleep.rs:330
+msgid "Until"
+msgstr ""
+
+#: src/views/sleep.rs:340
+msgid "Then pause after"
+msgstr ""
 
 #~ msgid "Ok"
 #~ msgstr "OK"
@@ -1590,15 +2595,6 @@ msgstr "Haluatko palata katseluun vai aloittaa katselun alusta?"
 
 #~ msgid "The url to the Plex server with the port number"
 #~ msgstr "Plex-palvelimen URL-osoite porttinumeron kera"
-
-#~ msgid "Disc "
-#~ msgstr "Levy "
-
-#~ msgid "Connecting to "
-#~ msgstr "Yhdistetään kohteeseen "
-
-#~ msgid " failed."
-#~ msgstr " epäonnistui."
 
 #~ msgid "This may take a while"
 #~ msgstr "Tämä saattaa kestää hetken"

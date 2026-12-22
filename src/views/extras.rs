@@ -6,7 +6,7 @@ use girens_model::ItemId;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 
-use crate::i18n::{gettext, ngettext_f};
+use crate::i18n::ngettext_f;
 use crate::session::Session;
 use crate::{images, runtime};
 
@@ -58,7 +58,7 @@ pub fn stars(key: ItemId, rating: Option<f32>) -> gtk::Box {
                         runtime::run(async move { server.rate(key, f32::from(stars) * 2.0).await })
                             .await;
                     if let Err(err) = rated {
-                        crate::notify::failure(&gettext("Could not save the rating"), &err);
+                        crate::notify::failure(&crate::messages::could_not_save_rating(), &err);
                     }
                 });
             }

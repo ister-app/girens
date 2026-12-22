@@ -313,7 +313,7 @@ pub fn series_page(id: &str, title: &gtk::Label) -> gtk::Widget {
             let count = series.books.len() as u32;
             details.set_label(&girens_core::util::detail_line([
                 series.year.map(|year| year.to_string()),
-                Some(crate::i18n::ngettext_f("{} volume", "{} volumes", count)),
+                Some(crate::messages::volume( count)),
             ]));
             summary.set_label(series.summary.as_deref().unwrap_or_default());
             summary.set_visible(series.summary.is_some());
@@ -757,7 +757,7 @@ pub fn reader_page(book: ItemId, title: &gtk::Label, tools: &gtk::Box) -> gtk::W
                 None => adw::StatusPage::builder()
                     .icon_name("girens-book-symbolic")
                     .title(gettext("Nothing to Read"))
-                    .description(gettext("This book has no file that can be read here."))
+                    .description(crate::messages::book_has_no_file_can())
                     .build()
                     .upcast(),
             };

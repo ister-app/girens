@@ -74,9 +74,9 @@ pub fn page(section: &LibrarySection, cover_width: i32) -> gtk::Widget {
                     let made: Vec<(String, Vec<Item>)> = vec![
                         (gettext("Continue watching"), deck.unwrap_or_default()),
                         (gettext("Recently added"), newest.unwrap_or_default()),
-                        (gettext("Recently played"), own.recently_played),
-                        (gettext("Most played"), own.most_played),
-                        (gettext("Highest rated"), own.highest_rated),
+                        (crate::messages::recently_played(), own.recently_played),
+                        (crate::messages::most_played(), own.most_played),
+                        (crate::messages::highest_rated(), own.highest_rated),
                     ];
                     let mut any = false;
                     for (title, items) in made {

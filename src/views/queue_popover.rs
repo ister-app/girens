@@ -6,7 +6,6 @@ use girens_model::model::{Item, ItemKind};
 use gtk::prelude::*;
 use gtk::{gdk, glib, pango};
 
-use crate::i18n::gettext;
 use crate::player::{Event, Player};
 
 mod imp {
@@ -86,7 +85,7 @@ impl QueuePopover {
                     .build();
                 let remove = gtk::Button::builder()
                     .icon_name("list-remove-symbolic")
-                    .tooltip_text(gettext("Remove from the queue"))
+                    .tooltip_text(crate::messages::remove_from_queue())
                     .valign(gtk::Align::Center)
                     .css_classes(["flat", "circular"])
                     .build();

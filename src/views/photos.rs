@@ -419,7 +419,7 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
                 let months = match months {
                     Ok(months) => months,
                     Err(err) => {
-                        crate::notify::failure(&gettext("Could not load the photos"), &err);
+                        crate::notify::failure(&crate::messages::could_not_load_photos(), &err);
                         return;
                     }
                 };
@@ -1067,7 +1067,7 @@ pub fn set_page(filter: &Filter, album: Option<&Album>) -> (gtk::Widget, Vec<gtk
                     glib::spawn_future_local(async move {
                         let name = ask_name(
                             &parent,
-                            &gettext("Rename Album"),
+                            &crate::messages::rename_album(),
                             &gettext("_Rename"),
                             &album.name,
                         )
@@ -1086,7 +1086,7 @@ pub fn set_page(filter: &Filter, album: Option<&Album>) -> (gtk::Widget, Vec<gtk
                                 changed();
                             }
                             Err(err) => {
-                                crate::notify::failure(&gettext("Could not rename the album"), &err)
+                                crate::notify::failure(&crate::messages::could_not_rename_album(), &err)
                             }
                         }
                     });
@@ -1106,7 +1106,7 @@ pub fn set_page(filter: &Filter, album: Option<&Album>) -> (gtk::Widget, Vec<gtk
                         let sure = confirm(
                             &parent,
                             &gettext_f("Delete “{}”?", &[&album.name]),
-                            &gettext("The album goes; the photos in it stay."),
+                            &crate::messages::album_goes_photos_in_stay(),
                             &gettext("_Delete"),
                         )
                         .await;
@@ -1122,7 +1122,7 @@ pub fn set_page(filter: &Filter, album: Option<&Album>) -> (gtk::Widget, Vec<gtk
                                 changed();
                             }
                             Err(err) => {
-                                crate::notify::failure(&gettext("Could not delete the album"), &err)
+                                crate::notify::failure(&crate::messages::could_not_delete_album(), &err)
                             }
                         }
                     });
@@ -1427,7 +1427,7 @@ fn present_add_to_album(parent: &impl IsA<gtk::Widget>, id: String) {
                         changed();
                     }
                     Err(err) => {
-                        crate::notify::failure(&gettext("Could not add it to the album"), &err)
+                        crate::notify::failure(&crate::messages::could_not_add_album(), &err)
                     }
                 }
                 dialog.close();
@@ -1609,7 +1609,7 @@ pub fn viewer(
                 photo.favorite = favorite;
             }
             state.act(
-                gettext("Could not change the favorite"),
+                crate::messages::could_not_change_favorite(),
                 None,
                 false,
                 move |server, id| async move { server.set_photo_favorite(&[id], favorite).await },

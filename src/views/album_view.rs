@@ -492,7 +492,7 @@ impl AlbumHeader {
                 }
                 let imp = header.imp();
                 let label = match book.fraction.filter(|read| *read > 0.0 && !book.finished) {
-                    Some(read) => gettext_f("Read on · {}%", &[&format!("{:.0}", read * 100.0)]),
+                    Some(read) => crate::messages::read_on( &[&format!("{:.0}", read * 100.0)]),
                     None => gettext("Read"),
                 };
                 let read = gtk::Button::builder()
@@ -804,7 +804,7 @@ impl AlbumView {
                         let _ = view.activate_action("win.playlists-changed", None);
                     }
                     Err(err) => {
-                        crate::notify::failure(&gettext("Could not change the playlist"), &err)
+                        crate::notify::failure(&crate::messages::could_not_change_playlist(), &err)
                     }
                 }
             }

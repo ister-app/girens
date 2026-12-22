@@ -42,7 +42,7 @@ fn follow(server: IsterServer, feed: String, dialog: &adw::Dialog, button: Optio
                     if let Some(button) = button {
                         button.set_sensitive(true);
                     }
-                    crate::notify::failure(&gettext("Could not follow the podcast"), &err);
+                    crate::notify::failure(&crate::messages::could_not_follow_podcast(), &err);
                 }
             }
         }
@@ -149,11 +149,11 @@ pub fn present_find(parent: &impl IsA<gtk::Widget>) {
             if is_address(&term) {
                 // An address is followed as it is.
                 let row = adw::ActionRow::builder()
-                    .title(gettext("Follow this feed"))
+                    .title(crate::messages::follow_feed())
                     .subtitle(glib::markup_escape_text(&term))
                     .build();
                 let button = gtk::Button::builder()
-                    .label(gettext("Follow"))
+                    .label(crate::messages::follow())
                     .valign(gtk::Align::Center)
                     .css_classes(["suggested-action"])
                     .build();
@@ -183,7 +183,7 @@ pub fn present_find(parent: &impl IsA<gtk::Widget>) {
                 let found = match found {
                     Ok(found) => found,
                     Err(err) => {
-                        crate::notify::failure(&gettext("Could not search for podcasts"), &err);
+                        crate::notify::failure(&crate::messages::could_not_search_for_podcasts(), &err);
                         Vec::new()
                     }
                 };
@@ -223,7 +223,7 @@ pub fn present_find(parent: &impl IsA<gtk::Widget>) {
                         ));
                     }
                     let button = gtk::Button::builder()
-                        .label(gettext("Follow"))
+                        .label(crate::messages::follow())
                         .valign(gtk::Align::Center)
                         .build();
                     let feed = podcast.feed_url.clone();
