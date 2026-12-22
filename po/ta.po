@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.3\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 23:52+0100\n"
+"POT-Creation-Date: 2026-12-23 00:12+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -20,7 +20,7 @@ msgstr ""
 msgid "Girens"
 msgstr ""
 
-#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:820
+#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:851
 msgid "Play the movies, shows and music of your Plex or Ister server"
 msgstr ""
 
@@ -57,25 +57,25 @@ msgstr ""
 msgid "The artist screen"
 msgstr ""
 
-#: data/ui/album_header.blp:96 data/ui/cover_box.blp:99
+#: data/ui/album_header.blp:118 data/ui/cover_box.blp:99
 #: data/ui/media_box_music.blp:105 data/ui/media_box_video_bottom.blp:142
 #: data/ui/section_view.blp:26 data/ui/show_view.blp:171
-#: src/views/album_view.rs:187 src/views/cover_box.rs:392
+#: src/views/album_view.rs:191 src/views/cover_box.rs:392
 #: src/views/now_playing.rs:316 src/views/remote.rs:429 src/views/remote.rs:677
-#: src/views/show_view.rs:523
+#: src/views/show_view.rs:532
 msgid "Play"
 msgstr ""
 
-#: data/ui/album_header.blp:107 data/ui/music_popover_menu.blp:58
+#: data/ui/album_header.blp:129 data/ui/music_popover_menu.blp:58
 #: data/ui/section_view.blp:33 data/ui/show_view.blp:191
 #: src/views/cover_box.rs:394 src/views/now_playing.rs:307
 #: src/views/player_view.rs:554
 msgid "Shuffle"
 msgstr ""
 
-#: data/ui/album_header.blp:118 data/ui/album_item.blp:83
+#: data/ui/album_header.blp:140 data/ui/album_item.blp:83
 #: data/ui/cover_box.blp:82 data/ui/show_view.blp:197 data/ui/show_view.blp:227
-#: src/views/search_view.rs:31 src/views/show_view.rs:543
+#: src/views/search_view.rs:31 src/views/show_view.rs:552
 #: data/ui/show_view_item.blp:102 src/views/photos.rs:1182
 #: src/views/photos.rs:1305 src/views/photos.rs:2097
 msgid "More"
@@ -85,8 +85,8 @@ msgstr ""
 msgid "Play music clip"
 msgstr ""
 
-#: data/ui/cover_box.blp:71 src/messages.rs:316 src/views/show_view.rs:503
-#: src/views/show_view.rs:608 data/ui/show_view_item.blp:43
+#: data/ui/cover_box.blp:71 src/messages.rs:316 src/views/show_view.rs:512
+#: src/views/show_view.rs:617 data/ui/show_view_item.blp:43
 msgid "Played"
 msgstr ""
 
@@ -96,13 +96,13 @@ msgstr ""
 
 #: data/ui/list.blp:32 data/ui/media_box_music.blp:93
 #: data/ui/media_box_video_bottom.blp:120 src/views/now_playing.rs:308
-#: src/views/remote.rs:428 src/views/show_view.rs:676 src/views/photos.rs:1873
+#: src/views/remote.rs:428 src/views/show_view.rs:685 src/views/photos.rs:1873
 msgid "Previous"
 msgstr ""
 
 #: data/ui/list.blp:47 data/ui/media_box_music.blp:119
 #: data/ui/media_box_video_bottom.blp:169 src/views/now_playing.rs:321
-#: src/views/remote.rs:433 src/views/show_view.rs:680 src/views/photos.rs:1874
+#: src/views/remote.rs:433 src/views/show_view.rs:689 src/views/photos.rs:1874
 msgid "Next"
 msgstr ""
 
@@ -116,7 +116,7 @@ msgstr ""
 
 #: data/ui/loading_view.blp:74 data/ui/login_view.blp:10
 #: src/views/downloads_view.rs:155 src/window/connection.rs:746
-#: src/window/connection.rs:830 src/views/smart_playlist.rs:378
+#: src/window/connection.rs:830 src/views/smart_playlist.rs:501
 msgid "Cancel"
 msgstr ""
 
@@ -207,8 +207,8 @@ msgstr ""
 msgid "Main menu"
 msgstr ""
 
-#: data/ui/main_window.blp:65 src/window/navigation.rs:362
-#: src/window/navigation.rs:689 src/window/navigation.rs:709
+#: data/ui/main_window.blp:65 src/window/navigation.rs:364
+#: src/window/navigation.rs:755 src/window/navigation.rs:775
 msgid "Search"
 msgstr ""
 
@@ -219,7 +219,7 @@ msgid "Sync"
 msgstr ""
 
 #: data/ui/main_window.blp:98 src/views/sidebar_box.rs:208
-#: src/views/sidebar_box.rs:258 src/window/navigation.rs:469
+#: src/views/sidebar_box.rs:258 src/window/navigation.rs:471
 msgid "Downloads"
 msgstr ""
 
@@ -324,7 +324,7 @@ msgstr ""
 #. / What a rule can look at in a library that holds `kind`, by the name
 #. / the server knows it by.
 #: data/ui/player_view.blp:258 src/views/section_view.rs:25
-#: src/views/smart_playlist.rs:29
+#: src/views/smart_playlist.rs:30
 msgid "Title"
 msgstr ""
 
@@ -332,7 +332,7 @@ msgstr ""
 msgid "Release date"
 msgstr ""
 
-#: data/ui/player_view.blp:268 src/views/smart_playlist.rs:34
+#: data/ui/player_view.blp:268 src/views/smart_playlist.rs:35
 msgid "Genre"
 msgstr ""
 
@@ -394,7 +394,7 @@ msgstr ""
 msgid "Try a different search"
 msgstr ""
 
-#: data/ui/section_view.blp:82 src/views/smart_playlist.rs:366
+#: data/ui/section_view.blp:82 src/views/smart_playlist.rs:489
 msgid "Order"
 msgstr ""
 
@@ -679,7 +679,7 @@ msgstr ""
 msgid "Read on · {}%"
 msgstr ""
 
-#: src/messages.rs:82
+#: src/messages.rs:82 src/views/smart_playlist.rs:337
 msgid "Could not change the playlist"
 msgstr ""
 
@@ -908,7 +908,7 @@ msgstr ""
 msgid "Continue listening"
 msgstr ""
 
-#: src/messages.rs:308 src/views/show_view.rs:505
+#: src/messages.rs:308 src/views/show_view.rs:514
 #, rust-format
 msgid "{} left"
 msgstr ""
@@ -933,6 +933,20 @@ msgstr ""
 #: src/messages.rs:333
 #, rust-format
 msgid "{} (shared)"
+msgstr ""
+
+#: src/messages.rs:337
+msgid "Could not change the order of the episodes"
+msgstr ""
+
+#. / The title of the page with what in the library `library` fits rules.
+#: src/messages.rs:342
+#, rust-format
+msgid "{}, filtered"
+msgstr ""
+
+#: src/messages.rs:346
+msgid "Nothing in the library fits these rules"
 msgstr ""
 
 #: src/notify.rs:32
@@ -1112,7 +1126,7 @@ msgstr ""
 msgid "Add to playlist…"
 msgstr ""
 
-#: src/views/album_item.rs:251 src/views/cover_box.rs:510
+#: src/views/album_item.rs:251 src/views/cover_box.rs:526
 msgid "Play on another device…"
 msgstr ""
 
@@ -1120,7 +1134,7 @@ msgstr ""
 msgid "Go to album view"
 msgstr ""
 
-#: src/views/album_item.rs:271 src/views/cover_box.rs:491
+#: src/views/album_item.rs:271 src/views/cover_box.rs:507
 msgid "Play history…"
 msgstr ""
 
@@ -1179,21 +1193,21 @@ msgstr ""
 msgid "{0} h {1} min"
 msgstr ""
 
-#: src/views/album_view.rs:188 src/views/remote.rs:675
+#: src/views/album_view.rs:192 src/views/remote.rs:675
 msgid "Pause"
 msgstr ""
 
-#: src/views/album_view.rs:189 src/views/player_view.rs:1016
+#: src/views/album_view.rs:193 src/views/player_view.rs:1016
 #: src/window/playback.rs:189
 msgid "Resume"
 msgstr ""
 
-#: src/views/album_view.rs:222
+#: src/views/album_view.rs:226
 #, rust-format
 msgid "Disc {}"
 msgstr ""
 
-#: src/views/album_view.rs:348 src/views/section_view.rs:53
+#: src/views/album_view.rs:358 src/views/section_view.rs:53
 #: src/views/show_view.rs:463
 #, rust-format
 msgid "{} episode"
@@ -1201,63 +1215,67 @@ msgid_plural "{} episodes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/album_view.rs:350
+#: src/views/album_view.rs:360
 #, rust-format
 msgid "{} chapter"
 msgid_plural "{} chapters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/album_view.rs:417
+#: src/views/album_view.rs:435
 msgid "Nothing fits the rules of this playlist now"
 msgstr ""
 
-#: src/views/album_view.rs:419
+#: src/views/album_view.rs:437
 msgid "This playlist is empty"
 msgstr ""
 
 #. One that fills itself says so.
-#: src/views/album_view.rs:423
+#: src/views/album_view.rs:441
 msgid "Dynamic"
 msgstr ""
 
-#: src/views/album_view.rs:440 src/views/photos.rs:1301
+#: src/views/album_view.rs:458 src/views/photos.rs:1301
 msgid "Rename…"
 msgstr ""
 
-#: src/views/album_view.rs:443 src/views/photos.rs:1302
+#: src/views/album_view.rs:461
+msgid "Edit…"
+msgstr ""
+
+#: src/views/album_view.rs:466 src/views/photos.rs:1302
 msgid "Delete…"
 msgstr ""
 
-#: src/views/album_view.rs:625 src/views/show_view.rs:174
+#: src/views/album_view.rs:654 src/views/show_view.rs:174
 msgid "More like this"
 msgstr ""
 
-#: src/views/album_view.rs:794
+#: src/views/album_view.rs:823
 msgid "Rename Playlist"
 msgstr ""
 
-#: src/views/album_view.rs:799 src/views/album_view.rs:832
+#: src/views/album_view.rs:828 src/views/album_view.rs:861
 #: src/views/playlist_dialog.rs:163 src/views/photos.rs:316
 #: src/views/photos.rs:1044 src/views/photos.rs:1059 src/views/podcasts.rs:275
 msgid "_Cancel"
 msgstr ""
 
-#: src/views/album_view.rs:799
+#: src/views/album_view.rs:828
 msgid "_Rename"
 msgstr ""
 
-#: src/views/album_view.rs:823
+#: src/views/album_view.rs:852
 #, rust-format
 msgid "Delete “{}”?"
 msgstr ""
 
-#: src/views/album_view.rs:827
+#: src/views/album_view.rs:856
 msgid ""
 "The playlist is removed from the server. What is on it stays in the library."
 msgstr ""
 
-#: src/views/album_view.rs:832 src/views/photos.rs:317 src/views/photos.rs:2015
+#: src/views/album_view.rs:861 src/views/photos.rs:317 src/views/photos.rs:2015
 msgid "_Delete"
 msgstr ""
 
@@ -1273,11 +1291,19 @@ msgstr ""
 msgid "Go to show view"
 msgstr ""
 
-#: src/views/cover_box.rs:485
+#: src/views/cover_box.rs:487
+msgid "Oldest Episodes First"
+msgstr ""
+
+#: src/views/cover_box.rs:493
+msgid "Newest Episodes First"
+msgstr ""
+
+#: src/views/cover_box.rs:501
 msgid "Unfollow…"
 msgstr ""
 
-#: src/views/cover_box.rs:494
+#: src/views/cover_box.rs:510
 msgid "Choose artwork…"
 msgstr ""
 
@@ -1426,7 +1452,7 @@ msgid "Could not add to the playlist"
 msgstr ""
 
 #: src/views/playlist_dialog.rs:151 src/views/remote.rs:1268
-#: src/views/photos.rs:1641 src/views/smart_playlist.rs:323
+#: src/views/photos.rs:1641 src/views/smart_playlist.rs:446
 msgid "Name"
 msgstr ""
 
@@ -1438,7 +1464,7 @@ msgstr ""
 msgid "C_reate"
 msgstr ""
 
-#: src/views/playlist_dialog.rs:192 src/views/smart_playlist.rs:289
+#: src/views/playlist_dialog.rs:192 src/views/smart_playlist.rs:339
 msgid "Could not make the playlist"
 msgstr ""
 
@@ -1774,8 +1800,8 @@ msgstr ""
 msgid "Tracks"
 msgstr ""
 
-#: src/views/search_view.rs:28 src/views/section_view.rs:682
-#: src/views/sidebar_box.rs:202 src/window/navigation.rs:452
+#: src/views/search_view.rs:28 src/views/section_view.rs:686
+#: src/views/sidebar_box.rs:202 src/window/navigation.rs:454
 msgid "Playlists"
 msgstr ""
 
@@ -1847,12 +1873,12 @@ msgid_plural "{} seasons"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/show_view.rs:510
+#: src/views/show_view.rs:519
 #, rust-format
 msgid "{0} of {1} played"
 msgstr ""
 
-#: src/views/show_view.rs:521
+#: src/views/show_view.rs:530
 #, rust-format
 msgid "Resume from {}"
 msgstr ""
@@ -1861,16 +1887,16 @@ msgstr ""
 msgid "Player"
 msgstr ""
 
-#: src/views/sidebar_box.rs:168 src/window/navigation.rs:435
+#: src/views/sidebar_box.rs:168 src/window/navigation.rs:437
 msgid "Home"
 msgstr ""
 
-#: src/views/sidebar_box.rs:195 src/window/navigation.rs:568
+#: src/views/sidebar_box.rs:195 src/window/navigation.rs:585
 #: src/views/server_prefs.rs:196
 msgid "Photos"
 msgstr ""
 
-#: src/views/sidebar_box.rs:216 src/views/smart_playlist.rs:325
+#: src/views/sidebar_box.rs:216 src/views/smart_playlist.rs:448
 msgid "Library"
 msgstr ""
 
@@ -1995,16 +2021,16 @@ msgstr ""
 msgid "No Ister server was found at {}."
 msgstr ""
 
-#: src/window/mod.rs:352
+#: src/window/mod.rs:383
 msgid "This item is on a server that is not in use"
 msgstr ""
 
 #. Translators put their names here.
-#: src/window/mod.rs:825
+#: src/window/mod.rs:856
 msgid "translator-credits"
 msgstr ""
 
-#: src/window/mod.rs:828
+#: src/window/mod.rs:859
 msgid "Help with translating"
 msgstr ""
 
@@ -2012,36 +2038,44 @@ msgstr ""
 #. / browser, with a way to get to that page again and to give up. With
 #. / a `code`, that can be typed at plex.tv/link on another device
 #. / instead.
-#: src/window/mod.rs:861
+#: src/window/mod.rs:892
 msgid "Waiting for you to sign in in the browser…"
 msgstr ""
 
-#: src/window/navigation.rs:346
+#: src/window/navigation.rs:348
 msgid "Toggle Sidebar"
 msgstr ""
 
-#: src/window/navigation.rs:447 src/views/smart_playlist.rs:393
+#: src/window/navigation.rs:449 src/views/smart_playlist.rs:527
 msgid "New Dynamic Playlist"
 msgstr ""
 
-#: src/window/navigation.rs:461
+#: src/window/navigation.rs:463
 msgid "Remove All Downloads"
 msgstr ""
 
-#: src/window/navigation.rs:491 src/views/podcasts.rs:82
+#: src/window/navigation.rs:493 src/views/podcasts.rs:82
 #: src/views/podcasts.rs:115
 msgid "Follow a Podcast"
 msgstr ""
 
-#: src/window/navigation.rs:562
+#: src/window/navigation.rs:507 src/views/smart_playlist.rs:523
+msgid "Filter"
+msgstr ""
+
+#: src/window/navigation.rs:579
 msgid "Photo"
 msgstr ""
 
-#: src/window/navigation.rs:665
+#: src/window/navigation.rs:690
+msgid "Save as Dynamic Playlist"
+msgstr ""
+
+#: src/window/navigation.rs:731
 msgid "Everywhere"
 msgstr ""
 
-#: src/window/navigation.rs:719
+#: src/window/navigation.rs:785
 msgid "Where to search"
 msgstr ""
 
@@ -2758,138 +2792,159 @@ msgstr ""
 msgid "Then pause after"
 msgstr ""
 
-#: src/views/smart_playlist.rs:31
+#: src/views/smart_playlist.rs:32
 msgid "Artist"
 msgstr ""
 
-#: src/views/smart_playlist.rs:32
+#: src/views/smart_playlist.rs:33
 msgid "Album"
 msgstr ""
 
-#: src/views/smart_playlist.rs:35
+#: src/views/smart_playlist.rs:36
 msgid "Year"
 msgstr ""
 
-#: src/views/smart_playlist.rs:36
+#: src/views/smart_playlist.rs:37
 msgid "My rating (1 to 10)"
 msgstr ""
 
-#: src/views/smart_playlist.rs:38
+#: src/views/smart_playlist.rs:39
 msgid "Times played"
 msgstr ""
 
-#: src/views/smart_playlist.rs:39
+#: src/views/smart_playlist.rs:40
 msgid "Last played"
 msgstr ""
 
-#: src/views/smart_playlist.rs:41
+#: src/views/smart_playlist.rs:42
 msgid "Watched"
 msgstr ""
 
-#: src/views/smart_playlist.rs:43
+#: src/views/smart_playlist.rs:44
 msgid "Added"
 msgstr ""
 
-#: src/views/smart_playlist.rs:52
+#: src/views/smart_playlist.rs:53
 msgid "contains"
 msgstr ""
 
-#: src/views/smart_playlist.rs:53
+#: src/views/smart_playlist.rs:54
 msgid "does not contain"
 msgstr ""
 
-#: src/views/smart_playlist.rs:54 src/views/smart_playlist.rs:58
+#: src/views/smart_playlist.rs:55 src/views/smart_playlist.rs:59
 msgid "is"
 msgstr ""
 
-#: src/views/smart_playlist.rs:55
+#: src/views/smart_playlist.rs:56
 msgid "is not"
 msgstr ""
 
-#: src/views/smart_playlist.rs:59
+#: src/views/smart_playlist.rs:60
 msgid "is more than"
 msgstr ""
 
-#: src/views/smart_playlist.rs:60
+#: src/views/smart_playlist.rs:61
 msgid "is less than"
 msgstr ""
 
-#: src/views/smart_playlist.rs:63
+#: src/views/smart_playlist.rs:64
 msgid "in the last days"
 msgstr ""
 
-#: src/views/smart_playlist.rs:64
+#: src/views/smart_playlist.rs:65
 msgid "after (year-month-day)"
 msgstr ""
 
-#: src/views/smart_playlist.rs:65
+#: src/views/smart_playlist.rs:66
 msgid "before (year-month-day)"
 msgstr ""
 
-#: src/views/smart_playlist.rs:68
+#: src/views/smart_playlist.rs:69
 msgid "yes"
 msgstr ""
 
-#: src/views/smart_playlist.rs:69
+#: src/views/smart_playlist.rs:70
 msgid "no"
 msgstr ""
 
-#: src/views/smart_playlist.rs:77
+#: src/views/smart_playlist.rs:78
 msgid "By name"
 msgstr ""
 
-#: src/views/smart_playlist.rs:78
+#: src/views/smart_playlist.rs:79
 msgid "Newest first"
 msgstr ""
 
-#: src/views/smart_playlist.rs:79
+#: src/views/smart_playlist.rs:80
 msgid "Oldest first"
 msgstr ""
 
-#: src/views/smart_playlist.rs:80
+#: src/views/smart_playlist.rs:81
 msgid "By year, newest first"
 msgstr ""
 
-#: src/views/smart_playlist.rs:81
+#: src/views/smart_playlist.rs:82
 msgid "By year, oldest first"
 msgstr ""
 
-#: src/views/smart_playlist.rs:193
+#: src/views/smart_playlist.rs:220
 msgid "Remove this rule"
 msgstr ""
 
-#: src/views/smart_playlist.rs:319
+#: src/views/smart_playlist.rs:400 src/views/smart_playlist.rs:576
+msgid ""
+"The rules of this playlist can only be changed on the page of the server"
+msgstr ""
+
+#: src/views/smart_playlist.rs:402
+msgid "Could not read the playlist"
+msgstr ""
+
+#: src/views/smart_playlist.rs:442
 msgid "There is no library to make a playlist of"
 msgstr ""
 
-#: src/views/smart_playlist.rs:333
+#: src/views/smart_playlist.rs:456
 msgid "Holds what fits"
 msgstr ""
 
-#: src/views/smart_playlist.rs:335
+#: src/views/smart_playlist.rs:458
 msgid "All of the rules"
 msgstr ""
 
-#: src/views/smart_playlist.rs:336
+#: src/views/smart_playlist.rs:459
 msgid "Any of the rules"
 msgstr ""
 
-#: src/views/smart_playlist.rs:352
+#: src/views/smart_playlist.rs:475
 msgid "Add a Rule"
 msgstr ""
 
-#: src/views/smart_playlist.rs:355
+#: src/views/smart_playlist.rs:478
 msgid "Rules"
 msgstr ""
 
-#: src/views/smart_playlist.rs:361
+#: src/views/smart_playlist.rs:484
 msgid "At most"
 msgstr ""
 
-#: src/views/smart_playlist.rs:362
+#: src/views/smart_playlist.rs:485
 msgid "How many it holds; 0 for all that fits"
 msgstr ""
 
-#: src/views/smart_playlist.rs:380
+#: src/views/smart_playlist.rs:504
+msgid "Show"
+msgstr ""
+
+#: src/views/smart_playlist.rs:506
+msgid "Save"
+msgstr ""
+
+#: src/views/smart_playlist.rs:508
 msgid "Create"
+msgstr ""
+
+#: src/views/smart_playlist.rs:525
+msgid "Edit Dynamic Playlist"
 msgstr ""
