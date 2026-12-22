@@ -2942,6 +2942,8 @@ msgstr "Deze regel verwijderen"
 msgid ""
 "The rules of this playlist can only be changed on the page of the server"
 msgstr ""
+"De regels van deze afspeellijst kunnen alleen op de pagina van de server "
+"worden gewijzigd"
 
 #: src/views/smart_playlist.rs:402
 msgid "Could not read the playlist"
