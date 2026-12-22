@@ -115,6 +115,16 @@ pub struct Item {
     pub user_rating: Option<f32>,
     pub last_viewed_at: Option<i64>,
     pub originally_available_at: Option<String>,
+    /// For whom it is fit, as the country of the server says it: `PG-13`.
+    pub content_rating: Option<String>,
+    /// What people at large think of it, from 0 to 10.
+    pub audience_rating: Option<f32>,
+    /// Who made it, or the network a show is on.
+    pub studio: Option<String>,
+    /// Whether a show still runs or a film is out, in the words of the
+    /// server: `Ended`.
+    #[serde(default)]
+    pub status: Option<String>,
 
     pub thumb: Option<String>,
     pub art: Option<String>,

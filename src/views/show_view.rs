@@ -481,6 +481,11 @@ impl ShowView {
             _ => show.year.map(|year| year.to_string()),
         };
         let genres: Vec<&str> = show.genres.iter().take(3).map(|genre| genre.tag.as_str()).collect();
+        // What people at large think of it, with a star before it.
+        let thought = show
+            .audience_rating
+            .filter(|rating| *rating > 0.0)
+            .map(|rating| format!("★ {rating:.1}"));
         imp._subtitle_label.set_text(&util::detail_line([
             number,
             released,
@@ -488,7 +493,11 @@ impl ShowView {
             albums,
             episodes,
             length,
+            show.content_rating.clone(),
+            thought,
             (!genres.is_empty()).then(|| genres.join(", ")),
+            show.studio.clone(),
+            show.status.clone(),
         ]));
         imp._subtitle_label
             .set_visible(!imp._subtitle_label.text().is_empty());

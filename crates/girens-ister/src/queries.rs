@@ -246,7 +246,7 @@ pub const EPISODES: &str = document!(
 );
 
 pub const MOVIE: &str = document!(
-    "query Movie($id: ID) { movieById(id: $id) { ...MovieF } }",
+    "query Movie($id: ID) { movieById(id: $id) { ...MovieF voteAverage contentRating status studios } }",
     movie,
     image,
     metadata,
@@ -256,7 +256,7 @@ pub const MOVIE: &str = document!(
 
 /// A show with what tells how much of it was watched.
 pub const SHOW: &str = document!(
-    "query Show($id: ID) { showById(id: $id) { ...ShowF \
+    "query Show($id: ID) { showById(id: $id) { ...ShowF voteAverage contentRating status networks \
      seasons { id number episodes { id watchStatus { watched } } } } }",
     show,
     image,

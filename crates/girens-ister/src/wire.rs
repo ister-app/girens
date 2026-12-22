@@ -123,6 +123,12 @@ pub struct Movie {
     pub watch_status: Vec<WatchStatus>,
     #[serde(default, deserialize_with = "list")]
     pub media_file: Vec<MediaFile>,
+    /// Only asked for with a single one: what the world thinks of it,
+    /// for whom it is fit, how it stands and who made it.
+    pub vote_average: Option<f32>,
+    pub content_rating: Option<String>,
+    pub status: Option<String>,
+    pub studios: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -160,6 +166,12 @@ pub struct Show {
     pub metadata: Vec<Metadata>,
     /// Only asked for with a single show.
     pub seasons: Option<Vec<SeasonBrief>>,
+    /// Only asked for with a single one: what the world thinks of it,
+    /// for whom it is fit, how it stands and who made it.
+    pub vote_average: Option<f32>,
+    pub content_rating: Option<String>,
+    pub status: Option<String>,
+    pub networks: Option<String>,
 }
 
 /// The show an episode belongs to, as far as an episode tells.

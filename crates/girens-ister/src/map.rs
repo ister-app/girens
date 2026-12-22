@@ -480,6 +480,10 @@ impl Context {
             .and_then(|file| file.duration_in_milliseconds);
         item.segments = segments(movie.media_file.first(), None);
         watched(&mut item, &movie.watch_status);
+        item.audience_rating = movie.vote_average.filter(|average| *average > 0.0);
+        item.content_rating = filled(&movie.content_rating);
+        item.status = filled(&movie.status);
+        item.studio = first_of(&movie.studios);
         self.describe(&mut item, &movie.metadata);
         item
     }
@@ -499,6 +503,10 @@ impl Context {
             art_blur_hash: background_blur(&show.images),
             ..Item::default()
         };
+        item.audience_rating = show.vote_average.filter(|average| *average > 0.0);
+        item.content_rating = filled(&show.content_rating);
+        item.status = filled(&show.status);
+        item.studio = first_of(&show.networks);
         if let Some(seasons) = &show.seasons {
             let episodes = || seasons.iter().flat_map(|season| season.episodes.iter());
             item.child_count = Some(seasons.len() as u32);
@@ -1048,6 +1056,19 @@ mod tests {
         );
     }
 
+}
+
+/// `text` where it says something.
+fn filled(text: &Option<String>) -> Option<String> {
+    text.as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+/// The first of the names in `list`, which has commas between them.
+fn first_of(list: &Option<String>) -> Option<String> {
+    filled(&list.as_deref().and_then(|list| list.split(',').next()).map(str::to_owned))
 }
 
 /// `text` without the marks of a web page in it, such as `<p>`; a break or
