@@ -240,6 +240,9 @@ pub struct Album {
     pub artist: PersonRef,
     #[serde(default, deserialize_with = "list")]
     pub images: Vec<Image>,
+    /// Only asked for with a single one: what is told about it.
+    #[serde(default, deserialize_with = "list")]
+    pub metadata: Vec<Metadata>,
     /// Only asked for with a single album.
     pub tracks: Option<Vec<Track>>,
 }
@@ -350,6 +353,9 @@ pub struct Book {
     /// listened to.
     #[serde(default, deserialize_with = "list")]
     pub chapters: Vec<serde_json::Value>,
+    /// Only asked for with a single one: what is told about it.
+    #[serde(default, deserialize_with = "list")]
+    pub metadata: Vec<Metadata>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -375,6 +381,12 @@ pub struct Podcast {
     pub rating: Option<u32>,
     #[serde(default, deserialize_with = "list")]
     pub images: Vec<Image>,
+    /// Only asked for with a single one: what is told about it.
+    #[serde(default, deserialize_with = "list")]
+    pub metadata: Vec<Metadata>,
+    /// `ASCENDING` or `DESCENDING`: the order the user has its episodes
+    /// in. Only asked for with a single podcast.
+    pub episode_order: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

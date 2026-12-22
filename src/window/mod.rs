@@ -276,6 +276,37 @@ glib::wrapper! {
 }
 
 impl PlexWindow {
+    /// Has the server list the episodes of a podcast with the newest or
+    /// the oldest first, and shows them so where its page is open.
+    fn set_podcast_order(&self, key: ItemId, newest_first: bool) {
+        let Some(server) = views::ister::server() else {
+            return;
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let done =
+                    runtime::run(async move { server.set_podcast_order(key, newest_first).await })
+                        .await;
+                match done {
+                    Ok(()) => {
+                        for shown in window.all_pages() {
+                            if let navigation::PageView::Album(view) = &shown.view {
+                                if view.rating_key() == Some(key) {
+                                    view.show(key);
+                                }
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        crate::notify::failure(&crate::messages::could_not_order(), &err)
+                    }
+                }
+            }
+        ));
+    }
+
     pub fn new(application: &Application, options: &LaunchOptions) -> Self {
         let window: Self = glib::Object::builder()
             .property("application", application)
@@ -960,6 +991,12 @@ impl PlexWindow {
             views::playlist_dialog::present(window, key)
         });
         add("read-by-id", |window, key| window.open(Location::Read(key)));
+        add("podcast-newest-first-by-id", |window, key| {
+            window.set_podcast_order(key, true)
+        });
+        add("podcast-oldest-first-by-id", |window, key| {
+            window.set_podcast_order(key, false)
+        });
         add("unfollow-podcast-by-id", |window, key| {
             views::podcasts::ask_unfollow(window, key)
         });

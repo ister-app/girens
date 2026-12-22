@@ -97,6 +97,10 @@ pub struct Item {
     /// Resume position in milliseconds.
     #[serde(default)]
     pub view_offset: u64,
+    /// Whether what is in it is listed with the newest first, where the
+    /// user chooses that on the server: the episodes of a podcast.
+    #[serde(default)]
+    pub newest_first: Option<bool>,
     /// Not on the server yet, which can be asked to fetch it: an episode
     /// of a podcast that is only known from the feed.
     #[serde(default)]

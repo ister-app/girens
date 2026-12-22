@@ -256,6 +256,19 @@ impl Context {
         self.describe(item, all);
     }
 
+    /// What is told about an album, a book or a podcast, which keeps the
+    /// name it has. A feed may tell it with marks of a web page, which are
+    /// left out.
+    fn tell(&self, item: &mut Item, all: &[wire::Metadata]) {
+        if all.is_empty() {
+            return;
+        }
+        let mut told = Item::default();
+        self.describe(&mut told, all);
+        item.summary = told.summary.as_deref().map(without_marks);
+        item.genres = told.genres;
+    }
+
     fn describe(&self, item: &mut Item, all: &[wire::Metadata]) {
         let ordered = self.metadata(all);
         let first = |field: fn(&wire::Metadata) -> Option<&str>| {
@@ -631,7 +644,7 @@ impl Context {
 
     pub fn album(&self, album: &wire::Album) -> Item {
         let rating_key = id(Kind::Album, &album.id);
-        Item {
+        let mut item = Item {
             rating_key,
             key: rating_key.to_string(),
             kind: ItemKind::Album,
@@ -644,7 +657,9 @@ impl Context {
             parent_rating_key: Some(id(Kind::Artist, &album.artist.id)),
             leaf_count: album.tracks.as_ref().map(|tracks| tracks.len() as u32),
             ..Item::default()
-        }
+        };
+        self.tell(&mut item, &album.metadata);
+        item
     }
 
     pub fn track(&self, track: &wire::Track) -> Item {
@@ -681,7 +696,7 @@ impl Context {
     /// A book to listen to, as an album of chapters.
     pub fn book(&self, book: &wire::Book) -> Item {
         let rating_key = id(Kind::Book, &book.id);
-        Item {
+        let mut item = Item {
             rating_key,
             key: rating_key.to_string(),
             kind: ItemKind::Album,
@@ -693,7 +708,9 @@ impl Context {
             parent_title: book.author.as_ref().map(|author| author.name.clone()),
             leaf_count: Some(book.chapters.len() as u32),
             ..Item::default()
-        }
+        };
+        self.tell(&mut item, &book.metadata);
+        item
     }
 
     /// A chapter of a book, as a track of an album.
@@ -729,7 +746,7 @@ impl Context {
     /// A podcast, as an album of its episodes.
     pub fn podcast(&self, podcast: &wire::Podcast, episodes: Option<u32>) -> Item {
         let rating_key = id(Kind::Podcast, &podcast.id);
-        Item {
+        let mut item = Item {
             rating_key,
             key: rating_key.to_string(),
             kind: ItemKind::Album,
@@ -740,7 +757,13 @@ impl Context {
             parent_title: podcast.author.clone().filter(|author| !author.is_empty()),
             leaf_count: episodes,
             ..Item::default()
-        }
+        };
+        self.tell(&mut item, &podcast.metadata);
+        item.newest_first = podcast
+            .episode_order
+            .as_deref()
+            .map(|order| order != "ASCENDING");
+        item
     }
 
     /// An episode of a podcast, as a track of an album. `position` is where
@@ -1025,4 +1048,62 @@ mod tests {
         );
     }
 
+}
+
+/// `text` without the marks of a web page in it, such as `<p>`; a break or
+/// the end of a paragraph becomes a new line.
+fn without_marks(text: &str) -> String {
+    if !text.contains('<') {
+        return text.trim().to_owned();
+    }
+    let mut plain = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('<') {
+        plain.push_str(&rest[..open]);
+        let Some(close) = rest[open..].find('>') else {
+            // Not a mark after all.
+            plain.push_str(&rest[open..]);
+            rest = "";
+            break;
+        };
+        let mark = rest[open + 1..open + close].trim().to_ascii_lowercase();
+        if mark.starts_with("br") || mark == "/p" || mark == "/div" || mark == "/li" {
+            plain.push('\n');
+        }
+        rest = &rest[open + close + 1..];
+    }
+    plain.push_str(rest);
+    let plain = plain
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'");
+    let lines: Vec<&str> = plain.lines().map(str::trim).collect();
+    let mut joined = String::new();
+    for line in lines {
+        // No more than one empty line in a row.
+        if line.is_empty() && (joined.is_empty() || joined.ends_with("\n\n")) {
+            continue;
+        }
+        joined.push_str(line);
+        joined.push('\n');
+    }
+    joined.trim().to_owned()
+}
+
+#[cfg(test)]
+mod marks {
+    use super::without_marks;
+
+    #[test]
+    fn marks_of_a_web_page_are_left_out() {
+        assert_eq!(without_marks("Plain & simple"), "Plain & simple");
+        assert_eq!(
+            without_marks("<p>One &amp; <b>two</b></p><p>Three<br/>Four</p>"),
+            "One & two\nThree\nFour"
+        );
+        assert_eq!(without_marks("a < b"), "a < b");
+    }
 }

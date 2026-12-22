@@ -993,6 +993,19 @@ impl IsterServer {
         }
     }
 
+    /// Lists the episodes of a podcast with the newest or the oldest
+    /// first from now on, on every player of the user.
+    pub async fn set_podcast_order(&self, id: ItemId, newest_first: bool) -> Result<()> {
+        let Some((Kind::Podcast, uuid)) = map::split(id) else {
+            return Err(Error::NotFound(id));
+        };
+        let order = if newest_first { "DESCENDING" } else { "ASCENDING" };
+        let _: Value = self
+            .query(queries::SET_PODCAST_ORDER, json!({ "id": uuid, "order": order }))
+            .await?;
+        Ok(())
+    }
+
     /// Asks the server to fetch the sound of an episode of a podcast it
     /// only knows from the feed; it can be played once that is done.
     pub async fn fetch_podcast_episode(&self, id: ItemId) -> Result<()> {

@@ -480,6 +480,22 @@ pub fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
 
     let more = new_section();
     if item.rating_key.as_str().starts_with("podcast-") && super::ister::server().is_some() {
+        // The other order than the one the episodes are in now.
+        match item.newest_first {
+            Some(true) => add(
+                &more,
+                &gettext("Oldest Episodes First"),
+                "win.podcast-oldest-first-by-id",
+                item.rating_key,
+            ),
+            Some(false) => add(
+                &more,
+                &gettext("Newest Episodes First"),
+                "win.podcast-newest-first-by-id",
+                item.rating_key,
+            ),
+            None => {}
+        }
         add(
             &more,
             &gettext("Unfollow…"),

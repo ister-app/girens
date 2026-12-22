@@ -332,3 +332,7 @@ pub fn could_not_fetch() -> String {
 pub fn shared_server(name: &str) -> String {
     gettext_f("{} (shared)", &[name])
 }
+
+pub fn could_not_order() -> String {
+    gettext("Could not change the order of the episodes")
+}

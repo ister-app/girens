@@ -301,7 +301,7 @@ pub const ARTIST: &str = document!(
 );
 
 pub const ALBUM: &str = document!(
-    "query Album($id: ID) { albumById(id: $id) { ...AlbumF tracks { ...TrackF } } }",
+    "query Album($id: ID) { albumById(id: $id) { ...AlbumF metadata { ...Meta } tracks { ...TrackF } } }",
     album,
     track,
     image,
@@ -356,7 +356,7 @@ pub const SET_SERIES_DIRECTION: &str = "mutation SetSeriesDirection($series: ID!
      setSeriesReadingDirection(seriesId: $series, direction: $direction) }";
 
 pub const BOOK: &str = document!(
-    "query Book($id: ID) { bookById(id: $id) { ...BookF chapters { ...ChapterF } } }",
+    "query Book($id: ID) { bookById(id: $id) { ...BookF metadata { ...Meta } chapters { ...ChapterF } } }",
     book,
     chapter,
     image,
@@ -383,9 +383,10 @@ pub const PODCASTS: &str = document!(
 );
 
 pub const PODCAST: &str = document!(
-    "query Podcast($id: ID) { podcastById(id: $id) { ...PodcastF } }",
+    "query Podcast($id: ID) { podcastById(id: $id) { ...PodcastF episodeOrder metadata { ...Meta } } }",
     podcast,
-    image
+    image,
+    metadata
 );
 
 pub const PODCAST_EPISODES: &str = document!(
@@ -965,6 +966,11 @@ pub const DOWNLOAD_PODCAST_EPISODE: &str = document!(
     "mutation DownloadPodcastEpisode($id: ID!) { downloadPodcastEpisode(episodeId: $id) }"
 );
 
+pub const SET_PODCAST_ORDER: &str = document!(
+    "mutation SetPodcastOrder($id: ID!, $order: SortingOrder!) { \
+     setPodcastEpisodeOrder(podcastId: $id, order: $order) }"
+);
+
 pub const UNSUBSCRIBE_PODCAST: &str =
     document!("mutation UnsubscribePodcast($id: ID!) { unsubscribePodcast(id: $id) }");
 
@@ -1010,6 +1016,7 @@ pub const ALL: &[&str] = &[
     SEARCH_PODCAST_DIRECTORY,
     SUBSCRIBE_PODCAST,
     DOWNLOAD_PODCAST_EPISODE,
+    SET_PODCAST_ORDER,
     UNSUBSCRIBE_PODCAST,
     ATTRIBUTIONS,
     TRACK_PLAYBACK_HISTORY,
