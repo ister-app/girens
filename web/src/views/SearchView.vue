@@ -42,7 +42,7 @@ const groups = computed(() => {
 </script>
 
 <template>
-    <div class="search">
+    <div class="search-page">
         <h1 class="heading">{{ t("Search") }}<template v-if="query">: {{ query }}</template></h1>
         <PageState
             v-if="!groups.length"
