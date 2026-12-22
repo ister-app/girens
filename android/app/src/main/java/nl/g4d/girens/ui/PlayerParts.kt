@@ -16,14 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,116 +62,120 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.zIndex
 import nl.g4d.girens.R
+import nl.g4d.girens.core.Item
+import androidx.compose.material3.LocalContentColor
 import nl.g4d.girens.core.SubtitlePictures
 import java.net.URL
 import kotlin.math.roundToInt
 
+/** The line of the queue that is being dragged to another place, and how far from its own. */
+class QueueDrag {
+    var index by mutableStateOf<Int?>(null)
+    var offset by mutableFloatStateOf(0f)
+}
+
 /**
- * What plays next, on a sheet: to jump to, to take out, and to put in
- * another order by dragging the handle of a line.
+ * One line of the queue: to jump to, to take out, and to put in another
+ * place by dragging its handle, within `among`. Without `among` it stays
+ * where it is.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QueueSheet(model: AppModel, onClose: () -> Unit) {
-    val state = model.player
-    val queue = state?.queue.orEmpty()
-    val current = state?.queueIndex?.toInt() ?: 0
-    // Opens where what plays is.
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 1).coerceAtLeast(0))
-    // The line that is being dragged, and how far from its place.
-    var dragged by remember { mutableStateOf<Int?>(null) }
-    var offset by remember { mutableFloatStateOf(0f) }
+fun QueueLine(
+    model: AppModel,
+    item: Item,
+    index: Int,
+    plays: Boolean,
+    drag: QueueDrag,
+    among: IntRange?,
+    modifier: Modifier = Modifier,
+) {
     val line = with(LocalDensity.current) { QUEUE_LINE.toPx() }
-    ModalBottomSheet(onDismissRequest = onClose) {
-        Text(
-            stringResource(R.string.queue),
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        LazyColumn(Modifier.fillMaxWidth(), state = list) {
-            itemsIndexed(queue) { index, item ->
-                val plays = index == current
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(QUEUE_LINE)
-                        .zIndex(if (dragged == index) 1f else 0f)
-                        .graphicsLayer { translationY = if (dragged == index) offset else 0f }
-                        .background(if (dragged == index) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-                        .clickable { model.act { Core.bridge.playIndex(index.toUInt()) } }
-                        .padding(start = 16.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Cover(item, Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            item.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (plays) FontWeight.Bold else null,
-                            color = if (plays) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        item.subtitle()?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    item.durationMs?.let {
-                        Text(
-                            clock(it.toLong()),
-                            Modifier.padding(start = 12.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (!plays) {
-                        IconButton(onClick = { model.act { Core.bridge.removeQueued(index.toUInt()) } }) {
-                            Icon(Icons.Default.Close, stringResource(R.string.remove_from_queue), Modifier.size(18.dp))
-                        }
-                    } else {
-                        Spacer(Modifier.width(48.dp))
-                    }
-                    Icon(
-                        painterResource(R.drawable.ic_drag),
-                        stringResource(R.string.move),
-                        Modifier
-                            .size(44.dp)
-                            .padding(10.dp)
-                            .pointerInput(index, queue.size) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        dragged = index
-                                        offset = 0f
-                                    },
-                                    onDragEnd = {
-                                        val to = (index + (offset / line).roundToInt()).coerceIn(0, queue.lastIndex)
-                                        if (to != index) model.act { Core.bridge.moveQueued(index.toUInt(), to.toUInt()) }
-                                        dragged = null
-                                    },
-                                    onDragCancel = { dragged = null },
-                                ) { change, by ->
-                                    change.consume()
-                                    offset += by.y
-                                }
-                            },
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+    val lifted = drag.index == index
+    val colour = LocalContentColor.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(QUEUE_LINE)
+            .zIndex(if (lifted) 1f else 0f)
+            .graphicsLayer { translationY = if (lifted) drag.offset else 0f }
+            .background(if (lifted) colour.copy(alpha = 0.16f) else Color.Transparent)
+            .clickable { model.act { Core.bridge.playIndex(index.toUInt()) } }
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(item, Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (plays) FontWeight.Bold else null,
+                color = if (plays) MaterialTheme.colorScheme.primary else colour,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            item.subtitle()?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colour.copy(alpha = 0.65f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            item { Spacer(Modifier.height(24.dp)) }
+        }
+        item.durationMs?.let {
+            Text(
+                clock(it.toLong()),
+                Modifier.padding(start = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = colour.copy(alpha = 0.65f),
+            )
+        }
+        if (!plays) {
+            IconButton(onClick = { model.act { Core.bridge.removeQueued(index.toUInt()) } }) {
+                Icon(
+                    Icons.Default.Close,
+                    stringResource(R.string.remove_from_queue),
+                    Modifier.size(18.dp),
+                    tint = colour.copy(alpha = 0.65f),
+                )
+            }
+        } else {
+            Spacer(Modifier.width(48.dp))
+        }
+        if (among != null) {
+            Icon(
+                painterResource(R.drawable.ic_drag),
+                stringResource(R.string.move),
+                Modifier
+                    .size(44.dp)
+                    .padding(10.dp)
+                    .pointerInput(index, among) {
+                        detectDragGestures(
+                            onDragStart = {
+                                drag.index = index
+                                drag.offset = 0f
+                            },
+                            onDragEnd = {
+                                val to = (index + (drag.offset / line).roundToInt()).coerceIn(among.first, among.last)
+                                if (to != index) model.act { Core.bridge.moveQueued(index.toUInt(), to.toUInt()) }
+                                drag.index = null
+                            },
+                            onDragCancel = { drag.index = null },
+                        ) { change, by ->
+                            change.consume()
+                            drag.offset += by.y
+                        }
+                    },
+                tint = colour.copy(alpha = 0.65f),
+            )
         }
     }
 }
 
 /** How high a line of the queue is: all the same, so that a drag can be counted in lines. */
-private val QUEUE_LINE = 60.dp
+val QUEUE_LINE = 60.dp
 
 /** After how long playback is to pause by itself. */
 @Composable

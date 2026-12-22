@@ -69,6 +69,42 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import nl.g4d.girens.core.Kind
 import androidx.compose.material3.SliderDefaults
 import kotlinx.coroutines.delay
@@ -194,39 +230,101 @@ fun PlayerScreen(model: AppModel, playing: Playing) {
 
 /**
  * The player of what only sounds: its cover before a blur of itself, what
- * it is, the stars to rate it with and the buttons, with the queue and the
- * sleep timer a press away.
+ * it is, the stars to rate it with and the buttons, and below those, a
+ * scroll away, what played before and what plays next. It comes up from
+ * the bottom and is dragged back down from its top.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SoundPlayer(model: AppModel, playing: Playing) {
-    var queue by remember { mutableStateOf(false) }
     var sleeps by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    // Which of the two lists below shows: what plays next, or what played.
+    var before by remember { mutableStateOf(false) }
     val item = playing.item
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    val state = model.player
+    val queue = state?.queue.orEmpty()
+    val current = (state?.queueIndex?.toInt() ?: 0).coerceIn(0, (queue.size - 1).coerceAtLeast(0))
+    val list = rememberLazyListState()
+    val drag = remember { QueueDrag() }
+    val scope = rememberCoroutineScope()
+    // How far down the player is: all of its height when it opens, by the finger after that.
+    var height by remember { mutableFloatStateOf(0f) }
+    var hidden by remember { mutableFloatStateOf(1f) }
+    var down by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) { animate(1f, 0f, animationSpec = tween(320)) { value, _ -> hidden = value } }
+    val close: () -> Unit = {
+        scope.launch {
+            animate(down, height, animationSpec = tween(200)) { value, _ -> down = value }
+            model.playerOpen = false
+        }
+    }
+    // Let go of: away when it is far or fast enough, back up otherwise.
+    val settle: suspend (Float) -> Unit = { speed ->
+        if (down > height * 0.3f || speed > 1500f) {
+            animate(down, height, speed, tween(200)) { value, _ -> down = value }
+            model.playerOpen = false
+        } else {
+            animate(down, 0f) { value, _ -> down = value }
+        }
+    }
+    // A drag down at the top of the list moves the player, and so does the way back up.
+    val sheet = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (down <= 0f || available.y >= 0f) return Offset.Zero
+                val to = (down + available.y).coerceAtLeast(0f)
+                val used = to - down
+                down = to
+                return Offset(0f, used)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+                down += available.y
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (down <= 0f) return Velocity.Zero
+                settle(available.y)
+                return available
+            }
+        }
+    }
+    val goTo: (String) -> Unit = { id ->
+        model.act {
+            val target = Core.bridge.item(id)
+            model.playerOpen = false
+            model.open(Page.Details(target))
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { height = it.height.toFloat() }
+            .graphicsLayer { translationY = hidden * size.height + down }
+            .background(Color.Black)
+            // Nothing of a touch reaches the page underneath.
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
         val blurred = if (Build.VERSION.SDK_INT >= 31) Modifier.blur(60.dp) else Modifier
         Cover(item, Modifier.fillMaxSize().then(blurred))
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
                 // Beside each other where the screen is wider than high.
                 val wide = maxWidth > maxHeight
+                // The lists scroll on under the bar at the bottom of the system; the player itself stays clear of it.
+                val bars = WindowInsets.safeDrawing.asPaddingValues()
+                val above = Modifier.padding(top = bars.calculateTopPadding())
+                val below = PaddingValues(bottom = bars.calculateBottomPadding())
+                val page = maxHeight - bars.calculateTopPadding() - bars.calculateBottomPadding()
                 val top: @Composable () -> Unit = {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { model.playerOpen = false }) {
-                            Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.close))
+                        IconButton(onClick = close) {
+                            Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.close), Modifier.size(32.dp))
                         }
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { sleeps = true }) {
-                            Icon(
-                                painterResource(R.drawable.ic_sleep),
-                                stringResource(R.string.sleep_timer),
-                                tint = if (model.sleeps) MaterialTheme.colorScheme.primaryContainer else Color.White,
-                            )
-                        }
-                        IconButton(onClick = { queue = true }) {
-                            Icon(painterResource(R.drawable.ic_queue), stringResource(R.string.queue))
-                        }
-                        IconButton(onClick = model::stop) { Icon(Icons.Default.Close, stringResource(R.string.stop)) }
                     }
                 }
                 val cover: @Composable (Modifier) -> Unit = { modifier ->
@@ -236,6 +334,9 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             item.grandparentTitle.orEmpty(),
+                            Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = item.grandparentId != null) {
+                                item.grandparentId?.let(goTo)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.75f),
                             maxLines = 1,
@@ -252,6 +353,9 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                         )
                         Text(
                             item.parentTitle.orEmpty(),
+                            Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = item.parentId != null) {
+                                item.parentId?.let(goTo)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.75f),
                             maxLines = 1,
@@ -263,43 +367,210 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                         Spacer(Modifier.height(4.dp))
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Toggle(R.drawable.ic_repeat, R.string.repeat, model.repeat) {
-                                model.act { Core.bridge.setRepeat(!model.repeat) }
+                            IconButton(onClick = { model.act { Core.bridge.previous() } }, Modifier.size(56.dp)) {
+                                Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.previous), Modifier.size(40.dp))
                             }
-                            Transport(model, playing, video = false)
-                            Toggle(R.drawable.ic_shuffle, R.string.shuffle, model.player?.shuffled == true) {
-                                model.act { Core.bridge.setShuffle(model.player?.shuffled != true) }
+                            // The one button that stands out: dark on the yellow of the timeline.
+                            Box(
+                                Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .clickable { model.act { Core.bridge.playPause() } },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val dark = MaterialTheme.colorScheme.onPrimaryContainer
+                                if (playing.loading) {
+                                    CircularProgressIndicator(Modifier.size(36.dp), color = dark)
+                                } else {
+                                    Icon(
+                                        painterResource(if (playing.paused) R.drawable.ic_play else R.drawable.ic_pause),
+                                        stringResource(if (playing.paused) R.string.play else R.string.pause),
+                                        Modifier.size(48.dp),
+                                        tint = dark,
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { model.act { Core.bridge.next() } },
+                                Modifier.size(56.dp),
+                                enabled = state?.hasNext == true,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_skip_next),
+                                    stringResource(R.string.next),
+                                    Modifier.size(40.dp),
+                                    tint = Color.White.copy(alpha = if (state?.hasNext == true) 1f else 0.3f),
+                                )
+                            }
+                        }
+                    }
+                }
+                // What is used less, in a row at the bottom: the first of it brings the queue up.
+                val bar: @Composable () -> Unit = {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Toggle(R.drawable.ic_queue, R.string.show_queue, on = false) {
+                            scope.launch { list.animateScrollToItem(1) }
+                        }
+                        Toggle(R.drawable.ic_repeat, R.string.repeat, model.repeat) {
+                            model.act { Core.bridge.setRepeat(!model.repeat) }
+                        }
+                        IconButton(onClick = { more = true }) {
+                            Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = Color.White.copy(alpha = 0.6f))
+                        }
+                        Toggle(R.drawable.ic_sleep, R.string.sleep_timer, model.sleeps) { sleeps = true }
+                        Toggle(R.drawable.ic_shuffle, R.string.shuffle, state?.shuffled == true) {
+                            model.act { Core.bridge.setShuffle(state?.shuffled != true) }
+                        }
+                    }
+                }
+                // What played, the last of it first, or what plays next: each with its place in the queue.
+                val lines = if (before) (current - 1 downTo 0).toList() else (current + 1..queue.lastIndex).toList()
+                val ahead = current + 1..queue.lastIndex
+                val lists: LazyListScope.() -> Unit = {
+                    item(key = "tabs") {
+                        Column(Modifier.height(QUEUE_TABS)) {
+                            Row(Modifier.padding(horizontal = 4.dp)) {
+                                QueueTab(R.string.back_to, before) { before = true }
+                                QueueTab(R.string.up_next, !before) { before = false }
+                            }
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.24f))
+                        }
+                    }
+                    items(lines.size) { at ->
+                        val index = lines[at]
+                        QueueLine(model, queue[index], index, plays = false, drag, among = ahead.takeIf { !before })
+                    }
+                    // As high as the screen, so that the tabs come to rest at its top.
+                    item(key = "rest") {
+                        val rest = (page - QUEUE_TABS - QUEUE_LINE * lines.size).coerceAtLeast(32.dp)
+                        Box(Modifier.fillMaxWidth().height(rest), contentAlignment = Alignment.Center) {
+                            if (lines.isEmpty()) {
+                                Text(
+                                    stringResource(if (before) R.string.no_previous else R.string.no_up_next),
+                                    color = Color.White.copy(alpha = 0.4f),
+                                )
                             }
                         }
                     }
                 }
                 if (wide) {
-                    Column {
-                        top()
-                        Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            cover(Modifier.fillMaxHeight())
-                            Spacer(Modifier.width(40.dp))
-                            Box(Modifier.weight(1f)) { controls() }
+                    Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+                        // The cover does not scroll: a drag on it moves the player itself.
+                        Column(
+                            Modifier.weight(0.45f).fillMaxHeight().then(above).padding(below).draggable(
+                                rememberDraggableState { down = (down + it).coerceAtLeast(0f) },
+                                Orientation.Vertical,
+                                onDragStopped = { settle(it) },
+                            ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            top()
+                            Box(Modifier.weight(1f).padding(start = 40.dp, end = 40.dp, bottom = 32.dp), contentAlignment = Alignment.Center) {
+                                cover(Modifier.fillMaxHeight())
+                            }
+                        }
+                        LazyColumn(Modifier.weight(0.55f).then(above).nestedScroll(sheet), state = list, contentPadding = below) {
+                            item(key = "player") {
+                                Column(Modifier.height(page), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(Modifier.weight(1f).widthIn(max = 560.dp).padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
+                                        controls()
+                                    }
+                                    Box(Modifier.widthIn(max = 560.dp)) { bar() }
+                                }
+                            }
+                            lists()
                         }
                     }
                 } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        top()
-                        Spacer(Modifier.weight(1f))
-                        cover(Modifier.padding(horizontal = 32.dp).widthIn(max = 380.dp).fillMaxWidth())
-                        Spacer(Modifier.weight(1f))
-                        Box(Modifier.padding(horizontal = 24.dp)) { controls() }
-                        Spacer(Modifier.height(24.dp))
+                    LazyColumn(
+                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).then(above).nestedScroll(sheet),
+                        state = list,
+                        contentPadding = below,
+                    ) {
+                        item(key = "player") {
+                            Column(Modifier.height(page), horizontalAlignment = Alignment.CenterHorizontally) {
+                                top()
+                                Spacer(Modifier.weight(1f))
+                                cover(Modifier.padding(horizontal = 32.dp).widthIn(max = 380.dp).fillMaxWidth())
+                                Spacer(Modifier.weight(1f))
+                                Box(Modifier.padding(horizontal = 24.dp)) { controls() }
+                                Spacer(Modifier.height(12.dp))
+                                bar()
+                            }
+                        }
+                        lists()
                     }
                 }
             }
         }
     }
-    if (queue) QueueSheet(model) { queue = false }
     if (sleeps) SleepDialog(model) { sleeps = false }
+    if (more) {
+        ModalBottomSheet(onDismissRequest = { more = false }) {
+            val track = item.kind == Kind.TRACK
+            item.grandparentId?.let { id ->
+                ListItem(
+                    headlineContent = { Text(if (track) stringResource(R.string.go_to_artist) else item.grandparentTitle.orEmpty()) },
+                    supportingContent = if (track) ({ Text(item.grandparentTitle.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
+                    leadingContent = { Icon(Icons.Default.Person, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        more = false
+                        goTo(id)
+                    },
+                )
+            }
+            item.parentId?.let { id ->
+                ListItem(
+                    headlineContent = { Text(if (track) stringResource(R.string.go_to_album) else item.parentTitle.orEmpty()) },
+                    supportingContent = if (track) ({ Text(item.parentTitle.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
+                    leadingContent = { Icon(painterResource(R.drawable.ic_library), null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        more = false
+                        goTo(id)
+                    },
+                )
+            }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.stop)) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_stop), null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable {
+                    more = false
+                    model.stop()
+                },
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** How high the two tabs above the queue are. */
+private val QUEUE_TABS = 49.dp
+
+/** One of the two tabs above the queue: underlined when it is the one that shows. */
+@Composable
+private fun QueueTab(name: Int, on: Boolean, onClick: () -> Unit) {
+    Box(Modifier.height(48.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(
+            stringResource(name).uppercase(),
+            Modifier.padding(horizontal = 20.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (on) FontWeight.Bold else null,
+            letterSpacing = 1.5.sp,
+            color = Color.White.copy(alpha = if (on) 1f else 0.45f),
+        )
+        if (on) Box(Modifier.align(Alignment.BottomCenter).matchParentSize().padding(top = 46.dp).background(Color.White))
+    }
 }
 
 /** A button that is on or off, like repeating and shuffling. */

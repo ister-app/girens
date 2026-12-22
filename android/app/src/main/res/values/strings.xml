@@ -357,4 +357,11 @@
     <string name="download_waits_for_wifi">The download waits for Wi-Fi</string>
     <string name="remove_all_downloads">Remove everything</string>
     <string name="remove_all_downloads_about">Nothing is kept on this device any more. The copies are removed.</string>
+    <string name="up_next">Up next</string>
+    <string name="back_to">Back to</string>
+    <string name="no_previous">No previous tracks</string>
+    <string name="no_up_next">No upcoming tracks</string>
+    <string name="show_queue">Show queue</string>
+    <string name="go_to_artist">Go to artist</string>
+    <string name="go_to_album">Go to album</string>
 </resources>

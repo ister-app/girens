@@ -130,7 +130,14 @@ private fun position(location: String?, kind: String): Map<String, String>? {
 
 @Composable
 private fun ReaderNotice(model: AppModel, text: String?) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            // Nothing of a touch reaches the page underneath.
+            .pointerInput(Unit) { detectTapGestures { } }
+            .safeDrawingPadding(),
+    ) {
         IconButton(onClick = { model.reading = null }, Modifier.align(Alignment.TopStart).padding(4.dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
         }

@@ -356,4 +356,11 @@
     <string name="download_waits_for_wifi">De download wacht op wifi</string>
     <string name="remove_all_downloads">Alles verwijderen</string>
     <string name="remove_all_downloads_about">Er wordt niets meer op dit apparaat bewaard. De kopieën worden verwijderd.</string>
+    <string name="up_next">Hierna</string>
+    <string name="back_to">Terug naar</string>
+    <string name="no_previous">Geen vorige nummers</string>
+    <string name="no_up_next">Geen volgende nummers</string>
+    <string name="show_queue">Wachtrij tonen</string>
+    <string name="go_to_artist">Ga naar artiest</string>
+    <string name="go_to_album">Ga naar album</string>
 </resources>
