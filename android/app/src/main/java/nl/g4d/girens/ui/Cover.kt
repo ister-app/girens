@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -107,12 +108,15 @@ private fun decoded(file: String, size: IntSize): ImageBitmap? {
 
 /**
  * The picture of an item (its cover, or with `art` the wide picture behind
- * it). Until it is there its colours are shown, when the server told them.
+ * it, with `still` the one of an episode itself and not of its series).
+ * Until it is there its colours are shown, when the server told them.
  */
 @Composable
-fun Cover(item: Item, modifier: Modifier = Modifier, art: Boolean = false) {
+fun Cover(item: Item, modifier: Modifier = Modifier, art: Boolean = false, still: Boolean = false) {
     if (art && item.art != null) {
         Picture(item.id, item.art, modifier, item.artBlur)
+    } else if (still && item.still != null) {
+        Picture(item.id, item.still, modifier, item.stillBlur)
     } else {
         Picture(item.id, item.cover, modifier, item.coverBlur)
     }
@@ -176,10 +180,14 @@ fun FetchedPicture(
             .onSizeChanged { size = it },
     ) {
         if (blur != null && shown.value < 1f && !plain) {
-            val colours = remember(blur) { blurred(blur) }
-            if (colours != null) {
+            // Worked out beside the thread that draws: a list that scrolls
+            // needs many of them at once.
+            val colours by produceState(blurs.get(blur), blur) {
+                value = blurs.get(blur) ?: withContext(Dispatchers.Default) { blurred(blur) }
+            }
+            colours?.let {
                 Image(
-                    colours,
+                    it,
                     contentDescription = null,
                     Modifier.fillMaxSize(),
                     contentScale = ContentScale.FillBounds,

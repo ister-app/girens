@@ -133,6 +133,7 @@ fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = nu
             Cover(
                 item,
                 Modifier.height(56.dp).aspectRatio(if (item.kind == Kind.EPISODE) 16f / 9f else item.coverRatio()).clip(corner),
+                still = true,
             )
             Spacer(Modifier.width(12.dp))
         }

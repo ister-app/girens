@@ -27,7 +27,7 @@ girens-model = { path = "../girens-model" }
 girens-plex = { path = "../girens-plex" }
 libmpv2 = { version = "7", features = ["render"] }
 log = "0.4"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["macros", "sync"] }
 # The generator for C# (uniffi-bindgen-cs) follows UniFFI one version at a
 # time; this is the newest it knows.
 uniffi = "0.32"

@@ -264,6 +264,25 @@ impl Bridge {
         })
     }
 
+    /// Like [`Self::on_core`], for work that is of no use once nobody waits
+    /// for it: that stops it.
+    async fn on_core_while_wanted<T, Work, Doing>(&self, work: Work) -> Result<Option<T>, BridgeError>
+    where
+        T: Send + 'static,
+        Work: FnOnce() -> Doing + Send + 'static,
+        Doing: Future<Output = Result<Option<T>, BridgeError>> + 'static,
+    {
+        // Dropped together with the call.
+        let (_wanted, mut unwanted) = tokio::sync::oneshot::channel::<()>();
+        self.on_core(move || async move {
+            tokio::select! {
+                answer = work() => answer,
+                _ = &mut unwanted => Ok(None),
+            }
+        })
+        .await
+    }
+
     /// Asks the connected server, off the thread of the core.
     async fn ask<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
     where

@@ -226,7 +226,7 @@ private fun WideCard(item: Item, onClick: () -> Unit) {
                 // The wide picture of a film or series; an episode or a
                 // clip has a wide one of its own, the rest a cover.
                 val art = item.kind == Kind.MOVIE || item.kind == Kind.SHOW || item.kind == Kind.SEASON
-                Cover(item, Modifier.fillMaxWidth().height(ART), art = art)
+                Cover(item, Modifier.fillMaxWidth().height(ART), art = art, still = true)
                 item.progress()?.let {
                     LinearProgressIndicator(
                         progress = { it },

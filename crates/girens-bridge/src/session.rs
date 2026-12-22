@@ -362,7 +362,8 @@ impl Bridge {
     /// item) of the item `item`, downloaded when it was not there yet, in
     /// a size that fits `width` by `height` pixels on screen: a little
     /// larger at most, so that it is sharp without fetching more than is
-    /// shown. `None` when it cannot be had; the reason is logged.
+    /// shown. `None` when it cannot be had; the reason is logged. Giving up
+    /// on the call stops the download.
     pub async fn cover(
         &self,
         item: String,
@@ -370,7 +371,7 @@ impl Bridge {
         width: u32,
         height: u32,
     ) -> Result<Option<String>, BridgeError> {
-        self.on_core(move || async move {
+        self.on_core_while_wanted(move || async move {
             use girens_core::covers;
             let Ok(server) = server() else {
                 // Without a server there is what was fetched before, of the

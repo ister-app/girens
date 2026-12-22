@@ -20,6 +20,7 @@ use crate::host::cache_dir_of;
 use crate::runtime;
 use crate::util::{id_file_name, id_from_file_name};
 
+/// How many pictures are fetched at once from one host.
 const MAX_DOWNLOADS: usize = 6;
 /// The folder, in that of a server, with the pictures of photos.
 const PHOTOS: &str = "photos";
@@ -239,6 +240,27 @@ pub async fn fetch_url(url: String, file: &Path) -> Result<(), String> {
     download(url, file).await
 }
 
+/// The host in `url`, with its port.
+fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', '?', '#']).next().unwrap_or(rest)
+}
+
+/// What limits the downloads from the host of `url`. Each host has its own:
+/// the pictures of an Ister server can be on several nodes, and one that is
+/// out of reach must not keep those of the others waiting.
+fn limit_for(url: &str) -> std::sync::Arc<Semaphore> {
+    type Limits = HashMap<String, std::sync::Arc<Semaphore>>;
+    static LIMITS: OnceLock<std::sync::Mutex<Limits>> = OnceLock::new();
+    LIMITS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .entry(host_of(url).to_owned())
+        .or_insert_with(|| std::sync::Arc::new(Semaphore::new(MAX_DOWNLOADS)))
+        .clone()
+}
+
 /// Puts what is at `url` in `file`, unless it is there.
 async fn download(url: String, file: &Path) -> Result<(), String> {
     let file = file.to_path_buf();
@@ -249,12 +271,8 @@ async fn download(url: String, file: &Path) -> Result<(), String> {
         let turn = turn_for(&file);
         let _turn = turn.lock().await;
         if !tokio::fs::try_exists(&file).await.unwrap_or(false) {
-            static LIMIT: OnceLock<Semaphore> = OnceLock::new();
-            let _permit = LIMIT
-                .get_or_init(|| Semaphore::new(MAX_DOWNLOADS))
-                .acquire()
-                .await
-                .map_err(|err| err.to_string())?;
+            let limit = limit_for(&url);
+            let _permit = limit.acquire().await.map_err(|err| err.to_string())?;
             let bytes = girens_model::net::download(&url)
                 .await
                 .map_err(|err| err.to_string())?;
@@ -297,6 +315,42 @@ pub fn shown(file: &Path, decoded: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_host_that_is_silent_does_not_hold_up_another() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        assert_eq!(host_of("http://10.0.0.1:8085/images/1?token=a"), "10.0.0.1:8085");
+
+        // Takes connections, and never says anything.
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+        let answers = TcpListener::bind("127.0.0.1:0").unwrap();
+        let silent_url = format!("http://{}/", silent.local_addr().unwrap());
+        let url = format!("http://{}/picture", answers.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = answers.accept().unwrap();
+            let _ = stream.read(&mut [0; 2048]);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nfine");
+        });
+        let dir = std::env::temp_dir().join(format!("girens-covers-{}", std::process::id()));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        for number in 0..MAX_DOWNLOADS * 2 {
+            let (url, file) = (format!("{silent_url}{number}"), dir.join(number.to_string()));
+            runtime.spawn(async move { download(url, &file).await });
+        }
+        let file = dir.join("picture");
+        runtime
+            .block_on(async {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                tokio::time::timeout(Duration::from_secs(10), download(url, &file)).await
+            })
+            .expect("does not wait for the other host")
+            .unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"fine");
+        runtime.shutdown_background();
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn a_picture_is_asked_in_the_next_width_that_is_kept() {

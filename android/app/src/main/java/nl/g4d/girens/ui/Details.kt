@@ -522,7 +522,7 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 if (shown == null) {
                     item(key = "episodes") { Loading() }
                 } else {
-                    items(shown, key = { it.id }) { episode ->
+                    items(shown, key = { it.id }, contentType = { "episode" }) { episode ->
                         ItemLine(episode, numbered = false, menu = { LineMenu(model, episode) }) {
                             model.open(Page.Details(episode))
                         }
@@ -534,7 +534,7 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
             if (shown == null) {
                 item(key = "loading") { Loading() }
             } else {
-                items(shown, key = { it.id }) { episode ->
+                items(shown, key = { it.id }, contentType = { "episode" }) { episode ->
                     ItemLine(episode, numbered = false, menu = { LineMenu(model, episode) }) {
                         model.open(Page.Details(episode))
                     }
@@ -569,7 +569,7 @@ private fun Hero(model: AppModel, item: Item) {
     Box(Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
         // An episode and a clip have a wide picture of their own.
         val own = item.kind == Kind.EPISODE || item.kind == Kind.CLIP
-        Cover(item, Modifier.matchParentSize(), art = !own)
+        Cover(item, Modifier.matchParentSize(), art = !own, still = true)
         if (item.playable) {
             val resumes = item.viewOffsetMs > 0u
             Surface(

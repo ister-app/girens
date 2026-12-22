@@ -84,6 +84,10 @@ pub struct Item {
     /// A few colours of `cover` as a BlurHash, to paint until the picture
     /// is there; when the server tells.
     pub cover_blur: Option<String>,
+    /// For an episode: a picture of the episode itself, a wide one as a
+    /// rule. Its `cover` is the poster of its show.
+    pub still: Option<String>,
+    pub still_blur: Option<String>,
     /// The picture for a background.
     pub art: Option<String>,
     pub art_blur: Option<String>,
@@ -113,6 +117,7 @@ pub struct Item {
 
 impl From<&model::Item> for Item {
     fn from(item: &model::Item) -> Self {
+        let episode = item.kind == model::ItemKind::Episode;
         Self {
             id: item.rating_key.to_string(),
             kind: item.kind.into(),
@@ -128,6 +133,8 @@ impl From<&model::Item> for Item {
             originally_available_at: item.originally_available_at.clone(),
             cover: item.cover().map(str::to_owned),
             cover_blur: item.cover_blur_hash().map(str::to_owned),
+            still: item.thumb.clone().filter(|_| episode),
+            still_blur: item.thumb_blur_hash.clone().filter(|_| episode),
             art: item.art.clone(),
             art_blur: item.art_blur_hash.clone(),
             playlist_kind: item.playlist_type.clone(),
