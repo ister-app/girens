@@ -389,7 +389,8 @@ impl PlexWindow {
             return false;
         };
         Sync::current().rescan(&machine, &user);
-        if sync::offline_items(&machine, &user).is_empty() {
+        // Books and comics that are kept to read count as well.
+        if sync::offline_items(&machine, &user).is_empty() && girens_core::shelf::all().is_empty() {
             return false;
         }
         self.show_main();

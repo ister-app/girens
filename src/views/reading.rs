@@ -383,8 +383,9 @@ fn first_page(book: &Book, pages: u32) -> u32 {
 
 /// What the viewer of a comic works with.
 struct Comic {
-    server: IsterServer,
-    general: Server,
+    /// None while there is no server: a kept comic is read without one.
+    server: Option<IsterServer>,
+    general: Option<Server>,
     book: Book,
     file: File,
     pages: u32,
@@ -402,11 +403,14 @@ struct Comic {
 impl Comic {
     /// Where the picture of a page is kept, fetching it when it is not there.
     async fn fetch(&self, index: u32) -> Option<std::path::PathBuf> {
+        // A kept comic has its pages here, as they are.
+        if let Some(page) = girens_core::shelf::page(&self.file.id, index) {
+            return Some(page);
+        }
+        let (server, general) = (self.server.as_ref()?, self.general.as_ref()?);
         let name = format!("page{index}w{PAGE_WIDTH}");
-        let target = covers::photo_target(&self.general, &self.file.id, &name);
-        let url = self
-            .server
-            .comic_page_url(&self.file.node_url, &self.file.id, index, Some(PAGE_WIDTH));
+        let target = covers::photo_target(general, &self.file.id, &name);
+        let url = server.comic_page_url(&self.file.node_url, &self.file.id, index, Some(PAGE_WIDTH));
         let file = target.clone();
         let fetched = runtime::run(async move { covers::fetch_url(url, &file).await }).await;
         match fetched {
@@ -480,31 +484,163 @@ impl Comic {
         let page = self.page.get();
         let fraction = f64::from(page + 1) / f64::from(self.pages.max(1));
         let location = format!("{COMIC};page={page};pct={fraction:.6}");
-        let (server, book) = (self.server.clone(), self.book.item.rating_key);
+        save_position(self.server.clone(), self.book.item.rating_key, location, fraction);
+    }
+}
+
+/// Writes down where the user is in a book: on this device when the book
+/// is kept here, and at the server when there is one. What the server did
+/// not hear is told when the book is opened with it again.
+pub fn save_position(server: Option<IsterServer>, book: ItemId, location: String, fraction: f64) {
+    let id = book.to_string();
+    let kept = girens_core::shelf::note_position(&id, &location, fraction, false);
+    let Some(server) = server else {
+        return;
+    };
+    glib::spawn_future_local(async move {
+        let place = location.clone();
+        let saved = runtime::run(async move {
+            server.set_reading_progress(book, &place, fraction).await
+        })
+        .await;
+        match saved {
+            Ok(()) if kept => {
+                girens_core::shelf::note_position(&id, &location, fraction, true);
+            }
+            Ok(()) => {}
+            Err(err) => log::warn!("Could not write down where the book is read: {err}"),
+        }
+    });
+}
+
+/// A kept book as the readers want it, from what is written down about it.
+fn kept_book(file: &str, note: &girens_core::shelf::Note) -> Book {
+    Book {
+        item: girens_model::model::Item {
+            rating_key: ItemId::new(&note.book),
+            key: note.book.clone(),
+            kind: girens_model::model::ItemKind::Album,
+            title: note.title.clone(),
+            parent_title: note.author.clone(),
+            ..Default::default()
+        },
+        series: None,
+        series_index: None,
+        files: vec![File {
+            id: file.to_owned(),
+            node_url: note.node.clone(),
+            format: if note.pages.is_some() { Format::Cbz } else { Format::Epub },
+            pages: note.pages,
+            read_aloud: note.read_aloud,
+        }],
+        listens: false,
+        location: note.location.clone(),
+        fraction: note.progress,
+        finished: false,
+        right_to_left: note.right_to_left,
+    }
+}
+
+/// The button that keeps what is read on this device, or lets it go.
+fn keep_button(server: Option<IsterServer>, book: &Book, file: &File) -> gtk::ToggleButton {
+    let kept = girens_core::shelf::note(&file.id).is_some();
+    let button = gtk::ToggleButton::builder()
+        .icon_name("folder-download-symbolic")
+        .active(kept)
+        .build();
+    let tell = |button: &gtk::ToggleButton| {
+        button.set_tooltip_text(Some(&if button.is_active() {
+            gettext("Kept on this device; press to remove it")
+        } else {
+            gettext("Keep on this device")
+        }));
+    };
+    tell(&button);
+    // Without the server there is nothing to fetch; removing still works.
+    button.set_sensitive(kept || server.is_some());
+    let (book, file) = (book.clone(), file.clone());
+    // Set while the button is put back by the code itself.
+    let quiet = Rc::new(Cell::new(false));
+    button.connect_toggled(move |button| {
+        tell(button);
+        if quiet.get() {
+            return;
+        }
+        if !button.is_active() {
+            girens_core::shelf::forget(&file.id);
+            crate::notify::message(&gettext("Removed from this device"));
+            button.set_sensitive(server.is_some());
+            return;
+        }
+        let Some(server) = server.clone() else {
+            return;
+        };
+        button.set_sensitive(false);
+        let (book, file) = (book.clone(), file.clone());
+        let quiet = quiet.clone();
+        let button = button.clone();
         glib::spawn_future_local(async move {
-            let saved = runtime::run(async move {
-                server.set_reading_progress(book, &location, fraction).await
-            })
-            .await;
-            if let Err(err) = saved {
-                log::warn!("Could not write down where the comic is read: {err}");
+            let author = book.item.parent_title.clone();
+            let kept = if file.format == Format::Epub {
+                let epub = girens_core::shelf::Epub {
+                    book: book.item.rating_key.to_string(),
+                    file: file.id.clone(),
+                    node: file.node_url.clone(),
+                    title: book.item.title.clone(),
+                    author,
+                    read_aloud: file.read_aloud,
+                    location: book.location.clone(),
+                    progress: book.fraction,
+                };
+                runtime::run(async move { girens_core::shelf::keep_epub(&server, epub).await }).await
+            } else {
+                let comic = girens_core::shelf::ComicToKeep {
+                    book: book.item.rating_key.to_string(),
+                    file: file.id.clone(),
+                    node: file.node_url.clone(),
+                    title: book.item.title.clone(),
+                    author,
+                    right_to_left: book.right_to_left,
+                    location: book.location.clone(),
+                    progress: book.fraction,
+                };
+                girens_core::shelf::keep_comic(&server, comic).await
+            };
+            button.set_sensitive(true);
+            match kept {
+                Ok(()) => crate::notify::message(&crate::messages::kept_on_device()),
+                Err(err) => {
+                    crate::notify::failure(&crate::messages::keep_on_device(), &err);
+                    quiet.set(true);
+                    button.set_active(false);
+                    quiet.set(false);
+                }
             }
         });
-    }
+    });
+    button
 }
 
 /// The viewer of the comic in `file` of `book`; `tools` gets what goes in
 /// the header bar.
-async fn comic(server: IsterServer, general: Server, book: Book, file: File, tools: &gtk::Box) -> gtk::Widget {
-    let pages = match file.pages.filter(|pages| *pages > 0) {
-        Some(pages) => pages,
-        None => {
-            let (server, node, id) = (server.clone(), file.node_url.clone(), file.id.clone());
+async fn comic(
+    server: Option<IsterServer>,
+    general: Option<Server>,
+    book: Book,
+    file: File,
+    tools: &gtk::Box,
+) -> gtk::Widget {
+    let known = girens_core::shelf::pages(&file.id).or(file.pages.filter(|pages| *pages > 0));
+    let pages = match (known, server.clone()) {
+        (Some(pages), _) => pages,
+        (None, Some(server)) => {
+            let (node, id) = (file.node_url.clone(), file.id.clone());
             runtime::run(async move { server.comic_manifest(&node, &id).await })
                 .await
                 .map(|manifest| manifest.pages())
                 .unwrap_or(0)
         }
+        (None, None) => 0,
     };
     if pages == 0 {
         return adw::StatusPage::builder()
@@ -629,8 +765,9 @@ async fn comic(server: IsterServer, general: Server, book: Book, file: File, too
             state.right_to_left.set(right_to_left);
             direct(right_to_left);
             // For this user, for the whole series, on all their devices.
-            if let Some((series, _)) = state.book.series.clone() {
-                let server = state.server.clone();
+            if let (Some((series, _)), Some(server)) =
+                (state.book.series.clone(), state.server.clone())
+            {
                 glib::spawn_future_local(async move {
                     let saved = runtime::run(async move {
                         server.set_series_direction(&series, Some(right_to_left)).await
@@ -713,10 +850,8 @@ async fn comic(server: IsterServer, general: Server, book: Book, file: File, too
 /// header bar.
 pub fn reader_page(book: ItemId, title: &gtk::Label, tools: &gtk::Box) -> gtk::Widget {
     let holder = adw::Bin::builder().child(&spinner()).build();
-    let (Some(server), Some(general)) = (super::ister::server(), Session::current().server())
-    else {
-        return holder.upcast();
-    };
+    // Neither is there without a connection; a kept book is read anyway.
+    let (server, general) = (super::ister::server(), Session::current().server());
     glib::spawn_future_local(glib::clone!(
         #[weak]
         holder,
@@ -726,13 +861,33 @@ pub fn reader_page(book: ItemId, title: &gtk::Label, tools: &gtk::Box) -> gtk::W
         #[weak]
         tools,
         async move {
-            let asked = {
-                let server = server.clone();
-                runtime::run(async move { server.book_to_read(book).await }).await
+            let id = book.to_string();
+            let kept = girens_core::shelf::all()
+                .into_iter()
+                .find(|(_, note)| note.book == id);
+            let asked = match server.clone() {
+                Some(server) => {
+                    // Where the user got to without the server is told to
+                    // it first.
+                    let behind = girens_core::shelf::pending(&id);
+                    let told = id.clone();
+                    runtime::run(async move {
+                        if let Some((location, progress)) = behind {
+                            if server.set_reading_progress(book, &location, progress).await.is_ok() {
+                                girens_core::shelf::note_position(&told, &location, progress, true);
+                            }
+                        }
+                        server.book_to_read(book).await
+                    })
+                    .await
+                }
+                None => Err(girens_model::Error::Server("there is no server".into())),
             };
-            let book = match asked {
-                Ok(book) => book,
-                Err(err) => {
+            let book = match (asked, kept) {
+                (Ok(book), _) => book,
+                // The server is not there: what is kept is read as it is.
+                (Err(_), Some((file, note))) => kept_book(&file, &note),
+                (Err(err), None) => {
                     crate::notify::failure(&crate::messages::load_item(), &err);
                     return;
                 }
@@ -749,6 +904,16 @@ pub fn reader_page(book: ItemId, title: &gtk::Label, tools: &gtk::Box) -> gtk::W
                         .find(|file| matches!(file.format, Format::Cbz | Format::Pdf))
                 })
                 .cloned();
+            // A kept file goes before another of the same book.
+            let file = book
+                .files
+                .iter()
+                .find(|file| girens_core::shelf::note(&file.id).is_some())
+                .cloned()
+                .or(file);
+            if let Some(file) = &file {
+                tools.append(&keep_button(server.clone(), &book, file));
+            }
             let view = match file {
                 Some(file) if file.format == Format::Epub => {
                     super::epub::reader(server, book, file, &tools).await

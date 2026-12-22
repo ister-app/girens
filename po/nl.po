@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: girens\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 01:26+0100\n"
+"POT-Creation-Date: 2026-12-22 01:32+0100\n"
 "PO-Revision-Date: 2024-05-11 15:00+0000\n"
 "Last-Translator: Philip Goto <philip.goto@gmail.com>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/girens/girens/nl/"
@@ -119,11 +119,11 @@ msgid "Copy the link"
 msgstr "Link kopiëren"
 
 #: data/ui/loading_view.blp:74 data/ui/login_view.blp:10
-#: src/window/connection.rs:734 src/window/connection.rs:818
+#: src/window/connection.rs:735 src/window/connection.rs:819
 msgid "Cancel"
 msgstr "Annuleren"
 
-#: data/ui/loading_view.blp:79 src/window/connection.rs:819
+#: data/ui/loading_view.blp:79 src/window/connection.rs:820
 msgid "Sign out"
 msgstr "Afmelden"
 
@@ -227,7 +227,7 @@ msgstr "Synchroniseren"
 msgid "Downloads"
 msgstr "Downloads"
 
-#: data/ui/main_window.blp:108 src/window/connection.rs:430
+#: data/ui/main_window.blp:108 src/window/connection.rs:431
 msgid "Try again"
 msgstr "Opnieuw proberen"
 
@@ -362,7 +362,7 @@ msgstr "Snelheid"
 msgid "Continue watching"
 msgstr "Verder kijken"
 
-#: data/ui/profile_dialog.blp:9 src/window/connection.rs:616
+#: data/ui/profile_dialog.blp:9 src/window/connection.rs:617
 msgid "Who is watching?"
 msgstr "Wie kijkt er?"
 
@@ -814,6 +814,14 @@ msgstr "Niet bekend"
 msgid "Address"
 msgstr "Adres"
 
+#: src/messages.rs:246
+msgid "Kept on this device"
+msgstr "Op dit apparaat bewaard"
+
+#: src/messages.rs:250
+msgid "Could not keep it on this device"
+msgstr "Het kon niet op dit apparaat worden bewaard"
+
 #: src/notify.rs:32
 msgid "Retry"
 msgstr "Opnieuw proberen"
@@ -1147,9 +1155,17 @@ msgstr "_Verwijderen"
 msgid "Go to show view"
 msgstr "Serie­weergave"
 
-#: src/views/downloads_view.rs:84
+#: src/views/downloads_view.rs:38
+msgid "Books and Comics"
+msgstr "Boeken en strips"
+
+#: src/views/downloads_view.rs:100
 msgid "Nothing downloaded yet"
 msgstr "Nog niets gedownload"
+
+#: src/views/downloads_view.rs:126
+msgid "Remove from this device"
+msgstr "Van dit apparaat verwijderen"
 
 #: src/views/loading_view.rs:163
 #, rust-format
@@ -1687,7 +1703,7 @@ msgid "Signing in to plex.tv…"
 msgstr "Aanmelden op plex.tv…"
 
 #: src/window/connection.rs:311 src/window/connection.rs:359
-#: src/window/connection.rs:887
+#: src/window/connection.rs:888
 #, rust-format
 msgid "Connecting to {} failed."
 msgstr "Verbinden met {} mislukt."
@@ -1707,55 +1723,55 @@ msgstr ""
 "Er zĳn {1} verbindings-URL's.\n"
 "Dit kan even duren."
 
-#: src/window/connection.rs:428
+#: src/window/connection.rs:429
 msgid "The server cannot be reached. Showing your downloads until it is back."
 msgstr ""
 "De server is niet bereikbaar. Je downloads worden getoond tot hij terug "
 "is.De server is niet bereikbaar. Je downloads worden getoond tot hij terug "
 "is."
 
-#: src/window/connection.rs:459
+#: src/window/connection.rs:460
 #, rust-format
 msgid "Connecting to {}…"
 msgstr "Verbinden met {}…"
 
-#: src/window/connection.rs:519
+#: src/window/connection.rs:520
 msgid "Could not load the libraries"
 msgstr "De bibliotheken konden niet worden geladen"
 
-#: src/window/connection.rs:715
+#: src/window/connection.rs:716
 msgid "That PIN is not correct. Try again."
 msgstr "Die pincode klopt niet. Probeer het opnieuw."
 
-#: src/window/connection.rs:717
+#: src/window/connection.rs:718
 msgid "Enter the PIN of this profile."
 msgstr "Voer de pincode van dit profiel in."
 
-#: src/window/connection.rs:729
+#: src/window/connection.rs:730
 msgid "PIN"
 msgstr "Pincode"
 
-#: src/window/connection.rs:735
+#: src/window/connection.rs:736
 msgid "Continue"
 msgstr "Doorgaan"
 
-#: src/window/connection.rs:766
+#: src/window/connection.rs:767
 msgid "Could not switch to this profile"
 msgstr "Kon niet naar dit profiel wisselen"
 
-#: src/window/connection.rs:813
+#: src/window/connection.rs:814
 #, rust-format
 msgid "Sign out {}?"
 msgstr "{} afmelden?"
 
-#: src/window/connection.rs:815
+#: src/window/connection.rs:816
 msgid ""
 "The downloads and preferences of this account are removed from this device."
 msgstr ""
 "De downloads en voorkeuren van dit account worden van dit apparaat "
 "verwijderd."
 
-#: src/window/connection.rs:924
+#: src/window/connection.rs:925
 msgid ""
 "The username or password is not right. An account with two-factor "
 "authentication also needs its verification code."
@@ -1763,25 +1779,25 @@ msgstr ""
 "De gebruikersnaam of het wachtwoord klopt niet. Een account met "
 "tweestapsverificatie heeft ook zijn verificatiecode nodig."
 
-#: src/window/connection.rs:927
+#: src/window/connection.rs:928
 msgid "The username, password or verification code is not right."
 msgstr "De gebruikersnaam, het wachtwoord of de verificatiecode klopt niet."
 
-#: src/window/connection.rs:930
+#: src/window/connection.rs:931
 #, rust-format
 msgid "Could not reach plex.tv: {}"
 msgstr "Kan plex.tv niet bereiken: {}"
 
-#: src/window/connection.rs:933
+#: src/window/connection.rs:934
 msgid "The server does not accept this token."
 msgstr "De server accepteert dit token niet."
 
-#: src/window/connection.rs:936 src/window/connection.rs:939
+#: src/window/connection.rs:937 src/window/connection.rs:940
 #, rust-format
 msgid "Could not connect to {}."
 msgstr "Kan geen verbinding maken met {}."
 
-#: src/window/connection.rs:944
+#: src/window/connection.rs:945
 #, rust-format
 msgid "No Ister server was found at {}."
 msgstr "Er is geen Ister-server gevonden op {}."
@@ -1844,44 +1860,44 @@ msgstr "Alles tonen"
 msgid "Recently added"
 msgstr "Onlangs toegevoegd"
 
-#: src/views/epub.rs:193
+#: src/views/epub.rs:204
 #, rust-format
 msgid "Chapter {0} of {1} · {2}%"
 msgstr "Hoofdstuk {0} van {1} · {2}%"
 
-#: src/views/epub.rs:349 src/views/reading.rs:512
+#: src/views/epub.rs:356 src/views/reading.rs:648
 msgid "Nothing to Read"
 msgstr "Niets om te lezen"
 
-#: src/views/epub.rs:394
+#: src/views/epub.rs:401
 msgid "Contents"
 msgstr "Inhoud"
 
-#: src/views/epub.rs:409
+#: src/views/epub.rs:428
 msgid "Could not open the book"
 msgstr "Het boek kon niet worden geopend"
 
-#: src/views/epub.rs:410
+#: src/views/epub.rs:429
 msgid "The book could not be opened."
 msgstr "Het boek kon niet worden geopend."
 
-#: src/views/epub.rs:414
+#: src/views/epub.rs:433
 msgid "The server found no text in this book."
 msgstr "De server heeft geen tekst in dit boek gevonden."
 
-#: src/views/epub.rs:469
+#: src/views/epub.rs:488
 msgid "Previous chapter"
 msgstr "Vorig hoofdstuk"
 
-#: src/views/epub.rs:474
+#: src/views/epub.rs:493
 msgid "Next chapter"
 msgstr "Volgend hoofdstuk"
 
-#: src/views/epub.rs:520
+#: src/views/epub.rs:539
 msgid "Smaller text"
 msgstr "Kleinere tekst"
 
-#: src/views/epub.rs:524
+#: src/views/epub.rs:543
 msgid "Larger text"
 msgstr "Grotere tekst"
 
@@ -2286,28 +2302,40 @@ msgstr "Deel {}"
 msgid "Read"
 msgstr "Lezen"
 
-#: src/views/reading.rs:426
+#: src/views/reading.rs:430
 #, rust-format
 msgid "{0} of {1}"
 msgstr "{0} van {1}"
 
-#: src/views/reading.rs:436
+#: src/views/reading.rs:440
 msgid "Could not load the page"
 msgstr "De pagina kon niet worden geladen"
 
-#: src/views/reading.rs:513
+#: src/views/reading.rs:553
+msgid "Kept on this device; press to remove it"
+msgstr "Op dit apparaat bewaard; druk om het te verwijderen"
+
+#: src/views/reading.rs:555
+msgid "Keep on this device"
+msgstr "Op dit apparaat bewaren"
+
+#: src/views/reading.rs:571
+msgid "Removed from this device"
+msgstr "Van dit apparaat verwijderd"
+
+#: src/views/reading.rs:649
 msgid "The server found no pages in this comic."
 msgstr "De server heeft geen pagina’s in deze strip gevonden."
 
-#: src/views/reading.rs:548
+#: src/views/reading.rs:684
 msgid "Previous page"
 msgstr "Vorige pagina"
 
-#: src/views/reading.rs:553
+#: src/views/reading.rs:689
 msgid "Next page"
 msgstr "Volgende pagina"
 
-#: src/views/reading.rs:621
+#: src/views/reading.rs:757
 msgid "Read from right to left"
 msgstr "Van rechts naar links lezen"
 

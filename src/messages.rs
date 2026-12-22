@@ -241,3 +241,11 @@ pub fn not_known() -> String {
 pub fn address() -> String {
     gettext("Address")
 }
+
+pub fn kept_on_device() -> String {
+    gettext("Kept on this device")
+}
+
+pub fn keep_on_device() -> String {
+    gettext("Could not keep it on this device")
+}

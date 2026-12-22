@@ -16,6 +16,9 @@ mod imp {
     #[derive(Default)]
     pub struct DownloadsView {
         pub list: List,
+        /// The books and comics that are kept to read, above the rest.
+        pub books: adw::PreferencesGroup,
+        pub book_rows: std::cell::RefCell<Vec<adw::ActionRow>>,
     }
 
     #[glib::object_subclass]
@@ -32,9 +35,21 @@ mod imp {
             self.list.set_grid_mode();
             self.list.set_margin_top(8);
 
+            self.books.set_title(&gettext("Books and Comics"));
+            self.books.set_visible(false);
+            let books = adw::Clamp::builder()
+                .maximum_size(700)
+                .margin_top(12)
+                .margin_start(12)
+                .margin_end(12)
+                .child(&self.books)
+                .build();
             let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
             content.set_vexpand(true);
+            content.append(&books);
             content.append(&self.list);
+            // Keeping a book happens on its own page: look again on return.
+            self.obj().connect_map(|view| view.refresh_books());
             self.obj().set_child(Some(&content));
 
             // A copy that arrives or goes while the page is open shows at
@@ -79,9 +94,51 @@ impl DownloadsView {
             (Some(machine), Some(user)) => sync::offline_items(&machine, &user),
             _ => Vec::new(),
         };
-        let empty = items.is_empty();
+        self.refresh_books();
+        let empty = items.is_empty() && self.imp().book_rows.borrow().is_empty();
         list.set_items(items);
         list.set_empty_message(empty.then(|| gettext("Nothing downloaded yet")).as_deref());
+    }
+
+    /// Lists the books and comics that are kept on this device.
+    fn refresh_books(&self) {
+        let imp = self.imp();
+        for row in imp.book_rows.take() {
+            imp.books.remove(&row);
+        }
+        let kept = girens_core::shelf::all();
+        imp.books.set_visible(!kept.is_empty());
+        for (file, note) in kept {
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(&note.title))
+                .subtitle(glib::markup_escape_text(note.author.as_deref().unwrap_or_default()))
+                .activatable(true)
+                .action_name("win.read-by-id")
+                .action_target(&note.book.to_variant())
+                .build();
+            row.add_prefix(&gtk::Image::from_icon_name(if note.pages.is_some() {
+                "girens-comic-symbolic"
+            } else {
+                "girens-book-symbolic"
+            }));
+            let remove = gtk::Button::builder()
+                .icon_name("user-trash-symbolic")
+                .tooltip_text(gettext("Remove from this device"))
+                .valign(gtk::Align::Center)
+                .css_classes(["flat"])
+                .build();
+            let view = self.downgrade();
+            remove.connect_clicked(move |_| {
+                girens_core::shelf::forget(&file);
+                if let Some(view) = view.upgrade() {
+                    view.refresh();
+                }
+            });
+            row.add_suffix(&remove);
+            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            imp.books.add(&row);
+            imp.book_rows.borrow_mut().push(row);
+        }
     }
 
     pub fn set_cover_width(&self, width: i32) {

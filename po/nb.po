@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: girens\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 01:26+0100\n"
+"POT-Creation-Date: 2026-12-22 01:32+0100\n"
 "PO-Revision-Date: 2026-01-21 23:01+0000\n"
 "Last-Translator: marius <marius+weblate@vaagan.eu>\n"
 "Language-Team: Norwegian Bokmål <https://hosted.weblate.org/projects/girens/"
@@ -114,11 +114,11 @@ msgid "Copy the link"
 msgstr ""
 
 #: data/ui/loading_view.blp:74 data/ui/login_view.blp:10
-#: src/window/connection.rs:734 src/window/connection.rs:818
+#: src/window/connection.rs:735 src/window/connection.rs:819
 msgid "Cancel"
 msgstr ""
 
-#: data/ui/loading_view.blp:79 src/window/connection.rs:819
+#: data/ui/loading_view.blp:79 src/window/connection.rs:820
 msgid "Sign out"
 msgstr ""
 
@@ -223,7 +223,7 @@ msgstr "Synkroniser"
 msgid "Downloads"
 msgstr ""
 
-#: data/ui/main_window.blp:108 src/window/connection.rs:430
+#: data/ui/main_window.blp:108 src/window/connection.rs:431
 msgid "Try again"
 msgstr ""
 
@@ -355,7 +355,7 @@ msgstr ""
 msgid "Continue watching"
 msgstr ""
 
-#: data/ui/profile_dialog.blp:9 src/window/connection.rs:616
+#: data/ui/profile_dialog.blp:9 src/window/connection.rs:617
 msgid "Who is watching?"
 msgstr ""
 
@@ -836,6 +836,15 @@ msgstr ""
 msgid "Address"
 msgstr ""
 
+#: src/messages.rs:246
+msgid "Kept on this device"
+msgstr ""
+
+#: src/messages.rs:250
+#, fuzzy
+msgid "Could not keep it on this device"
+msgstr "Kobler til {}."
+
 #: src/notify.rs:32
 msgid "Retry"
 msgstr ""
@@ -1175,8 +1184,16 @@ msgstr ""
 msgid "Go to show view"
 msgstr "Gå til programsvisning"
 
-#: src/views/downloads_view.rs:84
+#: src/views/downloads_view.rs:38
+msgid "Books and Comics"
+msgstr ""
+
+#: src/views/downloads_view.rs:100
 msgid "Nothing downloaded yet"
+msgstr ""
+
+#: src/views/downloads_view.rs:126
+msgid "Remove from this device"
 msgstr ""
 
 #: src/views/loading_view.rs:163
@@ -1722,7 +1739,7 @@ msgid "Signing in to plex.tv…"
 msgstr ""
 
 #: src/window/connection.rs:311 src/window/connection.rs:359
-#: src/window/connection.rs:887
+#: src/window/connection.rs:888
 #, rust-format
 msgid "Connecting to {} failed."
 msgstr "Kobling til {} mislyktes."
@@ -1739,74 +1756,74 @@ msgid ""
 "This may take a while."
 msgstr ""
 
-#: src/window/connection.rs:428
+#: src/window/connection.rs:429
 msgid "The server cannot be reached. Showing your downloads until it is back."
 msgstr ""
 
-#: src/window/connection.rs:459
+#: src/window/connection.rs:460
 #, fuzzy, rust-format
 msgid "Connecting to {}…"
 msgstr "Kobler til {}."
 
-#: src/window/connection.rs:519
+#: src/window/connection.rs:520
 msgid "Could not load the libraries"
 msgstr ""
 
-#: src/window/connection.rs:715
+#: src/window/connection.rs:716
 msgid "That PIN is not correct. Try again."
 msgstr ""
 
-#: src/window/connection.rs:717
+#: src/window/connection.rs:718
 msgid "Enter the PIN of this profile."
 msgstr ""
 
-#: src/window/connection.rs:729
+#: src/window/connection.rs:730
 msgid "PIN"
 msgstr ""
 
-#: src/window/connection.rs:735
+#: src/window/connection.rs:736
 msgid "Continue"
 msgstr ""
 
-#: src/window/connection.rs:766
+#: src/window/connection.rs:767
 msgid "Could not switch to this profile"
 msgstr ""
 
-#: src/window/connection.rs:813
+#: src/window/connection.rs:814
 #, rust-format
 msgid "Sign out {}?"
 msgstr ""
 
-#: src/window/connection.rs:815
+#: src/window/connection.rs:816
 msgid ""
 "The downloads and preferences of this account are removed from this device."
 msgstr ""
 
-#: src/window/connection.rs:924
+#: src/window/connection.rs:925
 msgid ""
 "The username or password is not right. An account with two-factor "
 "authentication also needs its verification code."
 msgstr ""
 
-#: src/window/connection.rs:927
+#: src/window/connection.rs:928
 msgid "The username, password or verification code is not right."
 msgstr ""
 
-#: src/window/connection.rs:930
+#: src/window/connection.rs:931
 #, rust-format
 msgid "Could not reach plex.tv: {}"
 msgstr ""
 
-#: src/window/connection.rs:933
+#: src/window/connection.rs:934
 msgid "The server does not accept this token."
 msgstr ""
 
-#: src/window/connection.rs:936 src/window/connection.rs:939
+#: src/window/connection.rs:937 src/window/connection.rs:940
 #, fuzzy, rust-format
 msgid "Could not connect to {}."
 msgstr "Kobler til {}."
 
-#: src/window/connection.rs:944
+#: src/window/connection.rs:945
 #, fuzzy, rust-format
 msgid "No Ister server was found at {}."
 msgstr "Gå til tilhørende Plex-tjener for angitt nettadresse"
@@ -1872,48 +1889,48 @@ msgstr ""
 msgid "Recently added"
 msgstr "Nylig tillagte programmer"
 
-#: src/views/epub.rs:193
+#: src/views/epub.rs:204
 #, rust-format
 msgid "Chapter {0} of {1} · {2}%"
 msgstr ""
 
-#: src/views/epub.rs:349 src/views/reading.rs:512
+#: src/views/epub.rs:356 src/views/reading.rs:648
 #, fuzzy
 msgid "Nothing to Read"
 msgstr "Tilkobling til "
 
-#: src/views/epub.rs:394
+#: src/views/epub.rs:401
 msgid "Contents"
 msgstr ""
 
-#: src/views/epub.rs:409
+#: src/views/epub.rs:428
 #, fuzzy
 msgid "Could not open the book"
 msgstr "Kobler til {}."
 
-#: src/views/epub.rs:410
+#: src/views/epub.rs:429
 msgid "The book could not be opened."
 msgstr ""
 
-#: src/views/epub.rs:414
+#: src/views/epub.rs:433
 #, fuzzy
 msgid "The server found no text in this book."
 msgstr "Fant ingen tjenere for denne kontoen."
 
-#: src/views/epub.rs:469
+#: src/views/epub.rs:488
 #, fuzzy
 msgid "Previous chapter"
 msgstr "Forrige"
 
-#: src/views/epub.rs:474
+#: src/views/epub.rs:493
 msgid "Next chapter"
 msgstr ""
 
-#: src/views/epub.rs:520
+#: src/views/epub.rs:539
 msgid "Smaller text"
 msgstr ""
 
-#: src/views/epub.rs:524
+#: src/views/epub.rs:543
 msgid "Larger text"
 msgstr ""
 
@@ -2331,32 +2348,44 @@ msgstr ""
 msgid "Read"
 msgstr ""
 
-#: src/views/reading.rs:426
+#: src/views/reading.rs:430
 #, rust-format
 msgid "{0} of {1}"
 msgstr ""
 
-#: src/views/reading.rs:436
+#: src/views/reading.rs:440
 #, fuzzy
 msgid "Could not load the page"
 msgstr "Kobler til {}."
 
-#: src/views/reading.rs:513
+#: src/views/reading.rs:553
+msgid "Kept on this device; press to remove it"
+msgstr ""
+
+#: src/views/reading.rs:555
+msgid "Keep on this device"
+msgstr ""
+
+#: src/views/reading.rs:571
+msgid "Removed from this device"
+msgstr ""
+
+#: src/views/reading.rs:649
 #, fuzzy
 msgid "The server found no pages in this comic."
 msgstr "Fant ingen tjenere for denne kontoen."
 
-#: src/views/reading.rs:548
+#: src/views/reading.rs:684
 #, fuzzy
 msgid "Previous page"
 msgstr "Forrige"
 
-#: src/views/reading.rs:553
+#: src/views/reading.rs:689
 #, fuzzy
 msgid "Next page"
 msgstr "Neste"
 
-#: src/views/reading.rs:621
+#: src/views/reading.rs:757
 msgid "Read from right to left"
 msgstr ""
 

@@ -21,6 +21,7 @@ pub mod runtime;
 pub mod search_data;
 pub mod secrets;
 pub mod session;
+pub mod shelf;
 pub mod store;
 pub mod sync;
 pub mod task;

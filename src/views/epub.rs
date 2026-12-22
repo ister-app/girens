@@ -31,7 +31,7 @@ thread_local! {
     static CONTEXT: OnceCell<webkit::WebContext> = const { OnceCell::new() };
     /// The books that are open, by the id of their file: who hands out
     /// what is in them.
-    static OPEN: RefCell<HashMap<String, (IsterServer, String)>> = RefCell::new(HashMap::new());
+    static OPEN: RefCell<HashMap<String, (Option<IsterServer>, String)>> = RefCell::new(HashMap::new());
     /// The size of the text the user chose last.
     static ZOOM: Cell<usize> = const { Cell::new(3) };
 }
@@ -85,6 +85,17 @@ fn serve(request: &webkit::URISchemeRequest) {
     });
     let Some((server, node, file, path)) = known else {
         request.finish_error(&mut glib::Error::new(gio::IOErrorEnum::NotFound, "not of an open book"));
+        return;
+    };
+    // A book that is kept on this device is read from there.
+    if let Some(bytes) = girens_core::shelf::read(&file, &path) {
+        let length = bytes.len() as i64;
+        let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(bytes));
+        request.finish(&stream, length, Some(kind_of(&path)));
+        return;
+    }
+    let Some(server) = server else {
+        request.finish_error(&mut glib::Error::new(gio::IOErrorEnum::NotFound, "not kept on this device"));
         return;
     };
     let request = request.clone();
@@ -154,7 +165,7 @@ enum Place {
 }
 
 struct Reader {
-    server: IsterServer,
+    server: Option<IsterServer>,
     book: Book,
     file: File,
     chapters: Vec<Chapter>,
@@ -300,16 +311,12 @@ impl Reader {
             fraction,
             self.within.get().clamp(0.0, 1.0),
         );
-        let (server, book) = (self.server.clone(), self.book.item.rating_key);
-        glib::spawn_future_local(async move {
-            let saved = runtime::run(async move {
-                server.set_reading_progress(book, &location, fraction).await
-            })
-            .await;
-            if let Err(err) = saved {
-                log::warn!("Could not write down where the book is read: {err}");
-            }
-        });
+        super::reading::save_position(
+            self.server.clone(),
+            self.book.item.rating_key,
+            location,
+            fraction,
+        );
     }
 
     /// Where the book opens: where the user was.
@@ -398,10 +405,22 @@ fn contents(entries: &[Entry], reader: &Rc<Reader>) -> gtk::MenuButton {
 
 /// The reader of the e-book in `file` of `book`; `tools` gets what goes
 /// in the header bar.
-pub async fn reader(server: IsterServer, book: Book, file: File, tools: &gtk::Box) -> gtk::Widget {
-    let opened = {
-        let (server, node, id) = (server.clone(), file.node_url.clone(), file.id.clone());
-        runtime::run(async move { server.epub_package(&node, &id).await }).await
+pub async fn reader(
+    server: Option<IsterServer>,
+    book: Book,
+    file: File,
+    tools: &gtk::Box,
+) -> gtk::Widget {
+    // A book that is kept on this device needs no server.
+    let opened = match (girens_core::shelf::open(&file.id), server.clone()) {
+        (Some(kept), _) => Ok(kept),
+        (None, Some(server)) => {
+            let (node, id) = (file.node_url.clone(), file.id.clone());
+            runtime::run(async move { server.epub_package(&node, &id).await }).await
+        }
+        (None, None) => Err(girens_model::Error::Server(
+            "the book is not kept on this device".into(),
+        )),
     };
     let (package, entries) = match opened {
         Ok(opened) => opened,
