@@ -549,7 +549,18 @@ impl PlexWindow {
             Vec::new()
         });
         if !servers.is_empty() {
-            let names: Vec<&str> = servers.iter().map(|s| s.name.as_str()).collect();
+            // A server of someone else says so.
+            let names: Vec<String> = servers
+                .iter()
+                .map(|s| {
+                    if s.owned {
+                        s.name.clone()
+                    } else {
+                        crate::messages::shared_server(&s.name)
+                    }
+                })
+                .collect();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
             let active = servers
                 .iter()
                 .position(|s| s.client_identifier == server.machine_identifier());

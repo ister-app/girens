@@ -327,3 +327,8 @@ pub fn server_fetches() -> String {
 pub fn could_not_fetch() -> String {
     gettext("Could not have the server fetch the episode")
 }
+
+/// The name of a server that is someone else's, in a list of servers.
+pub fn shared_server(name: &str) -> String {
+    gettext_f("{} (shared)", &[name])
+}
