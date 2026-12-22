@@ -16,6 +16,10 @@ pub use girens_core::covers::{cached_cover, tidy};
 /// Decoded images kept in memory, in bytes of pixel data.
 const MEMORY_CACHE_BYTES: usize = 32 * 1024 * 1024;
 
+/// The size of the cover of what plays: more than the window needs, as the
+/// desktop shows the same file in its media controls and on the lock screen.
+pub const PLAYING: (i32, i32) = (320, 320);
+
 #[derive(Default)]
 struct MemoryCache {
     textures: HashMap<PathBuf, gdk::Texture>,
@@ -41,8 +45,8 @@ fn remember(path: &Path, texture: &gdk::Texture) {
             cache.order.push_back(path.to_path_buf());
             cache.bytes += size_of(texture);
         }
-        // The oldest images go first; widgets that still show one keep it
-        // alive themselves.
+        // What was not shown for the longest time goes first; widgets that
+        // still show an image keep it alive themselves.
         while cache.bytes > MEMORY_CACHE_BYTES && cache.order.len() > 1 {
             let Some(oldest) = cache.order.pop_front() else {
                 break;
@@ -52,6 +56,20 @@ fn remember(path: &Path, texture: &gdk::Texture) {
             }
         }
     });
+}
+
+/// The image that was decoded before from `path`, which makes it the last
+/// to be forgotten.
+fn recall(path: &Path) -> Option<gdk::Texture> {
+    MEMORY.with_borrow_mut(|cache| {
+        let texture = cache.textures.get(path).cloned()?;
+        if let Some(at) = cache.order.iter().position(|known| known == path) {
+            if let Some(known) = cache.order.remove(at) {
+                cache.order.push_back(known);
+            }
+        }
+        Some(texture)
+    })
 }
 
 /// 2 on a HiDPI screen, where images at scale 1 would look blurry.
@@ -104,18 +122,20 @@ pub async fn web(url: &str) -> Option<gdk::Texture> {
         .flatten()
 }
 
-/// The image `thumb` (an item's `thumb`, `composite`, …), cached under `key`.
+/// The image `thumb` (an item's `thumb`, `composite`, …), cached under `key`,
+/// in a size that fits where it is shown: `size`, in pixels of the interface.
 /// Returns `None` when it cannot be loaded; the reason is logged.
-pub async fn cover(server: &Server, key: ItemId, thumb: &str) -> Option<gdk::Texture> {
-    let scale = scale();
-    let path = covers::target(server, key, thumb, scale);
-    if let Some(texture) = MEMORY.with_borrow(|cache| cache.textures.get(&path).cloned()) {
+pub async fn cover(server: &Server, key: ItemId, thumb: &str, size: (i32, i32)) -> Option<gdk::Texture> {
+    let pixels = |length: i32| length.max(1) as u32 * scale();
+    let size = covers::fitting(pixels(size.0), pixels(size.1));
+    let path = covers::target_sized(server, key, thumb, size);
+    if let Some(texture) = recall(&path) {
         return Some(texture);
     }
 
     // Checking the disk, downloading and decoding all happen off the main
     // thread.
-    if let Err(err) = covers::fetch(server, thumb, scale, &path).await {
+    if let Err(err) = covers::fetch_sized(server, thumb, size, &path).await {
         log::warn!("Could not download the image for {key}: {err}");
         return None;
     }

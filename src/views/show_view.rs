@@ -249,7 +249,7 @@ impl ShowView {
                 view.fill(&show, children);
                 view.load_extras(&show);
                 if let Some(thumb) = show.thumb.as_deref() {
-                    if let Some(texture) = images::cover(&server, show.rating_key, thumb).await {
+                    if let Some(texture) = images::cover(&server, show.rating_key, thumb, super::Shape::Poster.size(super::COVER_WIDTH)).await {
                         view.imp()._cover_image.set_paintable(Some(&texture));
                     }
                 }

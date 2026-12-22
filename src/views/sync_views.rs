@@ -29,7 +29,7 @@ fn load_cover(image: &gtk::Image, item: &Item) {
         #[weak]
         image,
         async move {
-            if let Some(texture) = images::cover(&server, key, &thumb).await {
+            if let Some(texture) = images::cover(&server, key, &thumb, (64, 64)).await {
                 image.set_paintable(Some(&texture));
             }
         }

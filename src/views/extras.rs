@@ -104,7 +104,7 @@ fn person(member: &CastMember) -> gtk::Widget {
             #[weak]
             avatar,
             async move {
-                if let Some(texture) = images::cover(&server, key, &thumb).await {
+                if let Some(texture) = images::cover(&server, key, &thumb, (72, 72)).await {
                     avatar.set_custom_image(Some(texture.upcast_ref::<gdk::Paintable>()));
                 }
             }

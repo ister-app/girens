@@ -19,6 +19,9 @@ use crate::{images, runtime, util};
 
 /// The size of a cover in a list.
 const COVER_SIZE: i32 = 40;
+/// The size pictures are asked in: that of the remote control, which the
+/// list uses too.
+const ARTWORK: (i32, i32) = (320, 200);
 /// Pause in dragging a slider after which the other player is told.
 const SLIDER_DELAY: Duration = Duration::from_millis(300);
 
@@ -90,14 +93,14 @@ fn load_artwork(link: &Link, session: &Session, show: impl Fn(&gtk::gdk::Texture
     // An Ister session names a picture; a Plex one has the path of it.
     let url = match &server {
         crate::backend::Server::Ister(server) => server.session_artwork(session),
-        crate::backend::Server::Plex(server) => Some(server.image_url(&id, 600, 600).to_string()),
+        crate::backend::Server::Plex(_) => Some(id.clone()),
     };
     let Some(url) = url else {
         return;
     };
     glib::spawn_future_local(async move {
         let key = ItemId::new(&format!("session-{id}"));
-        if let Some(texture) = images::cover(&server, key, &url).await {
+        if let Some(texture) = images::cover(&server, key, &url, ARTWORK).await {
             show(&texture);
         }
     });

@@ -88,7 +88,7 @@ pub fn tile(
             #[weak]
             picture,
             async move {
-                if let Some(texture) = images::cover(&server, key, &thumb).await {
+                if let Some(texture) = images::cover(&server, key, &thumb, (width, height)).await {
                     picture.set_paintable(Some(&texture));
                 }
             }
@@ -337,7 +337,7 @@ pub fn series_page(id: &str, title: &gtk::Label) -> gtk::Widget {
             stack.set_visible_child(&scrolled);
             if let (Some(thumb), Some(general)) = (series.cover.clone(), general) {
                 if let Some(texture) =
-                    images::cover(&general, ItemId::new(&series.id), &thumb).await
+                    images::cover(&general, ItemId::new(&series.id), &thumb, Shape::Poster.size(COVER_WIDTH)).await
                 {
                     cover.set_paintable(Some(&texture));
                 }

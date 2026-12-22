@@ -496,6 +496,9 @@ impl CoverBox {
         let Some((key, thumb)) = presentation.image else {
             return;
         };
+        // The usual width, also when the tile is narrower: the same picture
+        // then serves a window of any size.
+        let size = presentation.shape.size(super::COVER_WIDTH);
         let session = Session::current();
         let server = session.server();
         let machine = session.machine_identifier();
@@ -506,7 +509,7 @@ impl CoverBox {
                 // Without a connection only covers that were seen before
                 // are available.
                 let texture = match (&server, &machine) {
-                    (Some(server), _) => images::cover(server, key, &thumb).await,
+                    (Some(server), _) => images::cover(server, key, &thumb, size).await,
                     (None, Some(machine)) => images::cached(machine, key).await,
                     (None, None) => None,
                 };

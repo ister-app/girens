@@ -577,7 +577,7 @@ impl Inner {
         let task = glib::spawn_future_local(async move {
             // Without a connection only covers seen before are available.
             let texture = match (&server, &machine) {
-                (Some(server), _) => images::cover(server, key, &thumb).await,
+                (Some(server), _) => images::cover(server, key, &thumb, images::PLAYING).await,
                 (None, Some(machine)) => images::cached(machine, key).await,
                 (None, None) => None,
             };

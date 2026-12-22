@@ -114,7 +114,7 @@ impl ShowViewItem {
                 #[weak(rename_to = row)]
                 self,
                 async move {
-                    if let Some(texture) = images::cover(&server, key, &thumb).await {
+                    if let Some(texture) = images::cover(&server, key, &thumb, (160, 90)).await {
                         row.imp()._cover_image.set_paintable(Some(&texture));
                     }
                 }

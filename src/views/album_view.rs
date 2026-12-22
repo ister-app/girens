@@ -547,7 +547,7 @@ impl AlbumHeader {
                 #[weak]
                 header,
                 async move {
-                    if let Some(texture) = images::cover(&server, key, &thumb).await {
+                    if let Some(texture) = images::cover(&server, key, &thumb, super::Shape::Square.size(super::COVER_WIDTH)).await {
                         let imp = header.imp();
                         imp._cover_picture.set_paintable(Some(&texture));
                         imp._cover_placeholder.set_visible(false);

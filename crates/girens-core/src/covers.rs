@@ -1,5 +1,5 @@
 //! Cover images on disk: downloaded once into the cache directory of the
-//! server (`<cache>/<server id>/thumb_<key>~<picture>`).
+//! server (`<cache>/<server id>/thumb_<key>~<picture>@<width>x<height>`).
 //!
 //! `<picture>` stands for the address the server gave the picture: when an
 //! item gets another poster, that is another file. Covers nobody looked at
@@ -20,9 +20,6 @@ use crate::host::cache_dir_of;
 use crate::runtime;
 use crate::util::{id_file_name, id_from_file_name};
 
-/// Size requested from the server at scale 1.
-const WIDTH: u32 = 200;
-const HEIGHT: u32 = 300;
 const MAX_DOWNLOADS: usize = 6;
 /// The folder, in that of a server, with the pictures of photos.
 const PHOTOS: &str = "photos";
@@ -67,18 +64,13 @@ fn picture_id(thumb: &str) -> String {
     format!("{hash:016x}")
 }
 
-/// File name of the cached cover `thumb` of an item; sharper versions get
-/// a suffix.
-fn file_name(key: ItemId, thumb: &str, scale: u32) -> String {
-    let name = format!("{}~{}", name_start(key), picture_id(thumb));
-    match scale {
-        1 => name,
-        scale => format!("{name}@{scale}"),
-    }
+/// File name of the cached cover `thumb` of an item in a size.
+fn file_name(key: ItemId, thumb: &str, size: (u32, u32)) -> String {
+    format!("{}~{}@{}x{}", name_start(key), picture_id(thumb), size.0, size.1)
 }
 
 /// The key of the item a file in the cache is a cover of. Earlier versions
-/// named covers `thumb_<key>` and `thumb_<key>@2`.
+/// named covers `thumb_<key>`, `thumb_<key>@2` and `thumb_<key>~<picture>`.
 fn cover_key(file_name: &str) -> Option<ItemId> {
     let rest = file_name.strip_prefix("thumb_")?;
     let key = rest.split(['~', '@']).next()?;
@@ -171,16 +163,6 @@ fn turn_for(path: &Path) -> std::sync::Arc<tokio::sync::Mutex<()>> {
     turns.entry(path.to_path_buf()).or_default().clone()
 }
 
-/// Where the image `thumb` (an item's `thumb`, `composite`, …) of the item
-/// `key` is kept, or will be, at `scale` times the usual size. Remembers it
-/// as the cover that was shown last for the item.
-pub fn target(server: &Server, key: ItemId, thumb: &str, scale: u32) -> PathBuf {
-    let dir = server.cache_dir();
-    let path = dir.join(file_name(key, thumb, scale));
-    SHOWN.with_borrow_mut(|shown| shown.insert((dir, key), path.clone()));
-    path
-}
-
 /// The size to ask an image in that is painted `width` by `height` pixels:
 /// the next of [`WIDTHS`], with the height that goes with it.
 pub fn fitting(width: u32, height: u32) -> (u32, u32) {
@@ -194,19 +176,12 @@ pub fn fitting(width: u32, height: u32) -> (u32, u32) {
     (fitting, height.max(1) as u32)
 }
 
-/// Where the image `thumb` of the item `key` is kept, or will be, in a size
-/// [`fitting`] gave. Remembers it as the cover that was shown last for the
+/// Where the image `thumb` (an item's `thumb`, `composite`, …) of the item
+/// `key` is kept, or will be, in a size [`fitting`] gave. Remembers it as the cover that was shown last for the
 /// item.
 pub fn target_sized(server: &Server, key: ItemId, thumb: &str, size: (u32, u32)) -> PathBuf {
     let dir = server.cache_dir();
-    let name = format!(
-        "{}~{}@{}x{}",
-        name_start(key),
-        picture_id(thumb),
-        size.0,
-        size.1
-    );
-    let path = dir.join(name);
+    let path = dir.join(file_name(key, thumb, size));
     SHOWN.with_borrow_mut(|shown| shown.insert((dir, key), path.clone()));
     path
 }
@@ -233,7 +208,9 @@ pub fn kept(dir: &Path, key: ItemId, thumb: &str) -> Option<PathBuf> {
     found.pop().map(|(_, _, path)| path)
 }
 
-/// Like [`fetch`], for a file of [`target_sized`].
+/// Makes sure the image `thumb` is in `file` (see [`target_sized`]),
+/// downloading it when it is not. Nothing of this happens on the calling
+/// thread.
 pub async fn fetch_sized(
     server: &Server,
     thumb: &str,
@@ -260,12 +237,6 @@ pub fn photo_target(server: &Server, id: &str, picture: &str) -> PathBuf {
 /// Makes sure what is at `url` is in `file`, downloading it when it is not.
 pub async fn fetch_url(url: String, file: &Path) -> Result<(), String> {
     download(url, file).await
-}
-
-/// Makes sure the image `thumb` is in `file` (see [`target`]), downloading
-/// it when it is not. Nothing of this happens on the calling thread.
-pub async fn fetch(server: &Server, thumb: &str, scale: u32, file: &Path) -> Result<(), String> {
-    download(server.image_url(thumb, WIDTH * scale, HEIGHT * scale), file).await
 }
 
 /// Puts what is at `url` in `file`, unless it is there.
@@ -340,20 +311,19 @@ mod tests {
     #[test]
     fn another_picture_of_an_item_is_another_file() {
         let key: ItemId = 12.into();
-        let first = file_name(key, "/library/metadata/12/thumb/1700000000", 1);
-        let second = file_name(key, "/library/metadata/12/thumb/1700000999", 1);
+        let first = file_name(key, "/library/metadata/12/thumb/1700000000", (160, 240));
+        let second = file_name(key, "/library/metadata/12/thumb/1700000999", (160, 240));
         assert_ne!(first, second);
         // The same in every run.
-        assert_eq!(first, "thumb_12~cfb0996a5d550ef5");
-        assert_eq!(file_name(key, "/library/metadata/12/thumb/1700000000", 2), format!("{first}@2"));
+        assert_eq!(first, "thumb_12~cfb0996a5d550ef5@160x240");
 
-        for name in [first.as_str(), second.as_str(), "thumb_12", "thumb_12@2"] {
+        for name in [first.as_str(), second.as_str(), "thumb_12", "thumb_12@2", "thumb_12~cfb0996a5d550ef5"] {
             assert_eq!(cover_key(name), Some(key), "{name}");
         }
         assert_eq!(cover_key("thumb_123"), Some(123.into()));
         assert_eq!(cover_key("item_12"), None);
         // An id cannot take a cover out of the folder.
-        assert!(!file_name("../12".into(), "t", 1).contains('/'));
+        assert!(!file_name("../12".into(), "t", (160, 240)).contains('/'));
     }
 
     #[test]
@@ -371,10 +341,10 @@ mod tests {
             }
             path
         };
-        let old = cover(&file_name(1.into(), "a", 1), true);
+        let old = cover(&file_name(1.into(), "a", (160, 240)), true);
         let legacy = cover("thumb_1@2", true);
-        let renewed = cover(&file_name(1.into(), "b", 1), false);
-        let offline = cover(&file_name(2.into(), "a", 1), true);
+        let renewed = cover(&file_name(1.into(), "b", (160, 240)), false);
+        let offline = cover(&file_name(2.into(), "a", (160, 240)), true);
         let copy = cover("item_1", true);
 
         // The newest is what is shown without the server.

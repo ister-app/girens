@@ -257,5 +257,5 @@ async fn fetch_cover(item: &Item) -> bool {
     let (Some(server), Some(thumb)) = (Session::current().server(), item.cover()) else {
         return false;
     };
-    images::cover(&server, cover_key(item), thumb).await.is_some()
+    images::cover(&server, cover_key(item), thumb, images::PLAYING).await.is_some()
 }

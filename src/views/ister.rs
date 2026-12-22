@@ -365,7 +365,7 @@ impl Artwork {
                     async move {
                         let texture = match (candidate.stored, general) {
                             (true, Some(server)) => {
-                                images::cover(&server, ItemId::new(&candidate.key), &candidate.url)
+                                images::cover(&server, ItemId::new(&candidate.key), &candidate.url, (width, height))
                                     .await
                             }
                             _ => images::web(&candidate.url).await,

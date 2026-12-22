@@ -191,7 +191,7 @@ impl ArtistView {
                         #[weak]
                         view,
                         async move {
-                            let texture = images::cover(&server, rating_key, &thumb).await;
+                            let texture = images::cover(&server, rating_key, &thumb, super::Shape::Square.size(super::COVER_WIDTH)).await;
                             // Another artist may be on show by now.
                             if view.rating_key() == Some(rating_key) {
                                 view.imp()._avatar.set_custom_image(texture.as_ref());
