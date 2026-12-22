@@ -136,6 +136,8 @@ struct Form {
     sections: Vec<LibrarySection>,
     /// The playlist that is being changed, rather than a new one made.
     editing: Option<ItemId>,
+    /// Only shows what fits, without making a playlist of it.
+    filter: bool,
 }
 
 impl Form {
@@ -153,7 +155,8 @@ impl Form {
         let rules: Option<Vec<SmartRule>> =
             self.rows.borrow().iter().map(|row| row.rule(kind)).collect();
         let rules = rules.filter(|rules| !rules.is_empty())?;
-        if name.is_empty() {
+        // What is only shown needs no name.
+        if name.is_empty() && !self.filter {
             return None;
         }
         let limit = self.limit.value() as u32;
@@ -289,6 +292,17 @@ impl Form {
         let (Some(wanted), Some(server)) = (self.wanted(), Session::current().server()) else {
             return;
         };
+        if self.filter {
+            let Some(dialog) = self.dialog.upgrade() else {
+                return;
+            };
+            let parent = dialog.parent();
+            dialog.close();
+            if let (Some(parent), Ok(rules)) = (parent, serde_json::to_string(&wanted)) {
+                let _ = parent.activate_action("win.show-filtered", Some(&rules.to_variant()));
+            }
+            return;
+        }
         self.create.set_sensitive(false);
         let form = self.clone();
         let editing = self.editing;
@@ -342,7 +356,30 @@ pub fn offered() -> bool {
 /// Asks what the playlist is to hold, of the libraries in `sections` that
 /// can have one, and makes it.
 pub fn present(parent: &impl IsA<gtk::Widget>, sections: &[LibrarySection]) {
-    present_for(parent, sections, None);
+    present_for(parent, sections, Mode::New);
+}
+
+/// Asks by which rules to show what is in the library `section`.
+pub fn present_filter(parent: &impl IsA<gtk::Widget>, sections: &[LibrarySection], section: ItemId) {
+    present_for(parent, sections, Mode::Filter(section));
+}
+
+/// Asks for the name of a playlist that holds what fits `rules`, which
+/// can still be changed.
+pub fn present_saving(parent: &impl IsA<gtk::Widget>, sections: &[LibrarySection], rules: SmartPlaylist) {
+    present_for(parent, sections, Mode::Save(rules));
+}
+
+/// What the dialog is for.
+enum Mode {
+    /// Making a playlist.
+    New,
+    /// Changing the playlist with this id.
+    Edit(ItemId, SmartPlaylist),
+    /// Showing what in this library fits.
+    Filter(ItemId),
+    /// Making a playlist of rules that are there already.
+    Save(SmartPlaylist),
 }
 
 /// Shows the rules of the playlist `playlist` to change them, or tells
@@ -358,7 +395,7 @@ pub fn present_existing(parent: &impl IsA<gtk::Widget>, sections: Vec<LibrarySec
             return;
         };
         match known {
-            Ok(Some(rules)) => present_for(&parent, &sections, Some((playlist, rules))),
+            Ok(Some(rules)) => present_for(&parent, &sections, Mode::Edit(playlist, rules)),
             Ok(None) => crate::notify::message(&gettext(
                 "The rules of this playlist can only be changed on the page of the server",
             )),
@@ -370,8 +407,26 @@ pub fn present_existing(parent: &impl IsA<gtk::Widget>, sections: Vec<LibrarySec
 fn present_for(
     parent: &impl IsA<gtk::Widget>,
     sections: &[LibrarySection],
-    existing: Option<(ItemId, SmartPlaylist)>,
+    mode: Mode,
 ) {
+    let filter = matches!(mode, Mode::Filter(_));
+    let (editing, existing) = match mode {
+        Mode::New => (None, None),
+        Mode::Edit(playlist, rules) => (Some(playlist), Some(rules)),
+        Mode::Save(rules) => (None, Some(rules)),
+        // The library is all that is known of what to show.
+        Mode::Filter(section) => (
+            None,
+            Some(SmartPlaylist {
+                name: String::new(),
+                section,
+                any: false,
+                rules: Vec::new(),
+                limit: None,
+                sort: None,
+            }),
+        ),
+    };
     let sections: Vec<LibrarySection> = sections
         .iter()
         .filter(|section| {
@@ -445,7 +500,9 @@ fn present_for(
 
     let cancel = gtk::Button::with_label(&gettext("Cancel"));
     let create = gtk::Button::builder()
-        .label(if existing.is_some() {
+        .label(if filter {
+            gettext("Show")
+        } else if editing.is_some() {
             gettext("Save")
         } else {
             gettext("Create")
@@ -462,7 +519,9 @@ fn present_for(
     view.add_top_bar(&header);
     view.set_content(Some(&page));
     let dialog = adw::Dialog::builder()
-        .title(if existing.is_some() {
+        .title(if filter {
+            gettext("Filter")
+        } else if editing.is_some() {
             gettext("Edit Dynamic Playlist")
         } else {
             gettext("New Dynamic Playlist")
@@ -483,10 +542,12 @@ fn present_for(
         rows: RefCell::new(Vec::new()),
         create,
         sections,
-        editing: existing.as_ref().map(|(playlist, _)| *playlist),
+        editing,
+        filter,
     });
+    form.name.set_visible(!filter);
     match &existing {
-        Some((_, known)) => {
+        Some(known) => {
             form.name.set_text(&known.name);
             // The library of a playlist is not changed afterwards.
             let library = form
@@ -502,6 +563,9 @@ fn present_for(
                 .position(|(sort, _)| Some(*sort) == known.sort.as_deref());
             form.order.set_selected(order.unwrap_or(0) as u32);
             let mut all = library.is_some();
+            if known.rules.is_empty() {
+                form.add_row();
+            }
             for rule in &known.rules {
                 form.add_row();
                 let row = form.rows.borrow().last().cloned();

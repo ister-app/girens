@@ -23,6 +23,8 @@ pub enum Location {
     /// What someone of a cast is in: what the server knows them by, and
     /// their name.
     Person(String, String),
+    /// What in a library fits rules.
+    Filtered(Box<girens_model::model::SmartPlaylist>),
     /// The series of a library of comics, by its id and name.
     Comics(String, String),
     /// A series of comics with its volumes.
@@ -493,6 +495,21 @@ impl PlexWindow {
                         .build();
                     tools.push(follow.upcast());
                 }
+                // What is in a library of an Ister server can be shown by
+                // rules.
+                if views::smart_playlist::offered()
+                    && ["movie-", "show-", "artist-"]
+                        .iter()
+                        .any(|prefix| section.key.as_str().starts_with(prefix))
+                {
+                    let filter = gtk::Button::builder()
+                        .icon_name("girens-filter-symbolic")
+                        .tooltip_text(gettext("Filter"))
+                        .action_name("win.filter-library-by-id")
+                        .action_target(&section.key.as_str().to_variant())
+                        .build();
+                    tools.push(filter.upcast());
+                }
                 // What there is to discover in the library comes first, with
                 // all of it next to that; a library that has nothing to
                 // discover yet opens on all of it. One row of buttons above
@@ -637,6 +654,55 @@ impl PlexWindow {
                     ));
                 }
                 let (page, ..) = self.wrap(&view, Ok(name.clone()), Vec::new(), true);
+                (page, PageView::Tiles(view))
+            }
+            Location::Filtered(rules) => {
+                let view = views::List::default();
+                view.set_grid_mode();
+                view.set_cover_width(self.cover_width(30));
+                view.set_placeholders(12, views::Shape::Poster);
+                if let Some(server) = imp_server(self) {
+                    let rules = (**rules).clone();
+                    glib::spawn_future_local(glib::clone!(
+                        #[weak]
+                        view,
+                        async move {
+                            let found =
+                                runtime::run(async move { server.filtered_items(&rules).await });
+                            match found.await {
+                                Ok(items) => {
+                                    if items.is_empty() {
+                                        crate::notify::message(&crate::messages::nothing_fits());
+                                    }
+                                    view.set_items(items)
+                                }
+                                Err(err) => {
+                                    view.clear();
+                                    crate::notify::failure(&crate::messages::load_item(), &err);
+                                }
+                            }
+                        }
+                    ));
+                }
+                // What was found can be kept as a playlist.
+                let save = gtk::Button::builder()
+                    .icon_name("list-add-symbolic")
+                    .tooltip_text(gettext("Save as Dynamic Playlist"))
+                    .action_name("win.save-filtered")
+                    .build();
+                if let Ok(text) = serde_json::to_string(&**rules) {
+                    save.set_action_target_value(Some(&text.to_variant()));
+                }
+                let library = self
+                    .imp()
+                    ._sidebar_box
+                    .sections()
+                    .into_iter()
+                    .find(|section| section.key == rules.section)
+                    .map(|section| section.title)
+                    .unwrap_or_default();
+                let title = crate::messages::filtered(&library);
+                let (page, ..) = self.wrap(&view, Ok(title), vec![save.upcast()], true);
                 (page, PageView::Tiles(view))
             }
             Location::Search(_) => return self.search_page(),

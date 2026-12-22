@@ -1247,6 +1247,28 @@ impl IsterServer {
         Ok(map::id(Kind::Playlist, &made.create_playlist.id))
     }
 
+    /// What in a library fits the rules of `wanted`, in its order, without
+    /// a playlist being made of it.
+    pub async fn filtered_items(&self, wanted: &SmartPlaylist) -> Result<Vec<Item>> {
+        let input = smart_input(wanted)?;
+        let text = |name: &str| input[name].as_str().map(str::to_owned);
+        let playlist = wire::Playlist {
+            id: String::new(),
+            name: String::new(),
+            kind: "SMART".to_owned(),
+            library_type: String::new(),
+            item_count: None,
+            cover_images: Vec::new(),
+            items: None,
+            library_id: text("libraryId"),
+            filter_kind: text("filterKind"),
+            filter: Some(input["filter"].clone()),
+            sorting: text("sorting"),
+            sorting_order: text("sortingOrder"),
+        };
+        self.smart_items(&playlist).await
+    }
+
     /// The rules of the playlist `id`, to change them; `None` for a
     /// playlist the user fills, and for one with rules within rules,
     /// which only the server's own page can change.

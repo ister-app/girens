@@ -336,3 +336,12 @@ pub fn shared_server(name: &str) -> String {
 pub fn could_not_order() -> String {
     gettext("Could not change the order of the episodes")
 }
+
+/// The title of the page with what in the library `library` fits rules.
+pub fn filtered(library: &str) -> String {
+    gettext_f("{}, filtered", &[library])
+}
+
+pub fn nothing_fits() -> String {
+    gettext("Nothing in the library fits these rules")
+}

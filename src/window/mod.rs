@@ -1018,6 +1018,39 @@ impl PlexWindow {
         add("podcast-oldest-first-by-id", |window, key| {
             window.set_podcast_order(key, false)
         });
+        add("filter-library-by-id", |window, key| {
+            views::smart_playlist::present_filter(
+                window,
+                &window.imp()._sidebar_box.sections(),
+                key,
+            );
+        });
+        // The rules come as text, as a page is told what to show.
+        for (name, save) in [("show-filtered", false), ("save-filtered", true)] {
+            let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, rules| {
+                    let rules = rules
+                        .and_then(|rules| rules.str())
+                        .and_then(|rules| serde_json::from_str(rules).ok());
+                    let Some(rules) = rules else {
+                        return;
+                    };
+                    if save {
+                        views::smart_playlist::present_saving(
+                            &window,
+                            &window.imp()._sidebar_box.sections(),
+                            rules,
+                        );
+                    } else {
+                        window.open(Location::Filtered(Box::new(rules)));
+                    }
+                }
+            ));
+            self.add_action(&action);
+        }
         add("edit-dynamic-playlist-by-id", |window, key| {
             views::smart_playlist::present_existing(
                 window,

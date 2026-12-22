@@ -580,6 +580,15 @@ impl Server {
         }
     }
 
+    /// What in a library fits rules, as a playlist by those rules would
+    /// hold it.
+    pub async fn filtered_items(&self, wanted: &SmartPlaylist) -> Result<Vec<Item>> {
+        match self {
+            Server::Plex(_) => Err(Error::NotFound(wanted.section)),
+            Server::Ister(server) => server.filtered_items(wanted).await,
+        }
+    }
+
     /// The rules of a playlist that fills itself, where they can be
     /// changed here.
     pub async fn smart_playlist(&self, playlist: ItemId) -> Result<Option<SmartPlaylist>> {
