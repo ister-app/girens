@@ -136,6 +136,9 @@ struct Inner {
     stream_token_refresh: tokio::sync::Mutex<()>,
     context: RwLock<Context>,
     queues: Mutex<HashMap<ItemId, QueueSource>>,
+    /// Held while the server is told where playback is, so that it hears
+    /// of one position at a time.
+    reporting: tokio::sync::Mutex<()>,
     opened: Mutex<HashMap<ItemId, Opened>>,
     search: Mutex<Option<(String, Instant, Vec<Item>)>>,
     /// The queue entries made for items that play outside a queue.
@@ -231,6 +234,7 @@ impl IsterServer {
                     ..Context::default()
                 }),
                 queues: Mutex::new(HashMap::new()),
+                reporting: tokio::sync::Mutex::new(()),
                 opened: Mutex::new(HashMap::new()),
                 search: Mutex::new(None),
                 own_entries: Mutex::new(HashMap::new()),
@@ -1900,7 +1904,14 @@ impl IsterServer {
             }
             _ => queries::UPDATE_PLAY_QUEUE_PLAIN,
         };
-        let _: Value = self.query(document, variables).await?;
+        // One at a time: the server keeps what was watched in a row it
+        // makes at the first report, and two reports that come together
+        // each make one, after which it refuses every report for the item.
+        let told = {
+            let _one = self.inner.reporting.lock().await;
+            self.query::<Value>(document, variables).await
+        };
+        told?;
         if over {
             self.end_playback(queue).await;
         }
