@@ -277,6 +277,21 @@ class AppModel : ViewModel() {
     /** The item a playlist is being chosen for, to add it to. */
     var picksPlaylist: Item? by mutableStateOf(null)
 
+    /** The dynamic playlist whose rules are being made or changed. */
+    var editsSmart: SmartEditing? by mutableStateOf(null)
+
+    /** Whether the server keeps playlists that hold whatever fits their rules. */
+    val canSmartPlaylists get() = connectedTo?.server?.canSmartPlaylists == true
+
+    /** Asks the rules of a dynamic playlist and shows them to change. */
+    fun editSmart(playlist: Item) {
+        act {
+            val known = bridge.smartPlaylist(playlist.id)
+            if (known != null) editsSmart = SmartEditing(playlist, known)
+            else messages.tryEmit(SleepPrefs.text(R.string.smart_only_on_server))
+        }
+    }
+
     /** Changes what the server holds (a playlist, say) and has the pages ask again. */
     fun change(work: suspend () -> Unit) {
         act {

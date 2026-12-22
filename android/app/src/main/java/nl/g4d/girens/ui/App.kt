@@ -207,6 +207,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
     if (playing != null && model.playerOpen) PlayerScreen(model, playing)
     ResumeDialog(model)
     model.picksPlaylist?.let { PlaylistPicker(model, it) }
+    model.editsSmart?.let { SmartPlaylistSheet(model, it) }
     model.showsHistory?.let { HistorySheet(model, it) }
     model.choosesArtwork?.let { ArtworkSheet(model, it) }
     model.addsToSession?.let { SessionPicker(model, it) }

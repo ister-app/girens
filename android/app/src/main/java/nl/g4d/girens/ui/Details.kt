@@ -274,6 +274,13 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                         onClick = { menu = false; renames = true },
                     )
                 }
+                // The rules of a playlist that fills itself, where the server lets them be changed.
+                if (item.kind == Kind.PLAYLIST && item.smart && model.canSmartPlaylists) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.edit)) },
+                        onClick = { menu = false; model.editSmart(item) },
+                    )
+                }
                 if (item.kind == Kind.PLAYLIST) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.delete_playlist)) },

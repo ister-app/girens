@@ -27,6 +27,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -130,7 +131,19 @@ fun HomeScreen(model: AppModel, padding: PaddingValues) {
             WideRow(section.title, newest, section.shape(), onTitle = { model.showLibrary(section) }) { model.open(Page.Details(it)) }
         }
         item(key = "playlists") {
-            WideRow(stringResource(R.string.playlists), playlists, Shape.SQUARE, onTitle = null) { model.open(Page.Details(it)) }
+            // A server that keeps playlists made by rules gets a button to make one.
+            val makes: (@Composable () -> Unit)? = if (model.canSmartPlaylists) {
+                {
+                    IconButton(onClick = { model.editsSmart = SmartEditing() }) {
+                        Icon(Icons.Default.Add, stringResource(R.string.smart_new))
+                    }
+                }
+            } else {
+                null
+            }
+            WideRow(stringResource(R.string.playlists), playlists, Shape.SQUARE, onTitle = null, action = makes) {
+                model.open(Page.Details(it))
+            }
         }
     }
 }
@@ -145,11 +158,19 @@ private suspend fun asked(ask: suspend () -> List<Item>): List<Item> = try {
 /**
  * A row of cards under a heading, which leads on when `onTitle`. `items` is
  * `null` while they are asked for (`shape` is then what to expect); a row
- * without any is left out.
+ * without any is left out, unless there is something to do in its heading
+ * (`action`).
  */
 @Composable
-private fun WideRow(title: String, items: List<Item>?, shape: Shape, onTitle: (() -> Unit)?, onClick: (Item) -> Unit) {
-    if (items != null && items.isEmpty()) return
+private fun WideRow(
+    title: String,
+    items: List<Item>?,
+    shape: Shape,
+    onTitle: (() -> Unit)?,
+    action: (@Composable () -> Unit)? = null,
+    onClick: (Item) -> Unit,
+) {
+    if (items != null && items.isEmpty() && action == null) return
     Column {
         Row(
             Modifier
@@ -162,6 +183,7 @@ private fun WideRow(title: String, items: List<Item>?, shape: Shape, onTitle: ((
             if (onTitle != null) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            action?.invoke()
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
