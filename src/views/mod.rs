@@ -9,7 +9,6 @@ use gtk::prelude::*;
 
 mod album_item;
 mod album_view;
-mod artist_view;
 mod cover_box;
 mod discover_view;
 pub mod extras;
@@ -48,7 +47,6 @@ mod zoom_picture;
 
 pub use album_item::AlbumItem;
 pub use album_view::AlbumView;
-pub use artist_view::ArtistView;
 pub use cover_box::{CoverBox, Shape};
 pub use discover_view::DiscoverView;
 pub use downloads_view::DownloadsView;
@@ -78,7 +76,6 @@ pub fn ensure_types() {
     ShowView::ensure_type();
     SectionView::ensure_type();
     SearchView::ensure_type();
-    ArtistView::ensure_type();
     AlbumView::ensure_type();
     PlayerView::ensure_type();
     MediaBoxMusic::ensure_type();

@@ -69,8 +69,15 @@ mod imp {
         pub _seasons_heading: TemplateChild<gtk::Label>,
         /// Whether the window is too narrow for the picture next to the text.
         pub narrow: Cell<bool>,
-        /// Whether the picture is a still, wider than tall.
-        pub still: Cell<bool>,
+        /// The shape of the picture: that of a still for an episode, of a
+        /// sleeve for an artist.
+        pub shape: Cell<super::super::Shape>,
+        #[template_child]
+        pub _cover_frame: TemplateChild<gtk::Overlay>,
+        #[template_child]
+        pub _albums_heading: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub _albums_box: TemplateChild<gtk::FlowBox>,
         #[template_child]
         pub _title_label: TemplateChild<gtk::Label>,
         #[template_child]
@@ -239,11 +246,14 @@ impl ShowView {
             gtk::Orientation::Horizontal
         });
         imp._hero.set_spacing(if narrow { 16 } else { 28 });
-        let (width, height) = match (imp.still.get(), narrow) {
-            (true, true) => (240, 135),
-            (true, false) => (336, 189),
-            (false, true) => (150, 225),
-            (false, false) => (220, 330),
+        use super::Shape;
+        let (width, height) = match (imp.shape.get(), narrow) {
+            (Shape::Wide, true) => (240, 135),
+            (Shape::Wide, false) => (336, 189),
+            (Shape::Poster, true) => (150, 225),
+            (Shape::Poster, false) => (220, 330),
+            (Shape::Square, true) => (150, 150),
+            (Shape::Square, false) => (220, 220),
         };
         imp._cover_size.set_size_request(width, height);
     }
@@ -259,6 +269,9 @@ impl ShowView {
         imp._progress_box.set_visible(false);
         imp._restart_button.set_visible(false);
         imp._seasons_heading.set_visible(false);
+        imp._albums_heading.set_visible(false);
+        imp._albums_box.set_visible(false);
+        imp._albums_box.remove_all();
         imp._cover_image.set_paintable(gdk::Paintable::NONE);
         imp._backdrop.set_paintable(gdk::Paintable::NONE);
         imp.episodes.borrow_mut().clear();
@@ -326,10 +339,18 @@ impl ShowView {
                     runtime::run(async move {
                         let item = server.item(rating_key).await?;
                         // A film or an episode is all there is of it.
-                        let children = if matches!(item.kind, ItemKind::Show | ItemKind::Season) {
-                            server.children(rating_key).await?
-                        } else {
-                            Vec::new()
+                        let mut item = item;
+                        let children = match item.kind {
+                            ItemKind::Show | ItemKind::Season => server.children(rating_key).await?,
+                            ItemKind::Artist => {
+                                let (albums, tracks) = tokio::try_join!(
+                                    server.children(rating_key),
+                                    server.all_leaves(rating_key)
+                                )?;
+                                item.leaf_count = Some(tracks.len() as u32);
+                                with_other_albums(&server, albums, &tracks).await
+                            }
+                            _ => Vec::new(),
                         };
                         Ok::<_, girens_model::Error>((item, children))
                     })
@@ -362,16 +383,14 @@ impl ShowView {
                 }
                 view.load_extras(&show);
                 let imp = view.imp();
-                let (cover, shape) = match show.kind {
-                    ItemKind::Episode | ItemKind::Clip => (show.thumb.clone(), super::Shape::Wide),
-                    _ => (show.thumb.clone(), super::Shape::Poster),
-                };
+                let (cover, shape) = (show.thumb.clone(), imp.shape.get());
                 let art = show.art.clone();
                 let key = show.rating_key;
                 if let Some(thumb) = cover {
                     let size = match shape {
                         super::Shape::Wide => (336, 189),
-                        _ => (220, 330),
+                        super::Shape::Square => (220, 220),
+                        super::Shape::Poster => (220, 330),
                     };
                     if let Some(texture) = images::cover(&server, key, &thumb, size).await {
                         imp._cover_image.set_paintable(Some(&texture));
@@ -395,8 +414,17 @@ impl ShowView {
         let imp = self.imp();
         let kind = show.kind;
         imp._title_label.set_text(&show.title);
-        imp.still
-            .set(matches!(kind, ItemKind::Episode | ItemKind::Clip));
+        imp.shape.set(match kind {
+            ItemKind::Episode | ItemKind::Clip => super::Shape::Wide,
+            ItemKind::Artist => super::Shape::Square,
+            _ => super::Shape::Poster,
+        });
+        // An artist is pictured in a circle, as on a tile.
+        if kind == ItemKind::Artist {
+            imp._cover_frame.add_css_class("round");
+        } else {
+            imp._cover_frame.remove_css_class("round");
+        }
         self.set_narrow(imp.narrow.get());
 
         // What it is part of.
@@ -428,10 +456,15 @@ impl ShowView {
             .child_count
             .filter(|count| *count > 0 && kind == ItemKind::Show)
             .map(|count| ngettext_f("{} season", "{} seasons", count));
-        let episodes = show
-            .leaf_count
-            .filter(|count| *count > 0)
-            .map(|count| ngettext_f("{} episode", "{} episodes", count));
+        let episodes = show.leaf_count.filter(|count| *count > 0).map(|count| {
+            if kind == ItemKind::Artist {
+                super::album_view::song_count(count)
+            } else {
+                ngettext_f("{} episode", "{} episodes", count)
+            }
+        });
+        let albums = (kind == ItemKind::Artist && !children.is_empty())
+            .then(|| super::album_view::album_count(children.len() as u32));
         let length = show
             .duration
             .filter(|duration| *duration > 0 && kind.is_playable())
@@ -452,6 +485,7 @@ impl ShowView {
             number,
             released,
             seasons,
+            albums,
             episodes,
             length,
             (!genres.is_empty()).then(|| genres.join(", ")),
@@ -494,8 +528,10 @@ impl ShowView {
             "win.play-item"
         }));
         imp._restart_button.set_visible(resumes);
-        imp._shuffle_button
-            .set_visible(matches!(kind, ItemKind::Show | ItemKind::Season));
+        imp._shuffle_button.set_visible(matches!(
+            kind,
+            ItemKind::Show | ItemKind::Season | ItemKind::Artist
+        ));
 
         let summary = show.summary.as_deref().unwrap_or_default();
         if first || imp._description_label.text() != summary {
@@ -515,6 +551,9 @@ impl ShowView {
         imp._more_button
             .set_menu_model(Some(&super::cover_box::menu(show, true)));
 
+        if kind == ItemKind::Artist {
+            self.show_albums(&children);
+        }
         if !matches!(kind, ItemKind::Show | ItemKind::Season) {
             row_list::replace_from(self.store(), 1, vec![Row::Footer]);
             return;
@@ -596,6 +635,29 @@ impl ShowView {
         if let Some(active) = active.or(group) {
             active.set_active(true);
         }
+    }
+
+    /// The albums of an artist, as tiles under what is said of the artist.
+    fn show_albums(&self, albums: &[Item]) {
+        let imp = self.imp();
+        imp._albums_box.remove_all();
+        let width = if imp.narrow.get() { 140 } else { super::COVER_WIDTH };
+        for album in albums {
+            // On the page of the artist an album says when it came out,
+            // not once more whose it is.
+            let mut shown = album.clone();
+            shown.parent_title = album.year.map(|year| year.to_string());
+            shown.parent_rating_key = None;
+            let tile = super::CoverBox::new(false);
+            tile.set_item(&shown, width, false);
+            let child = gtk::FlowBoxChild::builder()
+                .child(&tile)
+                .focusable(false)
+                .build();
+            imp._albums_box.append(&child);
+        }
+        imp._albums_heading.set_visible(!albums.is_empty());
+        imp._albums_box.set_visible(!albums.is_empty());
     }
 
     /// Many seasons are chosen from a list, with a button to the one
@@ -747,6 +809,33 @@ impl ShowView {
         // The header stays; only the episodes are exchanged.
         row_list::replace_from(self.store(), 1, rows);
     }
+}
+
+/// The albums of an artist with those the server leaves out of them but
+/// that hold `tracks` of the artist, as compilations: all that plays for
+/// the artist can be found on the page then.
+async fn with_other_albums(
+    server: &crate::backend::Server,
+    mut albums: Vec<Item>,
+    tracks: &[Item],
+) -> Vec<Item> {
+    let mut missing: Vec<ItemId> = tracks
+        .iter()
+        .filter_map(|track| track.parent_rating_key)
+        .filter(|key| !albums.iter().any(|album| album.rating_key == *key))
+        .collect();
+    missing.sort();
+    missing.dedup();
+    let mut more = Vec::new();
+    for key in missing {
+        match server.item(key).await {
+            Ok(album) => more.push(album),
+            Err(err) => log::warn!("Could not load album {key}: {err}"),
+        }
+    }
+    more.sort_by_key(|album| album.year);
+    albums.extend(more);
+    albums
 }
 
 /// A place in something as it is read off a clock: `12:34`, `1:02:03`.

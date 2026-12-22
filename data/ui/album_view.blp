@@ -1,22 +1,71 @@
 using Gtk 4.0;
 using Adw 1;
 
-// One virtualised list: the album header followed by its tracks.
+// One virtualised list: the album header followed by its tracks, over the
+// wide picture of the album when it has one.
 template $album_view : Adw.Bin {
-  ScrolledWindow _scrolled_window {
-    hscrollbar-policy: never;
-    vexpand: true;
+  Overlay {
+    Box {
+      orientation: vertical;
 
-    Adw.ClampScrollable {
-      maximum-size: 800;
+      Overlay {
+        valign: start;
 
-      ListView _list_view {
-        single-click-activate: true;
+        // No higher than this, however wide the page is.
+        Adw.Clamp {
+          orientation: vertical;
+          maximum-size: 460;
+          tightening-threshold: 460;
 
-        styles [
-          "page-list",
-        ]
+          Picture _backdrop {
+            content-fit: cover;
+            can-shrink: true;
+            can-target: false;
+          }
+        }
+
+        [overlay]
+        Box {
+          can-target: false;
+
+          styles [
+            "backdrop-fade",
+          ]
+        }
       }
     }
+
+    [overlay]
+    ScrolledWindow _scrolled_window {
+      hscrollbar-policy: never;
+      vexpand: true;
+
+      Adw.ClampScrollable {
+        maximum-size: 1100;
+        tightening-threshold: 800;
+
+        ListView _list_view {
+          single-click-activate: true;
+
+          styles [
+            "page-list",
+          ]
+        }
+      }
+    }
+  }
+}
+
+// What comes after the tracks: what is like the album.
+Box _footer {
+  orientation: vertical;
+  margin-bottom: 24;
+  visible: false;
+
+  Adw.Bin _related_heading {
+  }
+
+  $list _related_list {
+    margin-start: 4;
   }
 }

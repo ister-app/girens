@@ -18,7 +18,7 @@ use crate::{images, runtime, util};
 
 /// A row of an album or artist page.
 pub enum MusicRow {
-    /// The header of the artist page.
+    /// What follows the tracks of an album: what is like it.
     Widget(gtk::Widget),
     Album {
         album: Box<Item>,
@@ -286,6 +286,14 @@ mod header {
         pub _play_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub _play_content: TemplateChild<adw::ButtonContent>,
+        #[template_child]
+        pub _hero: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _buttons: TemplateChild<adw::WrapBox>,
+        #[template_child]
+        pub _rating_bin: TemplateChild<adw::Bin>,
+        #[template_child]
+        pub _summary_label: TemplateChild<gtk::Label>,
         /// Rating key of the album or playlist.
         pub key: Cell<Option<ItemId>>,
         pub cover_task: RefCell<Option<glib::JoinHandle<()>>>,
@@ -359,11 +367,10 @@ impl AlbumHeader {
             header.offer_reading(album.rating_key, tracks > 0);
         }
 
-        // On its own page the album is what the page is about: its artist is
-        // one click away and playing it is the obvious thing to do.
-        if link_to_artist {
-            imp._play_button.add_css_class("suggested-action");
-            if let (Some(artist), Some(name)) = (album.parent_rating_key, &album.parent_title) {
+        // Whose it is, one click away. A book has no page for who wrote it.
+        let book = album.rating_key.as_str().starts_with("book-");
+        match (album.parent_rating_key, &album.parent_title) {
+            (Some(artist), Some(name)) if link_to_artist && !book => {
                 imp._artist_label.set_markup(&format!(
                     "<a href=\"artist\">{}</a>",
                     glib::markup_escape_text(name)
@@ -375,54 +382,24 @@ impl AlbumHeader {
                     glib::Propagation::Stop
                 });
             }
+            (_, Some(name)) if !name.is_empty() => {
+                imp._artist_label.set_text(name);
+                imp._artist_label.set_visible(true);
+            }
+            _ => {}
         }
+        let summary = album.summary.as_deref().unwrap_or_default().trim();
+        imp._summary_label.set_text(summary);
+        imp._summary_label.set_visible(!summary.is_empty());
+        imp._rating_bin
+            .set_child(Some(&super::extras::stars(album.rating_key, album.user_rating)));
 
-        let menu = gio::Menu::new();
-        let add = |label: &str, action: &str, key: ItemId| {
-            let entry = gio::MenuItem::new(Some(label), None);
-            entry.set_action_and_target_value(Some(action), Some(&key.as_str().to_variant()));
-            menu.append_item(&entry);
-        };
-        if let (true, Some(artist)) = (link_to_artist, album.parent_rating_key) {
-            add(
-                &gettext("Go to artist view"),
-                "win.show-artist-by-id",
-                artist,
-            );
-        }
-        if crate::session::Session::current().can_download() {
-            add(&gettext("Sync"), "win.sync-by-id", album.rating_key);
-        }
-        if crate::remote::Link::tied() {
-            add(
-                &gettext("Play on another device…"),
-                "win.play-on-by-id",
-                album.rating_key,
-            );
-        }
-        if album.rating_key.as_str().starts_with("podcast-") && super::ister::server().is_some() {
-            add(
-                &gettext("Unfollow…"),
-                "win.unfollow-podcast-by-id",
-                album.rating_key,
-            );
-        }
-        if super::ister::has_history(album.rating_key) {
-            add(
-                &gettext("Play history…"),
-                "win.history-by-id",
-                album.rating_key,
-            );
-        }
-        if super::ister::has_artwork(album.rating_key) {
-            add(
-                &gettext("Choose artwork…"),
-                "win.artwork-by-id",
-                album.rating_key,
-            );
-        }
-        imp._menu_button.set_menu_model(Some(&menu));
-        imp._menu_button.set_visible(menu.n_items() > 0);
+        // The menu is made when it is asked for: what it offers depends on
+        // what plays at that moment.
+        let shown = album.clone();
+        imp._menu_button.set_create_popup_func(move |button| {
+            button.set_menu_model(Some(&super::cover_box::menu(&shown, false)));
+        });
 
         header.load_cover(album.rating_key, album.thumb.clone());
         header
@@ -444,15 +421,12 @@ impl AlbumHeader {
             },
         );
         imp._play_button.set_sensitive(items > 0);
-        imp._play_button.add_css_class("suggested-action");
+        imp._shuffle_button.set_sensitive(items > 0);
+        let summary = playlist.summary.as_deref().unwrap_or_default().trim();
+        imp._summary_label.set_text(summary);
+        imp._summary_label.set_visible(!summary.is_empty());
 
-        let menu = gio::Menu::new();
-        if crate::session::Session::current().can_download() {
-            let entry = gio::MenuItem::new(Some(&gettext("Sync")), None);
-            let key = playlist.rating_key.as_str().to_variant();
-            entry.set_action_and_target_value(Some("win.sync-by-id"), Some(&key));
-            menu.append_item(&entry);
-        }
+        let menu = super::cover_box::menu(playlist, false);
         // A list that fills itself is the server's to change.
         if !playlist.smart {
             let own = gio::Menu::new();
@@ -510,9 +484,8 @@ impl AlbumHeader {
                 if !listens {
                     read.add_css_class("suggested-action");
                 }
-                if let Some(buttons) = imp._play_button.parent().and_downcast::<gtk::Box>() {
-                    buttons.insert_child_after(&read, Some(&imp._play_button.get()));
-                }
+                imp._buttons
+                    .insert_child_after(&read, Some(&imp._play_button.get()));
             }
         ));
     }
@@ -525,9 +498,23 @@ impl AlbumHeader {
         let target = item.rating_key.as_str().to_variant();
         imp.key.set(Some(item.rating_key));
         self.mark_playing();
+        self.set_narrow(super::list::is_compact());
         imp._shuffle_button.set_action_target_value(Some(&target));
         imp._shuffle_button
             .set_action_name(Some("win.shuffle-by-id"));
+    }
+
+    /// Puts the cover over the text in a window too narrow for both.
+    pub fn set_narrow(&self, narrow: bool) {
+        let imp = self.imp();
+        imp._hero.set_orientation(if narrow {
+            gtk::Orientation::Vertical
+        } else {
+            gtk::Orientation::Horizontal
+        });
+        imp._hero.set_spacing(if narrow { 16 } else { 28 });
+        imp._cover_picture
+            .set_pixel_size(if narrow { 150 } else { 220 });
     }
 
     /// Turns the play button into one to pause with while this plays.
@@ -547,7 +534,7 @@ impl AlbumHeader {
                 #[weak]
                 header,
                 async move {
-                    if let Some(texture) = images::cover(&server, key, &thumb, super::Shape::Square.size(super::COVER_WIDTH)).await {
+                    if let Some(texture) = images::cover(&server, key, &thumb, (220, 220)).await {
                         let imp = header.imp();
                         imp._cover_picture.set_paintable(Some(&texture));
                         imp._cover_placeholder.set_visible(false);
@@ -579,6 +566,16 @@ mod imp {
     pub struct AlbumView {
         #[template_child]
         pub _list_view: TemplateChild<gtk::ListView>,
+        #[template_child]
+        pub _scrolled_window: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub _backdrop: TemplateChild<gtk::Picture>,
+        #[template_child]
+        pub _footer: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _related_heading: TemplateChild<adw::Bin>,
+        #[template_child]
+        pub _related_list: TemplateChild<super::super::List>,
         pub store: OnceCell<gio::ListStore>,
         pub rating_key: Cell<Option<ItemId>>,
         pub task: RefCell<Option<glib::JoinHandle<()>>>,
@@ -594,6 +591,7 @@ mod imp {
         type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
+            super::super::List::ensure_type();
             klass.bind_template();
         }
 
@@ -605,6 +603,18 @@ mod imp {
     impl ObjectImpl for AlbumView {
         fn constructed(&self) {
             self.parent_constructed();
+            // The wide picture stays behind while the page scrolls, and
+            // fades as the top of the page leaves.
+            self._scrolled_window.vadjustment().connect_value_changed(glib::clone!(
+                #[weak(rename_to = backdrop)]
+                self._backdrop,
+                move |adjustment| backdrop.set_opacity((1.0 - adjustment.value() / 320.0).clamp(0.0, 1.0))
+            ));
+            self._related_heading.set_child(Some(&crate::views::list::shelf_heading(
+                &gettext("More like this"),
+                None,
+                &self._related_list,
+            )));
             let _ = self.store.set(setup_music_list(&self._list_view));
             self.obj().setup_playlist_actions();
         }
@@ -642,6 +652,56 @@ impl AlbumView {
         if let Some(store) = self.imp().store.get() {
             update_track(store, item);
         }
+        self.imp()._related_list.update_item(item);
+    }
+
+    /// Lays the top of the page out for a window that is narrow or not.
+    pub fn set_narrow(&self, narrow: bool) {
+        let mut cell = self.imp()._list_view.first_child();
+        while let Some(widget) = cell {
+            if let Some(header) = widget.first_child().and_downcast_ref::<AlbumHeader>() {
+                header.set_narrow(narrow);
+            }
+            cell = widget.next_sibling();
+        }
+    }
+
+    /// Shows the wide picture of the album or playlist behind the page,
+    /// and after an album what is like it.
+    fn load_extras(&self, item: &Item, related: bool) {
+        let imp = self.imp();
+        imp._backdrop.set_paintable(gdk::Paintable::NONE);
+        imp._footer.set_visible(false);
+        let Some(server) = Session::current().server() else {
+            return;
+        };
+        let (key, art) = (item.rating_key, item.art.clone());
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            async move {
+                let imp = view.imp();
+                if related {
+                    let like = {
+                        let server = server.clone();
+                        runtime::run(async move { server.related(key, 16).await }).await
+                    };
+                    // The page is as good without them: a failure is not told.
+                    let like = like.unwrap_or_default();
+                    if imp.rating_key.get() != Some(key) {
+                        return;
+                    }
+                    imp._footer.set_visible(!like.is_empty());
+                    imp._related_list.set_items(like);
+                }
+                if let Some(art) = art {
+                    let texture = images::cover(&server, key, &art, (1280, 720)).await;
+                    if imp.rating_key.get() == Some(key) {
+                        imp._backdrop.set_paintable(texture.as_ref());
+                    }
+                }
+            }
+        ));
     }
 
     /// Loads and shows the playlist with this rating key. Its items come
@@ -866,6 +926,9 @@ impl AlbumView {
                     }
                 };
                 view.imp().title.set_label(&playlist.title);
+                if !quietly {
+                    view.load_extras(&playlist, false);
+                }
                 let total = first.total;
                 let mut rows = vec![MusicRow::Playlist {
                     // What the server lists, which for a list that fills
@@ -921,7 +984,10 @@ impl AlbumView {
                 match loaded {
                     Ok((album, tracks)) => {
                         view.imp().title.set_label(&album.title);
-                        row_list::replace_from(&store, 0, album_rows(&album, &tracks, true))
+                        let mut rows = album_rows(&album, &tracks, true);
+                        rows.push(MusicRow::Widget(view.imp()._footer.get().upcast()));
+                        row_list::replace_from(&store, 0, rows);
+                        view.load_extras(&album, true);
                     }
                     Err(err) => {
                         row_list::replace_from(&store, 0, Vec::<MusicRow>::new());

@@ -2,7 +2,6 @@ data/nl.g4d.Girens.desktop.in
 data/nl.g4d.Girens.metainfo.xml.in
 data/ui/album_header.blp
 data/ui/album_item.blp
-data/ui/artist_view.blp
 data/ui/cover_box.blp
 data/ui/discover_view.blp
 data/ui/list.blp

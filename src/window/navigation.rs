@@ -87,7 +87,6 @@ pub enum PageView {
     Grid(views::SectionView),
     Search(views::SearchView),
     Show(views::ShowView),
-    Artist(views::ArtistView),
     Album(views::AlbumView),
     Downloads(views::DownloadsView),
     Photo(views::PhotoView),
@@ -111,7 +110,6 @@ impl PageView {
             PageView::Grid(view) => view.update_item(item),
             PageView::Search(view) => view.update_item(item),
             PageView::Album(view) => view.update_item(item),
-            PageView::Artist(view) => view.update_item(item),
             PageView::Show(view) => view.refresh(),
             PageView::Tiles(view) => view.update_item(item),
             PageView::Downloads(_) | PageView::Photo(_) | PageView::Plain | PageView::Player => {}
@@ -530,10 +528,11 @@ impl PlexWindow {
                 (page, PageView::Show(view))
             }
             Location::Artist(key) => {
-                let view = views::ArtistView::default();
+                let view = views::ShowView::default();
+                view.set_narrow(self.default_width() < 820);
                 view.show(*key);
                 let (page, ..) = self.wrap(&view, Err(view.title_label()), Vec::new(), true);
-                (page, PageView::Artist(view))
+                (page, PageView::Show(view))
             }
             Location::Album(key) | Location::Playlist(key) => {
                 let view = views::AlbumView::default();
@@ -730,9 +729,12 @@ impl PlexWindow {
         for shown in self.all_pages() {
             shown.view.set_cover_width(&cover_width);
         }
+        views::list::set_compact(width < 820);
         for shown in self.all_pages() {
-            if let PageView::Show(view) = &shown.view {
-                view.set_narrow(width < 820);
+            match &shown.view {
+                PageView::Show(view) => view.set_narrow(width < 820),
+                PageView::Album(view) => view.set_narrow(width < 820),
+                _ => {}
             }
         }
         imp._player_view.set_window_width(width);

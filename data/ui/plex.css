@@ -308,3 +308,7 @@ label.row-heading {
   font-weight: 800;
   font-size: 1.15em;
 }
+
+.hero-cover.round {
+  border-radius: 9999px;
+}

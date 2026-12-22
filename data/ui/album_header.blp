@@ -1,27 +1,29 @@
 using Gtk 4.0;
 using Adw 1;
 
-// Cover, title and buttons of an album; a row in the album and artist pages.
+// Cover, title and buttons of an album or a playlist: the first row of
+// its page.
 template $album_header : Box {
   orientation: vertical;
-  spacing: 14;
-  margin-top: 24;
-  margin-bottom: 8;
-  margin-start: 10;
-  margin-end: 10;
+  margin-top: 32;
+  margin-bottom: 14;
+  margin-start: 12;
+  margin-end: 12;
 
-  Box {
-    spacing: 18;
+  Box _hero {
+    spacing: 28;
 
     Overlay {
-      valign: center;
+      valign: start;
+      halign: start;
 
       Image _cover_picture {
         styles [
           "album-cover",
+          "hero-cover",
         ]
 
-        pixel-size: 160;
+        pixel-size: 220;
         overflow: hidden;
       }
 
@@ -32,7 +34,7 @@ template $album_header : Box {
         ]
 
         icon-name: "audio-x-generic-symbolic";
-        pixel-size: 48;
+        pixel-size: 64;
         halign: center;
         valign: center;
       }
@@ -42,28 +44,29 @@ template $album_header : Box {
       orientation: vertical;
       valign: center;
       hexpand: true;
-      spacing: 4;
+      spacing: 6;
+
+      // The artist, as a link.
+      Label _artist_label {
+        styles [
+          "dim-label",
+          "tile-subtitle",
+        ]
+
+        visible: false;
+        xalign: 0;
+        ellipsize: end;
+      }
 
       Label _title_label {
         styles [
-          "title-1",
+          "hero-title",
         ]
 
         xalign: 0;
         wrap: true;
         wrap-mode: word_char;
         lines: 3;
-        ellipsize: end;
-      }
-
-      // The artist, as a link; only on the page of the album itself.
-      Label _artist_label {
-        styles [
-          "title-4",
-        ]
-
-        visible: false;
-        xalign: 0;
         ellipsize: end;
       }
 
@@ -76,41 +79,61 @@ template $album_header : Box {
         xalign: 0;
         wrap: true;
       }
-    }
-  }
 
-  Box {
-    spacing: 8;
+      Adw.WrapBox _buttons {
+        child-spacing: 8;
+        line-spacing: 8;
+        margin-top: 8;
 
-    Button _play_button {
-      styles [
-        "pill",
-      ]
+        Button _play_button {
+          styles [
+            "pill",
+            "suggested-action",
+          ]
 
-      child: Adw.ButtonContent _play_content {
-        icon-name: "media-playback-start-symbolic";
-        label: _("Play");
-      };
-    }
+          child: Adw.ButtonContent _play_content {
+            icon-name: "media-playback-start-symbolic";
+            label: _("Play");
+          };
+        }
 
-    Button _shuffle_button {
-      styles [
-        "circular",
-      ]
+        Button _shuffle_button {
+          styles [
+            "pill",
+          ]
 
-      valign: center;
-      icon-name: "media-playlist-shuffle-symbolic";
-      tooltip-text: _("Shuffle");
-    }
+          child: Adw.ButtonContent {
+            icon-name: "media-playlist-shuffle-symbolic";
+            label: _("Shuffle");
+          };
+        }
 
-    MenuButton _menu_button {
-      styles [
-        "circular",
-      ]
+        MenuButton _menu_button {
+          styles [
+            "circular",
+          ]
 
-      valign: center;
-      icon-name: "view-more-symbolic";
-      tooltip-text: _("More");
+          valign: center;
+          icon-name: "view-more-symbolic";
+          tooltip-text: _("More");
+        }
+
+        // The stars to rate it with, made in code.
+        Adw.Bin _rating_bin {
+          valign: center;
+        }
+      }
+
+      // What is told of it, when anything is.
+      Label _summary_label {
+        margin-top: 8;
+        xalign: 0;
+        lines: 4;
+        ellipsize: end;
+        wrap: true;
+        max-width-chars: 80;
+        visible: false;
+      }
     }
   }
 }

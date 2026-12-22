@@ -68,7 +68,7 @@ Box _header {
     margin-start: 12;
     margin-end: 12;
 
-Overlay {
+Overlay _cover_frame {
       styles [
         "cover_image",
         "album-cover",
@@ -258,6 +258,34 @@ Overlay {
 Box _footer {
   orientation: vertical;
   margin-bottom: 24;
+
+  Label _albums_heading {
+    label: _("Albums");
+    xalign: 0;
+    margin-top: 8;
+    margin-start: 12;
+    margin-bottom: 6;
+    visible: false;
+
+    styles [
+      "row-heading",
+    ]
+  }
+
+  // The albums of an artist, on as many lines as they need.
+  FlowBox _albums_box {
+    selection-mode: none;
+    homogeneous: false;
+    halign: start;
+    valign: start;
+    margin-start: 6;
+    margin-end: 6;
+    column-spacing: 4;
+    row-spacing: 8;
+    min-children-per-line: 2;
+    max-children-per-line: 12;
+    visible: false;
+  }
 
   Label _cast_heading {
     label: _("Cast");

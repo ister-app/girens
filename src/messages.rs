@@ -50,10 +50,6 @@ pub fn load_episodes() -> String {
     gettext("Could not load the episodes")
 }
 
-pub fn load_artist() -> String {
-    gettext("Could not load the artist")
-}
-
 pub fn load_synced_item() -> String {
     gettext("Could not load a synced item")
 }

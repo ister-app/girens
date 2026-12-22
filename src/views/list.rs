@@ -28,6 +28,20 @@ pub fn set_narrow(narrow: bool) {
     NARROW.set(narrow);
 }
 
+thread_local! {
+    /// Whether the window is too narrow for a picture beside what is said
+    /// of an item, at the top of its page.
+    static COMPACT: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn set_compact(compact: bool) {
+    COMPACT.set(compact);
+}
+
+pub fn is_compact() -> bool {
+    COMPACT.get()
+}
+
 /// How high the pictures of a row are, for tiles that are `width` wide in a
 /// grid: a fifth more, and lower in a narrow window.
 pub fn row_height(width: i32) -> i32 {
