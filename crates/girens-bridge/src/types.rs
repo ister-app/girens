@@ -80,7 +80,7 @@ pub struct Item {
     pub pending: bool,
     /// How far the user is in all of it, 0–1, where the server tells
     /// more than the place in the item: a chapter tells it of its book.
-    pub progress: Option<f64>,
+    pub whole_progress: Option<f64>,
     /// Played at least once, or for shows, seasons and albums: completely.
     pub watched: bool,
     /// 0–10; half of it are stars.
@@ -140,7 +140,7 @@ impl From<&model::Item> for Item {
             duration_ms: item.duration,
             view_offset_ms: item.view_offset,
             pending: item.pending,
-            progress: item.progress,
+            whole_progress: item.progress,
             watched: item.is_watched(),
             user_rating: item.user_rating,
             originally_available_at: item.originally_available_at.clone(),
