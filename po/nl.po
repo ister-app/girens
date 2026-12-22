@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: girens\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 00:12+0100\n"
+"POT-Creation-Date: 2026-12-23 00:21+0100\n"
 "PO-Revision-Date: 2024-05-11 15:00+0000\n"
 "Last-Translator: Philip Goto <philip.goto@gmail.com>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/girens/girens/nl/"
@@ -68,7 +68,7 @@ msgstr "Het artiestenscherm"
 #: data/ui/album_header.blp:118 data/ui/cover_box.blp:99
 #: data/ui/media_box_music.blp:105 data/ui/media_box_video_bottom.blp:142
 #: data/ui/section_view.blp:26 data/ui/show_view.blp:171
-#: src/views/album_view.rs:191 src/views/cover_box.rs:392
+#: src/views/album_view.rs:197 src/views/cover_box.rs:392
 #: src/views/now_playing.rs:316 src/views/remote.rs:429 src/views/remote.rs:677
 #: src/views/show_view.rs:532
 msgid "Play"
@@ -76,7 +76,7 @@ msgstr "Afspelen"
 
 #: data/ui/album_header.blp:129 data/ui/music_popover_menu.blp:58
 #: data/ui/section_view.blp:33 data/ui/show_view.blp:191
-#: src/views/cover_box.rs:394 src/views/now_playing.rs:307
+#: src/views/cover_box.rs:398 src/views/now_playing.rs:307
 #: src/views/player_view.rs:554
 msgid "Shuffle"
 msgstr "Shufflen"
@@ -124,7 +124,7 @@ msgstr "Link kopiëren"
 
 #: data/ui/loading_view.blp:74 data/ui/login_view.blp:10
 #: src/views/downloads_view.rs:155 src/window/connection.rs:746
-#: src/window/connection.rs:830 src/views/smart_playlist.rs:501
+#: src/window/connection.rs:830 src/views/smart_playlist.rs:507
 msgid "Cancel"
 msgstr "Annuleren"
 
@@ -222,7 +222,7 @@ msgstr "Zoeken"
 
 #: data/ui/main_window.blp:90 data/ui/sync_dialog.blp:32
 #: data/ui/sync_dialog.blp:33 data/ui/sync_settings.blp:46
-#: data/ui/sync_settings.blp:47 src/views/cover_box.rs:478
+#: data/ui/sync_settings.blp:47 src/views/cover_box.rs:482
 msgid "Sync"
 msgstr "Synchroniseren"
 
@@ -319,7 +319,7 @@ msgstr ""
 "tekenen, dus alleen het geluid speelt. Het systeem bijwerken, of de "
 "grafische stuurprogramma's van Flatpak, kan dit oplossen."
 
-#: data/ui/player_view.blp:148 src/views/cover_box.rs:399
+#: data/ui/player_view.blp:148 src/views/cover_box.rs:403
 #: src/window/playback.rs:188
 msgid "Start from the beginning"
 msgstr "Starten vanaf het begin"
@@ -405,7 +405,7 @@ msgstr "Geen resultaten gevonden"
 msgid "Try a different search"
 msgstr "Probeer een andere zoekopdracht"
 
-#: data/ui/section_view.blp:82 src/views/smart_playlist.rs:489
+#: data/ui/section_view.blp:82 src/views/smart_playlist.rs:495
 msgid "Order"
 msgstr "Sorteren"
 
@@ -690,7 +690,7 @@ msgstr "Geen afspeellijsten"
 msgid "Read on · {}%"
 msgstr "Verder lezen · {}%"
 
-#: src/messages.rs:82 src/views/smart_playlist.rs:337
+#: src/messages.rs:82 src/views/smart_playlist.rs:343
 msgid "Could not change the playlist"
 msgstr "De afspeellijst kon niet worden gewijzigd"
 
@@ -1127,27 +1127,27 @@ msgstr "Niet genoeg schijfruimte voor de download"
 msgid "Specials"
 msgstr "Specials"
 
-#: src/views/album_item.rs:239 src/views/cover_box.rs:405
+#: src/views/album_item.rs:239 src/views/cover_box.rs:409
 msgid "Play next"
 msgstr "Hierna afspelen"
 
-#: src/views/album_item.rs:240 src/views/cover_box.rs:408
+#: src/views/album_item.rs:240 src/views/cover_box.rs:412
 msgid "Add to play queue"
 msgstr "Aan wachtrij toevoegen"
 
-#: src/views/album_item.rs:245 src/views/cover_box.rs:469
+#: src/views/album_item.rs:245 src/views/cover_box.rs:473
 msgid "Add to playlist…"
 msgstr "Aan afspeellijst toevoegen…"
 
-#: src/views/album_item.rs:251 src/views/cover_box.rs:526
+#: src/views/album_item.rs:251 src/views/cover_box.rs:530
 msgid "Play on another device…"
 msgstr "Afspelen op ander apparaat…"
 
-#: src/views/album_item.rs:258 src/views/cover_box.rs:425
+#: src/views/album_item.rs:258 src/views/cover_box.rs:429
 msgid "Go to album view"
 msgstr "Album­weergave"
 
-#: src/views/album_item.rs:271 src/views/cover_box.rs:507
+#: src/views/album_item.rs:271 src/views/cover_box.rs:511
 msgid "Play history…"
 msgstr "Afspeelgeschiedenis…"
 
@@ -1163,11 +1163,11 @@ msgstr "Omlaag verplaatsen"
 msgid "Remove from playlist"
 msgstr "Uit de afspeellijst verwijderen"
 
-#: src/views/album_item.rs:289 src/views/cover_box.rs:454
+#: src/views/album_item.rs:289 src/views/cover_box.rs:458
 msgid "Mark as Played"
 msgstr "Markeren als afgespeeld"
 
-#: src/views/album_item.rs:291 src/views/cover_box.rs:462
+#: src/views/album_item.rs:291 src/views/cover_box.rs:466
 msgid "Mark as Unplayed"
 msgstr "Markeren als onafgespeeld"
 
@@ -1206,21 +1206,21 @@ msgstr "{} min"
 msgid "{0} h {1} min"
 msgstr "{0} u {1} min"
 
-#: src/views/album_view.rs:192 src/views/remote.rs:675
+#: src/views/album_view.rs:198 src/views/remote.rs:675
 msgid "Pause"
 msgstr "Pauzeren"
 
-#: src/views/album_view.rs:193 src/views/player_view.rs:1016
+#: src/views/album_view.rs:199 src/views/player_view.rs:1016
 #: src/window/playback.rs:189
 msgid "Resume"
 msgstr "Hervatten"
 
-#: src/views/album_view.rs:226
+#: src/views/album_view.rs:232
 #, rust-format
 msgid "Disc {}"
 msgstr "Schĳf {}"
 
-#: src/views/album_view.rs:358 src/views/section_view.rs:53
+#: src/views/album_view.rs:364 src/views/section_view.rs:53
 #: src/views/show_view.rs:463
 #, rust-format
 msgid "{} episode"
@@ -1228,97 +1228,97 @@ msgid_plural "{} episodes"
 msgstr[0] "{} aflevering"
 msgstr[1] "{} afleveringen"
 
-#: src/views/album_view.rs:360
+#: src/views/album_view.rs:366
 #, rust-format
 msgid "{} chapter"
 msgid_plural "{} chapters"
 msgstr[0] "{} hoofdstuk"
 msgstr[1] "{} hoofdstukken"
 
-#: src/views/album_view.rs:435
+#: src/views/album_view.rs:441
 msgid "Nothing fits the rules of this playlist now"
 msgstr "Er past nu niets bij de regels van deze afspeellijst"
 
-#: src/views/album_view.rs:437
+#: src/views/album_view.rs:443
 msgid "This playlist is empty"
 msgstr "Deze afspeellijst is leeg"
 
 #. One that fills itself says so.
-#: src/views/album_view.rs:441
+#: src/views/album_view.rs:447
 msgid "Dynamic"
 msgstr "Dynamisch"
 
-#: src/views/album_view.rs:458 src/views/photos.rs:1301
+#: src/views/album_view.rs:464 src/views/photos.rs:1301
 msgid "Rename…"
 msgstr "Naam wijzigen…"
 
-#: src/views/album_view.rs:461
+#: src/views/album_view.rs:467
 msgid "Edit…"
 msgstr "Bewerken…"
 
-#: src/views/album_view.rs:466 src/views/photos.rs:1302
+#: src/views/album_view.rs:472 src/views/photos.rs:1302
 msgid "Delete…"
 msgstr "Verwijderen…"
 
-#: src/views/album_view.rs:654 src/views/show_view.rs:174
+#: src/views/album_view.rs:661 src/views/show_view.rs:174
 msgid "More like this"
 msgstr "Meer zoals dit"
 
-#: src/views/album_view.rs:823
+#: src/views/album_view.rs:830
 msgid "Rename Playlist"
 msgstr "Afspeellijst hernoemen"
 
-#: src/views/album_view.rs:828 src/views/album_view.rs:861
+#: src/views/album_view.rs:835 src/views/album_view.rs:868
 #: src/views/playlist_dialog.rs:163 src/views/photos.rs:316
 #: src/views/photos.rs:1044 src/views/photos.rs:1059 src/views/podcasts.rs:275
 msgid "_Cancel"
 msgstr "_Annuleren"
 
-#: src/views/album_view.rs:828
+#: src/views/album_view.rs:835
 msgid "_Rename"
 msgstr "_Hernoemen"
 
-#: src/views/album_view.rs:852
+#: src/views/album_view.rs:859
 #, rust-format
 msgid "Delete “{}”?"
 msgstr "‘{}’ verwijderen?"
 
-#: src/views/album_view.rs:856
+#: src/views/album_view.rs:863
 msgid ""
 "The playlist is removed from the server. What is on it stays in the library."
 msgstr ""
 "De afspeellijst wordt van de server verwijderd. Wat erop staat blijft in de "
 "bibliotheek."
 
-#: src/views/album_view.rs:861 src/views/photos.rs:317 src/views/photos.rs:2015
+#: src/views/album_view.rs:868 src/views/photos.rs:317 src/views/photos.rs:2015
 msgid "_Delete"
 msgstr "_Verwijderen"
 
-#: src/views/cover_box.rs:420 src/views/cover_box.rs:428
+#: src/views/cover_box.rs:424 src/views/cover_box.rs:432
 msgid "Go to artist view"
 msgstr "Artiest­weergave"
 
-#: src/views/cover_box.rs:432 src/views/cover_box.rs:438
+#: src/views/cover_box.rs:436 src/views/cover_box.rs:442
 msgid "Go to episode"
 msgstr "Naar de aflevering"
 
-#: src/views/cover_box.rs:434 src/views/cover_box.rs:442
+#: src/views/cover_box.rs:438 src/views/cover_box.rs:446
 msgid "Go to show view"
 msgstr "Serie­weergave"
 
-#: src/views/cover_box.rs:487
+#: src/views/cover_box.rs:491
 msgid "Oldest Episodes First"
 msgstr "Oudste afleveringen eerst"
 
-#: src/views/cover_box.rs:493
+#: src/views/cover_box.rs:497
 msgid "Newest Episodes First"
 msgstr "Nieuwste afleveringen eerst"
 
-#: src/views/cover_box.rs:501
+#: src/views/cover_box.rs:505
 msgid "Unfollow…"
 msgstr "Ontvolgen…"
 
-#: src/views/cover_box.rs:510
+#: src/views/cover_box.rs:514
 msgid "Choose artwork…"
 msgstr "Afbeelding kiezen…"
 
@@ -1470,7 +1470,7 @@ msgid "Could not add to the playlist"
 msgstr "Kon niet aan de afspeellijst toevoegen"
 
 #: src/views/playlist_dialog.rs:151 src/views/remote.rs:1268
-#: src/views/photos.rs:1641 src/views/smart_playlist.rs:446
+#: src/views/photos.rs:1641 src/views/smart_playlist.rs:452
 msgid "Name"
 msgstr "Naam"
 
@@ -1482,7 +1482,7 @@ msgstr "Nieuwe afspeellijst"
 msgid "C_reate"
 msgstr "_Aanmaken"
 
-#: src/views/playlist_dialog.rs:192 src/views/smart_playlist.rs:339
+#: src/views/playlist_dialog.rs:192 src/views/smart_playlist.rs:345
 msgid "Could not make the playlist"
 msgstr "De afspeellijst kon niet worden gemaakt"
 
@@ -1924,7 +1924,7 @@ msgstr "Thuis"
 msgid "Photos"
 msgstr "Foto’s"
 
-#: src/views/sidebar_box.rs:216 src/views/smart_playlist.rs:448
+#: src/views/sidebar_box.rs:216 src/views/smart_playlist.rs:454
 msgid "Library"
 msgstr "Bibliotheek"
 
@@ -2084,7 +2084,7 @@ msgstr "Wachten tot je bent aangemeld in de browser…"
 msgid "Toggle Sidebar"
 msgstr "Zijbalk tonen/verbergen"
 
-#: src/window/navigation.rs:449 src/views/smart_playlist.rs:527
+#: src/window/navigation.rs:449 src/views/smart_playlist.rs:533
 msgid "New Dynamic Playlist"
 msgstr "Nieuwe dynamische afspeellijst"
 
@@ -2097,7 +2097,7 @@ msgstr "Alle downloads verwijderen"
 msgid "Follow a Podcast"
 msgstr "Een podcast volgen"
 
-#: src/window/navigation.rs:507 src/views/smart_playlist.rs:523
+#: src/window/navigation.rs:507 src/views/smart_playlist.rs:529
 msgid "Filter"
 msgstr "Filteren"
 
@@ -2919,81 +2919,85 @@ msgid "By name"
 msgstr "Op naam"
 
 #: src/views/smart_playlist.rs:79
+msgid "By name, last first"
+msgstr "Op naam, laatste eerst"
+
+#: src/views/smart_playlist.rs:80
 msgid "Newest first"
 msgstr "Nieuwste eerst"
 
-#: src/views/smart_playlist.rs:80
+#: src/views/smart_playlist.rs:81
 msgid "Oldest first"
 msgstr "Oudste eerst"
 
-#: src/views/smart_playlist.rs:81
+#: src/views/smart_playlist.rs:82
 msgid "By year, newest first"
 msgstr "Op jaar, nieuwste eerst"
 
-#: src/views/smart_playlist.rs:82
+#: src/views/smart_playlist.rs:83
 msgid "By year, oldest first"
 msgstr "Op jaar, oudste eerst"
 
-#: src/views/smart_playlist.rs:220
+#: src/views/smart_playlist.rs:221
 msgid "Remove this rule"
 msgstr "Deze regel verwijderen"
 
-#: src/views/smart_playlist.rs:400 src/views/smart_playlist.rs:576
+#: src/views/smart_playlist.rs:406 src/views/smart_playlist.rs:587
 msgid ""
 "The rules of this playlist can only be changed on the page of the server"
 msgstr ""
 "De regels van deze afspeellijst kunnen alleen op de pagina van de server "
 "worden gewijzigd"
 
-#: src/views/smart_playlist.rs:402
+#: src/views/smart_playlist.rs:408
 msgid "Could not read the playlist"
 msgstr "De afspeellijst kon niet worden gelezen"
 
-#: src/views/smart_playlist.rs:442
+#: src/views/smart_playlist.rs:448
 msgid "There is no library to make a playlist of"
 msgstr "Er is geen bibliotheek om een afspeellijst van te maken"
 
-#: src/views/smart_playlist.rs:456
+#: src/views/smart_playlist.rs:462
 msgid "Holds what fits"
 msgstr "Bevat wat past bij"
 
-#: src/views/smart_playlist.rs:458
+#: src/views/smart_playlist.rs:464
 msgid "All of the rules"
 msgstr "Alle regels"
 
-#: src/views/smart_playlist.rs:459
+#: src/views/smart_playlist.rs:465
 msgid "Any of the rules"
 msgstr "Eén van de regels"
 
-#: src/views/smart_playlist.rs:475
+#: src/views/smart_playlist.rs:481
 msgid "Add a Rule"
 msgstr "Regel toevoegen"
 
-#: src/views/smart_playlist.rs:478
+#: src/views/smart_playlist.rs:484
 msgid "Rules"
 msgstr "Regels"
 
-#: src/views/smart_playlist.rs:484
+#: src/views/smart_playlist.rs:490
 msgid "At most"
 msgstr "Hoogstens"
 
-#: src/views/smart_playlist.rs:485
+#: src/views/smart_playlist.rs:491
 msgid "How many it holds; 0 for all that fits"
 msgstr "Hoeveel erin staan; 0 voor alles wat past"
 
-#: src/views/smart_playlist.rs:504
+#: src/views/smart_playlist.rs:510
 msgid "Show"
 msgstr "Tonen"
 
-#: src/views/smart_playlist.rs:506
+#: src/views/smart_playlist.rs:512
 msgid "Save"
 msgstr "Opslaan"
 
-#: src/views/smart_playlist.rs:508
+#: src/views/smart_playlist.rs:514
 msgid "Create"
 msgstr "Aanmaken"
 
-#: src/views/smart_playlist.rs:525
+#: src/views/smart_playlist.rs:531
 msgid "Edit Dynamic Playlist"
 msgstr "Dynamische afspeellijst bewerken"
 

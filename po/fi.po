@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 00:12+0100\n"
+"POT-Creation-Date: 2026-12-23 00:21+0100\n"
 "PO-Revision-Date: 2025-02-04 13:02+0000\n"
 "Last-Translator: Ricky Tigg <ricky.tigg@gmail.com>\n"
 "Language-Team: Finnish <https://hosted.weblate.org/projects/girens/girens/fi/"
@@ -63,7 +63,7 @@ msgstr ""
 #: data/ui/album_header.blp:118 data/ui/cover_box.blp:99
 #: data/ui/media_box_music.blp:105 data/ui/media_box_video_bottom.blp:142
 #: data/ui/section_view.blp:26 data/ui/show_view.blp:171
-#: src/views/album_view.rs:191 src/views/cover_box.rs:392
+#: src/views/album_view.rs:197 src/views/cover_box.rs:392
 #: src/views/now_playing.rs:316 src/views/remote.rs:429 src/views/remote.rs:677
 #: src/views/show_view.rs:532
 msgid "Play"
@@ -71,7 +71,7 @@ msgstr ""
 
 #: data/ui/album_header.blp:129 data/ui/music_popover_menu.blp:58
 #: data/ui/section_view.blp:33 data/ui/show_view.blp:191
-#: src/views/cover_box.rs:394 src/views/now_playing.rs:307
+#: src/views/cover_box.rs:398 src/views/now_playing.rs:307
 #: src/views/player_view.rs:554
 msgid "Shuffle"
 msgstr "Sekoita"
@@ -120,7 +120,7 @@ msgstr ""
 
 #: data/ui/loading_view.blp:74 data/ui/login_view.blp:10
 #: src/views/downloads_view.rs:155 src/window/connection.rs:746
-#: src/window/connection.rs:830 src/views/smart_playlist.rs:501
+#: src/window/connection.rs:830 src/views/smart_playlist.rs:507
 msgid "Cancel"
 msgstr ""
 
@@ -218,7 +218,7 @@ msgstr ""
 
 #: data/ui/main_window.blp:90 data/ui/sync_dialog.blp:32
 #: data/ui/sync_dialog.blp:33 data/ui/sync_settings.blp:46
-#: data/ui/sync_settings.blp:47 src/views/cover_box.rs:478
+#: data/ui/sync_settings.blp:47 src/views/cover_box.rs:482
 msgid "Sync"
 msgstr "Synkronoi"
 
@@ -312,7 +312,7 @@ msgid ""
 "may solve this."
 msgstr ""
 
-#: data/ui/player_view.blp:148 src/views/cover_box.rs:399
+#: data/ui/player_view.blp:148 src/views/cover_box.rs:403
 #: src/window/playback.rs:188
 msgid "Start from the beginning"
 msgstr "Aloita alusta"
@@ -398,7 +398,7 @@ msgstr ""
 msgid "Try a different search"
 msgstr ""
 
-#: data/ui/section_view.blp:82 src/views/smart_playlist.rs:489
+#: data/ui/section_view.blp:82 src/views/smart_playlist.rs:495
 msgid "Order"
 msgstr "Järjestys"
 
@@ -687,7 +687,7 @@ msgstr ""
 msgid "Read on · {}%"
 msgstr ""
 
-#: src/messages.rs:82 src/views/smart_playlist.rs:337
+#: src/messages.rs:82 src/views/smart_playlist.rs:343
 #, fuzzy
 msgid "Could not change the playlist"
 msgstr "Yhdistetään kohteeseen {}."
@@ -1156,28 +1156,28 @@ msgstr ""
 msgid "Specials"
 msgstr ""
 
-#: src/views/album_item.rs:239 src/views/cover_box.rs:405
+#: src/views/album_item.rs:239 src/views/cover_box.rs:409
 #, fuzzy
 msgid "Play next"
 msgstr "Soitin"
 
-#: src/views/album_item.rs:240 src/views/cover_box.rs:408
+#: src/views/album_item.rs:240 src/views/cover_box.rs:412
 msgid "Add to play queue"
 msgstr ""
 
-#: src/views/album_item.rs:245 src/views/cover_box.rs:469
+#: src/views/album_item.rs:245 src/views/cover_box.rs:473
 msgid "Add to playlist…"
 msgstr ""
 
-#: src/views/album_item.rs:251 src/views/cover_box.rs:526
+#: src/views/album_item.rs:251 src/views/cover_box.rs:530
 msgid "Play on another device…"
 msgstr ""
 
-#: src/views/album_item.rs:258 src/views/cover_box.rs:425
+#: src/views/album_item.rs:258 src/views/cover_box.rs:429
 msgid "Go to album view"
 msgstr "Siirry albuminäkymään"
 
-#: src/views/album_item.rs:271 src/views/cover_box.rs:507
+#: src/views/album_item.rs:271 src/views/cover_box.rs:511
 msgid "Play history…"
 msgstr ""
 
@@ -1193,11 +1193,11 @@ msgstr ""
 msgid "Remove from playlist"
 msgstr ""
 
-#: src/views/album_item.rs:289 src/views/cover_box.rs:454
+#: src/views/album_item.rs:289 src/views/cover_box.rs:458
 msgid "Mark as Played"
 msgstr "Merkitse toistetuksi"
 
-#: src/views/album_item.rs:291 src/views/cover_box.rs:462
+#: src/views/album_item.rs:291 src/views/cover_box.rs:466
 msgid "Mark as Unplayed"
 msgstr "Merkitse toistamattomaksi"
 
@@ -1236,22 +1236,22 @@ msgstr ""
 msgid "{0} h {1} min"
 msgstr ""
 
-#: src/views/album_view.rs:192 src/views/remote.rs:675
+#: src/views/album_view.rs:198 src/views/remote.rs:675
 #, fuzzy
 msgid "Pause"
 msgstr "Toista/keskeytä"
 
-#: src/views/album_view.rs:193 src/views/player_view.rs:1016
+#: src/views/album_view.rs:199 src/views/player_view.rs:1016
 #: src/window/playback.rs:189
 msgid "Resume"
 msgstr "Palaa"
 
-#: src/views/album_view.rs:226
+#: src/views/album_view.rs:232
 #, rust-format
 msgid "Disc {}"
 msgstr "Levy {}"
 
-#: src/views/album_view.rs:358 src/views/section_view.rs:53
+#: src/views/album_view.rs:364 src/views/section_view.rs:53
 #: src/views/show_view.rs:463
 #, rust-format
 msgid "{} episode"
@@ -1259,97 +1259,97 @@ msgid_plural "{} episodes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/album_view.rs:360
+#: src/views/album_view.rs:366
 #, rust-format
 msgid "{} chapter"
 msgid_plural "{} chapters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/album_view.rs:435
+#: src/views/album_view.rs:441
 msgid "Nothing fits the rules of this playlist now"
 msgstr ""
 
-#: src/views/album_view.rs:437
+#: src/views/album_view.rs:443
 msgid "This playlist is empty"
 msgstr ""
 
 #. One that fills itself says so.
-#: src/views/album_view.rs:441
+#: src/views/album_view.rs:447
 msgid "Dynamic"
 msgstr ""
 
-#: src/views/album_view.rs:458 src/views/photos.rs:1301
+#: src/views/album_view.rs:464 src/views/photos.rs:1301
 msgid "Rename…"
 msgstr ""
 
-#: src/views/album_view.rs:461
+#: src/views/album_view.rs:467
 msgid "Edit…"
 msgstr ""
 
-#: src/views/album_view.rs:466 src/views/photos.rs:1302
+#: src/views/album_view.rs:472 src/views/photos.rs:1302
 msgid "Delete…"
 msgstr ""
 
-#: src/views/album_view.rs:654 src/views/show_view.rs:174
+#: src/views/album_view.rs:661 src/views/show_view.rs:174
 msgid "More like this"
 msgstr ""
 
-#: src/views/album_view.rs:823
+#: src/views/album_view.rs:830
 #, fuzzy
 msgid "Rename Playlist"
 msgstr "Soittolistat"
 
-#: src/views/album_view.rs:828 src/views/album_view.rs:861
+#: src/views/album_view.rs:835 src/views/album_view.rs:868
 #: src/views/playlist_dialog.rs:163 src/views/photos.rs:316
 #: src/views/photos.rs:1044 src/views/photos.rs:1059 src/views/podcasts.rs:275
 msgid "_Cancel"
 msgstr ""
 
-#: src/views/album_view.rs:828
+#: src/views/album_view.rs:835
 msgid "_Rename"
 msgstr ""
 
-#: src/views/album_view.rs:852
+#: src/views/album_view.rs:859
 #, rust-format
 msgid "Delete “{}”?"
 msgstr ""
 
-#: src/views/album_view.rs:856
+#: src/views/album_view.rs:863
 msgid ""
 "The playlist is removed from the server. What is on it stays in the library."
 msgstr ""
 
-#: src/views/album_view.rs:861 src/views/photos.rs:317 src/views/photos.rs:2015
+#: src/views/album_view.rs:868 src/views/photos.rs:317 src/views/photos.rs:2015
 msgid "_Delete"
 msgstr ""
 
-#: src/views/cover_box.rs:420 src/views/cover_box.rs:428
+#: src/views/cover_box.rs:424 src/views/cover_box.rs:432
 msgid "Go to artist view"
 msgstr "Siirry esittäjänäkymään"
 
-#: src/views/cover_box.rs:432 src/views/cover_box.rs:438
+#: src/views/cover_box.rs:436 src/views/cover_box.rs:442
 #, fuzzy
 msgid "Go to episode"
 msgstr "Siirry ohjelmanäkymään"
 
-#: src/views/cover_box.rs:434 src/views/cover_box.rs:442
+#: src/views/cover_box.rs:438 src/views/cover_box.rs:446
 msgid "Go to show view"
 msgstr "Siirry ohjelmanäkymään"
 
-#: src/views/cover_box.rs:487
+#: src/views/cover_box.rs:491
 msgid "Oldest Episodes First"
 msgstr ""
 
-#: src/views/cover_box.rs:493
+#: src/views/cover_box.rs:497
 msgid "Newest Episodes First"
 msgstr ""
 
-#: src/views/cover_box.rs:501
+#: src/views/cover_box.rs:505
 msgid "Unfollow…"
 msgstr ""
 
-#: src/views/cover_box.rs:510
+#: src/views/cover_box.rs:514
 msgid "Choose artwork…"
 msgstr ""
 
@@ -1502,7 +1502,7 @@ msgid "Could not add to the playlist"
 msgstr "Yhdistetään kohteeseen {}."
 
 #: src/views/playlist_dialog.rs:151 src/views/remote.rs:1268
-#: src/views/photos.rs:1641 src/views/smart_playlist.rs:446
+#: src/views/photos.rs:1641 src/views/smart_playlist.rs:452
 msgid "Name"
 msgstr ""
 
@@ -1515,7 +1515,7 @@ msgstr "Soittolistat"
 msgid "C_reate"
 msgstr ""
 
-#: src/views/playlist_dialog.rs:192 src/views/smart_playlist.rs:339
+#: src/views/playlist_dialog.rs:192 src/views/smart_playlist.rs:345
 #, fuzzy
 msgid "Could not make the playlist"
 msgstr "Yhdistetään kohteeseen {}."
@@ -1960,7 +1960,7 @@ msgstr "Koti"
 msgid "Photos"
 msgstr ""
 
-#: src/views/sidebar_box.rs:216 src/views/smart_playlist.rs:448
+#: src/views/sidebar_box.rs:216 src/views/smart_playlist.rs:454
 msgid "Library"
 msgstr ""
 
@@ -2113,7 +2113,7 @@ msgstr ""
 msgid "Toggle Sidebar"
 msgstr ""
 
-#: src/window/navigation.rs:449 src/views/smart_playlist.rs:527
+#: src/window/navigation.rs:449 src/views/smart_playlist.rs:533
 #, fuzzy
 msgid "New Dynamic Playlist"
 msgstr "Soittolistat"
@@ -2127,7 +2127,7 @@ msgstr ""
 msgid "Follow a Podcast"
 msgstr ""
 
-#: src/window/navigation.rs:507 src/views/smart_playlist.rs:523
+#: src/window/navigation.rs:507 src/views/smart_playlist.rs:529
 msgid "Filter"
 msgstr ""
 
@@ -2972,80 +2972,84 @@ msgid "By name"
 msgstr ""
 
 #: src/views/smart_playlist.rs:79
-msgid "Newest first"
+msgid "By name, last first"
 msgstr ""
 
 #: src/views/smart_playlist.rs:80
-msgid "Oldest first"
+msgid "Newest first"
 msgstr ""
 
 #: src/views/smart_playlist.rs:81
-msgid "By year, newest first"
+msgid "Oldest first"
 msgstr ""
 
 #: src/views/smart_playlist.rs:82
+msgid "By year, newest first"
+msgstr ""
+
+#: src/views/smart_playlist.rs:83
 msgid "By year, oldest first"
 msgstr ""
 
-#: src/views/smart_playlist.rs:220
+#: src/views/smart_playlist.rs:221
 msgid "Remove this rule"
 msgstr ""
 
-#: src/views/smart_playlist.rs:400 src/views/smart_playlist.rs:576
+#: src/views/smart_playlist.rs:406 src/views/smart_playlist.rs:587
 msgid ""
 "The rules of this playlist can only be changed on the page of the server"
 msgstr ""
 
-#: src/views/smart_playlist.rs:402
+#: src/views/smart_playlist.rs:408
 #, fuzzy
 msgid "Could not read the playlist"
 msgstr "Yhdistetään kohteeseen {}."
 
-#: src/views/smart_playlist.rs:442
+#: src/views/smart_playlist.rs:448
 msgid "There is no library to make a playlist of"
 msgstr ""
 
-#: src/views/smart_playlist.rs:456
+#: src/views/smart_playlist.rs:462
 msgid "Holds what fits"
 msgstr ""
 
-#: src/views/smart_playlist.rs:458
+#: src/views/smart_playlist.rs:464
 msgid "All of the rules"
 msgstr ""
 
-#: src/views/smart_playlist.rs:459
+#: src/views/smart_playlist.rs:465
 msgid "Any of the rules"
 msgstr ""
 
-#: src/views/smart_playlist.rs:475
+#: src/views/smart_playlist.rs:481
 msgid "Add a Rule"
 msgstr ""
 
-#: src/views/smart_playlist.rs:478
+#: src/views/smart_playlist.rs:484
 msgid "Rules"
 msgstr ""
 
-#: src/views/smart_playlist.rs:484
+#: src/views/smart_playlist.rs:490
 msgid "At most"
 msgstr ""
 
-#: src/views/smart_playlist.rs:485
+#: src/views/smart_playlist.rs:491
 msgid "How many it holds; 0 for all that fits"
 msgstr ""
 
-#: src/views/smart_playlist.rs:504
+#: src/views/smart_playlist.rs:510
 msgid "Show"
 msgstr ""
 
-#: src/views/smart_playlist.rs:506
+#: src/views/smart_playlist.rs:512
 msgid "Save"
 msgstr ""
 
-#: src/views/smart_playlist.rs:508
+#: src/views/smart_playlist.rs:514
 msgid "Create"
 msgstr ""
 
-#: src/views/smart_playlist.rs:525
+#: src/views/smart_playlist.rs:531
 #, fuzzy
 msgid "Edit Dynamic Playlist"
 msgstr "Soittolistat"
