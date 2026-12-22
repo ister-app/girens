@@ -935,6 +935,17 @@ impl PlexWindow {
             window.set_watched(key, false)
         });
 
+        add("fetch-pending-by-id", |_, key| {
+            let Some(server) = Session::current().server() else {
+                return;
+            };
+            glib::spawn_future_local(async move {
+                match runtime::run(async move { server.fetch_pending(key).await }).await {
+                    Ok(()) => crate::notify::message(&crate::messages::server_fetches()),
+                    Err(err) => crate::notify::failure(&crate::messages::could_not_fetch(), &err),
+                }
+            });
+        });
         add("queue-next-by-id", |window, key| {
             if let Some(player) = window.imp().player.get() {
                 player.enqueue(key, true);

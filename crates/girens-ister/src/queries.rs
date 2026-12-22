@@ -102,7 +102,7 @@ macro_rules! podcast {
 }
 macro_rules! podcast_episode {
     () => {
-        "fragment PodcastEpisodeF on PodcastEpisode { id episodeNumber downloaded \
+        "fragment PodcastEpisodeF on PodcastEpisode { id episodeNumber downloaded publishedAt \
          durationInMilliseconds podcast { id title author images { ...Img } } \
          metadata { ...Meta } watchStatus { ...Status } mediaFile { ...File } }"
     };
@@ -958,6 +958,10 @@ pub const SEARCH_PODCAST_DIRECTORY: &str = document!(
 pub const SUBSCRIBE_PODCAST: &str =
     document!("mutation SubscribePodcast($feed: String!) { subscribePodcast(feedUrl: $feed) { id } }");
 
+pub const DOWNLOAD_PODCAST_EPISODE: &str = document!(
+    "mutation DownloadPodcastEpisode($id: ID!) { downloadPodcastEpisode(episodeId: $id) }"
+);
+
 pub const UNSUBSCRIBE_PODCAST: &str =
     document!("mutation UnsubscribePodcast($id: ID!) { unsubscribePodcast(id: $id) }");
 
@@ -1002,6 +1006,7 @@ pub const ALL: &[&str] = &[
     MOVE_PLAYLIST_ITEM,
     SEARCH_PODCAST_DIRECTORY,
     SUBSCRIBE_PODCAST,
+    DOWNLOAD_PODCAST_EPISODE,
     UNSUBSCRIBE_PODCAST,
     ATTRIBUTIONS,
     TRACK_PLAYBACK_HISTORY,

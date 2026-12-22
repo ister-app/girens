@@ -3,7 +3,7 @@
 // playlist with what is on it.
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
-import { BookOpen, Check, Ellipsis, History, MonitorSmartphone, Play, Shuffle, Star, Trash2, X } from "@lucide/vue";
+import { BookOpen, Check, CloudDownload, Ellipsis, History, MonitorSmartphone, Pause, Play, Shuffle, Star, Trash2, X } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { DropdownMenuItem, DropdownMenuSeparator } from "reka-ui";
 import { bridge, failureText } from "@/core/bridge";
@@ -14,6 +14,7 @@ import { n, t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import { useRemote } from "@/stores/remote";
 import { useSession } from "@/stores/session";
+import { useToasts } from "@/stores/toasts";
 import HistoryDialog from "@/components/HistoryDialog.vue";
 import CoverImage from "@/components/CoverImage.vue";
 import EpisodeList from "@/components/EpisodeList.vue";
@@ -27,6 +28,7 @@ import PageState from "@/components/PageState.vue";
 
 const props = defineProps<{ id: string }>();
 const session = useSession();
+const toasts = useToasts();
 const player = usePlayer();
 const router = useRouter();
 const sources = [() => props.id, () => session.version];
@@ -162,7 +164,38 @@ function rate(stars: number): void {
     void session.guarded(() => bridge().rate(props.id, value));
 }
 
+/** Whether a line is something one keeps up with: an episode of a podcast or a chapter. */
+function followed(child: Item): boolean {
+    return child.id.startsWith("podcast") || child.id.startsWith("chapter-");
+}
+
+/** When a followed line came out and how much of it is left. */
+function detailOf(child: Item): string {
+    if (!followed(child)) return "";
+    const day = child.originallyAvailableAt ? new Date(child.originallyAvailableAt) : undefined;
+    const left =
+        child.durationMs && child.viewOffsetMs > 0 && child.durationMs > child.viewOffsetMs
+            ? t("{time} left", { time: clock(child.durationMs - child.viewOffsetMs) })
+            : undefined;
+    return [
+        child.pending ? t("Not on the server yet") : undefined,
+        day && !Number.isNaN(day.getTime()) ? day.toLocaleDateString(undefined, { dateStyle: "medium" }) : undefined,
+        left,
+    ]
+        .filter(Boolean)
+        .join(" · ");
+}
+
 function playChild(child: Item): void {
+    // What the server does not have yet is fetched first.
+    if (child.pending) {
+        void session
+            .guarded(() => bridge().fetchPending(child.id))
+            .then((done) => {
+                if (done) toasts.show(t("The server is fetching the episode; it can be played in a moment"));
+            });
+        return;
+    }
     if (kind.value === "playlist") {
         void session.guarded(() => bridge().playPlaylistItem(props.id, child.id));
     } else player.play(child);
@@ -299,13 +332,19 @@ async function deleteList(): Promise<void> {
                     <div class="track" @click="playChild(child)">
                         <button class="number" :aria-label="t('Play')">
                             <Play class="go" :size="14" fill="currentColor" />
-                            <span class="digit">{{ kind === "album" ? (child.index ?? index + 1) : index + 1 }}</span>
+                            <span class="digit">
+                                <CloudDownload v-if="child.pending" :size="16" :aria-label="t('Not on the server yet')" />
+                                <Check v-else-if="followed(child) && child.watched" :size="16" :stroke-width="3" :aria-label="t('Played')" />
+                                <Pause v-else-if="followed(child) && child.viewOffsetMs > 0" :size="14" :aria-label="t('Begun')" />
+                                <template v-else>{{ kind === "album" ? (child.index ?? index + 1) : index + 1 }}</template>
+                            </span>
                         </button>
                         <span v-if="kind === 'playlist'" class="thumb">
                             <CoverImage :id="child.id" :picture="child.cover ?? child.still" :blur="child.coverBlur" :ratio="1" :width="40" />
                         </span>
                         <span class="names">
-                            <span class="name">{{ child.title }}</span>
+                            <span class="name" :class="{ pending: child.pending }">{{ child.title }}</span>
+                            <span v-if="detailOf(child)" class="by">{{ detailOf(child) }}</span>
                             <span v-if="kind === 'playlist' || child.grandparentTitle !== item.parentTitle" class="by">
                                 <ItemSubtitle :item="child" />
                             </span>
@@ -588,6 +627,10 @@ async function deleteList(): Promise<void> {
     color: var(--text-faint);
     font-variant-numeric: tabular-nums;
     font-size: var(--text-s);
+}
+
+.name.pending {
+    color: var(--text-dim);
 }
 
 .go {

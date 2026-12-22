@@ -303,3 +303,27 @@ pub fn continue_with(kind: girens_model::model::ItemKind) -> String {
         gettext("Continue watching")
     }
 }
+
+pub fn time_left(time: &str) -> String {
+    gettext_f("{} left", &[time])
+}
+
+pub fn not_fetched_yet() -> String {
+    gettext("Not on the server yet")
+}
+
+pub fn played() -> String {
+    gettext("Played")
+}
+
+pub fn begun() -> String {
+    gettext("Begun")
+}
+
+pub fn server_fetches() -> String {
+    gettext("The server is fetching the episode; it can be played in a moment")
+}
+
+pub fn could_not_fetch() -> String {
+    gettext("Could not have the server fetch the episode")
+}

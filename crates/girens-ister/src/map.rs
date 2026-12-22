@@ -761,6 +761,13 @@ impl Context {
             thumb: cover,
             thumb_blur_hash: cover_blur(&episode.podcast.images),
             grandparent_title: episode.podcast.author.clone(),
+            // Only the day of the moment it came out.
+            originally_available_at: episode
+                .published_at
+                .as_deref()
+                .and_then(|moment| moment.split('T').next())
+                .map(str::to_owned),
+            pending: !episode.downloaded,
             media: self.media(&episode.media_file[..episode.media_file.len().min(1)]),
             ..Item::default()
         };

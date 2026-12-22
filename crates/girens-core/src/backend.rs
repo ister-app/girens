@@ -562,6 +562,15 @@ impl Server {
         each!(self, server => server.create_playlist(name, item).await)
     }
 
+    /// Has the server fetch an item it does not have yet, see
+    /// [`Item::pending`].
+    pub async fn fetch_pending(&self, id: ItemId) -> Result<()> {
+        match self {
+            Server::Plex(_) => Err(Error::NotFound(id)),
+            Server::Ister(server) => server.fetch_podcast_episode(id).await,
+        }
+    }
+
     /// Makes a playlist that holds whatever fits its rules; see
     /// [`Feature::SmartPlaylists`].
     pub async fn create_smart_playlist(&self, wanted: &SmartPlaylist) -> Result<ItemId> {

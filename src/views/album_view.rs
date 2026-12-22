@@ -248,7 +248,9 @@ fn music_store(list: &gtk::ListView) -> gio::ListStore {
             move |row: &MusicRow| match row {
                 MusicRow::Track(track) => {
                     let key = track.rating_key.as_str().to_variant();
-                    let _ = list.activate_action("win.play-item", Some(&key));
+                    // What the server does not have yet is fetched first.
+                    let action = if track.pending { "win.fetch-pending-by-id" } else { "win.play-item" };
+                    let _ = list.activate_action(action, Some(&key));
                 }
                 MusicRow::Entry { playlist, item } => {
                     let keys = (playlist.as_str(), item.rating_key.as_str()).to_variant();

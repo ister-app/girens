@@ -982,7 +982,8 @@ impl IsterServer {
             let answer: Answer = self.query(queries::PODCAST_EPISODES, variables).await?;
             let page = answer.podcast_episodes;
             asked += page.content.len() as u32;
-            for episode in page.content.iter().filter(|episode| episode.downloaded) {
+            // Also what the server has not fetched yet: it does when asked.
+            for episode in &page.content {
                 let position = episodes.len() as u32 + 1;
                 episodes.push(context.podcast_episode(episode, position));
             }
@@ -990,6 +991,18 @@ impl IsterServer {
                 return Ok(episodes);
             }
         }
+    }
+
+    /// Asks the server to fetch the sound of an episode of a podcast it
+    /// only knows from the feed; it can be played once that is done.
+    pub async fn fetch_podcast_episode(&self, id: ItemId) -> Result<()> {
+        let Some((Kind::PodcastEpisode, uuid)) = map::split(id) else {
+            return Err(Error::NotFound(id));
+        };
+        let _: Value = self
+            .query(queries::DOWNLOAD_PODCAST_EPISODE, json!({ "id": uuid }))
+            .await?;
+        Ok(())
     }
 
     async fn playlist(&self, id: ItemId) -> Result<wire::Playlist> {

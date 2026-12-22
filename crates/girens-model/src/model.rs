@@ -97,6 +97,10 @@ pub struct Item {
     /// Resume position in milliseconds.
     #[serde(default)]
     pub view_offset: u64,
+    /// Not on the server yet, which can be asked to fetch it: an episode
+    /// of a podcast that is only known from the feed.
+    #[serde(default)]
+    pub pending: bool,
     /// How far the user is in all of it, from 0 to 1, where that is more
     /// than the place in the item itself: a chapter tells it of its book.
     #[serde(default)]

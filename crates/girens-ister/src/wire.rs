@@ -386,6 +386,8 @@ pub struct PodcastEpisode {
     #[serde(default)]
     pub downloaded: bool,
     pub duration_in_milliseconds: Option<u64>,
+    /// When it came out, as a moment.
+    pub published_at: Option<String>,
     pub podcast: Podcast,
     #[serde(default, deserialize_with = "list")]
     pub metadata: Vec<Metadata>,

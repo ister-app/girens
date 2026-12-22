@@ -53,6 +53,10 @@ export function titleOf(item: Item): string {
 
 /** How far the user is in an item, 0–1; nothing for what was not begun. */
 export function progressOf(item: Item): number | undefined {
+    // Of a book the server tells how far the user is in all of it.
+    if (item.progress !== undefined && item.progress !== null) {
+        return item.progress > 0 ? Math.min(1, item.progress) : undefined;
+    }
     if (item.durationMs && item.viewOffsetMs > 0) {
         return Math.min(1, item.viewOffsetMs / item.durationMs);
     }

@@ -32,6 +32,10 @@ mod imp {
         pub _menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub _cover_image: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub _state_image: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub _detail_label: TemplateChild<gtk::Label>,
         /// The track the row shows.
         pub track: RefCell<Option<Item>>,
         /// Whether the menu leads to the album: in a playlist, where the
@@ -138,6 +142,31 @@ impl AlbumItem {
         );
         imp._time_label
             .set_text(&util::format_duration(track.duration.unwrap_or(0)));
+
+        // An episode of a podcast: when it came out, and how much is left
+        // of one that was begun.
+        let detail = if followed(track) {
+            let length = track.duration.unwrap_or(0);
+            let left = (track.view_offset > 0 && length > track.view_offset)
+                .then(|| crate::messages::time_left(&util::format_duration(length - track.view_offset)));
+            util::detail_line([
+                track.pending.then(crate::messages::not_fetched_yet),
+                track
+                    .originally_available_at
+                    .as_deref()
+                    .and_then(util::format_date),
+                left,
+            ])
+        } else {
+            String::new()
+        };
+        imp._detail_label.set_text(&detail);
+        imp._detail_label.set_visible(!detail.is_empty());
+        if track.pending {
+            imp._title_label.add_css_class("dim-label");
+        } else {
+            imp._title_label.remove_css_class("dim-label");
+        }
 
         imp._cover_image.set_visible(album_link);
         if album_link {
@@ -281,7 +310,35 @@ impl AlbumItem {
             imp._index_stack.set_visible_child(&*imp._playing_image);
         } else {
             imp._title_label.remove_css_class("now-playing");
-            imp._index_stack.set_visible_child(&*imp._index_label);
+            // What is followed shows its state where a song has its number.
+            let state = imp.track.borrow().as_ref().and_then(|track| {
+                if !followed(track) {
+                    None
+                } else if track.pending {
+                    Some(("folder-download-symbolic", crate::messages::not_fetched_yet()))
+                } else if track.is_watched() {
+                    Some(("object-select-symbolic", crate::messages::played()))
+                } else if track.view_offset > 0 {
+                    Some(("media-playback-pause-symbolic", crate::messages::begun()))
+                } else {
+                    None
+                }
+            });
+            match state {
+                Some((icon, tooltip)) => {
+                    imp._state_image.set_icon_name(Some(icon));
+                    imp._state_image.set_tooltip_text(Some(&tooltip));
+                    imp._index_stack.set_visible_child(&*imp._state_image);
+                }
+                None => imp._index_stack.set_visible_child(&*imp._index_label),
+            }
         }
     }
+}
+
+/// Whether `track` is something one keeps up with rather than plays over
+/// and over: an episode of a podcast or a chapter of a book.
+fn followed(track: &Item) -> bool {
+    let key = track.rating_key.as_str();
+    key.starts_with("podcast") || key.starts_with("chapter-")
 }

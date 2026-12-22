@@ -345,6 +345,13 @@ impl Bridge {
             .await
     }
 
+    /// Has the server fetch an item it does not have yet; see `pending`
+    /// of an item.
+    pub async fn fetch_pending(&self, id: String) -> Result<(), BridgeError> {
+        self.ask(move |server| async move { server.fetch_pending(ItemId::new(&id)).await })
+            .await
+    }
+
     /// Rates an item from 0 to 10.
     pub async fn rate(&self, id: String, rating: f32) -> Result<(), BridgeError> {
         self.ask(move |server| async move { server.rate(ItemId::new(&id), rating).await })

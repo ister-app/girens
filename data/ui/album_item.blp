@@ -18,6 +18,13 @@ template $album_item : Box {
       xalign: 1;
     }
 
+    // What is followed, like a podcast, tells whether it was heard and
+    // whether the server has it yet.
+    Image _state_image {
+      halign: end;
+      icon-name: "object-select-symbolic";
+    }
+
     Image _playing_image {
       styles [
         "accent",
@@ -40,11 +47,28 @@ template $album_item : Box {
     ]
   }
 
-  Label _title_label {
+  Box {
+    orientation: vertical;
+    valign: center;
     hexpand: true;
-    xalign: 0;
-    label: "title";
-    ellipsize: end;
+
+    Label _title_label {
+      xalign: 0;
+      label: "title";
+      ellipsize: end;
+    }
+
+    // When it came out and how much of it is left, of what is followed.
+    Label _detail_label {
+      styles [
+        "caption",
+        "dim-label",
+      ]
+
+      visible: false;
+      xalign: 0;
+      ellipsize: end;
+    }
   }
 
   // What can be done with the track; also opened with a secondary click.
