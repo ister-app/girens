@@ -78,6 +78,13 @@ fn read() -> Map<String, Value> {
     if let Some(config) = cached {
         return config;
     }
+    // A page in a browser keeps the text itself, not in a file.
+    #[cfg(target_arch = "wasm32")]
+    let config = crate::host::kept()
+        .read("config")
+        .and_then(|text| parse(&text))
+        .unwrap_or_default();
+    #[cfg(not(target_arch = "wasm32"))]
     let config = match std::fs::read_to_string(&path) {
         Ok(text) => parse(&text).unwrap_or_else(|| {
             // Kept beside it rather than overwritten by the next change:
@@ -108,6 +115,11 @@ fn read() -> Map<String, Value> {
 fn write(config: &Map<String, Value>) {
     let path = config_file();
     let text = Value::Object(config.clone()).to_string();
+    #[cfg(target_arch = "wasm32")]
+    if let Err(err) = crate::host::kept().write("config", &text) {
+        log::warn!("Could not keep the accounts: {err}");
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     if let Err(err) = crate::util::write_atomic(&path, text.as_bytes(), true) {
         log::warn!("Could not write {}: {err}", path.display());
     }

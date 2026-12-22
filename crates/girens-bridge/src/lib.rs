@@ -29,7 +29,10 @@ mod remote;
 mod session;
 mod texts;
 mod types;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
+use girens_core::runtime::MaybeSend;
 use std::cell::RefCell;
 use std::future::Future;
 use std::path::Path;
@@ -68,6 +71,7 @@ pub use types::*;
 // An event lives for one call, and its shape is what other languages see:
 // a box around the large ones would only be in the way.
 #[allow(clippy::large_enum_variant)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum Event {
     /// A sentence to show the user, in the language of the user.
@@ -85,7 +89,7 @@ pub enum Event {
 /// Who hears what happens. Called from the thread of the core: hand what
 /// touches the interface over to its own thread, and do not wait there for
 /// a call to the bridge.
-#[uniffi::export(with_foreign)]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export(with_foreign))]
 pub trait Listener: Send + Sync {
     fn event(&self, event: Event);
 }
@@ -98,6 +102,7 @@ struct State {
     /// The servers plex.tv listed last, with their tokens.
     servers: Vec<girens_plex::myplex::Resource>,
     plex_login: Option<girens_plex::myplex::BrowserSignIn>,
+    #[cfg(not(target_arch = "wasm32"))]
     ister_login: Option<girens_core::session::IsterLogin>,
     /// What waits for the browser of an Ister sign-in.
     waiting: Option<task::JoinHandle>,
@@ -116,16 +121,64 @@ fn free_space(existing: &Path) -> Option<u64> {
         .free_space(existing.to_string_lossy().into_owned())
 }
 
+/// Tells the core what is fixed for this run, before anything of it is
+/// used.
+fn tell_platform(config: Config) {
+    // Before the core says anything: its messages in the language of the user.
+    if let Some(texts) = texts::Texts::for_languages(&config.languages) {
+        girens_core::i18n::set_translator(texts);
+    }
+    // The apps on the bridge have a reader.
+    girens_ister::books::show_books_to_read(true);
+    girens_core::host::set_platform(girens_core::host::Platform {
+        config_dir: config.config_dir.into(),
+        cache_dir: config.cache_dir.into(),
+        version: config.version,
+        device_name: config.device_name,
+        // The core reads them as the system writes them: `nl_NL`.
+        languages: config
+            .languages
+            .iter()
+            .map(|language| language.replace('-', "_"))
+            .collect(),
+        free_space,
+    });
+}
+
+/// Sets the core up on its thread, with what the application handed in.
+fn start_on_core(settings: Arc<dyn SettingsStore>, keys: Arc<dyn KeyStore>, listener: Arc<dyn Listener>) {
+    let settings = host::StoredSettings::new(settings);
+    STATE.with_borrow_mut(|state| state.settings = Some(settings.clone()));
+    girens_core::host::set_settings(settings);
+    girens_core::secrets::set_keyring(Rc::new(host::StoredKeys(keys)));
+    let hears = listener.clone();
+    girens_core::notify::set_presenter(move |text| {
+        hears.event(Event::Message {
+            text: text.to_owned(),
+        });
+    });
+    girens_core::notify::connect_failure({
+        let listener = listener.clone();
+        move || listener.event(Event::Failure)
+    });
+    downloads::start(listener.clone());
+    player::start(listener);
+}
+
 /// The core, for one application. There is one per process.
 #[derive(uniffi::Object)]
 pub struct Bridge {
+    // A page in a browser is the thread of the core itself.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     main: MainHandle,
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// Starts the core on a thread of its own. Fails when it was started
     /// before in this process.
+    #[cfg(not(target_arch = "wasm32"))]
     #[uniffi::constructor]
     pub fn start(
         config: Config,
@@ -140,25 +193,7 @@ impl Bridge {
             });
         }
         let _ = DEVICE.set(device);
-        // Before the core says anything: its messages in the language of the user.
-        if let Some(texts) = texts::Texts::for_languages(&config.languages) {
-            girens_core::i18n::set_translator(texts);
-        }
-        // The apps on the bridge have a reader.
-        girens_ister::books::show_books_to_read(true);
-        girens_core::host::set_platform(girens_core::host::Platform {
-            config_dir: config.config_dir.into(),
-            cache_dir: config.cache_dir.into(),
-            version: config.version,
-            device_name: config.device_name,
-            // The core reads them as the system writes them: `nl_NL`.
-            languages: config
-                .languages
-                .iter()
-                .map(|language| language.replace('-', "_"))
-                .collect(),
-            free_space,
-        });
+        tell_platform(config);
 
         let (ready, started) = std::sync::mpsc::channel();
         let thread = std::thread::Builder::new().name("girens-core".into());
@@ -167,22 +202,7 @@ impl Bridge {
                 #[cfg(target_os = "android")]
                 android::attach_core_thread();
                 task::block_on(async move {
-                    let settings = host::StoredSettings::new(settings);
-                    STATE.with_borrow_mut(|state| state.settings = Some(settings.clone()));
-                    girens_core::host::set_settings(settings);
-                    girens_core::secrets::set_keyring(Rc::new(host::StoredKeys(keys)));
-                    let hears = listener.clone();
-                    girens_core::notify::set_presenter(move |text| {
-                        hears.event(Event::Message {
-                            text: text.to_owned(),
-                        });
-                    });
-                    girens_core::notify::connect_failure({
-                        let listener = listener.clone();
-                        move || listener.event(Event::Failure)
-                    });
-                    downloads::start(listener.clone());
-                    player::start(listener);
+                    start_on_core(settings, keys, listener);
                     let _ = ready.send(task::main_handle());
                     // The thread lives as long as the process.
                     std::future::pending::<()>().await;
@@ -210,7 +230,8 @@ impl Bridge {
     }
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// For when the application closes: tells the server where playback
     /// stopped, and the players that play along that it is over. Waits a
@@ -242,15 +263,44 @@ fn reset_for_user_change() {
     sync.forget();
 }
 
+#[cfg(target_arch = "wasm32")]
+impl Bridge {
+    /// Starts the core in a page of a browser, on the one thread it has.
+    /// Fails when it was started before.
+    pub(crate) fn start_in_page(
+        config: Config,
+        settings: Arc<dyn SettingsStore>,
+        keys: Arc<dyn KeyStore>,
+        listener: Arc<dyn Listener>,
+    ) -> Result<Arc<Self>, BridgeError> {
+        if STARTED.swap(true, Ordering::SeqCst) {
+            return Err(BridgeError::Stopped {
+                message: "the core was started before".into(),
+            });
+        }
+        tell_platform(config);
+        // First: this makes the tasks of the page the main loop.
+        let main = task::main_handle();
+        start_on_core(settings, keys, listener);
+        Ok(Arc::new(Self { main }))
+    }
+}
+
 impl Bridge {
     /// Does `work` on the thread of the core and brings back what it gives.
     async fn on_core<T, Work, Doing>(&self, work: Work) -> Result<T, BridgeError>
     where
-        T: Send + 'static,
-        Work: FnOnce() -> Doing + Send + 'static,
+        T: MaybeSend + 'static,
+        Work: FnOnce() -> Doing + MaybeSend + 'static,
         Doing: Future<Output = Result<T, BridgeError>> + 'static,
     {
         let (done, answer) = tokio::sync::oneshot::channel();
+        // In a browser this is the thread of the core already.
+        #[cfg(target_arch = "wasm32")]
+        task::spawn_local(async move {
+            let _ = done.send(work().await);
+        });
+        #[cfg(not(target_arch = "wasm32"))]
         self.main.invoke(move || {
             task::spawn_local(async move {
                 let _ = done.send(work().await);
@@ -266,10 +316,11 @@ impl Bridge {
 
     /// Like [`Self::on_core`], for work that is of no use once nobody waits
     /// for it: that stops it.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     async fn on_core_while_wanted<T, Work, Doing>(&self, work: Work) -> Result<Option<T>, BridgeError>
     where
-        T: Send + 'static,
-        Work: FnOnce() -> Doing + Send + 'static,
+        T: MaybeSend + 'static,
+        Work: FnOnce() -> Doing + MaybeSend + 'static,
         Doing: Future<Output = Result<Option<T>, BridgeError>> + 'static,
     {
         // Dropped together with the call.
@@ -286,15 +337,35 @@ impl Bridge {
     /// Asks the connected server, off the thread of the core.
     async fn ask<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
     where
-        T: Send + 'static,
-        Ask: FnOnce(Server) -> Asking + Send + 'static,
-        Asking: Future<Output = girens_model::Result<T>> + Send + 'static,
+        T: MaybeSend + 'static,
+        Ask: FnOnce(Server) -> Asking + MaybeSend + 'static,
+        Asking: Future<Output = girens_model::Result<T>> + MaybeSend + 'static,
     {
         self.on_core(move || async move {
             let server = server()?;
             Ok(girens_core::runtime::run(ask(server)).await?)
         })
         .await
+    }
+}
+
+/// Makes sure the picture at `url` is in the file `target` names, and
+/// gives where to load it from: that file. In a browser that is the
+/// address itself: the browser fetches pictures, and keeps them.
+pub(crate) async fn fetched(
+    url: String,
+    target: impl FnOnce() -> std::path::PathBuf,
+) -> Result<String, String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = target;
+        Ok(url)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let file = target();
+        girens_core::covers::fetch_url(url, &file).await?;
+        Ok(file.to_string_lossy().into_owned())
     }
 }
 

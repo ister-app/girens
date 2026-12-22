@@ -7,6 +7,7 @@ use crate::error::BridgeError;
 use crate::{server, Bridge};
 
 /// One time something was played.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Play {
     /// What to take it back by.
@@ -24,7 +25,8 @@ pub struct Play {
     pub chapter: Option<u32>,
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// Whether [`Self::play_history`] has something to tell about an item:
     /// only on an Ister server, and only of what is played.

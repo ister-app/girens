@@ -1,0 +1,574 @@
+<script setup lang="ts">
+// One item: a film, a show with its seasons, an album with its tracks, a
+// playlist with what is on it.
+import { computed, ref, watch } from "vue";
+import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
+import { BookOpen, Check, Ellipsis, History, MonitorSmartphone, Play, Shuffle, Star, Trash2, X } from "@lucide/vue";
+import { useRouter } from "vue-router";
+import { DropdownMenuItem, DropdownMenuSeparator } from "reka-ui";
+import { bridge } from "@/core/bridge";
+import type { Item } from "@/core/bridge";
+import { clock, length, progressOf } from "@/core/format";
+import { useLoaded } from "@/core/loading";
+import { n, t } from "@/i18n";
+import { usePlayer } from "@/stores/player";
+import { useRemote } from "@/stores/remote";
+import { useSession } from "@/stores/session";
+import HistoryDialog from "@/components/HistoryDialog.vue";
+import CoverImage from "@/components/CoverImage.vue";
+import ItemGrid from "@/components/ItemGrid.vue";
+import ItemMenu from "@/components/ItemMenu.vue";
+import ItemShelf from "@/components/ItemShelf.vue";
+import PageState from "@/components/PageState.vue";
+
+const props = defineProps<{ id: string }>();
+const session = useSession();
+const player = usePlayer();
+const router = useRouter();
+const sources = [() => props.id, () => session.version];
+
+const loaded = useLoaded(() => bridge().item(props.id), sources);
+const item = computed(() => loaded.value.value);
+const kind = computed(() => item.value?.kind);
+const children = useLoaded(async (): Promise<Item[]> => {
+    const core = bridge();
+    const here = await core.item(props.id);
+    if (here.kind === "playlist") return (await core.playlistItems(props.id, 0, 500)).items;
+    if (["show", "season", "artist", "album"].includes(here.kind)) return core.children(props.id);
+    return [];
+}, sources);
+const cast = useLoaded(() => bridge().cast(props.id).catch(() => []), [() => props.id]);
+const related = useLoaded(() => bridge().related(props.id, 20).catch(() => []), [() => props.id]);
+const rating = ref<number>();
+const remote = useRemote();
+// A book of an Ister server: what there is to read of it.
+const book = useLoaded(() => bridge().bookInfo(props.id).catch(() => undefined), sources);
+const readable = computed(() => book.value.value?.files.some((one) => one.format !== "other") ?? false);
+const showHistory = ref(false);
+const hasHistory = computed(() => {
+    try {
+        return !!item.value && bridge().hasPlayHistory(props.id);
+    } catch {
+        return false;
+    }
+});
+const isPodcast = computed(() => props.id.startsWith("podcast-"));
+
+async function unfollow(): Promise<void> {
+    if (!confirm(t("Stop following {name}?", { name: item.value?.title ?? "" }))) return;
+    if (await session.guarded(() => bridge().unfollowPodcast(props.id))) {
+        session.changed();
+        router.back();
+    }
+}
+
+watch(item, (now) => (rating.value = now?.userRating), { immediate: true });
+
+const square = computed(() => ["artist", "album", "track", "playlist"].includes(kind.value ?? ""));
+const rows = computed(() => kind.value === "album" || kind.value === "playlist");
+const episodes = computed(() => kind.value === "season");
+const many = computed(() => ["show", "season", "artist", "album", "playlist"].includes(kind.value ?? ""));
+const progress = computed(() => (item.value ? progressOf(item.value) : undefined));
+
+const facts = computed(() => {
+    const now = item.value;
+    if (!now) return [];
+    return [
+        now.kind === "episode" ? now.seasonEpisode?.toUpperCase() : undefined,
+        now.year,
+        length(now.durationMs),
+        now.leafCount && now.kind !== "movie"
+            ? now.kind === "show" || now.kind === "season"
+                ? n("{count} episode", "{count} episodes", now.leafCount)
+                : n("{count} item", "{count} items", now.leafCount)
+            : undefined,
+        ...now.genres.slice(0, 3),
+    ].filter(Boolean);
+});
+
+const parents = computed(() => {
+    const now = item.value;
+    if (!now) return [];
+    return [
+        now.grandparentId && now.grandparentTitle
+            ? { id: now.grandparentId, title: now.grandparentTitle }
+            : undefined,
+        now.parentId && now.parentTitle ? { id: now.parentId, title: now.parentTitle } : undefined,
+    ].filter((one) => !!one);
+});
+
+const resumes = computed(() => !!item.value?.playable && item.value.viewOffsetMs > 0);
+const playLabel = computed(() =>
+    resumes.value ? t("Resume from {time}", { time: clock(item.value!.viewOffsetMs) }) : t("Play"),
+);
+
+function rate(stars: number): void {
+    const value = rating.value === stars * 2 ? 0 : stars * 2;
+    rating.value = value || undefined;
+    void session.guarded(() => bridge().rate(props.id, value));
+}
+
+function playChild(child: Item): void {
+    if (kind.value === "playlist") {
+        void session.guarded(() => bridge().playPlaylistItem(props.id, child.id));
+    } else player.play(child);
+}
+
+async function removeFromList(child: Item): Promise<void> {
+    if (!child.playlistEntry) return;
+    if (await session.guarded(() => bridge().removeFromPlaylist(props.id, child.playlistEntry!))) {
+        void children.reload();
+    }
+}
+
+async function renameList(): Promise<void> {
+    const name = prompt(t("Name of the playlist"), item.value?.title);
+    if (!name?.trim()) return;
+    if (await session.guarded(() => bridge().renamePlaylist(props.id, name.trim()))) session.changed();
+}
+
+async function deleteList(): Promise<void> {
+    if (!confirm(t("Delete the playlist {name}?", { name: item.value?.title ?? "" }))) return;
+    if (await session.guarded(() => bridge().deletePlaylist(props.id))) {
+        session.changed();
+        void router.replace({ name: "playlists" });
+    }
+}
+</script>
+
+<template>
+    <PageState v-if="!item" :loading="loaded.loading.value" :error="loaded.error.value" @retry="loaded.reload" />
+    <article v-else class="item">
+        <div class="art" aria-hidden="true">
+            <CoverImage :id="item.id" :picture="item.art ?? item.still" :blur="item.artBlur" :ratio="16 / 9" :width="1280" />
+        </div>
+        <header class="hero">
+            <div class="poster" :class="{ square, round: kind === 'artist' }">
+                <CoverImage
+                    :id="item.id"
+                    :picture="kind === 'episode' ? (item.still ?? item.cover) : item.cover"
+                    :blur="item.coverBlur"
+                    :ratio="kind === 'episode' ? 16 / 9 : square ? 1 : 2 / 3"
+                    :width="320"
+                    :round="kind === 'artist'"
+                />
+            </div>
+            <div class="about">
+                <nav v-if="parents.length" class="parents">
+                    <RouterLink v-for="parent in parents" :key="parent.id" :to="{ name: 'item', params: { id: parent.id } }">
+                        {{ parent.title }}
+                    </RouterLink>
+                </nav>
+                <h1>{{ item.title }}</h1>
+                <ul class="facts">
+                    <li v-for="fact in facts" :key="String(fact)">{{ fact }}</li>
+                    <li v-if="item.watched" class="seen"><Check :size="14" :stroke-width="3" /> {{ t("Played") }}</li>
+                </ul>
+                <div v-if="progress !== undefined" class="progress"><span :style="{ width: `${progress * 100}%` }" /></div>
+                <div class="actions">
+                    <RouterLink v-if="readable" class="button big" :class="{ primary: !book.value.value?.listens }" :to="{ name: 'read', params: { id: item.id } }">
+                        <BookOpen :size="20" />
+                        {{ book.value.value?.progress && !book.value.value.finished ? t("Read on") : t("Read") }}
+                    </RouterLink>
+                    <button v-if="!readable || book.value.value?.listens" class="button primary big" @click="player.play(item, false, resumes ? { type: 'resume' } : { type: 'ask' })">
+                        <Play :size="20" fill="currentColor" /> {{ playLabel }}
+                    </button>
+                    <button
+                        v-if="resumes"
+                        class="button"
+                        @click="player.play(item, false, { type: 'beginning' })"
+                    >
+                        {{ t("From the beginning") }}
+                    </button>
+                    <button v-if="!item.playable" class="button" @click="player.play(item, true)">
+                        <Shuffle :size="18" /> {{ t("Shuffle") }}
+                    </button>
+                    <DropdownMenuRoot>
+                        <DropdownMenuTrigger class="icon-button" :aria-label="t('More')"><Ellipsis :size="20" /></DropdownMenuTrigger>
+                        <DropdownMenuPortal>
+                            <DropdownMenuContent class="menu" align="start" :side-offset="6">
+                                <ItemMenu :item="item" @changed="loaded.reload">
+                                    <template v-if="remote.devices.length">
+                                        <DropdownMenuSeparator class="menu-separator" />
+                                        <DropdownMenuItem
+                                            v-for="device in remote.devices"
+                                            :key="device.id"
+                                            class="menu-item"
+                                            @select="session.guarded(() => bridge().playOn(device.id, item!.id))"
+                                        >
+                                            <MonitorSmartphone :size="18" /> {{ t("Play on {device}", { device: device.name }) }}
+                                        </DropdownMenuItem>
+                                    </template>
+                                    <DropdownMenuItem v-if="hasHistory" class="menu-item" @select="showHistory = true">
+                                        <History :size="18" /> {{ t("Play history") }}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem v-if="isPodcast && session.admin" class="menu-item" @select="unfollow">
+                                        <Trash2 :size="18" /> {{ t("Stop following") }}
+                                    </DropdownMenuItem>
+                                    <template v-if="kind === 'playlist' && !item.smart">
+                                        <DropdownMenuSeparator class="menu-separator" />
+                                        <DropdownMenuItem class="menu-item" @select="renameList">{{ t("Rename") }}</DropdownMenuItem>
+                                        <DropdownMenuItem class="menu-item" @select="deleteList">
+                                            <Trash2 :size="18" /> {{ t("Delete") }}
+                                        </DropdownMenuItem>
+                                    </template>
+                                </ItemMenu>
+                            </DropdownMenuContent>
+                        </DropdownMenuPortal>
+                    </DropdownMenuRoot>
+                    <div v-if="kind !== 'playlist'" class="stars" role="group" :aria-label="t('Rating')">
+                        <button
+                            v-for="star in 5"
+                            :key="star"
+                            :aria-label="n('{count} star', '{count} stars', star)"
+                            :aria-pressed="(rating ?? 0) >= star * 2"
+                            @click="rate(star)"
+                        >
+                            <Star :size="18" :fill="(rating ?? 0) >= star * 2 ? 'currentColor' : 'none'" />
+                        </button>
+                    </div>
+                </div>
+                <p v-if="item.summary" class="summary">{{ item.summary }}</p>
+            </div>
+        </header>
+
+        <section v-if="children.value.value?.length" class="children">
+            <ol v-if="rows" class="tracks">
+                <li v-for="(child, index) in children.value.value" :key="child.playlistEntry ?? child.id" :class="{ now: player.current?.id === child.id }">
+                    <button class="track" @click="playChild(child)">
+                        <span class="number">
+                            <Play class="go" :size="14" fill="currentColor" />
+                            <span class="digit">{{ kind === "album" ? (child.index ?? index + 1) : index + 1 }}</span>
+                        </span>
+                        <span v-if="kind === 'playlist'" class="thumb">
+                            <CoverImage :id="child.id" :picture="child.cover ?? child.still" :blur="child.coverBlur" :ratio="1" :width="40" />
+                        </span>
+                        <span class="names">
+                            <span class="name">{{ child.title }}</span>
+                            <span v-if="kind === 'playlist' || child.grandparentTitle !== item.parentTitle" class="by">
+                                {{ child.grandparentTitle ?? child.parentTitle }}
+                            </span>
+                        </span>
+                        <span class="time">{{ child.durationMs ? clock(child.durationMs) : "" }}</span>
+                    </button>
+                    <button
+                        v-if="kind === 'playlist' && !item.smart"
+                        class="icon-button"
+                        :aria-label="t('Remove')"
+                        @click="removeFromList(child)"
+                    >
+                        <X :size="16" />
+                    </button>
+                </li>
+            </ol>
+            <template v-else>
+                <h2 class="sub">
+                    {{ kind === "show" ? t("Seasons") : kind === "season" ? t("Episodes") : kind === "artist" ? t("Albums") : "" }}
+                </h2>
+                <ItemGrid :items="children.value.value" :wide="episodes" @changed="children.reload" />
+            </template>
+        </section>
+        <PageState v-else-if="children.loading.value && many" loading />
+
+        <section v-if="cast.value.value?.length" class="cast">
+            <h2 class="sub">{{ t("Cast") }}</h2>
+            <div class="people">
+                <RouterLink
+                    v-for="person in cast.value.value"
+                    :key="person.id"
+                    class="person"
+                    :to="{ name: 'person', params: { id: person.id }, query: { name: person.name } }"
+                >
+                    <span class="face">
+                        <CoverImage :id="person.id" :picture="person.thumb" :ratio="1" :width="96" round />
+                    </span>
+                    <span class="name">{{ person.name }}</span>
+                    <span class="by">{{ person.role }}</span>
+                </RouterLink>
+            </div>
+        </section>
+
+        <HistoryDialog v-if="showHistory" :item="item" @close="showHistory = false" />
+        <ItemShelf class="related" :title="t('More like this')" :items="related.value.value ?? []" />
+    </article>
+</template>
+
+<style scoped>
+.item {
+    position: relative;
+}
+
+.art {
+    position: absolute;
+    inset: 0 0 auto;
+    height: min(62vh, 560px);
+    overflow: hidden;
+    opacity: 0.38;
+    mask-image: linear-gradient(#000 20%, transparent);
+    pointer-events: none;
+}
+
+.art :deep(.cover) {
+    height: 100%;
+    border-radius: 0;
+    background-color: transparent;
+    aspect-ratio: auto !important;
+}
+
+.hero {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(140px, 240px) minmax(0, 1fr);
+    gap: var(--gap-6);
+    align-items: end;
+    padding: var(--gap-7) var(--page-pad) var(--gap-6);
+}
+
+.poster {
+    box-shadow: var(--shadow);
+    border-radius: var(--radius);
+}
+
+.poster.round {
+    border-radius: 50%;
+}
+
+.about {
+    display: grid;
+    gap: var(--gap-3);
+    min-width: 0;
+}
+
+.parents {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-2);
+    font-weight: 650;
+    color: var(--accent);
+}
+
+.parents a:hover {
+    text-decoration: underline;
+}
+
+.parents a + a::before {
+    content: "·";
+    margin-inline-end: var(--gap-2);
+    color: var(--text-faint);
+}
+
+.facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-1) var(--gap-3);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    color: var(--text-dim);
+    font-size: var(--text-s);
+}
+
+.seen {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.progress {
+    max-width: 320px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--surface-3);
+    overflow: hidden;
+}
+
+.progress span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-2);
+    margin-top: var(--gap-2);
+}
+
+.big {
+    min-height: 46px;
+    padding-inline: var(--gap-5);
+}
+
+.stars {
+    display: flex;
+    margin-inline-start: var(--gap-2);
+    color: var(--text-faint);
+}
+
+.stars button {
+    padding: 4px 2px;
+}
+
+.stars button[aria-pressed="true"] {
+    color: var(--accent);
+}
+
+.summary {
+    max-width: 72ch;
+    color: var(--text-dim);
+    line-height: 1.6;
+    white-space: pre-line;
+}
+
+.sub {
+    padding: 0 var(--page-pad) var(--gap-3);
+}
+
+.children,
+.cast {
+    position: relative;
+    margin-bottom: var(--gap-6);
+}
+
+.tracks {
+    list-style: none;
+    margin: 0;
+    padding: 0 calc(var(--page-pad) - var(--gap-2));
+}
+
+.tracks li {
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius);
+}
+
+.tracks li:hover {
+    background: var(--surface);
+}
+
+.track {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-3);
+    min-height: 48px;
+    padding: 4px var(--gap-2);
+    text-align: start;
+}
+
+.number {
+    flex: none;
+    width: 28px;
+    display: grid;
+    place-items: center;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-s);
+}
+
+.go {
+    display: none;
+    color: var(--text);
+}
+
+.tracks li:hover .go {
+    display: block;
+}
+
+.tracks li:hover .digit {
+    display: none;
+}
+
+.thumb {
+    flex: none;
+    width: 40px;
+}
+
+.names {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+}
+
+.name,
+.by {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.name {
+    font-weight: 600;
+}
+
+.now .name,
+.now .number {
+    color: var(--accent);
+}
+
+.by {
+    font-size: var(--text-xs);
+    color: var(--text-dim);
+}
+
+.time {
+    font-size: var(--text-s);
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+}
+
+.people {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 112px;
+    gap: var(--gap-4);
+    overflow-x: auto;
+    padding: 2px var(--page-pad) var(--gap-2);
+    scrollbar-width: none;
+}
+
+.person {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    text-align: center;
+    min-width: 0;
+}
+
+.person .name,
+.person .by {
+    max-width: 100%;
+    font-size: var(--text-s);
+}
+
+.face {
+    width: 96px;
+    height: 96px;
+    margin-bottom: var(--gap-2);
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--surface-2);
+}
+
+.related {
+    position: relative;
+}
+
+@media (max-width: 700px) {
+    .hero {
+        grid-template-columns: 1fr;
+        justify-items: start;
+        padding-top: var(--gap-5);
+        gap: var(--gap-4);
+    }
+
+    .poster {
+        width: 150px;
+    }
+}
+</style>

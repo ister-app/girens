@@ -1,6 +1,7 @@
 //! The devices the user signed in on, on an Ister server, and where the
 //! server got what it knows: for the settings of an app.
 
+use girens_core::runtime::MaybeSend;
 use std::future::Future;
 
 use girens_ister::IsterServer;
@@ -9,6 +10,7 @@ use crate::error::BridgeError;
 use crate::{server, Bridge};
 
 /// A device the user plays on.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct KnownDevice {
     pub id: String,
@@ -24,6 +26,7 @@ pub struct KnownDevice {
 }
 
 /// A source of descriptions or pictures the server uses.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Attribution {
     pub name: String,
@@ -37,9 +40,9 @@ impl Bridge {
     /// Asks the connected Ister server, off the thread of the core.
     pub(crate) async fn ister<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
     where
-        T: Send + 'static,
-        Ask: FnOnce(IsterServer) -> Asking + Send + 'static,
-        Asking: Future<Output = girens_model::Result<T>> + Send + 'static,
+        T: MaybeSend + 'static,
+        Ask: FnOnce(IsterServer) -> Asking + MaybeSend + 'static,
+        Asking: Future<Output = girens_model::Result<T>> + MaybeSend + 'static,
     {
         self.on_core(move || async move {
             let server = server()?;
@@ -52,7 +55,8 @@ impl Bridge {
     }
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// The devices the user signed in on, the one seen last first.
     pub async fn my_devices(&self) -> Result<Vec<KnownDevice>, BridgeError> {
@@ -140,6 +144,7 @@ impl Bridge {
 }
 
 /// A picture that could be the cover or the background of an item.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ArtworkChoice {
     /// What to choose it by.
@@ -156,7 +161,8 @@ pub struct ArtworkChoice {
     pub language: Option<String>,
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// Whether the artwork of this item can be chosen, by who runs an
     /// Ister server.
@@ -203,6 +209,7 @@ impl Bridge {
 }
 
 /// A podcast the directory knows, to follow by its feed.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FoundPodcast {
     pub name: Option<String>,

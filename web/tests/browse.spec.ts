@@ -1,0 +1,31 @@
+import { expect, test } from "@playwright/test";
+import { signIn, watchErrors } from "./ister";
+
+test("signing in to Ister shows what is on the server", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await expect(page.locator(".tile").first()).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: "test-results/home.png" });
+
+    // A reload finds the account again.
+    await page.reload();
+    await expect(page.locator(".tile").first()).toBeVisible({ timeout: 30_000 });
+
+    const libraries = page.locator("nav a[href*='/library/']");
+    const count = await libraries.count();
+    expect(count).toBeGreaterThan(0);
+    for (let index = 0; index < count; index++) {
+        await libraries.nth(index).click();
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await page.waitForTimeout(1500);
+        await page.screenshot({ path: `test-results/library-${index}.png` });
+    }
+
+    await libraries.first().click();
+    await page.locator(".grid .tile a.open").first().click();
+    await expect(page.locator("article.item h1")).toBeVisible();
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: "test-results/item.png" });
+    expect(errors).toEqual([]);
+});

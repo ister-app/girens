@@ -1,0 +1,209 @@
+<script setup lang="ts">
+// For who runs an Ister server: its libraries, who may see them, and what
+// it is busy with.
+import { onBeforeUnmount, onMounted } from "vue";
+import { RefreshCw } from "@lucide/vue";
+import { bridge } from "@/core/bridge";
+import { useLoaded } from "@/core/loading";
+import { n, t } from "@/i18n";
+import { useSession } from "@/stores/session";
+import { useToasts } from "@/stores/toasts";
+import PageState from "@/components/PageState.vue";
+
+const session = useSession();
+const toasts = useToasts();
+const details = useLoaded(() => bridge().serverDetails());
+const libraries = useLoaded(() => bridge().adminLibraries());
+const users = useLoaded(() => bridge().adminUsers());
+const activity = useLoaded(() => bridge().serverActivity());
+let timer: ReturnType<typeof setInterval> | undefined;
+
+onMounted(() => (timer = setInterval(() => void activity.reload(), 5000)));
+onBeforeUnmount(() => clearInterval(timer));
+
+async function run(work: () => Promise<unknown>, done: string): Promise<void> {
+    if (await session.guarded(work)) {
+        toasts.show(done);
+        void activity.reload();
+    }
+}
+
+async function forAll(id: string, to: boolean): Promise<void> {
+    await session.guarded(() => bridge().setLibraryForAll(id, to));
+    void libraries.reload();
+}
+
+async function grant(user: string, library: string, to: boolean): Promise<void> {
+    await session.guarded(() => bridge().setUserLibraryAccess(user, library, to));
+    void users.reload();
+}
+</script>
+
+<template>
+    <div class="admin">
+        <h1>{{ details.value.value?.name ?? t("Server") }}</h1>
+        <PageState v-if="details.error.value" :error="details.error.value" @retry="details.reload" />
+
+        <section v-if="details.value.value">
+            <h2>{{ t("Nodes") }}</h2>
+            <ul class="list">
+                <li v-for="node in details.value.value.nodes" :key="node.id">
+                    <div class="names"><strong>{{ node.name }}</strong><span>{{ node.url }}</span></div>
+                    <span class="dim">{{ node.version }}</span>
+                </li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>{{ t("Libraries") }}</h2>
+            <div class="actions">
+                <button class="button" @click="run(() => bridge().scanLibraries(undefined), t('The libraries are being scanned'))">
+                    <RefreshCw :size="18" /> {{ t("Scan all libraries") }}
+                </button>
+                <button class="button" @click="run(() => bridge().fetchMissingMetadata(undefined), t('Missing details are being looked up'))">
+                    {{ t("Look up missing details") }}
+                </button>
+                <button class="button" @click="run(() => bridge().rebuildSearchIndex(), t('The search index is being rebuilt'))">
+                    {{ t("Rebuild the search index") }}
+                </button>
+            </div>
+            <ul class="list">
+                <li v-for="library in libraries.value.value ?? []" :key="library.id">
+                    <div class="names"><strong>{{ library.title }}</strong><span>{{ library.kind }}</span></div>
+                    <label class="check">
+                        <input type="checkbox" :checked="library.forAll" @change="forAll(library.id, ($event.target as HTMLInputElement).checked)" />
+                        {{ t("For everyone") }}
+                    </label>
+                    <button class="icon-button" :aria-label="t('Scan')" :title="t('Scan')" @click="run(() => bridge().scanLibraries(library.id), t('The library is being scanned'))">
+                        <RefreshCw :size="18" />
+                    </button>
+                </li>
+            </ul>
+        </section>
+
+        <section v-if="users.value.value?.length">
+            <h2>{{ t("People") }}</h2>
+            <ul class="list">
+                <li v-for="user in users.value.value" :key="user.id" class="user">
+                    <div class="names">
+                        <strong>{{ user.name ?? user.email ?? user.id }}</strong>
+                        <span>{{ user.admin ? t("Runs the server") : user.email }}</span>
+                    </div>
+                    <div v-if="!user.admin" class="grants">
+                        <label v-for="library in (libraries.value.value ?? []).filter((one) => !one.forAll)" :key="library.id" class="check">
+                            <input
+                                type="checkbox"
+                                :checked="user.libraries.includes(library.id)"
+                                @change="grant(user.id, library.id, ($event.target as HTMLInputElement).checked)"
+                            />
+                            {{ library.title }}
+                        </label>
+                    </div>
+                </li>
+            </ul>
+        </section>
+
+        <section v-if="activity.value.value">
+            <h2>{{ t("Activity") }}</h2>
+            <ul class="list">
+                <li v-for="node in activity.value.value.nodes" :key="node.node">
+                    <div class="names">
+                        <strong>{{ node.node }}</strong>
+                        <span>
+                            {{ node.workingOn.length ? n("{count} task running", "{count} tasks running", node.workingOn.length) : t("Idle") }}
+                        </span>
+                    </div>
+                    <span class="dim">{{ [node.done !== undefined ? `✓ ${node.done}` : "", node.failed ? `✗ ${node.failed}` : ""].filter(Boolean).join("  ") }}</span>
+                </li>
+                <li v-for="queue in activity.value.value.queues.filter((one) => one.waiting > 0)" :key="queue.name">
+                    <div class="names"><strong>{{ queue.name }}</strong></div>
+                    <span class="dim">{{ n("{count} waiting", "{count} waiting", queue.waiting) }}</span>
+                </li>
+                <li v-for="(one, index) in activity.value.value.transcodes" :key="`t${index}`">
+                    <div class="names"><strong>{{ one.title ?? t("Converting") }}</strong><span>{{ one.node }} · {{ one.quality }}</span></div>
+                </li>
+                <li v-for="(failure, index) in activity.value.value.failures.slice(0, 10)" :key="`f${index}`" class="failed">
+                    <div class="names"><strong>{{ failure.kind ?? t("Failed") }}</strong><span>{{ failure.message }}</span></div>
+                    <span class="dim">{{ failure.node }}</span>
+                </li>
+            </ul>
+        </section>
+    </div>
+</template>
+
+<style scoped>
+.admin {
+    max-width: 820px;
+    display: grid;
+    gap: var(--gap-6);
+    padding: var(--gap-4) var(--page-pad);
+}
+
+section {
+    display: grid;
+    gap: var(--gap-3);
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-2);
+}
+
+.list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--gap-2);
+}
+
+.list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-3);
+    min-height: 56px;
+    padding: var(--gap-2) var(--gap-4);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.names {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+}
+
+.names span,
+.dim {
+    font-size: var(--text-s);
+    color: var(--text-dim);
+    overflow-wrap: anywhere;
+}
+
+.check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-2);
+    font-size: var(--text-s);
+}
+
+.check input {
+    accent-color: var(--accent);
+    width: 16px;
+    height: 16px;
+}
+
+.grants {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-2) var(--gap-4);
+    flex-basis: 100%;
+    padding-bottom: var(--gap-2);
+}
+
+.failed strong {
+    color: var(--danger);
+}
+</style>

@@ -9,6 +9,7 @@ use girens_core::backend::Feature;
 use girens_core::session::Session;
 use girens_core::store;
 use girens_core::task;
+#[cfg(not(target_arch = "wasm32"))]
 use girens_model::ItemId;
 
 use crate::types::{Account, AccountKind, BrowserLogin, Profile, ServerChoice, ServerInfo};
@@ -32,7 +33,7 @@ fn account(stored: &store::Account, active: Option<&str>) -> Account {
 
 /// What follows every connection: the copies of the user are looked up,
 /// what was watched without the server is told, and old covers go.
-fn after_connect() {
+pub(crate) fn after_connect() {
     let session = Session::current();
     let (Some(server), Some(user)) = (session.server(), session.user_key()) else {
         return;
@@ -45,7 +46,8 @@ fn after_connect() {
     task::spawn_local(async move { girens_core::sync::push_progress(&server, &user).await });
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// Hands over what earlier versions stored. Call it first, once.
     pub async fn prepare(&self) -> Result<(), BridgeError> {
@@ -84,14 +86,17 @@ impl Bridge {
                 Some(server) => girens_ister::auth::with_scheme(&server.url),
                 None => "https://plex.tv/api/v2/ping".to_owned(),
             };
-            let Ok(client) = girens_model::net::client_builder()
-                .timeout(std::time::Duration::from_secs(6))
-                .build()
-            else {
+            let Ok(client) = girens_model::net::client_builder().build() else {
                 return Ok(false);
             };
             // Requests are made where the network is waited for.
-            let answer = girens_core::runtime::run(async move { client.get(url).send().await });
+            let answer = girens_core::runtime::run(async move {
+                client
+                    .get(url)
+                    .timeout(std::time::Duration::from_secs(6))
+                    .send()
+                    .await
+            });
             if let Err(err) = answer.await.as_ref() {
                 log::info!("An account does not answer: {err}");
                 return Ok(false);
@@ -266,6 +271,7 @@ impl Bridge {
 
     /// Prepares signing in to the Ister server at `address` in the browser.
     /// Open the page and call [`Self::finish_ister_login`], which waits.
+    #[cfg(not(target_arch = "wasm32"))]
     pub async fn start_ister_login(&self, address: String) -> Result<BrowserLogin, BridgeError> {
         self.on_core(|| async {
             let pending = Session::current().start_ister_login(address).await?;
@@ -282,6 +288,7 @@ impl Bridge {
 
     /// Waits until the user has signed in to the Ister server in the
     /// browser, then connects to it. [`Self::cancel_login`] ends the wait.
+    #[cfg(not(target_arch = "wasm32"))]
     pub async fn finish_ister_login(&self) -> Result<(), BridgeError> {
         let (done, answer) = tokio::sync::oneshot::channel();
         self.main.invoke(move || {
@@ -314,7 +321,10 @@ impl Bridge {
         self.on_core(|| async {
             let waiting = STATE.with_borrow_mut(|state| {
                 state.plex_login = None;
-                state.ister_login = None;
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    state.ister_login = None;
+                }
                 state.waiting.take()
             });
             if let Some(waiting) = waiting {
@@ -390,6 +400,19 @@ impl Bridge {
         width: u32,
         height: u32,
     ) -> Result<Option<String>, BridgeError> {
+        // In a browser the address is the answer: the browser fetches
+        // pictures, and keeps them.
+        #[cfg(target_arch = "wasm32")]
+        return self
+            .on_core(move || async move {
+                let _ = item;
+                Ok(server().ok().map(|server| {
+                    let size = girens_core::covers::fitting(width, height);
+                    server.image_url(&picture, size.0, size.1)
+                }))
+            })
+            .await;
+        #[cfg(not(target_arch = "wasm32"))]
         self.on_core_while_wanted(move || async move {
             use girens_core::covers;
             let Ok(server) = server() else {

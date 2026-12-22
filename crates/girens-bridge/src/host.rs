@@ -18,6 +18,7 @@ use girens_core::secrets::Keyring;
 use crate::error::HostError;
 
 /// What is fixed for a run of the application.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Config {
     /// The folder for the accounts and what belongs to them.
@@ -35,7 +36,7 @@ pub struct Config {
 /// Where the preferences of the user are kept, as text by the names of the
 /// keys in `data/nl.g4d.Girens.gschema.xml`. Nothing else may write them:
 /// the interface changes a preference with `Bridge::set_setting`.
-#[uniffi::export(with_foreign)]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export(with_foreign))]
 pub trait SettingsStore: Send + Sync {
     /// What was written for `key`; `None` when nothing was.
     fn read(&self, key: String) -> Option<String>;
@@ -44,7 +45,7 @@ pub trait SettingsStore: Send + Sync {
 
 /// The keyring of the platform (Keychain, Credential Manager), where the
 /// tokens of accounts and servers are kept.
-#[uniffi::export(with_foreign)]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export(with_foreign))]
 pub trait KeyStore: Send + Sync {
     fn lookup(&self, key: String) -> Result<Option<String>, HostError>;
     /// Keeps `token` under `key`; `label` is what the user sees when
@@ -54,7 +55,7 @@ pub trait KeyStore: Send + Sync {
 }
 
 /// What the device can tell.
-#[uniffi::export(with_foreign)]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export(with_foreign))]
 pub trait Device: Send + Sync {
     /// Free bytes on the disk that holds the existing folder `path`; `None`
     /// when that cannot be told.

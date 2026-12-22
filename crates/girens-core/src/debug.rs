@@ -12,7 +12,7 @@ pub fn mark_start() {
     start();
 }
 
-fn start() -> &'static std::time::Instant {
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    START.get_or_init(std::time::Instant::now)
+fn start() -> &'static girens_model::time::Instant {
+    static START: std::sync::OnceLock<girens_model::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(girens_model::time::Instant::now)
 }

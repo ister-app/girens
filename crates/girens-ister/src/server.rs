@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{Duration, Instant};
+use girens_model::time::{Duration, Instant};
 
 use girens_model::model::{CastMember, Item, ItemKind, LibrarySection, Part, SortOption};
 use girens_model::subtitles::PictureSubtitles;

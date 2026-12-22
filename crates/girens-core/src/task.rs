@@ -96,7 +96,8 @@ pub fn spawn_local(future: impl Future<Output = ()> + 'static) -> JoinHandle {
 /// Waits for `duration`.
 pub async fn sleep(duration: Duration) {
     // The timer is made on the network runtime: the main loop has none.
-    crate::runtime::run(async move { tokio::time::sleep(duration).await }).await;
+    // A browser has its own.
+    crate::runtime::run(async move { girens_model::time::sleep(duration).await }).await;
 }
 
 /// Whether a timer goes on; see [`every`].
@@ -147,6 +148,11 @@ impl MainHandle {
 /// A handle to the main loop of the calling thread, to take along to
 /// another thread.
 pub fn main_handle() -> MainHandle {
+    // In a browser the tasks of the page are the main loop.
+    #[cfg(target_arch = "wasm32")]
+    if SPAWNER.with_borrow(Option::is_none) {
+        set_spawner(|future| wasm_bindgen_futures::spawn_local(future));
+    }
     if let Some(handle) = MAIN.with_borrow(Clone::clone) {
         return handle;
     }
@@ -164,6 +170,7 @@ pub fn main_handle() -> MainHandle {
 /// Runs `future` to its end on the calling thread, which is the main loop
 /// of the core meanwhile: for tests and for programs without a main loop of
 /// their own.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn block_on<T>(future: impl Future<Output = T>) -> T {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

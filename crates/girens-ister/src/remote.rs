@@ -6,7 +6,7 @@
 //! with when their owner allows it.
 
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use girens_model::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use girens_model::model::Item;
 use girens_model::{Error, ItemId, PlayQueue, Result};

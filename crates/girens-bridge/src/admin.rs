@@ -2,6 +2,7 @@
 //! its users, having it look at its files again and what it is busy with.
 //! Only for who is an admin of the server; the server refuses anyone else.
 
+use girens_core::runtime::MaybeSend;
 use std::future::Future;
 
 use girens_ister::admin as wire;
@@ -10,6 +11,7 @@ use girens_ister::IsterServer;
 use crate::error::BridgeError;
 use crate::{server, Bridge};
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AdminLibrary {
     pub id: String,
@@ -20,6 +22,7 @@ pub struct AdminLibrary {
     pub for_all: bool,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AdminUser {
     pub id: String,
@@ -31,6 +34,7 @@ pub struct AdminUser {
     pub libraries: Vec<String>,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServerNode {
     pub id: String,
@@ -39,6 +43,7 @@ pub struct ServerNode {
     pub version: String,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServerDetails {
     pub name: String,
@@ -47,6 +52,7 @@ pub struct ServerDetails {
 }
 
 /// Something a node is working on.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServerWork {
     /// The file or the title that is worked on, once known.
@@ -59,6 +65,7 @@ pub struct ServerWork {
     pub kind: String,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct NodeWork {
     pub node: String,
@@ -67,12 +74,14 @@ pub struct NodeWork {
     pub failed: Option<u32>,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServerQueue {
     pub name: String,
     pub waiting: u32,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServerFailure {
     pub node: String,
@@ -81,6 +90,7 @@ pub struct ServerFailure {
     pub at: String,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServerTranscode {
     pub node: String,
@@ -90,6 +100,7 @@ pub struct ServerTranscode {
     pub background: bool,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServerActivity {
     pub nodes: Vec<NodeWork>,
@@ -104,9 +115,9 @@ impl Bridge {
     /// Asks the connected server as its admin, off the thread of the core.
     async fn admin<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
     where
-        T: Send + 'static,
-        Ask: FnOnce(IsterServer) -> Asking + Send + 'static,
-        Asking: Future<Output = girens_model::Result<T>> + Send + 'static,
+        T: MaybeSend + 'static,
+        Ask: FnOnce(IsterServer) -> Asking + MaybeSend + 'static,
+        Asking: Future<Output = girens_model::Result<T>> + MaybeSend + 'static,
     {
         self.on_core(move || async move {
             let server = server()?;
@@ -119,7 +130,8 @@ impl Bridge {
     }
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// Whether the user runs the connected server and the app can show
     /// what goes with that. Never on a Plex server.

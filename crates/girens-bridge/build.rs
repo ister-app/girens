@@ -7,6 +7,10 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         return;
     }
+    // A browser plays by itself.
+    if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
+        return;
+    }
     println!("cargo:rerun-if-env-changed=PKG_CONFIG_PATH");
     match pkg_config::Config::new()
         .atleast_version("2.0")

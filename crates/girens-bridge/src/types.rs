@@ -4,6 +4,7 @@
 use girens_model::model::{self, ItemKind};
 
 /// What an item is.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Kind {
     Movie,
@@ -57,6 +58,7 @@ impl From<Kind> for ItemKind {
 
 /// A movie, show, season, episode, artist, album, track, playlist or clip.
 /// `kind` tells which fields are meaningful.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Item {
     /// What the server calls the item; every call that is about an item
@@ -159,6 +161,7 @@ pub(crate) fn items(items: &[model::Item]) -> Vec<Item> {
 }
 
 /// A part of a long list.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ItemPage {
     pub items: Vec<Item>,
@@ -179,6 +182,7 @@ impl From<girens_model::Page<model::Item>> for ItemPage {
 }
 
 /// A library of the server.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Section {
     pub id: String,
@@ -194,6 +198,7 @@ pub struct Section {
 }
 
 /// Someone who is in a film, a series or an episode.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct CastMember {
     /// What the person is known by, for `person_credits` and, as the item,
@@ -217,6 +222,7 @@ impl From<model::CastMember> for CastMember {
 }
 
 /// What the user played and rated of a library: what its page suggests.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Discover {
     pub recently_played: Vec<Item>,
@@ -247,6 +253,7 @@ impl From<&model::LibrarySection> for Section {
 }
 
 /// One way to sort a library.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Sort {
     /// What to hand to `Bridge::section_items`, with `:desc` after it for
@@ -267,6 +274,7 @@ impl From<&model::SortOption> for Sort {
 }
 
 /// How someone is signed in.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum AccountKind {
     /// At plex.tv.
@@ -278,6 +286,7 @@ pub enum AccountKind {
 }
 
 /// A profile of a Plex Home.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Profile {
     pub id: String,
@@ -300,6 +309,7 @@ impl From<&girens_core::store::Profile> for Profile {
 }
 
 /// An account that is signed in on this device.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Account {
     pub id: String,
@@ -316,6 +326,7 @@ pub struct Account {
 }
 
 /// A server the account can use.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServerChoice {
     /// What to hand to `Bridge::connect_server`.
@@ -326,6 +337,7 @@ pub struct ServerChoice {
 }
 
 /// The server that is connected.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServerInfo {
     /// The same for every user of the server, on every device.
@@ -341,6 +353,7 @@ pub struct ServerInfo {
 }
 
 /// A sign-in that waits for the user in the browser.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct BrowserLogin {
     /// The page to open.

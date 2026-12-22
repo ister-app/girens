@@ -9,6 +9,8 @@ pub mod admin;
 pub mod artwork;
 pub mod auth;
 pub mod books;
+// A browser has no folders to keep copies in or to send files from.
+#[cfg(not(target_arch = "wasm32"))]
 pub mod download;
 pub mod epub;
 pub mod history;
@@ -18,8 +20,10 @@ pub mod photos;
 mod map;
 mod queries;
 pub mod remote;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod upload;
 mod server;
+mod socket;
 mod wire;
 
 pub use map::Labels;

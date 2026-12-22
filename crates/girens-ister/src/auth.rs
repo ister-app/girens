@@ -2,22 +2,26 @@
 //!
 //! An Ister server leaves passwords to an OpenID Connect provider: the user
 //! signs in there, in the browser, and the provider sends the browser back to
-//! a port this program listens on.
+//! a port this program listens on, or, when this program is itself a page
+//! in that browser, back to that page.
 
-use std::time::{Duration, Instant};
+use girens_model::time::{Duration, Instant};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use girens_model::{Error, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+#[cfg(not(target_arch = "wasm32"))]
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+#[cfg(not(target_arch = "wasm32"))]
 use tokio::net::TcpListener;
 use url::Url;
 
 /// The client every Ister player signs in as; it has no secret.
 const CLIENT_ID: &str = "ister";
 /// How long whoever connects to the port of a sign-in gets to say what for.
+#[cfg(not(target_arch = "wasm32"))]
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 /// A token is replaced when it has less than this left.
 const EXPIRY_MARGIN: Duration = Duration::from_secs(30);
@@ -79,7 +83,7 @@ pub async fn discover(http: &reqwest::Client, address: &str) -> Result<WellKnown
 }
 
 /// The addresses of the provider that matter here.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Provider {
     pub authorization_endpoint: String,
     pub token_endpoint: String,
@@ -208,20 +212,189 @@ fn random_text(bytes: usize) -> Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(buffer))
 }
 
+/// The question a sign-in asks the provider, and what tells its answer from
+/// any other.
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
+struct Question {
+    /// The page to sign in at.
+    url: String,
+    /// The same sign-in without the wish for a session that lasts; where
+    /// the browser is sent when the provider refuses that wish.
+    plain_url: String,
+    redirect: String,
+    state: String,
+    verifier: String,
+}
+
+impl Question {
+    /// With `ask_again` the provider asks who it is even when the browser
+    /// is still signed in, to add another user.
+    ///
+    /// The provider is asked for a session that outlasts the one of the
+    /// browser (`offline_access`), so that the user stays signed in. Not
+    /// every provider grants that to this client; one that refuses sends
+    /// the browser back, and it is then sent on to ask without.
+    fn new(provider: &Provider, ask_again: bool, redirect: String) -> Result<Self> {
+        let state = random_text(16)?;
+        let verifier = random_text(48)?;
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+
+        let page = |scope: &str| -> Result<String> {
+            let mut url = Url::parse(&provider.authorization_endpoint)?;
+            {
+                let mut query = url.query_pairs_mut();
+                query
+                    .append_pair("response_type", "code")
+                    .append_pair("client_id", CLIENT_ID)
+                    .append_pair("redirect_uri", &redirect)
+                    .append_pair("scope", scope)
+                    .append_pair("state", &state)
+                    .append_pair("code_challenge", &challenge)
+                    .append_pair("code_challenge_method", "S256");
+                if ask_again {
+                    query.append_pair("prompt", "login");
+                }
+            }
+            Ok(url.into())
+        };
+        // `openid` alone is what the other players ask, and what a provider
+        // set up for Ister is sure to grant.
+        let (url, plain_url) = (page("openid offline_access")?, page("openid")?);
+        Ok(Self {
+            url,
+            plain_url,
+            redirect,
+            state,
+            verifier,
+        })
+    }
+
+    /// What the address the browser came back at says. `asked_plainly`
+    /// tells whether the browser was sent to ask without a lasting session
+    /// already.
+    fn read_answer(&self, url: &Url, asked_plainly: bool) -> Option<Answer> {
+        let value = |name: &str| {
+            url.query_pairs()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.into_owned())
+        };
+        if let Some(error) = value("error") {
+            // Once: a provider that also refuses the plain question has
+            // another reason.
+            if error == "invalid_scope" && !asked_plainly {
+                return Some(Answer::AskPlainly);
+            }
+            let detail = value("error_description").unwrap_or(error);
+            return Some(Answer::Failed(Error::Server(detail)));
+        }
+        let code = value("code")?;
+        // Only the answer to the question that was asked counts.
+        if value("state").as_deref() != Some(&self.state) {
+            return Some(Answer::Failed(Error::Unauthorized));
+        }
+        Some(Answer::Code(code))
+    }
+
+    async fn trade(&self, http: &reqwest::Client, provider: &Provider, code: &str) -> Result<Tokens> {
+        let form = [
+            ("grant_type", "authorization_code"),
+            ("client_id", CLIENT_ID),
+            ("code", code),
+            ("redirect_uri", self.redirect.as_str()),
+            ("code_verifier", self.verifier.as_str()),
+        ];
+        request_tokens(http, provider, &form, None).await
+    }
+}
+
+/// A sign-in by a page in the browser: the page goes to
+/// [`PageLogin::url`] and is loaded anew when the provider sends the
+/// browser back, so this is kept as text ([`PageLogin::written`]) meanwhile.
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
+pub struct PageLogin {
+    provider: Provider,
+    question: Question,
+    asked_plainly: bool,
+}
+
+/// What a page that was loaded during a [`PageLogin`] has to do.
+pub enum PageAnswer {
+    /// The user signed in.
+    Tokens(Tokens),
+    /// Go to this address: the provider is asked once more, for less.
+    Go(String),
+}
+
+impl PageLogin {
+    /// Prepares a sign-in that comes back at `redirect`, the address of
+    /// the page. With `ask_again` the provider asks who it is even when
+    /// the browser is still signed in.
+    pub fn start(provider: Provider, ask_again: bool, redirect: &str) -> Result<Self> {
+        Ok(Self {
+            question: Question::new(&provider, ask_again, redirect.to_owned())?,
+            provider,
+            asked_plainly: false,
+        })
+    }
+
+    /// The page to sign in at.
+    pub fn url(&self) -> &str {
+        &self.question.url
+    }
+
+    /// The provider that is asked.
+    pub fn provider(&self) -> &Provider {
+        &self.provider
+    }
+
+    /// This sign-in as text, to keep while the browser is away.
+    pub fn written(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    /// The sign-in that was kept as `text`.
+    pub fn read(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
+    }
+
+    /// Whether `address`, where the page was loaded at, is an answer of
+    /// the provider.
+    pub fn is_answer(address: &str) -> bool {
+        Url::parse(address).is_ok_and(|url| {
+            let has = |name: &str| url.query_pairs().any(|(key, _)| key == name);
+            has("state") && (has("code") || has("error"))
+        })
+    }
+
+    /// Trades what the provider sent along in `address` for tokens. When
+    /// it says [`PageAnswer::Go`], keep this sign-in again before going.
+    pub async fn finish(&mut self, http: &reqwest::Client, address: &str) -> Result<PageAnswer> {
+        let url = Url::parse(address)?;
+        match self.question.read_answer(&url, self.asked_plainly) {
+            Some(Answer::Code(code)) => Ok(PageAnswer::Tokens(
+                self.question.trade(http, &self.provider, &code).await?,
+            )),
+            Some(Answer::AskPlainly) => {
+                self.asked_plainly = true;
+                Ok(PageAnswer::Go(self.question.plain_url.clone()))
+            }
+            Some(Answer::Failed(err)) => Err(err),
+            None => Err(Error::Server("the provider gave no answer".into())),
+        }
+    }
+}
+
 /// A sign-in under way: the user has to open [`Login::url`] in a browser,
 /// and [`Login::finish`] waits for the browser to come back.
+#[cfg(not(target_arch = "wasm32"))]
 pub struct Login {
     /// The page to sign in at.
     pub url: String,
     provider: Provider,
     listener: TcpListener,
-    redirect: String,
-    state: String,
-    verifier: String,
-    /// The same sign-in without the wish for a session that lasts; where
-    /// the browser is sent when the provider refuses that wish.
-    plain_url: String,
-    /// Whether the browser was sent there already.
+    question: Question,
+    /// Whether the browser was sent to ask without a lasting session
+    /// already.
     asked_plainly: std::sync::atomic::AtomicBool,
     pages: Pages,
 }
@@ -251,18 +424,15 @@ enum Answer {
     AskPlainly,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Login {
     /// Prepares a sign-in. With `ask_again` the provider asks who it is
     /// even when the browser is still signed in, to add another user.
-    ///
-    /// The provider is asked for a session that outlasts the one of the
-    /// browser (`offline_access`), so that the user stays signed in. Not
-    /// every provider grants that to this client; one that refuses sends
-    /// the browser back, and it is then sent on to ask without.
     pub async fn start(provider: Provider, ask_again: bool, pages: Pages) -> Result<Self> {
         let io = |source| Error::Io {
             path: "localhost".into(),
@@ -272,42 +442,14 @@ impl Login {
         let port = listener.local_addr().map_err(io)?.port();
         // The form the other players use, which is what providers are set
         // up to allow.
-        let redirect = format!("http://localhost:{port}");
-        let state = random_text(16)?;
-        let verifier = random_text(48)?;
-        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-
-        let page = |scope: &str| -> Result<String> {
-            let mut url = Url::parse(&provider.authorization_endpoint)?;
-            {
-                let mut query = url.query_pairs_mut();
-                query
-                    .append_pair("response_type", "code")
-                    .append_pair("client_id", CLIENT_ID)
-                    .append_pair("redirect_uri", &redirect)
-                    .append_pair("scope", scope)
-                    .append_pair("state", &state)
-                    .append_pair("code_challenge", &challenge)
-                    .append_pair("code_challenge_method", "S256");
-                if ask_again {
-                    query.append_pair("prompt", "login");
-                }
-            }
-            Ok(url.into())
-        };
-        // `openid` alone is what the other players ask, and what a provider
-        // set up for Ister is sure to grant.
-        let (url, plain_url) = (page("openid offline_access")?, page("openid")?);
+        let question = Question::new(&provider, ask_again, format!("http://localhost:{port}"))?;
         Ok(Self {
-            url,
-            plain_url,
+            url: question.url.clone(),
             asked_plainly: std::sync::atomic::AtomicBool::new(false),
             pages,
             provider,
             listener,
-            redirect,
-            state,
-            verifier,
+            question,
         })
     }
 
@@ -319,14 +461,7 @@ impl Login {
                 break answer?;
             }
         };
-        let form = [
-            ("grant_type", "authorization_code"),
-            ("client_id", CLIENT_ID),
-            ("code", code.as_str()),
-            ("redirect_uri", self.redirect.as_str()),
-            ("code_verifier", self.verifier.as_str()),
-        ];
-        request_tokens(http, &self.provider, &form, None).await
+        self.question.trade(http, &self.provider, &code).await
     }
 
     /// Handles one request of the browser. `None` when it was not the
@@ -334,7 +469,7 @@ impl Login {
     /// browser was sent back to the provider to ask again.
     async fn next_answer(&self) -> Result<Option<Result<String>>> {
         let io = |source| Error::Io {
-            path: self.redirect.clone(),
+            path: self.question.redirect.clone(),
             source,
         };
         let (mut stream, _) = self.listener.accept().await.map_err(io)?;
@@ -355,14 +490,14 @@ impl Login {
         }
         let request = String::from_utf8_lossy(&buffer[..length]);
         let target = request.split_whitespace().nth(1).unwrap_or_default();
-        let answer = Url::parse(&format!("{}{target}", self.redirect))
+        let answer = Url::parse(&format!("{}{target}", self.question.redirect))
             .ok()
             .and_then(|url| self.read_answer(&url));
         let response = match &answer {
             Some(Answer::AskPlainly) => format!(
                 "HTTP/1.1 302 Found\r\nLocation: {}\r\nContent-Length: 0\r\n\
                  Connection: close\r\n\r\n",
-                self.plain_url
+                self.question.plain_url
             ),
             other => {
                 let (status, text) = match other {
@@ -397,29 +532,15 @@ impl Login {
     }
 
     fn read_answer(&self, url: &Url) -> Option<Answer> {
-        let value = |name: &str| {
-            url.query_pairs()
-                .find(|(key, _)| key == name)
-                .map(|(_, value)| value.into_owned())
-        };
-        if let Some(error) = value("error") {
-            // Once: a provider that also refuses the plain question has
-            // another reason.
-            let first = !self
-                .asked_plainly
-                .swap(true, std::sync::atomic::Ordering::AcqRel);
-            if error == "invalid_scope" && first {
-                return Some(Answer::AskPlainly);
-            }
-            let detail = value("error_description").unwrap_or(error);
-            return Some(Answer::Failed(Error::Server(detail)));
+        use std::sync::atomic::Ordering;
+        let answer = self
+            .question
+            .read_answer(url, self.asked_plainly.load(Ordering::Acquire));
+        // Whatever the provider said, the next refusal is final.
+        if url.query_pairs().any(|(key, _)| key == "error") {
+            self.asked_plainly.store(true, Ordering::Release);
         }
-        let code = value("code")?;
-        // Only the answer to the question that was asked counts.
-        if value("state").as_deref() != Some(&self.state) {
-            return Some(Answer::Failed(Error::Unauthorized));
-        }
-        Some(Answer::Code(code))
+        answer
     }
 }
 

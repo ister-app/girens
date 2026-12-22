@@ -8,6 +8,9 @@
 //! far the user has watched them, in `<cache>/<server>/user_<user>.json`. A
 //! user sees only the own copies, and a file goes when nobody wants it.
 
+// A page in a browser keeps no copies: what fetches them is left out there.
+#![cfg_attr(target_arch = "wasm32", allow(unused_imports, dead_code))]
+
 use girens_model::ItemId;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
@@ -722,7 +725,14 @@ async fn expand(server: &Server, rating_key: ItemId) -> Result<Vec<Item>, girens
 }
 
 impl Sync {
+    /// A page in a browser has no disk to keep a copy on.
+    #[cfg(target_arch = "wasm32")]
+    async fn download(&self, _server: &Server, _item: &Item, _converted: bool) -> Result<(), String> {
+        Err("a page in a browser keeps no copies".to_owned())
+    }
+
     /// Downloads one item, reporting progress twice a second.
+    #[cfg(not(target_arch = "wasm32"))]
     async fn download(
         &self,
         server: &Server,

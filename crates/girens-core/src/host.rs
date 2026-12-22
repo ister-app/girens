@@ -70,6 +70,34 @@ pub fn cache_dir_of(machine_identifier: &str) -> PathBuf {
     cache_dir().join(machine_identifier)
 }
 
+/// Where a page in a browser keeps what a program keeps in files: text,
+/// by a name.
+#[cfg(target_arch = "wasm32")]
+pub trait Kept {
+    fn read(&self, name: &str) -> Option<String>;
+    fn write(&self, name: &str, text: &str) -> Result<(), String>;
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static KEPT: RefCell<Option<Rc<dyn Kept>>> = const { RefCell::new(None) };
+}
+
+/// Hands in where the page keeps text.
+#[cfg(target_arch = "wasm32")]
+pub fn set_kept(kept: Rc<dyn Kept>) {
+    KEPT.set(Some(kept));
+}
+
+/// What the page keeps.
+#[cfg(target_arch = "wasm32")]
+pub fn kept() -> Rc<dyn Kept> {
+    KEPT.with_borrow(|kept| {
+        kept.clone()
+            .expect("host::set_kept was not called before the core was used")
+    })
+}
+
 /// The preferences of the user, by the names of the keys in
 /// `data/nl.g4d.Girens.gschema.xml`. Used from the main thread.
 pub trait Settings {

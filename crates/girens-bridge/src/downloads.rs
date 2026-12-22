@@ -11,6 +11,7 @@ use crate::{Bridge, BridgeError, Event, Listener};
 
 /// Something the user wants to keep on this device: an item, or what a
 /// show, artist, album or playlist holds.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Kept {
     pub id: String,
@@ -23,6 +24,7 @@ pub struct Kept {
 }
 
 /// What the run that fetches the copies reports.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum DownloadEvent {
     /// A run started or ended.
@@ -58,7 +60,8 @@ pub(crate) fn start(listener: std::sync::Arc<dyn Listener>) {
     });
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// What the active user wants to keep of the server in use.
     pub async fn kept(&self) -> Result<Vec<Kept>, BridgeError> {

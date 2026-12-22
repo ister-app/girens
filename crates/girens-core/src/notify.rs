@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::fmt::Display;
-use std::time::{Duration, Instant};
+use girens_model::time::{Duration, Instant};
 
 /// The same message is not repeated within this time, e.g. when one outage
 /// makes several requests fail.

@@ -6,6 +6,9 @@
 //! for a long time are removed by [`tidy`]. Decoding a file and keeping
 //! what is on screen in memory is up to the interface.
 
+// What fetches pictures into files is left out in a browser.
+#![cfg_attr(target_arch = "wasm32", allow(unused_imports, dead_code))]
+
 use girens_model::ItemId;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -261,7 +264,15 @@ fn limit_for(url: &str) -> std::sync::Arc<Semaphore> {
         .clone()
 }
 
+/// A page in a browser has no disk: it loads a picture from its address,
+/// and the browser keeps it.
+#[cfg(target_arch = "wasm32")]
+async fn download(_url: String, _file: &Path) -> Result<(), String> {
+    Err("a page in a browser keeps no files".to_owned())
+}
+
 /// Puts what is at `url` in `file`, unless it is there.
+#[cfg(not(target_arch = "wasm32"))]
 async fn download(url: String, file: &Path) -> Result<(), String> {
     let file = file.to_path_buf();
     runtime::run(async move {

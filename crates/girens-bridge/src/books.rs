@@ -2,6 +2,7 @@
 //! a book, the series of a comic library, the pages of a comic and the
 //! files of an epub. Another server has none of this.
 
+use girens_core::runtime::MaybeSend;
 use std::future::Future;
 
 use girens_ister::books as wire;
@@ -12,6 +13,7 @@ use crate::error::BridgeError;
 use crate::types::Item;
 use crate::{server, Bridge};
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
 pub enum BookFormat {
     Epub,
@@ -23,6 +25,7 @@ pub enum BookFormat {
 }
 
 /// A file of a book that can be read.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct BookFile {
     pub id: String,
@@ -34,6 +37,7 @@ pub struct BookFile {
     pub read_aloud: bool,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct BookInfo {
     pub item: Item,
@@ -51,12 +55,14 @@ pub struct BookInfo {
     pub right_to_left: bool,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ComicLibrary {
     pub id: String,
     pub title: String,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ComicSeries {
     pub id: String,
@@ -71,6 +77,7 @@ pub struct ComicSeries {
     pub books: Vec<BookInfo>,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ComicSeriesPage {
     pub series: Vec<ComicSeries>,
@@ -78,6 +85,7 @@ pub struct ComicSeriesPage {
 }
 
 /// One document of an epub, in reading order.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EpubChapter {
     /// What a reading position names it by.
@@ -89,6 +97,7 @@ pub struct EpubChapter {
 }
 
 /// A sentence of a chapter and the sound that reads it.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EpubSpoken {
     /// The id of the sentence in the chapter.
@@ -100,6 +109,7 @@ pub struct EpubSpoken {
     pub end_ms: u64,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EpubEntry {
     pub title: String,
@@ -108,6 +118,7 @@ pub struct EpubEntry {
     pub depth: u32,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EpubBook {
     pub title: Option<String>,
@@ -164,9 +175,9 @@ impl Bridge {
     /// core. Only an Ister server has them to read.
     async fn books<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
     where
-        T: Send + 'static,
-        Ask: FnOnce(IsterServer) -> Asking + Send + 'static,
-        Asking: Future<Output = girens_model::Result<T>> + Send + 'static,
+        T: MaybeSend + 'static,
+        Ask: FnOnce(IsterServer) -> Asking + MaybeSend + 'static,
+        Asking: Future<Output = girens_model::Result<T>> + MaybeSend + 'static,
     {
         self.on_core(move || async move {
             let server = server()?;
@@ -181,9 +192,9 @@ impl Bridge {
     /// What is kept on this device, or else what the server answers.
     async fn books_or<T, Ask, Asking>(&self, kept: Option<T>, ask: Ask) -> Result<T, BridgeError>
     where
-        T: Send + 'static,
-        Ask: FnOnce(IsterServer) -> Asking + Send + 'static,
-        Asking: Future<Output = girens_model::Result<T>> + Send + 'static,
+        T: MaybeSend + 'static,
+        Ask: FnOnce(IsterServer) -> Asking + MaybeSend + 'static,
+        Asking: Future<Output = girens_model::Result<T>> + MaybeSend + 'static,
     {
         match kept {
             Some(kept) => Ok(kept),
@@ -196,7 +207,8 @@ impl Bridge {
     }
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// What there is to read of the book `item` and where the user is in
     /// it; nothing for what is not a book of an Ister server.
@@ -361,20 +373,21 @@ impl Bridge {
             return Ok(Some(page.to_string_lossy().into_owned()));
         }
         self.on_core(move || async move {
-            use girens_core::covers;
             let server = server()?;
             let Some(ister) = server.as_ister() else {
                 return Ok(None);
             };
             let width = Some(width).filter(|width| *width > 0);
             let name = format!("page{index}w{}", width.unwrap_or(0));
-            let target = covers::photo_target(&server, &file, &name);
             let url = ister.comic_page_url(&node_url, &file, index, width);
-            if let Err(err) = covers::fetch_url(url, &target).await {
-                log::warn!("Could not download page {index} of the comic {file}: {err}");
-                return Ok(None);
+            let target = || girens_core::covers::photo_target(&server, &file, &name);
+            match crate::fetched(url, target).await {
+                Ok(place) => Ok(Some(place)),
+                Err(err) => {
+                    log::warn!("Could not download page {index} of the comic {file}: {err}");
+                    Ok(None)
+                }
             }
-            Ok(Some(target.to_string_lossy().into_owned()))
         })
         .await
     }

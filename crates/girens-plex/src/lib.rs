@@ -12,4 +12,6 @@ mod server;
 pub use girens_model::{Error, ItemId, Page, Result};
 pub use server::{ClientInfo, PlexServer};
 
-pub use girens_model::net::{download, download_to_file, download_to_file_with_progress};
+pub use girens_model::net::download;
+#[cfg(not(target_arch = "wasm32"))]
+pub use girens_model::net::{download_to_file, download_to_file_with_progress};

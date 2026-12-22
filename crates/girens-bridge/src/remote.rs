@@ -11,6 +11,7 @@ use girens_model::ItemId;
 use crate::{Bridge, BridgeError};
 
 /// Something that plays on a player, here or elsewhere.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct RemoteSession {
     /// What to hand to the calls that are about this session.
@@ -36,6 +37,7 @@ pub struct RemoteSession {
 }
 
 /// The queue of the player of a session.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SessionQueue {
     pub items: Vec<crate::types::Item>,
@@ -44,6 +46,7 @@ pub struct SessionQueue {
 }
 
 /// Another player of the user.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct RemoteDevice {
     pub id: String,
@@ -55,6 +58,7 @@ pub struct RemoteDevice {
 }
 
 /// What there is besides this player.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct RemoteState {
     /// Whether the server in use knows other players at all.
@@ -70,6 +74,7 @@ pub struct RemoteState {
 }
 
 /// What to have another player do.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
 pub enum RemoteControl {
     Play,
@@ -97,7 +102,8 @@ fn session(link: &Link, id: &str) -> Result<Session, BridgeError> {
         })
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// What plays elsewhere and which other players there are, as the
     /// server told last. `Event::RemoteChanged` says when to ask again.

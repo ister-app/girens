@@ -2,6 +2,7 @@
 //! month, album, folder and place. A server without them says so in
 //! [`PhotoConfig`]; everything else here is refused for it.
 
+use girens_core::runtime::MaybeSend;
 use std::future::Future;
 
 use girens_ister::photos as wire;
@@ -10,6 +11,7 @@ use girens_ister::IsterServer;
 use crate::error::BridgeError;
 use crate::{server, Bridge};
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
 pub enum PhotoKind {
     Image,
@@ -18,6 +20,7 @@ pub enum PhotoKind {
     Live,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Photo {
     pub id: String,
@@ -72,6 +75,7 @@ fn photos(all: Vec<wire::Photo>) -> Vec<Photo> {
 }
 
 /// An album a photo is in.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PhotoAlbumName {
     pub id: String,
@@ -79,6 +83,7 @@ pub struct PhotoAlbumName {
 }
 
 /// What the camera and the server know about a photo.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PhotoInfo {
     pub photo: Photo,
@@ -149,12 +154,14 @@ impl From<wire::PhotoDetail> for PhotoInfo {
 }
 
 /// How many photos a month (`2024-05`) holds.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PhotoMonth {
     pub month: String,
     pub count: u32,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PhotoFolder {
     pub directory_id: String,
@@ -164,6 +171,7 @@ pub struct PhotoFolder {
     pub cover: Option<Photo>,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PhotoAlbum {
     pub id: String,
@@ -192,6 +200,7 @@ impl From<wire::Album> for PhotoAlbum {
     }
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PhotoPlace {
     pub id: String,
@@ -200,6 +209,7 @@ pub struct PhotoPlace {
     pub cover: Option<Photo>,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PhotoConfig {
     /// Whether the server has photos at all.
@@ -213,6 +223,7 @@ pub struct PhotoConfig {
 }
 
 /// Whose photos, or which of them.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
 pub enum PhotoScope {
     Mine,
@@ -223,6 +234,7 @@ pub enum PhotoScope {
 }
 
 /// Which photos are meant; what is left out does not narrow.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PhotoFilter {
     pub scope: PhotoScope,
@@ -257,9 +269,9 @@ impl Bridge {
     /// core. Only an Ister server has them.
     async fn photos<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
     where
-        T: Send + 'static,
-        Ask: FnOnce(IsterServer) -> Asking + Send + 'static,
-        Asking: Future<Output = girens_model::Result<T>> + Send + 'static,
+        T: MaybeSend + 'static,
+        Ask: FnOnce(IsterServer) -> Asking + MaybeSend + 'static,
+        Asking: Future<Output = girens_model::Result<T>> + MaybeSend + 'static,
     {
         self.on_core(move || async move {
             let server = server()?;
@@ -272,7 +284,8 @@ impl Bridge {
     }
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// Whether the connected server has photos, and what goes with them.
     /// A server that knows no photos has none.
@@ -489,7 +502,6 @@ impl Bridge {
         width: u32,
     ) -> Result<Option<String>, BridgeError> {
         self.on_core(move || async move {
-            use girens_core::covers;
             let server = server()?;
             let Some(ister) = server.as_ister() else {
                 return Ok(None);
@@ -498,19 +510,22 @@ impl Bridge {
                 0 => wire::Picture::Full,
                 width => wire::Picture::Thumb(width),
             };
-            let file = covers::photo_target(&server, &id, &picture.name());
             let url = ister.photo_url(&node_url, &id, picture);
-            if let Err(err) = covers::fetch_url(url, &file).await {
-                log::warn!("Could not download the photo {id}: {err}");
-                return Ok(None);
+            let target = || girens_core::covers::photo_target(&server, &id, &picture.name());
+            match crate::fetched(url, target).await {
+                Ok(place) => Ok(Some(place)),
+                Err(err) => {
+                    log::warn!("Could not download the photo {id}: {err}");
+                    Ok(None)
+                }
             }
-            Ok(Some(file.to_string_lossy().into_owned()))
         })
         .await
     }
 }
 
 /// What became of a photo that was sent to the server.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum PhotoUploaded {
     Added,
@@ -518,11 +533,13 @@ pub enum PhotoUploaded {
     Duplicate,
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// Sends the photo or video in the file at `path` to the photos of the
     /// user, into the album `album` when one is named. `name` is what the
     /// file is called and `taken_ms` when it was made, as far as known.
+    #[cfg(not(target_arch = "wasm32"))]
     pub async fn upload_photo(
         &self,
         path: String,
@@ -544,6 +561,7 @@ impl Bridge {
 
     /// Sends a photo or video of this device to the photos of the user as
     /// part of its backup: `asset` is what the device knows it by.
+    #[cfg(not(target_arch = "wasm32"))]
     pub async fn backup_photo(
         &self,
         path: String,

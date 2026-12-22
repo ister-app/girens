@@ -34,7 +34,37 @@ struct State {
     server: Option<Server>,
 }
 
+/// A sign-in to an Ister server by a page in the browser, which leaves for
+/// the provider and is loaded anew when it comes back: kept as text
+/// meanwhile.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct IsterPageLogin {
+    address: String,
+    name: String,
+    openid_url: String,
+    api_url: String,
+    login: girens_ister::auth::PageLogin,
+}
+
+impl IsterPageLogin {
+    /// The page to sign in at.
+    pub fn url(&self) -> &str {
+        self.login.url()
+    }
+
+    /// This sign-in as text, to keep while the page is away.
+    pub fn written(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    /// The sign-in that was kept as `text`.
+    pub fn read(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
+    }
+}
+
 /// A sign-in to an Ister server that waits for the browser.
+#[cfg(not(target_arch = "wasm32"))]
 pub struct IsterLogin {
     /// The page to sign in at.
     pub url: String,
@@ -54,6 +84,7 @@ pub struct Session {
 
 const PLEX_TV: &str = "https://plex.tv";
 /// The longest any request to an Ister server is given by itself.
+#[cfg(not(target_arch = "wasm32"))]
 const ISTER_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
 thread_local! {
@@ -500,12 +531,12 @@ impl Session {
         static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
         CLIENT
             .get_or_init(|| {
-                girens_model::net::client_builder()
-                    // An Ister server makes parts of a stream when they are
-                    // asked for, and may be silent for as long as that takes.
-                    .read_timeout(ISTER_READ_TIMEOUT)
-                    .build()
-                    .unwrap_or_default()
+                let builder = girens_model::net::client_builder();
+                // An Ister server makes parts of a stream when they are
+                // asked for, and may be silent for as long as that takes.
+                #[cfg(not(target_arch = "wasm32"))]
+                let builder = builder.read_timeout(ISTER_READ_TIMEOUT);
+                builder.build().unwrap_or_default()
             })
             .clone()
     }
@@ -525,13 +556,9 @@ impl Session {
     /// provider is told to ask who it is this time, so that another user can
     /// be added. An account elsewhere (plex.tv, another Ister server) is no
     /// reason to: the browser may then simply still be signed in.
+    #[cfg(not(target_arch = "wasm32"))]
     pub async fn start_ister_login(&self, address: String) -> Result<IsterLogin> {
-        let signed_in_at: Vec<String> = self
-            .accounts()
-            .into_iter()
-            .filter(|account| account.kind == AccountKind::Ister)
-            .filter_map(|account| account.server.map(|server| server.uuid))
-            .collect();
+        let signed_in_at = self.ister_servers_signed_in_at();
         let pages = girens_ister::auth::Pages {
             signed_in: gettext("You are signed in. You can close this page and return to Girens."),
             failed: gettext("Signing in did not work. Return to Girens to try again."),
@@ -554,8 +581,78 @@ impl Session {
         .await
     }
 
+    /// The Ister servers someone is signed in to.
+    fn ister_servers_signed_in_at(&self) -> Vec<String> {
+        self.accounts()
+            .into_iter()
+            .filter(|account| account.kind == AccountKind::Ister)
+            .filter_map(|account| account.server.map(|server| server.uuid))
+            .collect()
+    }
+
+    /// Like [`Self::start_ister_login`], for a page in the browser:
+    /// `redirect` is the address of the page, where the provider sends the
+    /// browser back to. Keep what this gives, go to its
+    /// [`IsterPageLogin::url`], and hand both to
+    /// [`Self::finish_ister_page_login`] when the page is loaded again.
+    pub async fn start_ister_page_login(
+        &self,
+        address: String,
+        redirect: String,
+    ) -> Result<IsterPageLogin> {
+        let signed_in_at = self.ister_servers_signed_in_at();
+        runtime::run(async move {
+            let http = Self::http();
+            let well_known = girens_ister::auth::discover(&http, &address).await?;
+            let provider = Provider::fetch(&http, &well_known.openid_url).await?;
+            let ask_again =
+                signed_in_at.contains(&girens_ister::machine_identifier(&well_known.api_url));
+            let login = girens_ister::auth::PageLogin::start(provider, ask_again, &redirect)?;
+            Ok(IsterPageLogin {
+                address,
+                name: well_known.name,
+                openid_url: well_known.openid_url,
+                api_url: well_known.api_url,
+                login,
+            })
+        })
+        .await
+    }
+
+    /// Reads what the provider sent the browser back with, at `returned`,
+    /// then connects and remembers the account. `Some` is an address to go
+    /// to instead: the provider is asked once more, and `pending` (changed)
+    /// is to be kept again first.
+    pub async fn finish_ister_page_login(
+        &self,
+        pending: &mut IsterPageLogin,
+        returned: String,
+    ) -> Result<Option<String>> {
+        let mut login = pending.login.clone();
+        let (login, answer) = runtime::run(async move {
+            let answer = login.finish(&Self::http(), &returned).await;
+            (login, answer)
+        })
+        .await;
+        pending.login = login;
+        let tokens = match answer? {
+            girens_ister::auth::PageAnswer::Tokens(tokens) => tokens,
+            girens_ister::auth::PageAnswer::Go(address) => return Ok(Some(address)),
+        };
+        let well_known = WellKnown {
+            name: pending.name.clone(),
+            openid_url: pending.openid_url.clone(),
+            api_url: pending.api_url.clone(),
+        };
+        let provider = pending.login.provider().clone();
+        self.remember_ister(pending.address.clone(), well_known, provider, tokens)
+            .await?;
+        Ok(None)
+    }
+
     /// Waits until the user has signed in in the browser, then connects and
     /// remembers the account. Dropping the future gives up the sign-in.
+    #[cfg(not(target_arch = "wasm32"))]
     pub async fn finish_ister_login(&self, pending: IsterLogin) -> Result<()> {
         let IsterLogin {
             address,
@@ -565,6 +662,18 @@ impl Session {
             ..
         } = pending;
         let tokens = runtime::run(async move { login.finish(&Self::http()).await }).await?;
+        self.remember_ister(address, well_known, provider, tokens).await
+    }
+
+    /// Connects to the Ister server someone just signed in to, and
+    /// remembers the account.
+    async fn remember_ister(
+        &self,
+        address: String,
+        well_known: WellKnown,
+        provider: Provider,
+        tokens: Tokens,
+    ) -> Result<()> {
         let server = self.open_ister(well_known, provider, tokens, None).await?;
 
         let user = server.user().clone();

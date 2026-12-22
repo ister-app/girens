@@ -5,6 +5,7 @@
 //! interface draws with mpv's render API, on the handle that
 //! [`PlayerEvent::MpvCreated`] brings.
 
+use girens_core::runtime::MaybeSend;
 use girens_core::player::{self, Player, StartMode};
 use girens_model::model::{self, SegmentKind, StreamKind};
 use girens_model::ItemId;
@@ -13,6 +14,7 @@ use crate::types::{items, Item, Kind};
 use crate::{Bridge, BridgeError, Event, Listener, STATE};
 
 /// Where to start an item.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Start {
     /// Ask the user when the item was partly watched: the player answers
@@ -36,6 +38,7 @@ impl From<Start> for StartMode {
 }
 
 /// A part of an item one may want to skip.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Skippable {
     Intro,
@@ -43,6 +46,7 @@ pub enum Skippable {
 }
 
 /// A subtitle that is a picture, as it is on screen now.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SubtitlePicture {
     /// Where to get the sheet the picture is cut out of.
@@ -58,6 +62,7 @@ pub struct SubtitlePicture {
 }
 
 /// The subtitles to draw over the video.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SubtitlePictures {
     /// The size of the frame the pictures are placed on.
@@ -70,6 +75,7 @@ pub struct SubtitlePictures {
 }
 
 /// What the player reports.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum PlayerEvent {
     /// mpv was made, which happens before the first item plays. `handle`
@@ -174,6 +180,7 @@ impl From<&player::Event> for PlayerEvent {
 }
 
 /// An audio or subtitle stream of the item that is loaded.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Stream {
     pub id: String,
@@ -202,6 +209,7 @@ fn streams(item: &model::Item, kind: StreamKind) -> Vec<Stream> {
 }
 
 /// One of the files an item comes in.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Version {
     pub id: String,
@@ -211,6 +219,7 @@ pub struct Version {
 }
 
 /// A chapter of the item that is loaded.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Chapter {
     pub title: Option<String>,
@@ -219,6 +228,7 @@ pub struct Chapter {
 }
 
 /// The player as it is now.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PlayerState {
     /// The entry of the queue that plays or is about to.
@@ -249,6 +259,10 @@ pub struct PlayerState {
 pub(crate) fn start(listener: std::sync::Arc<dyn Listener>) {
     let player = Player::new();
     let hears = listener.clone();
+    // In a browser the page plays; there is no mpv to hand over.
+    #[cfg(target_arch = "wasm32")]
+    let _ = &hears;
+    #[cfg(not(target_arch = "wasm32"))]
     player.connect_mpv_created(move |mpv| {
         #[cfg(target_os = "android")]
         crate::android::mpv_created(mpv.clone());
@@ -281,15 +295,16 @@ pub(crate) fn player() -> Player {
 
 impl Bridge {
     /// Has the player do something.
-    async fn player<T: Send + 'static>(
+    async fn player<T: MaybeSend + 'static>(
         &self,
-        act: impl FnOnce(&Player) -> T + Send + 'static,
+        act: impl FnOnce(&Player) -> T + MaybeSend + 'static,
     ) -> Result<T, BridgeError> {
         self.on_core(move || async move { Ok(act(&player())) }).await
     }
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// Plays an item: itself, or what it holds (a show, an album, an
     /// artist, a playlist). What happens next comes as events.

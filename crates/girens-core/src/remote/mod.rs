@@ -12,7 +12,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use girens_model::time::{Duration, Instant};
 
 use girens_ister::live::Update;
 use girens_ister::remote::{
@@ -106,8 +106,8 @@ fn abort(tasks: impl IntoIterator<Item = task::JoinHandle>) {
 
 /// Whether a command with this time on it is too old to do.
 fn stale(timestamp: Option<&str>) -> bool {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let now = girens_model::time::SystemTime::now()
+        .duration_since(girens_model::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs() as i64);
     timestamp
         .and_then(crate::util::unix_seconds)
@@ -439,7 +439,7 @@ impl Link {
                     let _ = server.follow(queue, false).await;
                 }
             };
-            let _ = tokio::time::timeout(Duration::from_secs(2), told).await;
+            let _ = girens_model::time::timeout(Duration::from_secs(2), told).await;
         })
         .await;
     }

@@ -1,0 +1,99 @@
+/* The colours, sizes and distances everything is made of. Dark is how the
+   page starts; `data-theme` on the root, or else the system, says which. */
+
+:root {
+    color-scheme: dark;
+
+    --accent: #e9c320;
+    --on-accent: #241a00;
+    --accent-soft: color-mix(in oklab, var(--accent) 18%, transparent);
+
+    --bg: #15130c;
+    --surface: #1d1a12;
+    --surface-2: #262218;
+    --surface-3: #312c20;
+    --line: color-mix(in oklab, #e9e2d4 12%, transparent);
+    --text: #ece5d6;
+    --text-dim: #b3aa94;
+    --text-faint: #857d69;
+    --danger: #ff8a7a;
+    --ok: #aecfab;
+    --scrim: rgb(0 0 0 / 0.62);
+    --shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+
+    --radius-s: 6px;
+    --radius: 10px;
+    --radius-l: 16px;
+    --radius-pill: 999px;
+
+    --gap-1: 4px;
+    --gap-2: 8px;
+    --gap-3: 12px;
+    --gap-4: 16px;
+    --gap-5: 24px;
+    --gap-6: 32px;
+    --gap-7: 48px;
+
+    --font: "Adwaita Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --text-xs: 0.75rem;
+    --text-s: 0.8125rem;
+    --text-m: 0.9375rem;
+    --text-l: 1.125rem;
+    --text-xl: 1.5rem;
+    --text-xxl: 2.125rem;
+
+    --sidebar-width: 248px;
+    --bar-height: 56px;
+    --player-height: 76px;
+    --tile-width: 156px;
+
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+    --quick: 140ms;
+}
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+        color-scheme: light;
+        --accent: #7a5f00;
+        --on-accent: #ffffff;
+        --bg: #fffbf3;
+        --surface: #f7f0e2;
+        --surface-2: #efe8d9;
+        --surface-3: #e6dfcf;
+        --line: color-mix(in oklab, #1e1b13 14%, transparent);
+        --text: #1e1b13;
+        --text-dim: #4c4634;
+        --text-faint: #7e7661;
+        --danger: #b3261e;
+        --ok: #2f6b3a;
+        --scrim: rgb(30 27 19 / 0.45);
+        --shadow: 0 10px 30px rgb(60 50 20 / 0.18);
+    }
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --accent: #7a5f00;
+    --on-accent: #ffffff;
+    --bg: #fffbf3;
+    --surface: #f7f0e2;
+    --surface-2: #efe8d9;
+    --surface-3: #e6dfcf;
+    --line: color-mix(in oklab, #1e1b13 14%, transparent);
+    --text: #1e1b13;
+    --text-dim: #4c4634;
+    --text-faint: #7e7661;
+    --danger: #b3261e;
+    --ok: #2f6b3a;
+    --scrim: rgb(30 27 19 / 0.45);
+    --shadow: 0 10px 30px rgb(60 50 20 / 0.18);
+}
+
+@media (max-width: 700px) {
+    :root {
+        --tile-width: 118px;
+        --gap-5: 16px;
+        --gap-6: 24px;
+        --text-xxl: 1.625rem;
+    }
+}

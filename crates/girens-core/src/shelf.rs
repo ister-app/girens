@@ -350,12 +350,10 @@ async fn fetch_comic(server: &IsterServer, comic: ComicToKeep) -> Result<()> {
         if let Some(parent) = place.parent() {
             fs::create_dir_all(parent).map_err(io)?;
         }
-        crate::covers::fetch_url(
-            server.comic_page_url(&comic.node, &comic.file, index, None),
-            &place,
-        )
-        .await
-        .map_err(|err| Error::Server(format!("page {} could not be fetched: {err}", index + 1)))?;
+        let page = server.comic_page_url(&comic.node, &comic.file, index, None);
+        crate::covers::fetch_url(page, &place)
+            .await
+            .map_err(|err| Error::Server(format!("page {} could not be fetched: {err}", index + 1)))?;
     }
     let noted = Comic {
         book: comic.book,

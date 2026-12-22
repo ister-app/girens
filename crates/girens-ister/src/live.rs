@@ -12,18 +12,14 @@ use std::marker::PhantomData;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
+use girens_model::time::{timeout, Duration, Instant};
 use girens_model::Result;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
-use tokio::time::Instant;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::HeaderValue;
-use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
-use tokio_tungstenite::tungstenite::Message;
+
+use crate::socket::{Frame, Socket};
 
 /// The wait before the first new attempt; it doubles up to [`LONGEST_WAIT`].
 const FIRST_WAIT: Duration = Duration::from_secs(1);
@@ -36,8 +32,14 @@ const SILENCE: Duration = Duration::from_secs(70);
 
 /// Gives the token to connect with; the argument is one the server just
 /// refused.
-pub type Tokens =
-    Arc<dyn Fn(Option<String>) -> Pin<Box<dyn Future<Output = Result<String>> + Send>> + Send + Sync>;
+pub type Tokens = Arc<dyn Fn(Option<String>) -> TokenFuture + Send + Sync>;
+
+/// What [`Tokens`] answers with. In a browser everything stays on one
+/// thread, and what waits for a request cannot leave it.
+#[cfg(not(target_arch = "wasm32"))]
+pub type TokenFuture = Pin<Box<dyn Future<Output = Result<String>> + Send>>;
+#[cfg(target_arch = "wasm32")]
+pub type TokenFuture = Pin<Box<dyn Future<Output = Result<String>>>>;
 
 /// What a subscription gives.
 #[derive(Debug, Clone, PartialEq)]
@@ -106,11 +108,15 @@ pub struct Channel {
 }
 
 impl Channel {
-    /// For the API at `api_url`. Must be called within a Tokio runtime;
-    /// nothing is connected until something subscribes.
+    /// For the API at `api_url`. Must be called within a Tokio runtime,
+    /// except in a browser; nothing is connected until something subscribes.
     pub fn new(api_url: &str, tokens: Tokens) -> Self {
         let (requests, receiver) = mpsc::unbounded_channel();
-        tokio::spawn(run(socket_url(api_url), tokens, receiver));
+        let run = run(socket_url(api_url), tokens, receiver);
+        #[cfg(not(target_arch = "wasm32"))]
+        tokio::spawn(run);
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(run);
         Self {
             requests,
             next_id: AtomicU64::new(1),
@@ -225,7 +231,9 @@ async fn run(url: String, tokens: Tokens, mut requests: mpsc::UnboundedReceiver<
                 let until = Instant::now() + wait;
                 wait = (wait * 2).min(LONGEST_WAIT);
                 // Meanwhile subscriptions still come and go.
-                while let Ok(request) = tokio::time::timeout_at(until, requests.recv()).await {
+                while let Ok(request) =
+                    timeout(until - Instant::now().min(until), requests.recv()).await
+                {
                     if !apply(&mut subscribed, request) {
                         return;
                     }
@@ -235,15 +243,13 @@ async fn run(url: String, tokens: Tokens, mut requests: mpsc::UnboundedReceiver<
     }
 }
 
-fn subscribe_message(id: u64, subscription: &Subscribed) -> Message {
-    Message::text(
-        json!({
-            "id": id.to_string(),
-            "type": "subscribe",
-            "payload": { "query": subscription.document, "variables": subscription.variables },
-        })
-        .to_string(),
-    )
+fn subscribe_message(id: u64, subscription: &Subscribed) -> String {
+    json!({
+        "id": id.to_string(),
+        "type": "subscribe",
+        "payload": { "query": subscription.document, "variables": subscription.variables },
+    })
+    .to_string()
 }
 
 async fn connection(
@@ -254,16 +260,8 @@ async fn connection(
 ) -> End {
     let mut accepted = false;
     let lost = |accepted: bool, refused: bool| End::Lost { accepted, refused };
-    let Ok(mut request) = url.into_client_request() else {
-        log::warn!("{url} is no address for a live connection");
-        return lost(false, false);
-    };
-    request.headers_mut().insert(
-        "Sec-WebSocket-Protocol",
-        HeaderValue::from_static("graphql-transport-ws"),
-    );
-    let mut socket = match tokio_tungstenite::connect_async(request).await {
-        Ok((socket, _)) => socket,
+    let mut socket = match Socket::connect(url, "graphql-transport-ws").await {
+        Ok(socket) => socket,
         Err(err) => {
             log::debug!("No live connection with {url}: {err}");
             return lost(false, false);
@@ -273,14 +271,14 @@ async fn connection(
         "type": "connection_init",
         "payload": { "Authorization": format!("Bearer {token}") },
     });
-    if socket.send(Message::text(init.to_string())).await.is_err() {
+    if socket.send(init.to_string()).await.is_err() {
         return lost(false, false);
     }
 
     loop {
         let limit = if accepted { SILENCE } else { ACCEPT_TIME };
         let message = tokio::select! {
-            message = tokio::time::timeout(limit, socket.next()) => match message {
+            message = timeout(limit, socket.next()) => match message {
                 Ok(Some(Ok(message))) => message,
                 Ok(Some(Err(err))) => {
                     log::debug!("The live connection broke: {err}");
@@ -303,14 +301,12 @@ async fn connection(
                         }))
                     }
                     Some(Request::Unsubscribe(id)) if accepted && subscribed.contains_key(id) => {
-                        Some(Message::text(
-                            json!({ "id": id.to_string(), "type": "complete" }).to_string(),
-                        ))
+                        Some(json!({ "id": id.to_string(), "type": "complete" }).to_string())
                     }
                     _ => None,
                 };
                 if !apply(subscribed, request) {
-                    let _ = socket.close(None).await;
+                    socket.close().await;
                     return End::Closed;
                 }
                 if let Some(message) = message {
@@ -319,7 +315,7 @@ async fn connection(
                     }
                 }
                 if subscribed.is_empty() {
-                    let _ = socket.close(None).await;
+                    socket.close().await;
                     return End::Idle;
                 }
                 continue;
@@ -327,16 +323,13 @@ async fn connection(
         };
 
         let text = match message {
-            Message::Text(text) => text,
-            Message::Close(frame) => {
+            Frame::Text(text) => text,
+            Frame::Closed(code) => {
                 // 4401 and 4403 are what the protocol closes with when it
                 // does not take the token.
-                let refused = frame.is_some_and(|frame| {
-                    matches!(frame.code, CloseCode::Library(4401) | CloseCode::Library(4403))
-                });
-                return lost(accepted, refused);
+                return lost(accepted, matches!(code, Some(4401 | 4403)));
             }
-            _ => continue,
+            Frame::Other => continue,
         };
         let Ok(message) = serde_json::from_str::<Value>(text.as_str()) else {
             continue;
@@ -353,7 +346,7 @@ async fn connection(
                 }
             }
             "ping" => {
-                let pong = Message::text(json!({ "type": "pong" }).to_string());
+                let pong = json!({ "type": "pong" }).to_string();
                 if socket.send(pong).await.is_err() {
                     return lost(accepted, false);
                 }
@@ -385,7 +378,7 @@ async fn connection(
                     subscribed.remove(&id);
                 }
                 if subscribed.is_empty() {
-                    let _ = socket.close(None).await;
+                    socket.close().await;
                     return End::Idle;
                 }
             }

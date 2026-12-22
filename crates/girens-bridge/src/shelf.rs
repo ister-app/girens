@@ -14,6 +14,7 @@ use crate::types::Item;
 use crate::Bridge;
 
 /// A book that is kept on this device.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct KeptBook {
     /// The file that is kept, which is what it is opened and removed by.
@@ -23,7 +24,8 @@ pub struct KeptBook {
     pub author: Option<String>,
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// Keeps the epub in a file of a book on this device: all of it is
     /// fetched now. `location` and `progress` are where the user is.

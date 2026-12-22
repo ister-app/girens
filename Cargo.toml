@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/girens-bridge", "crates/girens-core", "crates/girens-ister", "crates/girens-model", "crates/girens-plex", "search-provider"]
+members = [".", "crates/girens-bridge", "crates/girens-bridge-macros", "crates/girens-core", "crates/girens-ister", "crates/girens-model", "crates/girens-plex", "search-provider"]
 resolver = "2"
 
 [workspace.package]

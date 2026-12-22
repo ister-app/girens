@@ -4,6 +4,8 @@
 //! the main loop when it has events, and what happens when a file ends is
 //! decided by an explicit [`EndAction`] instead of a set of flags.
 
+#[cfg(target_arch = "wasm32")]
+pub mod engine;
 mod reporting;
 mod streams;
 
@@ -11,19 +13,31 @@ use girens_ister::remote::Repeat;
 use girens_model::ItemId;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use girens_model::time::{Duration, Instant};
 
 use girens_model::model::{Item, ItemKind, LibrarySection, Segment, SegmentKind, StreamKind};
 use girens_model::subtitles::{Cue, PictureSubtitles};
 use girens_model::{PlayQueue, PlaybackState};
+#[cfg(not(target_arch = "wasm32"))]
 use libmpv2::events::{Event as MpvEvent, PropertyData};
-use libmpv2::{Format, Mpv};
+#[cfg(not(target_arch = "wasm32"))]
+use libmpv2::{Format, Mpv, SetData};
+
+#[cfg(target_arch = "wasm32")]
+use engine::{Mpv, SetData};
+// The list a copy of a stream starts at; a browser keeps no copies.
+#[cfg(not(target_arch = "wasm32"))]
+use girens_ister::download::MASTER;
+#[cfg(target_arch = "wasm32")]
+const MASTER: &str = "master.m3u8";
 
 use crate::backend::{Opened, StreamOptions};
 use crate::host::{self, Settings};
 use crate::session::Session;
+use crate::runtime::MaybeSend;
 use crate::{runtime, task};
 
 /// Seconds between position updates sent to the UI and to the server.
@@ -611,10 +625,10 @@ impl Player {
     fn change_queue<Change, Changing>(&self, change: Change)
     where
         Change: FnOnce(crate::backend::Server, ItemId, Vec<Item>, Option<ItemId>) -> Changing
-            + Send
+            + MaybeSend
             + 'static,
         Changing: std::future::Future<Output = Option<girens_model::Result<PlayQueue>>>
-            + Send
+            + MaybeSend
             + 'static,
     {
         let inner = self.inner.clone();
@@ -1075,7 +1089,7 @@ impl Player {
                     }
                 }
             };
-            let _ = tokio::time::timeout(Duration::from_secs(3), farewell).await;
+            let _ = girens_model::time::timeout(Duration::from_secs(3), farewell).await;
         })
         .await;
     }
@@ -1185,7 +1199,7 @@ impl Inner {
         }
     }
 
-    fn set_mpv<T: libmpv2::SetData>(&self, name: &str, value: T) {
+    fn set_mpv<T: SetData>(&self, name: &str, value: T) {
         if let Some(Err(err)) = self.mpv.get().map(|mpv| mpv.set_property(name, value)) {
             log::warn!("Could not set mpv property {name}: {err}");
         }
@@ -1274,6 +1288,7 @@ impl Inner {
         self.set_mpv("audio-spdif", formats);
     }
 
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     /// The output did not take the sound as it is. mpv goes on to decode it
     /// but then waits forever for sound that does not come; setting the
     /// formats again gets it going. What was refused is left out until the
@@ -1444,7 +1459,7 @@ impl Inner {
             }
             Opened {
                 url: if stream {
-                    path.join(girens_ister::download::MASTER)
+                    path.join(MASTER)
                 } else {
                     path
                 }
@@ -1553,6 +1568,34 @@ impl Inner {
 
     // mpv events
 
+    /// What the page told since the last time.
+    #[cfg(target_arch = "wasm32")]
+    fn drain_events(self: &Rc<Self>) {
+        use engine::{Told, Value};
+
+        let Some(mpv) = self.mpv.get() else {
+            return;
+        };
+        while let Some(told) = mpv.next_told() {
+            match told {
+                Told::Property { name, value } => match (name.as_str(), value) {
+                    ("time-pos", Value::Double(position)) => self.on_position(position),
+                    ("pause", Value::Flag(paused)) => self.on_pause(paused),
+                    ("eof-reached", Value::Flag(true)) => self.command("stop", &[]),
+                    // A page tells every number the same way.
+                    ("track-list/count", Value::Int(1..) | Value::Double(1.0..)) => {
+                        self.on_tracks_available()
+                    }
+                    _ => {}
+                },
+                Told::PlaybackRestart => self.on_playback_restart(),
+                Told::EndFile => self.on_end_file(false),
+                Told::Failed(why) => self.on_failure(why),
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn drain_events(self: &Rc<Self>) {
         let Some(mpv) = self.mpv.get() else {
             return;
@@ -1769,7 +1812,7 @@ impl Inner {
 
     /// mpv gave up on the file: it could not be opened, or broke off for
     /// good.
-    fn on_failure(self: &Rc<Self>, code: libmpv2::MpvError) {
+    fn on_failure(self: &Rc<Self>, code: impl std::fmt::Display) {
         let started = match self.state.borrow().current.as_ref() {
             Some(playing) => playing.started,
             None => {
@@ -1883,10 +1926,12 @@ fn passthrough_formats(enabled: bool) -> &'static str {
     }
 }
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 /// What mpv 0.42 logs, at its verbose level, when the output refused the
 /// sound as it is and it starts decoding instead.
 const PASSTHROUGH_REFUSED: &str = "Falling back to PCM output.";
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 /// The formats still to pass on after the output refused the track with
 /// `codec` (as mpv names it). Refused lossless DTS is tried once more as its
 /// core, which older receivers and optical outputs do take. Never the same
@@ -1905,7 +1950,22 @@ fn without_refused(formats: &str, codec: &str) -> String {
     }
 }
 
+/// A page tells what it cannot play by itself.
+#[cfg(target_arch = "wasm32")]
+fn request_log(_mpv: &Mpv, _level: &std::ffi::CStr) {}
+
+/// The player of the page, which wakes the main loop for what it tells.
+#[cfg(target_arch = "wasm32")]
+fn create_mpv() -> Result<Mpv, engine::Error> {
+    Mpv::new(|| {
+        if let Some(inner) = PLAYER.with_borrow(Weak::upgrade) {
+            inner.drain_events();
+        }
+    })
+}
+
 /// Has mpv send its log from `level` on as events; `no` ends that.
+#[cfg(not(target_arch = "wasm32"))]
 fn request_log(mpv: &Mpv, level: &std::ffi::CStr) {
     // SAFETY: the handle is valid for as long as `mpv` is borrowed, and
     // `level` is a C string that mpv copies.
@@ -1916,6 +1976,7 @@ fn request_log(mpv: &Mpv, level: &std::ffi::CStr) {
 }
 
 /// Creates the mpv core and makes it wake the main loop for its events.
+#[cfg(not(target_arch = "wasm32"))]
 fn create_mpv() -> Result<Mpv, libmpv2::Error> {
     let mut mpv = Mpv::with_initializer(|init| {
         // The interface draws the video itself, through the render API;

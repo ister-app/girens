@@ -8,7 +8,8 @@ use girens_core::store;
 use crate::types::{items, CastMember, Discover, Item, ItemPage, Kind, Section, Sort};
 use crate::{Bridge, BridgeError};
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// The libraries of the server.
     pub async fn sections(&self) -> Result<Vec<Section>, BridgeError> {

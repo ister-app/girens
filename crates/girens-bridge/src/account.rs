@@ -7,6 +7,7 @@ use girens_ister::remote;
 use crate::error::BridgeError;
 use crate::{server, Bridge};
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AccountSettings {
     /// The languages to hear, the most wanted first (`en`, `nl`).
@@ -20,6 +21,7 @@ pub struct AccountSettings {
 }
 
 /// Who may see what the user plays.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
 pub enum VisibleScope {
     Everyone,
@@ -29,6 +31,7 @@ pub enum VisibleScope {
 }
 
 /// Who may control what the user plays.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
 pub enum ControlScope {
     Nobody,
@@ -38,12 +41,14 @@ pub enum ControlScope {
     WhoeverSees,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SharePerson {
     pub id: String,
     pub name: String,
 }
 
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SharingSettings {
     pub visible: VisibleScope,
@@ -74,7 +79,8 @@ fn shown(sharing: remote::Sharing, people: Vec<SharePerson>) -> SharingSettings 
     }
 }
 
-#[uniffi::export]
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// The settings of the account; nothing for a server that keeps none.
     pub async fn account_settings(&self) -> Result<Option<AccountSettings>, BridgeError> {

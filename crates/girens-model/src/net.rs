@@ -11,12 +11,14 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 pub const READ_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// How often a connection that is not in use is checked to be still there.
+#[cfg(not(target_arch = "wasm32"))]
 const KEEPALIVE: Duration = Duration::from_secs(30);
 
 /// What every HTTP client of Girens starts from: without these limits a
 /// server that accepts a connection and then says nothing is waited for
 /// forever. Answers may come compressed, which makes the lists of a server
 /// many times smaller.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn client_builder() -> reqwest::ClientBuilder {
     let builder = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
@@ -28,6 +30,13 @@ pub fn client_builder() -> reqwest::ClientBuilder {
     #[cfg(target_os = "android")]
     let builder = builder.tls_certs_only(android_roots().iter().cloned());
     builder
+}
+
+/// In a browser the requests are the browser's own: it keeps the
+/// connections, and gives up on a server that does not answer.
+#[cfg(target_arch = "wasm32")]
+pub fn client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
 }
 
 /// The certificate authorities Android trusts, read once.
@@ -57,7 +66,12 @@ fn client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     // Files as they are: a compressed answer has no length to tell the
     // progress by, and cannot be continued halfway.
-    CLIENT.get_or_init(|| client_builder().gzip(false).build().unwrap_or_default())
+    CLIENT.get_or_init(|| {
+        let builder = client_builder();
+        #[cfg(not(target_arch = "wasm32"))]
+        let builder = builder.gzip(false);
+        builder.build().unwrap_or_default()
+    })
 }
 
 /// Downloads `url` (an image or an avatar).
@@ -74,6 +88,7 @@ pub async fn download(url: &str) -> Result<Vec<u8>> {
     Ok(response.bytes().await?.to_vec())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// Downloads `url` into `path` without holding the file in memory. The data
 /// is written to `<path>.tmp` first, so `path` only ever holds a complete
 /// download.
@@ -81,12 +96,14 @@ pub async fn download_to_file(url: &str, path: &std::path::Path) -> Result<()> {
     download_to_file_with_progress(url, path, false, |_, _| {}).await
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn beside(path: &std::path::Path, suffix: &str) -> std::path::PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
     name.into()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// What tells one version of a file on the server from the next, for
 /// `If-Range`: a strong `ETag`, or else when it was last changed.
 fn validator(response: &reqwest::Response) -> Option<String> {
@@ -102,6 +119,7 @@ fn validator(response: &reqwest::Response) -> Option<String> {
         .or_else(|| header(reqwest::header::LAST_MODIFIED))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// The size in `Content-Range: bytes */<size>`, which comes with a 416.
 fn whole_size(response: &reqwest::Response) -> Option<u64> {
     response
@@ -116,6 +134,7 @@ fn whole_size(response: &reqwest::Response) -> Option<u64> {
         .ok()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// Like [`download_to_file`]; `progress` is called with the bytes received so
 /// far and, when the server tells, the total.
 ///

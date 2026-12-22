@@ -7,6 +7,7 @@ pub mod model;
 pub mod net;
 mod queue;
 pub mod subtitles;
+pub mod time;
 
 pub use error::{Error, Result};
 pub use id::ItemId;

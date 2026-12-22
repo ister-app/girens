@@ -18,6 +18,7 @@ pub mod notify;
 pub mod player;
 pub mod remote;
 pub mod runtime;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod search_data;
 pub mod secrets;
 pub mod session;

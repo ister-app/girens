@@ -11,13 +11,22 @@ girens-ister = { path = "../girens-ister" }
 girens-model = { path = "../girens-model" }
 girens-plex = { path = "../girens-plex" }
 getrandom = "0.4"
-libmpv2 = { version = "7", features = ["render"] }
-libmpv2-sys = "4"
 log = "0.4"
 reqwest = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "fs", "macros", "time"] }
+tokio = { version = "1", features = ["sync", "macros"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+libmpv2 = { version = "7", features = ["render"] }
+libmpv2-sys = "4"
+tokio = { version = "1", features = ["rt-multi-thread", "fs", "time"] }
+
+# In a browser the page plays, and the tasks and random numbers are the
+# browser's.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+wasm-bindgen-futures = "0.4"
 
 [build-dependencies]
 pkg-config = "0.3"

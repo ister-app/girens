@@ -1,6 +1,8 @@
 //! plex.tv: signing in, the profiles of a Plex Home and the servers of an
 //! account.
 
+use futures_util::StreamExt;
+use girens_model::time::{timeout, Instant};
 use reqwest::StatusCode;
 use serde::Deserialize;
 
@@ -356,7 +358,9 @@ impl MyPlex {
             .access_token
             .as_deref()
             .unwrap_or(&self.account.auth_token);
-        let mut attempts = tokio::task::JoinSet::new();
+        // Polled together here rather than as tasks of their own: a browser
+        // has no runtime to hand them to.
+        let mut attempts = futures_util::stream::FuturesUnordered::new();
         let connections = resource.preferred_connections();
         // Whether the attempt at each connection, in order of preference,
         // is still running.
@@ -368,7 +372,7 @@ impl MyPlex {
                 self.client.clone(),
             );
             attempts
-                .spawn(async move { (index, PlexServer::connect(&uri, &token, &client).await) });
+                .push(async move { (index, PlexServer::connect(&uri, &token, &client).await) });
         }
 
         let mut best: Option<(usize, PlexServer)> = None;
@@ -383,24 +387,22 @@ impl MyPlex {
             }
             let joined = match deadline {
                 Some(deadline) => {
-                    match tokio::time::timeout_at(deadline, attempts.join_next()).await {
+                    let left = deadline - Instant::now().min(deadline);
+                    match timeout(left, attempts.next()).await {
                         Ok(joined) => joined,
                         Err(_) => break,
                     }
                 }
-                None => attempts.join_next().await,
+                None => attempts.next().await,
             };
-            let Some(joined) = joined else { break };
-            let Ok((index, result)) = joined else {
-                continue;
-            };
+            let Some((index, result)) = joined else { break };
             pending[index] = false;
             match result {
                 Ok(server) => {
                     if best.as_ref().is_none_or(|(current, _)| index < *current) {
                         best = Some((index, server));
                     }
-                    deadline.get_or_insert_with(|| tokio::time::Instant::now() + PREFERENCE_GRACE);
+                    deadline.get_or_insert_with(|| Instant::now() + PREFERENCE_GRACE);
                 }
                 Err(Error::Unauthorized) if best.is_none() => return Err(Error::Unauthorized),
                 Err(error) => last_error = Some(error),

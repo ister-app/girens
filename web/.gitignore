@@ -1,0 +1,7 @@
+node_modules
+dist
+# Written by build-core.sh and scripts/po-to-json.mjs.
+src/core/pkg
+src/i18n/catalogs
+test-results
+playwright-report
