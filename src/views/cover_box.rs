@@ -75,6 +75,13 @@ mod imp {
             self.parent_constructed();
             let cover = self.obj();
 
+            // The line under the name can be a link to the artist, whose
+            // key is its address.
+            self._subtitle_label.connect_activate_link(|label, artist| {
+                let _ = label.activate_action("win.show-artist-by-id", Some(&artist.to_variant()));
+                glib::Propagation::Stop
+            });
+
             self._long_press.connect_pressed(glib::clone!(
                 #[weak]
                 cover,
@@ -172,6 +179,8 @@ impl Shape {
 struct Presentation {
     title: String,
     subtitle: Option<String>,
+    /// The artist the line under the name leads to.
+    link: Option<ItemId>,
     shape: Shape,
     /// `win.` action and its rating key.
     action: Option<(&'static str, ItemId)>,
@@ -216,6 +225,15 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
         _ => (item.title.clone(), year(), Shape::Poster),
     };
 
+    // Who made an album or a track is one click away. A book has no page
+    // for who wrote it.
+    let link = match item.kind {
+        _ if item.rating_key.as_str().starts_with("book-") => None,
+        ItemKind::Album => item.parent_rating_key,
+        ItemKind::Track => item.grandparent_rating_key,
+        _ => None,
+    };
+
     let action = match item.kind {
         ItemKind::Episode | ItemKind::Clip | ItemKind::Track => {
             Some(("win.play-item", item.rating_key))
@@ -254,6 +272,7 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
     Presentation {
         title,
         subtitle,
+        link,
         shape,
         action,
         image,
@@ -441,7 +460,14 @@ impl CoverBox {
             .set_visible(presentation.subtitle.is_some() || keeps_line);
         match &presentation.subtitle {
             Some(subtitle) => {
-                imp._subtitle_label.set_text(subtitle);
+                match &presentation.link {
+                    Some(artist) => imp._subtitle_label.set_markup(&format!(
+                        "<a href=\"{}\">{}</a>",
+                        glib::markup_escape_text(artist.as_str()),
+                        glib::markup_escape_text(subtitle)
+                    )),
+                    None => imp._subtitle_label.set_text(subtitle),
+                }
                 imp._subtitle_label.set_tooltip_text(Some(subtitle));
             }
             None => {

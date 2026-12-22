@@ -219,3 +219,20 @@ button.photo-chosen .photo-tile {
   outline-offset: -4px;
   opacity: 0.8;
 }
+
+/* The artist under an album leads to the artist: a link that looks like the
+   line it is in until the pointer is on it. */
+.tile-subtitle link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.tile-subtitle link:hover {
+  text-decoration: underline;
+}
+
+/* The seasons of a show to choose from, on as many lines as they need. */
+.season-choice {
+  border-radius: 9999px;
+  padding: 4px 14px;
+}

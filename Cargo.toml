@@ -23,7 +23,7 @@ girens-model = { path = "crates/girens-model" }
 girens-plex = { path = "crates/girens-plex" }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_16"] }
 glib = { version = "0.22", features = ["log"] }
-adw = { package = "libadwaita", version = "0.9", features = ["v1_6"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
 # Shows the text of an e-book.
 webkit = { package = "webkit6", version = "0.6" }
 gettext-rs = { version = "0.9", features = ["gettext-system"] }

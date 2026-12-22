@@ -86,9 +86,21 @@ Box _header {
         Label _description_label {
           margin-top: 6;
           xalign: 0;
-          lines: 6;
+          lines: 4;
           ellipsize: end;
           wrap: true;
+        }
+
+        // Shows the rest of a long description.
+        Button _whole_button {
+          styles [
+            "flat",
+            "caption",
+          ]
+
+          label: _("More");
+          halign: start;
+          visible: false;
         }
       }
     }
@@ -131,17 +143,14 @@ Box _header {
     }
   }
 
-  ScrolledWindow _season_scrolled_window {
-    vscrollbar-policy: never;
+  // As many lines as the seasons need: nothing to scroll sideways.
+  Adw.WrapBox _season_box {
     margin-start: 10;
     margin-end: 10;
     margin-bottom: 10;
-
-    Box _season_box {
-      styles [
-        "linked",
-      ]
-    }
+    child-spacing: 6;
+    line-spacing: 6;
+    visible: false;
   }
 }
 

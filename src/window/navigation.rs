@@ -478,21 +478,31 @@ impl PlexWindow {
                         .build();
                     tools.push(follow.upcast());
                 }
-                view.show_section(section);
-                // Next to all of the library: what there is to discover in it.
+                // What there is to discover in the library comes first, with
+                // all of it next to that; a library that has nothing to
+                // discover yet opens on all of it. One row of buttons above
+                // both chooses between them and what to browse it by.
                 let stack = adw::ViewStack::new();
-                stack.add_titled_with_icon(
-                    &view,
-                    Some("browse"),
-                    &gettext("Browse"),
-                    "view-grid-symbolic",
+                stack.set_vexpand(true);
+                view.connect_view(glib::clone!(
+                    #[weak]
+                    stack,
+                    move |discover| {
+                        stack.set_visible_child_name(if discover { "discover" } else { "browse" })
+                    }
+                ));
+                view.show_section(section);
+                let discover = views::section_discover::page(
+                    section,
+                    self.cover_width(20),
+                    glib::clone!(
+                        #[weak]
+                        view,
+                        move || view.show_browse()
+                    ),
                 );
-                stack.add_titled_with_icon(
-                    &views::section_discover::page(section, self.cover_width(20)),
-                    Some("discover"),
-                    &gettext("Discover"),
-                    "starred-symbolic",
-                );
+                stack.add_named(&discover, Some("discover"));
+                stack.add_named(&view, Some("browse"));
                 // The buttons to sort and play are of the whole library.
                 for tool in &tools {
                     stack
@@ -503,11 +513,10 @@ impl PlexWindow {
                         .sync_create()
                         .build();
                 }
-                let (page, toolbar, header) =
-                    self.wrap(&stack, Err(view.title_label()), tools, true);
-                // The buttons leave no room for a name in a narrow window;
-                // the sidebar and the bar below tell where one is.
-                self.switch_views(&stack, &toolbar, &header, false);
+                let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                content.append(&view.take_kind_bar());
+                content.append(&stack);
+                let (page, ..) = self.wrap(&content, Err(view.title_label()), tools, true);
                 (page, PageView::Grid(view))
             }
             // A grid like that of a library.

@@ -93,6 +93,13 @@ mod imp {
         pub updating_sorts: Cell<bool>,
         pub task: RefCell<Option<glib::JoinHandle<()>>>,
         pub on_play: RefCell<Option<OnPlay>>,
+        /// Hears whether what the library suggests is to show (`true`) or
+        /// the library itself; only a library that has such a page has it.
+        pub on_view: RefCell<Option<Box<dyn Fn(bool)>>>,
+        /// Whether what the library suggests is chosen.
+        pub discovers: Cell<bool>,
+        /// The buttons that browse the library, with the kind of each.
+        pub browse_buttons: RefCell<Vec<(Option<ItemKind>, gtk::ToggleButton)>>,
     }
 
     #[glib::object_subclass]
@@ -315,31 +322,112 @@ impl SectionView {
             imp._kind_box.remove(&button);
         }
         let kinds = section.browse_kinds();
-        imp._kind_box.set_visible(!kinds.is_empty());
+        let discover = imp.on_view.borrow().is_some();
+        imp._kind_box.set_visible(discover || !kinds.is_empty());
         let user = Session::current().user_key().unwrap_or_default();
         let last = store::section_view(&user, &section.uuid).filter(|kind| kinds.contains(kind));
         imp.of.set(last);
         let mut first: Option<gtk::ToggleButton> = None;
-        for kind in kinds {
-            // What the library holds itself needs no telling apart.
-            let of = Some(*kind).filter(|kind| *kind != section.kind);
+        // What the library suggests comes first; what it is browsed by
+        // follows in the same row, so that one of them is chosen at a time.
+        if discover {
             let button = gtk::ToggleButton::builder()
-                .label(kind_label(*kind))
+                .child(
+                    &adw::ButtonContent::builder()
+                        .icon_name("starred-symbolic")
+                        .label(gettext("Discover"))
+                        .build(),
+                )
                 .build();
-            button.set_group(first.as_ref());
-            button.set_active(of == last);
+            button.set_active(imp.discovers.get());
             button.connect_toggled(glib::clone!(
                 #[weak(rename_to = view)]
                 self,
                 move |button| {
                     if button.is_active() {
+                        view.set_discovers(true);
+                    }
+                }
+            ));
+            imp._kind_box.append(&button);
+            first = Some(button);
+        }
+        // A library of one kind is browsed in one way.
+        let ways: Vec<(String, Option<ItemKind>)> = if kinds.is_empty() {
+            discover
+                .then(|| (gettext("Browse"), None))
+                .into_iter()
+                .collect()
+        } else {
+            kinds
+                .iter()
+                // What the library holds itself needs no telling apart.
+                .map(|kind| (kind_label(*kind), Some(*kind).filter(|kind| *kind != section.kind)))
+                .collect()
+        };
+        let mut buttons = Vec::new();
+        for (label, of) in ways {
+            let button = gtk::ToggleButton::builder()
+                .label(label)
+                .css_classes(["library-way"])
+                .build();
+            button.set_group(first.as_ref());
+            button.set_active(!imp.discovers.get() && of == last);
+            button.connect_toggled(glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |button| {
+                    if button.is_active() {
+                        view.set_discovers(false);
                         view.browse_by(of);
                     }
                 }
             ));
             imp._kind_box.append(&button);
-            first.get_or_insert(button);
+            first.get_or_insert(button.clone());
+            buttons.push((of, button));
         }
+        imp.browse_buttons.replace(buttons);
+    }
+
+    fn set_discovers(&self, discovers: bool) {
+        let imp = self.imp();
+        imp.discovers.set(discovers);
+        if let Some(callback) = imp.on_view.borrow().as_ref() {
+            callback(discovers);
+        }
+    }
+
+    /// Gives the library a page of what it suggests, which it opens on.
+    /// `callback` hears which of the two is chosen. To call before the
+    /// library is shown.
+    pub fn connect_view(&self, callback: impl Fn(bool) + 'static) {
+        self.imp().discovers.set(true);
+        self.imp().on_view.replace(Some(Box::new(callback)));
+    }
+
+    /// Chooses the library itself, as when it has nothing to suggest.
+    pub fn show_browse(&self) {
+        let imp = self.imp();
+        let of = imp.of.get();
+        let buttons = imp.browse_buttons.borrow().clone();
+        if let Some((_, button)) = buttons
+            .iter()
+            .find(|(kind, _)| *kind == of)
+            .or(buttons.first())
+        {
+            button.set_active(true);
+        }
+    }
+
+    /// The row to choose with between what the library suggests and what
+    /// it is browsed by, taken out of the page to go above both.
+    pub fn take_kind_bar(&self) -> gtk::Widget {
+        let bar = self.imp()._kind_box.get();
+        if let Some(parent) = bar.parent().and_downcast::<gtk::Box>() {
+            parent.remove(&bar);
+        }
+        bar.upcast()
     }
 
     /// The user picked something else to browse the library by.

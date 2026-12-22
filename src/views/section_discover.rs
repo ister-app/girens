@@ -14,7 +14,12 @@ use crate::session::Session;
 const ROW: u32 = 20;
 
 /// The rows of `section`; they are fetched when the page is first seen.
-pub fn page(section: &LibrarySection, cover_width: i32) -> gtk::Widget {
+/// `on_empty` hears it when the library turns out to have none.
+pub fn page(
+    section: &LibrarySection,
+    cover_width: i32,
+    on_empty: impl Fn() + 'static,
+) -> gtk::Widget {
     let rows = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .margin_bottom(18)
@@ -42,6 +47,7 @@ pub fn page(section: &LibrarySection, cover_width: i32) -> gtk::Widget {
 
     let section = section.clone();
     let loaded = std::cell::Cell::new(false);
+    let on_empty = std::rc::Rc::new(on_empty);
     stack.connect_map(glib::clone!(
         #[weak]
         rows,
@@ -57,6 +63,7 @@ pub fn page(section: &LibrarySection, cover_width: i32) -> gtk::Widget {
                 return;
             };
             let (key, kind) = (section.key, section.kind);
+            let on_empty = on_empty.clone();
             glib::spawn_future_local(glib::clone!(
                 #[weak]
                 stack,
@@ -103,6 +110,7 @@ pub fn page(section: &LibrarySection, cover_width: i32) -> gtk::Widget {
                         stack.set_visible_child(&scrolled);
                     } else {
                         stack.set_visible_child(&empty);
+                        on_empty();
                     }
                 }
             ));

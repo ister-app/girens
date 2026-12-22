@@ -27,6 +27,13 @@ enum Row {
     Footer,
 }
 
+/// How many lines of what a show is about are there before it is asked for.
+const SUMMARY_LINES: i32 = 4;
+/// From how many seasons they are chosen from a list.
+const MANY_SEASONS: usize = 8;
+/// From how many characters a description gets a button for the rest.
+const LONG_SUMMARY: usize = 320;
+
 mod imp {
     use super::*;
 
@@ -44,15 +51,15 @@ mod imp {
         #[template_child]
         pub _description_label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub _whole_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub _cover_image: TemplateChild<gtk::Picture>,
         #[template_child]
         pub _play_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub _shuffle_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub _season_scrolled_window: TemplateChild<gtk::ScrolledWindow>,
-        #[template_child]
-        pub _season_box: TemplateChild<gtk::Box>,
+        pub _season_box: TemplateChild<adw::WrapBox>,
         #[template_child]
         pub _rating_bin: TemplateChild<adw::Bin>,
         #[template_child]
@@ -102,6 +109,15 @@ mod imp {
             self.parent_constructed();
             let view = self.obj();
             let header = self._header.get();
+            self._whole_button.connect_clicked(glib::clone!(
+                #[weak(rename_to = label)]
+                self._description_label,
+                move |button| {
+                    label.set_lines(-1);
+                    label.set_ellipsize(gtk::pango::EllipsizeMode::None);
+                    button.set_visible(false);
+                }
+            ));
             let footer = self._footer.get();
             let store = row_list::setup(
                 &self._list_view,
@@ -179,7 +195,7 @@ impl ShowView {
         while let Some(button) = imp._season_box.first_child() {
             imp._season_box.remove(&button);
         }
-        imp._season_scrolled_window.set_visible(false);
+        imp._season_box.set_visible(false);
         imp._rating_bin.set_child(gtk::Widget::NONE);
         imp._more_button.set_menu_model(gtk::gio::MenuModel::NONE);
         imp._shuffle_button.set_visible(true);
@@ -278,8 +294,13 @@ impl ShowView {
             seasons,
             episodes,
         ]));
-        imp._description_label
-            .set_text(show.summary.as_deref().unwrap_or_default());
+        let summary = show.summary.as_deref().unwrap_or_default();
+        imp._description_label.set_text(summary);
+        // A long description shows its first lines, and the rest when asked.
+        imp._description_label.set_lines(SUMMARY_LINES);
+        imp._description_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        imp._whole_button
+            .set_visible(summary.chars().count() > LONG_SUMMARY);
         imp._rating_bin
             .set_child(Some(&extras::stars(show.rating_key, show.user_rating)));
         imp._more_button
@@ -309,9 +330,15 @@ impl ShowView {
             .iter()
             .filter(|child| child.kind == ItemKind::Season)
             .collect();
+        imp._season_box.set_visible(seasons.len() > 1);
+        if seasons.len() > MANY_SEASONS {
+            self.offer_seasons(&seasons);
+            return;
+        }
         let mut first: Option<gtk::ToggleButton> = None;
         for season in &seasons {
             let button = gtk::ToggleButton::with_label(&util::season_name(season));
+            button.add_css_class("season-choice");
             match &first {
                 Some(first) => button.set_group(Some(first)),
                 None => first = Some(button.clone()),
@@ -328,11 +355,64 @@ impl ShowView {
             ));
             imp._season_box.append(&button);
         }
-        imp._season_scrolled_window.set_visible(seasons.len() > 1);
         // Activating the first toggle loads its season.
         if let Some(first) = first {
             first.set_active(true);
         }
+    }
+
+    /// Many seasons are chosen from a list, with a button to the one
+    /// before and the one after: a row of buttons would fill the page.
+    fn offer_seasons(&self, seasons: &[&Item]) {
+        let names: Vec<String> = seasons.iter().map(|season| util::season_name(season)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let keys: Vec<ItemId> = seasons.iter().map(|season| season.rating_key).collect();
+        let count = keys.len() as u32;
+        let list = gtk::DropDown::from_strings(&names);
+        let before = gtk::Button::builder()
+            .icon_name("go-previous-symbolic")
+            .tooltip_text(crate::i18n::gettext("Previous"))
+            .build();
+        let after = gtk::Button::builder()
+            .icon_name("go-next-symbolic")
+            .tooltip_text(crate::i18n::gettext("Next"))
+            .build();
+        for (button, forward) in [(&before, false), (&after, true)] {
+            button.connect_clicked(glib::clone!(
+                #[weak]
+                list,
+                move |_| {
+                    let at = list.selected();
+                    let to = if forward { at + 1 } else { at.saturating_sub(1) };
+                    if to < count {
+                        list.set_selected(to);
+                    }
+                }
+            ));
+        }
+        let chosen = glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            #[weak]
+            before,
+            #[weak]
+            after,
+            move |list: &gtk::DropDown| {
+                let at = list.selected();
+                before.set_sensitive(at > 0);
+                after.set_sensitive(at + 1 < count);
+                if let Some(key) = keys.get(at as usize) {
+                    view.show_season(*key);
+                }
+            }
+        );
+        chosen(&list);
+        list.connect_selected_notify(chosen);
+        let row = gtk::Box::builder().css_classes(["linked"]).build();
+        row.append(&before);
+        row.append(&list);
+        row.append(&after);
+        self.imp()._season_box.append(&row);
     }
 
     /// Shows a season, fetching its episodes the first time.
