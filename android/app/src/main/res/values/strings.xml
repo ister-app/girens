@@ -290,6 +290,8 @@
     <string name="no_podcasts_found">No podcasts found.</string>
     <string name="unfollow_podcast">Stop following</string>
     <string name="unfollow_podcast_about">The server forgets %1$s and its episodes, for everyone.</string>
+    <string name="oldest_episodes_first">Oldest episodes first</string>
+    <string name="newest_episodes_first">Newest episodes first</string>
     <string name="podcast_episodes">Episodes</string>
     <string name="fetching_episode">The server is fetching the episode; it can be played in a moment</string>
     <string name="fetch_episode_failed">Could not have the server fetch the episode</string>

@@ -49,7 +49,8 @@ for values in sorted(res.glob("values*")):
     if not strings.exists():
         continue
     language = values.name.partition("-")[2] or "en"
-    lines = []
+    # By name: a text both apps have is written once, as `ios/texts` has it.
+    texts = {}
     elements = list(ET.parse(strings).getroot())
     own = root / "ios/texts" / values.name / "strings.xml"
     if own.exists():
@@ -57,11 +58,11 @@ for values in sorted(res.glob("values*")):
     for element in elements:
         name = element.get("name")
         if element.tag == "string":
-            lines.append(f"{quoted(name)} = {quoted(for_ios(unescaped(whole(element))))};")
+            texts[name] = for_ios(unescaped(whole(element)))
         elif element.tag == "plurals":
             for item in element:
-                key = f"{name}.{item.get('quantity')}"
-                lines.append(f"{quoted(key)} = {quoted(for_ios(unescaped(whole(item))))};")
+                texts[f"{name}.{item.get('quantity')}"] = for_ios(unescaped(whole(item)))
+    lines = [f"{quoted(name)} = {quoted(text)};" for name, text in texts.items()]
     folder = out / f"{language}.lproj"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "Localizable.strings").write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -106,6 +106,9 @@ data class Playing(
 /** How near its end an item is when stopping there counts as having played it out. */
 private const val ENDING_MS = 8000L
 
+/** How long after the server was asked to fetch an episode the pages ask again. */
+private const val FETCH_WAIT_MS = 5000L
+
 class AppModel : ViewModel() {
     private val bridge get() = Core.bridge
 
@@ -852,7 +855,22 @@ class AppModel : ViewModel() {
                 R.string.fetch_episode_failed
             }
             messages.tryEmit(SleepPrefs.text(text))
+            if (text != R.string.fetching_episode) return@launch
+            // The server needs a moment: the page asks again for what it lists.
+            fetching = true
+            delay(FETCH_WAIT_MS)
+            homeVersion++
         }
+    }
+
+    /** Whether the server was asked to fetch something whose arrival no page has looked for yet. */
+    private var fetching = false
+
+    /** Has the pages ask again when the server was asked to fetch something; for a page that comes back. */
+    fun fetchedSince() {
+        if (!fetching) return
+        fetching = false
+        homeVersion++
     }
 
     fun playFromPlaylist(playlist: Item, item: Item) {

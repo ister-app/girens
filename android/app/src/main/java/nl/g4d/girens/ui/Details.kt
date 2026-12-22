@@ -66,6 +66,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import nl.g4d.girens.Core
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.filled.Add
@@ -76,6 +78,7 @@ import nl.g4d.girens.core.CastMember
 import nl.g4d.girens.core.Item
 import nl.g4d.girens.core.Kind
 import nl.g4d.girens.core.Start
+import java.util.Locale
 
 /** What the server answers; nothing when it does not or cannot. */
 private suspend fun <T> asked(ask: suspend () -> List<T>): List<T> = try {
@@ -302,6 +305,17 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                         onClick = { menu = false; model.choosesArtwork = item },
                     )
                 }
+                // Only a podcast asked for alone says in which order its episodes come.
+                val newest = item.newestFirst
+                if (newest != null && item.id.startsWith("podcast-")) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (newest) R.string.oldest_episodes_first else R.string.newest_episodes_first)) },
+                        onClick = {
+                            menu = false
+                            model.change { Core.bridge.setPodcastOrder(item.id, !newest) }
+                        },
+                    )
+                }
                 if (admin && item.id.startsWith("podcast-")) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.unfollow_podcast)) },
@@ -492,7 +506,12 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 val facts = listOfNotNull(
                     item.subtitle().takeIf { item.kind == Kind.EPISODE || item.kind == Kind.SEASON },
                     item.durationMs?.takeIf { item.isVideo() }?.let { minutes(it.toLong()) },
+                    item.contentRating?.takeIf { it.isNotBlank() },
+                    // What people think of it, out of ten.
+                    item.audienceRating?.takeIf { it > 0f }?.let { "★ " + "%.1f".format(Locale.ROOT, it) },
                     item.genres.take(3).joinToString(", ").ifEmpty { null },
+                    item.studio?.takeIf { it.isNotBlank() },
+                    item.status?.takeIf { it.isNotBlank() },
                     stringResource(R.string.watched).takeIf { item.watched },
                 ).joinToString(" · ")
                 if (facts.isNotEmpty()) {
@@ -695,6 +714,10 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
         }
     }
     val held = children
+    // An episode the server was asked to fetch may be there when the user comes back.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (item.id.startsWith("podcast-")) model.fetchedSince()
+    }
     LazyVerticalGrid(
         GridCells.Adaptive(132.dp),
         Modifier.fillMaxSize(),

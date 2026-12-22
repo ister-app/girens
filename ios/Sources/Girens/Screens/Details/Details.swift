@@ -347,6 +347,19 @@ private struct ItemMenu: ViewModifier {
                 )
             }
         }
+        if let newest = item.newestFirst, item.id.hasPrefix("podcast-") {
+            Button {
+                // The server keeps the order; the page asks for the podcast
+                // and its episodes again.
+                let id = item.id
+                model.change { try await bridge.setPodcastOrder(podcast: id, newestFirst: !newest) }
+            } label: {
+                Label(
+                    newest ? L("oldest_episodes_first") : L("newest_episodes_first"),
+                    systemImage: "arrow.up.arrow.down"
+                )
+            }
+        }
         if admin && item.id.hasPrefix("podcast-") {
             Button(role: .destructive) {
                 unfollows = true
@@ -670,7 +683,11 @@ private struct VideoDetails: View {
         let parts: [String?] = [
             item.kind == .episode || item.kind == .season ? item.subtitle : nil,
             item.isVideo ? item.durationMs.map { minutes(Int64($0)) } : nil,
+            item.contentRating,
+            item.audienceRating.flatMap { $0 > 0 ? String(format: "★ %.1f", $0) : nil },
             genres.isEmpty ? nil : genres,
+            item.studio,
+            item.status,
             item.watched ? L("watched") : nil,
         ]
         return parts.compactMap { $0 }.joined(separator: " · ")
@@ -1085,7 +1102,11 @@ private struct MusicDetails: View {
         let genres = item.genres.prefix(3).joined(separator: ", ")
         let parts: [String?] = [
             item.originallyAvailableAt ?? item.year.map { String($0) },
+            item.contentRating,
+            item.audienceRating.flatMap { $0 > 0 ? String(format: "★ %.1f", $0) : nil },
             genres.isEmpty ? nil : genres,
+            item.studio,
+            item.status,
         ]
         return parts.compactMap { $0 }.joined(separator: " • ")
     }

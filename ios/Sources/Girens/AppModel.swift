@@ -339,7 +339,12 @@ final class AppModel: ObservableObject {
             } catch {
                 NSLog("girens: %@", String(describing: error))
                 say(L("fetch_episode_failed"))
+                return
             }
+            // The server needs a moment: then the pages that list the
+            // episode ask again, and show it as one that can be played.
+            try? await Task.sleep(for: .seconds(5))
+            homeVersion += 1
         }
     }
 

@@ -136,7 +136,9 @@ object Shelf {
     private fun Section.isMusic() = kind == Kind.ARTIST && !id.startsWith("book-") && !id.startsWith("podcast-")
 
     private fun Item.hasSound() = when (kind) {
-        Kind.ARTIST, Kind.TRACK -> true
+        Kind.ARTIST -> true
+        // What the server has yet to fetch cannot be played.
+        Kind.TRACK -> !pending
         // A book that is only to be read has no chapters to hear.
         Kind.ALBUM -> !id.startsWith("book-") || (leafCount ?: 0u) > 0u
         Kind.PLAYLIST -> playlistKind != "video"

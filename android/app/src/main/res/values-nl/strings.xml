@@ -289,6 +289,8 @@
     <string name="no_podcasts_found">Geen podcasts gevonden.</string>
     <string name="unfollow_podcast">Niet meer volgen</string>
     <string name="unfollow_podcast_about">De server vergeet %1$s en de afleveringen, voor iedereen.</string>
+    <string name="oldest_episodes_first">Oudste afleveringen eerst</string>
+    <string name="newest_episodes_first">Nieuwste afleveringen eerst</string>
     <string name="podcast_episodes">Afleveringen</string>
     <string name="fetching_episode">De server haalt de aflevering op; zo meteen kan die worden afgespeeld</string>
     <string name="fetch_episode_failed">De server kon de aflevering niet ophalen</string>

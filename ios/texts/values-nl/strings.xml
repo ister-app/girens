@@ -4,4 +4,6 @@
     <string name="versions">Versie</string>
     <string name="picture_in_picture">Beeld in beeld</string>
     <string name="played">Afgespeeld</string>
+    <string name="oldest_episodes_first">Oudste afleveringen eerst</string>
+    <string name="newest_episodes_first">Nieuwste afleveringen eerst</string>
 </resources>

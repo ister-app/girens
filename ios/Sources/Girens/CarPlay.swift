@@ -109,7 +109,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     /// Does what a tap on an entry asks for.
     @MainActor
     private func choose(_ entry: Entry) async {
-        if entry.plays {
+        if let item = entry.item, entry.plays, item.pending {
+            // An episode the server has yet to fetch cannot be played: it
+            // is asked for, as in the app.
+            AppModel.shared.fetchPending(item)
+        } else if entry.plays {
             await play(entry.id)
         } else {
             open(entry)

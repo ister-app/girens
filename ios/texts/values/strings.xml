@@ -5,4 +5,6 @@
     <string name="versions">Version</string>
     <string name="picture_in_picture">Picture in picture</string>
     <string name="played">Played</string>
+    <string name="oldest_episodes_first">Oldest episodes first</string>
+    <string name="newest_episodes_first">Newest episodes first</string>
 </resources>
