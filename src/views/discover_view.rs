@@ -99,41 +99,20 @@ impl DiscoverView {
         }
     }
 
-    /// The heading of a row: a name, which leads to the library when the
-    /// row is of one.
-    fn heading(title: &str, section: Option<&LibrarySection>) -> gtk::Widget {
-        let label = gtk::Label::new(Some(title));
-        let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        content.append(&label);
-        let button = gtk::Button::builder()
-            .child(&content)
-            .halign(gtk::Align::Start)
-            .margin_top(18)
-            .margin_start(10)
-            .css_classes(["flat", "row-heading"])
-            .build();
-        match section {
-            Some(section) => {
-                content.append(&gtk::Image::from_icon_name("go-next-symbolic"));
-                button.set_action_name(Some("win.show-section-by-id"));
-                button.set_action_target_value(Some(&section.key.as_str().to_variant()));
-                button.set_tooltip_text(Some(&gettext("Show all")));
-            }
-            // Nothing to go to: a name and no more.
-            None => button.set_can_target(false),
-        }
-        button.upcast()
-    }
-
     /// The row with this id, made when it was not there yet.
     fn row(&self, id: &str, title: &str, section: Option<&LibrarySection>) -> (gtk::Widget, List) {
         let imp = self.imp();
         if let Some(row) = imp.rows.borrow().iter().find(|row| row.id == id) {
             return (row.heading.clone(), row.list.clone());
         }
-        let heading = Self::heading(title, section);
         let list = List::default();
         list.set_margin_start(6);
+        // Pictured by stills and backdrops, as wide as those are.
+        list.set_stills(true);
+        let action = section
+            .map(|section| ("win.show-section-by-id", section.key.as_str().to_variant()))
+            .or_else(|| (id == "playlists").then(|| ("win.show-playlists", "".to_variant())));
+        let heading: gtk::Widget = super::list::shelf_heading(title, action, &list).upcast();
         list.set_cover_width(imp.cover_width.get());
         imp.rows.borrow_mut().push(Row {
             id: id.to_owned(),
@@ -183,7 +162,7 @@ impl DiscoverView {
                 ("waiting", gettext("Recently added")),
             ] {
                 let (heading, list) = self.row(id, &title, None);
-                list.set_placeholders(PLACEHOLDERS, Shape::Poster);
+                list.set_placeholders(PLACEHOLDERS, Shape::Wide);
                 imp._rows.append(&heading);
                 imp._rows.append(&list);
             }

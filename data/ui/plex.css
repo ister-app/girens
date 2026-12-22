@@ -12,14 +12,61 @@ gridview.cover-grid {
   background-color: var(--view-bg-color);
 }
 
-/* The dot on items that were not played yet: small, as most of a library
-   is new to its user, with a ring that sets it off against any picture. */
+/* The mark on what was played to the end: a check in the accent colour.
+   What is new to its user, as most of a library is, carries no mark. */
 .watched_tip {
   background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
   border-radius: 9999px;
-  min-width: 8px;
-  min-height: 8px;
-  box-shadow: 0 0 0 1.5px alpha(white, 0.9), 0 0 3px 1.5px alpha(black, 0.4);
+  padding: 4px;
+  box-shadow: 0 1px 3px alpha(black, 0.4);
+}
+
+/* How far the user is, as a thin bar over the foot of the picture. */
+progressbar.tile-progress > trough {
+  min-height: 4px;
+  border-radius: 2px;
+  background-color: alpha(black, 0.55);
+}
+
+progressbar.tile-progress > trough > progress {
+  min-height: 4px;
+  border-radius: 2px;
+  background-color: var(--accent-bg-color);
+}
+
+/* The name on a tile stands out against the line under it. */
+.tile-title {
+  font-weight: 600;
+}
+
+/* An artist is pictured in a circle, with the name centred under it. */
+.cover-picture.round {
+  border-radius: 9999px;
+}
+
+/* The button that plays what a tile shows. */
+button.cover-play-button {
+  min-width: 40px;
+  min-height: 40px;
+  box-shadow: 0 2px 6px alpha(black, 0.35);
+}
+
+/* A row of tiles: each as wide as its picture asks. */
+listview.cover-row {
+  background: none;
+}
+
+listview.cover-row > row {
+  padding: 0;
+  background: none;
+}
+
+/* The arrows in the heading of a row of tiles. */
+.shelf-arrows > button {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
 }
 
 /* The number of a track: plain while the track is new to the user, faded
@@ -102,7 +149,7 @@ listview.page-list {
   transition: opacity 150ms;
 }
 
-button:hover > box > overlay > .cover-menu-button,
+button.cover-tile:hover > box > overlay > .cover-menu-button,
 .cover-menu-button:focus-visible {
   opacity: 1;
 }
@@ -235,4 +282,29 @@ button.photo-chosen .photo-tile {
 .season-choice {
   border-radius: 9999px;
   padding: 4px 14px;
+}
+
+/* The wide picture behind the top of a page fades into the page. */
+.backdrop-fade {
+  background-image: linear-gradient(to bottom,
+    alpha(var(--window-bg-color), 0.6),
+    alpha(var(--window-bg-color), 0.82) 55%,
+    var(--window-bg-color));
+}
+
+/* The name of what a page is about. */
+.hero-title {
+  font-size: 2.2em;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+/* The picture next to it. */
+.hero-cover {
+  box-shadow: 0 6px 24px alpha(black, 0.28);
+}
+
+label.row-heading {
+  font-weight: 800;
+  font-size: 1.15em;
 }

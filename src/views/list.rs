@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 
 use adw::subclass::prelude::*;
 use girens_model::model::Item;
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::{gio, glib, CompositeTemplate};
 
 use super::cover_box::Shape;
@@ -16,6 +16,27 @@ pub const COVER_WIDTH: i32 = 160;
 /// How many pictures of films are looked at to tell whether a grid shows
 /// posters or frames of videos.
 const SAMPLES: u32 = 3;
+
+thread_local! {
+    /// Whether the window is narrow: the rows of tiles are lower then.
+    static NARROW: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Tells the rows of tiles whether the window is narrow; they follow at
+/// the next [`List::set_cover_width`].
+pub fn set_narrow(narrow: bool) {
+    NARROW.set(narrow);
+}
+
+/// How high the pictures of a row are, for tiles that are `width` wide in a
+/// grid: a fifth more, and lower in a narrow window.
+pub fn row_height(width: i32) -> i32 {
+    if NARROW.get() {
+        (width * 6 / 5).min(150)
+    } else {
+        width * 6 / 5
+    }
+}
 
 /// What a tile of the list stands for.
 enum Entry {
@@ -41,8 +62,13 @@ mod imp {
     pub struct List {
         #[template_child]
         pub _scrolled_window: TemplateChild<gtk::ScrolledWindow>,
-        #[template_child]
-        pub _grid_view: TemplateChild<gtk::GridView>,
+        /// The tiles of a grid: all equally wide.
+        pub grid_view: gtk::GridView,
+        /// The tiles of a row: each as wide as its picture asks.
+        pub list_view: gtk::ListView,
+        /// The arrows in the heading of the row, when it has any; see
+        /// [`super::List::arrows`].
+        pub arrows: RefCell<Option<(gtk::Box, gtk::Button, gtk::Button)>>,
         #[template_child]
         pub _empty_page: TemplateChild<adw::StatusPage>,
         #[template_child]
@@ -50,6 +76,8 @@ mod imp {
         #[template_child]
         pub _next_button: TemplateChild<gtk::Button>,
         pub grid_mode: Cell<bool>,
+        /// Whether the tiles have the size for a narrow window.
+        pub narrow: Cell<bool>,
         /// Whether the tiles are placeholders, see `set_placeholders`.
         pub placeholders: Cell<bool>,
         pub store: gio::ListStore,
@@ -70,11 +98,20 @@ mod imp {
         fn default() -> Self {
             Self {
                 _scrolled_window: TemplateChild::default(),
-                _grid_view: TemplateChild::default(),
+                grid_view: gtk::GridView::builder()
+                    .css_classes(["cover-grid"])
+                    .max_columns(10)
+                    .build(),
+                list_view: gtk::ListView::builder()
+                    .orientation(gtk::Orientation::Horizontal)
+                    .css_classes(["cover-row"])
+                    .build(),
+                arrows: RefCell::default(),
                 _empty_page: TemplateChild::default(),
                 _previous_button: TemplateChild::default(),
                 _next_button: TemplateChild::default(),
                 grid_mode: Cell::new(false),
+                narrow: Cell::new(NARROW.get()),
                 placeholders: Cell::new(false),
                 store: gio::ListStore::new::<glib::BoxedAnyObject>(),
                 cover_width: Cell::new(COVER_WIDTH),
@@ -133,6 +170,7 @@ mod imp {
                         return;
                     };
                     let width = list.imp().cover_width.get();
+                    cover.set_by_height(!list.imp().grid_mode.get());
                     cover.set_in_show_view(list.imp().in_show_view.get());
                     cover.set_stills(list.imp().stills.get());
                     let entry = entry.borrow::<Entry>();
@@ -148,9 +186,13 @@ mod imp {
                 }
             });
 
-            self._grid_view.set_factory(Some(&factory));
-            self._grid_view
+            self.grid_view.set_factory(Some(&factory));
+            self.list_view.set_factory(Some(&factory));
+            // A row until it is told to be a grid: only the one on show
+            // has the items.
+            self.list_view
                 .set_model(Some(&gtk::NoSelection::new(Some(self.store.clone()))));
+            self._scrolled_window.set_child(Some(&self.list_view));
 
             // Buttons to page through a row; they show when there is more in
             // their direction.
@@ -175,11 +217,7 @@ mod imp {
                 button.connect_clicked(glib::clone!(
                     #[weak]
                     list,
-                    move |_| {
-                        let adjustment = list.imp()._scrolled_window.hadjustment();
-                        let step = adjustment.page_size() * 0.8 * direction;
-                        adjustment.set_value(adjustment.value() + step);
-                    }
+                    move |_| list.page(direction)
                 ));
             }
 
@@ -245,7 +283,11 @@ impl List {
     fn resize_tiles(&self) {
         let imp = self.imp();
         let (width, wide) = (imp.cover_width.get(), imp.wide.get());
-        let mut cell = imp._grid_view.first_child();
+        let mut cell = if imp.grid_mode.get() {
+            imp.grid_view.first_child()
+        } else {
+            imp.list_view.first_child()
+        };
         while let Some(widget) = cell {
             if let Some(cover) = widget.first_child().and_downcast_ref::<CoverBox>() {
                 cover.resize(width, wide);
@@ -281,8 +323,13 @@ impl List {
                 })
         });
         if let Some(position) = position {
-            imp._grid_view
-                .scroll_to(position, gtk::ListScrollFlags::NONE, None);
+            if imp.grid_mode.get() {
+                imp.grid_view
+                    .scroll_to(position, gtk::ListScrollFlags::NONE, None);
+            } else {
+                imp.list_view
+                    .scroll_to(position, gtk::ListScrollFlags::NONE, None);
+            }
         }
     }
 
@@ -325,11 +372,69 @@ impl List {
         let scrollable = !imp.grid_mode.get()
             && !imp.placeholders.get()
             && adjustment.upper() > adjustment.page_size() + 1.0;
-        imp._previous_button
-            .set_visible(scrollable && adjustment.value() > adjustment.lower() + 1.0);
-        imp._next_button.set_visible(
-            scrollable && adjustment.value() + adjustment.page_size() < adjustment.upper() - 1.0,
+        let back = scrollable && adjustment.value() > adjustment.lower() + 1.0;
+        let on =
+            scrollable && adjustment.value() + adjustment.page_size() < adjustment.upper() - 1.0;
+        // With arrows in the heading, those over the row stay away.
+        if let Some((arrows, previous, next)) = imp.arrows.borrow().as_ref() {
+            arrows.set_visible(scrollable);
+            previous.set_sensitive(back);
+            next.set_sensitive(on);
+            imp._previous_button.set_visible(false);
+            imp._next_button.set_visible(false);
+            return;
+        }
+        imp._previous_button.set_visible(back);
+        imp._next_button.set_visible(on);
+    }
+
+    /// Scrolls a row most of a page back (`-1.0`) or on (`1.0`).
+    fn page(&self, direction: f64) {
+        let adjustment = self.imp()._scrolled_window.hadjustment();
+        let to = (adjustment.value() + adjustment.page_size() * 0.85 * direction)
+            .clamp(adjustment.lower(), adjustment.upper() - adjustment.page_size());
+        let animation = adw::TimedAnimation::new(
+            self,
+            adjustment.value(),
+            to,
+            250,
+            adw::PropertyAnimationTarget::new(&adjustment, "value"),
         );
+        animation.set_easing(adw::Easing::EaseOutCubic);
+        animation.play();
+    }
+
+    /// The arrows to page through the row with, for in its heading: there
+    /// while the row has more than fits. The arrows over the row itself
+    /// are no longer shown.
+    pub fn arrows(&self) -> gtk::Box {
+        use crate::i18n::gettext;
+        let arrows = gtk::Box::builder()
+            .css_classes(["shelf-arrows"])
+            .valign(gtk::Align::Center)
+            .visible(false)
+            .build();
+        let button = |icon: &str, tooltip: String, direction: f64| {
+            let button = gtk::Button::builder()
+                .icon_name(icon)
+                .tooltip_text(tooltip)
+                .css_classes(["flat", "circular"])
+                .build();
+            button.connect_clicked(glib::clone!(
+                #[weak(rename_to = list)]
+                self,
+                move |_| list.page(direction)
+            ));
+            arrows.append(&button);
+            button
+        };
+        let previous = button("go-previous-symbolic", gettext("Previous"), -1.0);
+        let next = button("go-next-symbolic", gettext("Next"), 1.0);
+        self.imp()
+            .arrows
+            .replace(Some((arrows.clone(), previous, next)));
+        self.update_paging_buttons();
+        arrows
     }
 
     pub fn len(&self) -> u32 {
@@ -339,7 +444,8 @@ impl List {
     /// Changes the width of the tiles, for narrow windows.
     pub fn set_cover_width(&self, width: i32) {
         let imp = self.imp();
-        if imp.cover_width.replace(width) != width {
+        let narrow = NARROW.get();
+        if imp.cover_width.replace(width) != width || imp.narrow.replace(narrow) != narrow {
             self.resize_tiles();
         }
     }
@@ -367,8 +473,10 @@ impl List {
         imp.grid_mode.set(true);
         imp._previous_button.set_visible(false);
         imp._next_button.set_visible(false);
-        imp._grid_view.set_orientation(gtk::Orientation::Vertical);
-        imp._grid_view.set_max_columns(10);
+        imp.list_view.set_model(gtk::SelectionModel::NONE);
+        imp.grid_view
+            .set_model(Some(&gtk::NoSelection::new(Some(imp.store.clone()))));
+        imp._scrolled_window.set_child(Some(&imp.grid_view));
         imp._scrolled_window
             .set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         imp._scrolled_window.set_vexpand(true);
@@ -391,4 +499,47 @@ impl List {
     pub fn connect_end_reached(&self, callback: impl Fn() + 'static) {
         self.imp().on_end_reached.replace(Some(Box::new(callback)));
     }
+}
+
+/// The heading over a row of tiles: its name, which leads on when `action`
+/// says where to, and at the end the arrows to page through `list` with.
+pub fn shelf_heading(title: &str, action: Option<(&str, glib::Variant)>, list: &List) -> gtk::Box {
+    let heading = gtk::Box::builder()
+        .margin_top(18)
+        .margin_start(12)
+        .margin_end(12)
+        .margin_bottom(2)
+        .build();
+    let label = gtk::Label::builder()
+        .label(title)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .build();
+    match action {
+        Some((name, target)) => {
+            let content = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+            content.append(&label);
+            content.append(&gtk::Image::from_icon_name("go-next-symbolic"));
+            let button = gtk::Button::builder()
+                .child(&content)
+                .css_classes(["flat", "row-heading"])
+                .tooltip_text(crate::i18n::gettext("Show all"))
+                .action_name(name)
+                .action_target(&target)
+                .build();
+            // The name stands where that of a row that leads nowhere does.
+            heading.set_margin_start(4);
+            heading.append(&button);
+        }
+        None => {
+            label.add_css_class("row-heading");
+            label.set_margin_top(4);
+            label.set_margin_bottom(4);
+            heading.append(&label);
+        }
+    }
+    let spacer = gtk::Box::builder().hexpand(true).build();
+    heading.append(&spacer);
+    heading.append(&list.arrows());
+    heading
 }

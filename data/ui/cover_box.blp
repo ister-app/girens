@@ -18,7 +18,7 @@ template $cover_box : Button {
       exclusive: true;
     }
 
-    Overlay {
+    Overlay _picture_frame {
       halign: center;
       // Rounds the corners of the picture.
       overflow: hidden;
@@ -55,27 +55,29 @@ template $cover_box : Button {
         ]
       }
 
+      // Marks what was played to the end.
       [overlay]
       Image _watched_image {
         styles [
           "watched_tip",
         ]
 
-        halign: end;
+        halign: start;
         valign: start;
-        margin-top: 8;
-        margin-end: 8;
-        pixel-size: 8;
-        tooltip-text: _("Unwatched");
+        margin-top: 6;
+        margin-start: 6;
+        pixel-size: 12;
+        icon-name: "object-select-symbolic";
+        tooltip-text: _("Played");
       }
 
       // Opens the same menu as a right click; shown while pointing at the tile.
       [overlay]
       Button _menu_button {
-        halign: start;
+        halign: end;
         valign: start;
         margin-top: 6;
-        margin-start: 6;
+        margin-end: 6;
         icon-name: "view-more-symbolic";
         tooltip-text: _("More");
 
@@ -86,6 +88,24 @@ template $cover_box : Button {
         ]
       }
 
+      // Plays it at once, without opening its page first.
+      [overlay]
+      Button _play_button {
+        halign: start;
+        valign: end;
+        margin-bottom: 8;
+        margin-start: 8;
+        icon-name: "media-playback-start-symbolic";
+        tooltip-text: _("Play");
+
+        styles [
+          "suggested-action",
+          "circular",
+          "cover-menu-button",
+          "cover-play-button",
+        ]
+      }
+
       // Marks items that have an offline copy.
       [overlay]
       Image _downloaded_image {
@@ -93,7 +113,7 @@ template $cover_box : Button {
         halign: end;
         valign: end;
         margin-end: 6;
-        margin-bottom: 6;
+        margin-bottom: 14;
         icon-name: "folder-download-symbolic";
         tooltip-text: _("Available offline");
 
@@ -106,9 +126,13 @@ template $cover_box : Button {
       [overlay]
       ProgressBar _progress_bar {
         valign: end;
+        margin-start: 6;
+        margin-end: 6;
+        margin-bottom: 6;
+        can-target: false;
 
         styles [
-          "osd",
+          "tile-progress",
         ]
       }
     }
@@ -117,6 +141,7 @@ template $cover_box : Button {
       orientation: vertical;
 
       Label _title_label {
+        styles ["tile-title"]
         margin-top: 6;
         label: "label";
         ellipsize: end;

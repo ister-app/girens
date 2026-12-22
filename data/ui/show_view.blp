@@ -4,19 +4,55 @@ using Adw 1;
 // The page is one virtualised list: the details of the show are its first
 // row (`_header`, below), the episodes of the chosen season follow.
 template $show_view : Adw.Bin {
-  ScrolledWindow _scrolled_window {
-    hscrollbar-policy: never;
-    vexpand: true;
+  Overlay {
+    // The wide picture of what the page shows, behind the top of it and
+    // fading into the page.
+    Box {
+      orientation: vertical;
 
-    Adw.ClampScrollable {
-      maximum-size: 800;
+      Overlay {
+        valign: start;
 
-      ListView _list_view {
-        single-click-activate: true;
+        // No higher than this, however wide the page is.
+        Adw.Clamp {
+          orientation: vertical;
+          maximum-size: 460;
+          tightening-threshold: 460;
 
-        styles [
-          "page-list",
-        ]
+          Picture _backdrop {
+            content-fit: cover;
+            can-shrink: true;
+            can-target: false;
+          }
+        }
+
+        [overlay]
+        Box {
+          can-target: false;
+
+          styles [
+            "backdrop-fade",
+          ]
+        }
+      }
+    }
+
+    [overlay]
+    ScrolledWindow _scrolled_window {
+      hscrollbar-policy: never;
+      vexpand: true;
+
+      Adw.ClampScrollable {
+        maximum-size: 1100;
+        tightening-threshold: 800;
+
+        ListView _list_view {
+          single-click-activate: true;
+
+          styles [
+            "page-list",
+          ]
+        }
       }
     }
   }
@@ -25,128 +61,192 @@ template $show_view : Adw.Bin {
 Box _header {
   orientation: vertical;
 
-  Box {
-    orientation: vertical;
-    spacing: 14;
-    margin-top: 24;
-    margin-bottom: 14;
-    margin-start: 10;
-    margin-end: 10;
+  Box _hero {
+    spacing: 28;
+    margin-top: 32;
+    margin-bottom: 20;
+    margin-start: 12;
+    margin-end: 12;
 
-    Box {
-      spacing: 18;
+Overlay {
+      styles [
+        "cover_image",
+        "album-cover",
+        "hero-cover",
+      ]
 
-      Picture _cover_image {
-        styles [
-          "cover_image",
-          "album-cover",
-        ]
+      halign: start;
+      valign: start;
+      overflow: hidden;
 
-        height-request: 220;
-        width-request: 150;
-        halign: start;
-        valign: start;
-        content-fit: cover;
-        overflow: hidden;
+      // Gives the picture its size, whatever size the image itself has.
+      Box _cover_size {
+        height-request: 330;
+        width-request: 220;
       }
 
-      Box {
-        orientation: vertical;
-        valign: center;
-        hexpand: true;
-        spacing: 4;
+      [overlay]
+      Picture _cover_image {
+        content-fit: cover;
+        can-target: false;
+      }
+    }
 
-        Label _title_label {
+    Box {
+      orientation: vertical;
+      valign: center;
+      hexpand: true;
+      spacing: 6;
+
+      // What it is part of: the show of a season, the show and season of
+      // an episode.
+      Label _parents_label {
+        styles [
+          "dim-label",
+          "tile-subtitle",
+        ]
+
+        xalign: 0;
+        wrap: true;
+        visible: false;
+      }
+
+      Label _title_label {
+        styles [
+          "hero-title",
+        ]
+
+        xalign: 0;
+        wrap: true;
+        wrap-mode: word_char;
+        lines: 3;
+        ellipsize: end;
+      }
+
+      // Year, number of seasons and episodes, what kind of thing it is.
+      Label _subtitle_label {
+        styles [
+          "dim-label",
+        ]
+
+        xalign: 0;
+        wrap: true;
+      }
+
+      // How far the user is in it.
+      Box _progress_box {
+        spacing: 10;
+        visible: false;
+
+        ProgressBar _progress_bar {
+          width-request: 220;
+          valign: center;
+
           styles [
-            "title-1",
+            "tile-progress",
           ]
-
-          xalign: 0;
-          wrap: true;
-          wrap-mode: word_char;
-          lines: 2;
-          ellipsize: end;
         }
 
-        // Year, number of seasons and episodes.
-        Label _subtitle_label {
+        Label _progress_label {
           styles [
+            "caption",
             "dim-label",
           ]
+        }
+      }
 
-          xalign: 0;
-          wrap: true;
+      Adw.WrapBox _section_controll_box {
+        child-spacing: 8;
+        line-spacing: 8;
+        margin-top: 8;
+
+        Button _play_button {
+          styles [
+            "pill",
+            "suggested-action",
+          ]
+
+          child: Adw.ButtonContent _play_content {
+            icon-name: "media-playback-start-symbolic";
+            label: _("Play");
+          };
+        }
+
+        Button _restart_button {
+          styles [
+            "pill",
+          ]
+
+          label: _("From the Beginning");
+          visible: false;
+        }
+
+        Button _shuffle_button {
+          styles [
+            "pill",
+          ]
+
+          child: Adw.ButtonContent {
+            icon-name: "media-playlist-shuffle-symbolic";
+            label: _("Shuffle");
+          };
+        }
+
+        MenuButton _more_button {
+          icon-name: "view-more-symbolic";
+          tooltip-text: _("More");
+          valign: center;
+
+          styles [
+            "circular",
+          ]
         }
 
         // The stars to rate it with, made in code.
         Adw.Bin _rating_bin {
-          halign: start;
-        }
-
-        Label _description_label {
-          margin-top: 6;
-          xalign: 0;
-          lines: 4;
-          ellipsize: end;
-          wrap: true;
-        }
-
-        // Shows the rest of a long description.
-        Button _whole_button {
-          styles [
-            "flat",
-            "caption",
-          ]
-
-          label: _("More");
-          halign: start;
-          visible: false;
+          valign: center;
         }
       }
-    }
 
-    Box _section_controll_box {
-      spacing: 8;
-
-      Button _play_button {
-        styles [
-          "pill",
-          "suggested-action",
-        ]
-
-        child: Adw.ButtonContent {
-          icon-name: "media-playback-start-symbolic";
-          label: _("Play");
-        };
+      Label _description_label {
+        margin-top: 8;
+        xalign: 0;
+        lines: 4;
+        ellipsize: end;
+        wrap: true;
+        max-width-chars: 80;
       }
 
-      Button _shuffle_button {
+      // Shows the rest of a long description, or less of it again.
+      Button _whole_button {
         styles [
-          "pill",
+          "flat",
+          "caption",
         ]
 
-        child: Adw.ButtonContent {
-          icon-name: "media-playlist-shuffle-symbolic";
-          label: _("Shuffle");
-        };
-      }
-
-      MenuButton _more_button {
-        icon-name: "view-more-symbolic";
-        tooltip-text: _("More");
-        valign: center;
-
-        styles [
-          "circular",
-        ]
+        label: _("More");
+        halign: start;
+        visible: false;
       }
     }
   }
 
+  Label _seasons_heading {
+    label: _("Seasons");
+    xalign: 0;
+    margin-start: 12;
+    margin-bottom: 8;
+    visible: false;
+
+    styles [
+      "row-heading",
+    ]
+  }
+
   // As many lines as the seasons need: nothing to scroll sideways.
   Adw.WrapBox _season_box {
-    margin-start: 10;
-    margin-end: 10;
+    margin-start: 12;
+    margin-end: 12;
     margin-bottom: 10;
     child-spacing: 6;
     line-spacing: 6;
@@ -162,12 +262,12 @@ Box _footer {
   Label _cast_heading {
     label: _("Cast");
     xalign: 0;
-    margin-top: 18;
-    margin-start: 10;
+    margin-top: 22;
+    margin-start: 12;
     margin-bottom: 6;
 
     styles [
-      "title-4",
+      "row-heading",
     ]
   }
 
@@ -180,16 +280,9 @@ Box _footer {
     }
   }
 
-  Label _related_heading {
-    label: _("More like this");
-    xalign: 0;
-    margin-top: 18;
-    margin-start: 10;
-    margin-bottom: 6;
-
-    styles [
-      "title-4",
-    ]
+  // The heading of what is like it, made in code: it holds the arrows
+  // of the row.
+  Adw.Bin _related_heading {
   }
 
   $list _related_list {

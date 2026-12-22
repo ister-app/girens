@@ -28,6 +28,8 @@ mod imp {
         pub _progress_bar: TemplateChild<gtk::ProgressBar>,
         #[template_child]
         pub _watched_image: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub _menu_button: TemplateChild<gtk::MenuButton>,
         pub image_task: RefCell<Option<glib::JoinHandle<()>>>,
     }
 
@@ -79,7 +81,7 @@ impl ShowViewItem {
         }
 
         let title = match episode.index {
-            Some(index) => format!("{index} - {}", episode.title),
+            Some(index) => format!("{index}. {}", episode.title),
             None => episode.title.clone(),
         };
         imp._title_label.set_text(&title);
@@ -105,7 +107,13 @@ impl ShowViewItem {
             }
             _ => imp._progress_bar.set_visible(false),
         }
-        imp._watched_image.set_visible(!episode.is_watched());
+        imp._watched_image.set_visible(episode.is_watched());
+        // The menu is made when it is asked for: what it offers depends on
+        // what plays at that moment.
+        let shown = episode.clone();
+        imp._menu_button.set_create_popup_func(move |button| {
+            button.set_menu_model(Some(&super::cover_box::menu(&shown, true)));
+        });
 
         imp._cover_image.set_paintable(gtk::gdk::Paintable::NONE);
         if let (Some(thumb), Some(server)) = (episode.thumb.clone(), Session::current().server()) {
@@ -114,7 +122,7 @@ impl ShowViewItem {
                 #[weak(rename_to = row)]
                 self,
                 async move {
-                    if let Some(texture) = images::cover(&server, key, &thumb, (160, 90)).await {
+                    if let Some(texture) = images::cover(&server, key, &thumb, (176, 99)).await {
                         row.imp()._cover_image.set_paintable(Some(&texture));
                     }
                 }

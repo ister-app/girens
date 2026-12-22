@@ -96,6 +96,10 @@ pub fn take_login_url(url: &str) -> bool {
 /// in the order they are in.
 fn with_class(widget: &gtk::Widget, class: &str, found: &mut Vec<gtk::Widget>) {
     use gtk::prelude::WidgetExt;
+    // What does not show, as the other pages of a stack, is not meant.
+    if !widget.is_mapped() {
+        return;
+    }
     // `icon:<name>` stands for the button with that icon.
     let matches = match class.strip_prefix("icon:") {
         Some(icon) => widget

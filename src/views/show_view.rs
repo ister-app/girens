@@ -1,5 +1,6 @@
-//! A show: its details, then the episodes of the chosen season, as one
-//! virtualised list. Episodes are fetched per season, when it is chosen.
+//! The page of a show, a season, an episode or a film: its details over its
+//! wide picture, then the episodes of the chosen season, as one virtualised
+//! list. Episodes are fetched per season, when it is chosen.
 
 use girens_model::ItemId;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -13,7 +14,7 @@ use gtk::{gdk, gio, glib, CompositeTemplate};
 use super::extras;
 use super::row_list::{self, RowWidget};
 use super::{List, ShowViewItem};
-use crate::i18n::ngettext_f;
+use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::session::Session;
 use crate::{images, runtime, util};
 
@@ -45,6 +46,32 @@ mod imp {
         #[template_child]
         pub _header: TemplateChild<gtk::Box>,
         #[template_child]
+        pub _scrolled_window: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub _backdrop: TemplateChild<gtk::Picture>,
+        #[template_child]
+        pub _hero: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _cover_size: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _parents_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub _progress_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _progress_bar: TemplateChild<gtk::ProgressBar>,
+        #[template_child]
+        pub _progress_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub _play_content: TemplateChild<adw::ButtonContent>,
+        #[template_child]
+        pub _restart_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub _seasons_heading: TemplateChild<gtk::Label>,
+        /// Whether the window is too narrow for the picture next to the text.
+        pub narrow: Cell<bool>,
+        /// Whether the picture is a still, wider than tall.
+        pub still: Cell<bool>,
+        #[template_child]
         pub _title_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub _subtitle_label: TemplateChild<gtk::Label>,
@@ -73,7 +100,7 @@ mod imp {
         #[template_child]
         pub _cast_box: TemplateChild<gtk::Box>,
         #[template_child]
-        pub _related_heading: TemplateChild<gtk::Label>,
+        pub _related_heading: TemplateChild<adw::Bin>,
         #[template_child]
         pub _related_list: TemplateChild<List>,
         pub extras_task: RefCell<Option<glib::JoinHandle<()>>>,
@@ -113,11 +140,34 @@ mod imp {
                 #[weak(rename_to = label)]
                 self._description_label,
                 move |button| {
-                    label.set_lines(-1);
-                    label.set_ellipsize(gtk::pango::EllipsizeMode::None);
-                    button.set_visible(false);
+                    if label.lines() == SUMMARY_LINES {
+                        label.set_lines(-1);
+                        label.set_ellipsize(gtk::pango::EllipsizeMode::None);
+                        button.set_label(&gettext("Less"));
+                    } else {
+                        label.set_lines(SUMMARY_LINES);
+                        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                        button.set_label(&gettext("More"));
+                    }
                 }
             ));
+            // What it is part of is a link there; its key is the address.
+            self._parents_label.connect_activate_link(|label, key| {
+                let _ = label.activate_action("win.show-show-by-id", Some(&key.to_variant()));
+                glib::Propagation::Stop
+            });
+            // The wide picture stays behind while the page scrolls, and
+            // fades as the top of the page leaves.
+            self._scrolled_window.vadjustment().connect_value_changed(glib::clone!(
+                #[weak(rename_to = backdrop)]
+                self._backdrop,
+                move |adjustment| backdrop.set_opacity((1.0 - adjustment.value() / 320.0).clamp(0.0, 1.0))
+            ));
+            self._related_heading.set_child(Some(&crate::views::list::shelf_heading(
+                &gettext("More like this"),
+                None,
+                &self._related_list,
+            )));
             let footer = self._footer.get();
             let store = row_list::setup(
                 &self._list_view,
@@ -179,14 +229,38 @@ impl ShowView {
         self.imp().store.get().expect("set in constructed")
     }
 
-    /// Loads and shows the show with this rating key.
+    /// Lays the top of the page out for a window that is narrow or not.
+    pub fn set_narrow(&self, narrow: bool) {
+        let imp = self.imp();
+        imp.narrow.set(narrow);
+        imp._hero.set_orientation(if narrow {
+            gtk::Orientation::Vertical
+        } else {
+            gtk::Orientation::Horizontal
+        });
+        imp._hero.set_spacing(if narrow { 16 } else { 28 });
+        let (width, height) = match (imp.still.get(), narrow) {
+            (true, true) => (240, 135),
+            (true, false) => (336, 189),
+            (false, true) => (150, 225),
+            (false, false) => (220, 330),
+        };
+        imp._cover_size.set_size_request(width, height);
+    }
+
+    /// Loads and shows the show, season, episode or film with this rating key.
     pub fn show(&self, rating_key: ItemId) {
         let imp = self.imp();
         imp.rating_key.set(Some(rating_key));
         imp._title_label.set_text("");
         imp._subtitle_label.set_text("");
         imp._description_label.set_text("");
+        imp._parents_label.set_visible(false);
+        imp._progress_box.set_visible(false);
+        imp._restart_button.set_visible(false);
+        imp._seasons_heading.set_visible(false);
         imp._cover_image.set_paintable(gdk::Paintable::NONE);
+        imp._backdrop.set_paintable(gdk::Paintable::NONE);
         imp.episodes.borrow_mut().clear();
         imp.season.set(None);
         if let Some(task) = imp.season_task.take() {
@@ -198,7 +272,7 @@ impl ShowView {
         imp._season_box.set_visible(false);
         imp._rating_bin.set_child(gtk::Widget::NONE);
         imp._more_button.set_menu_model(gtk::gio::MenuModel::NONE);
-        imp._shuffle_button.set_visible(true);
+        imp._shuffle_button.set_visible(false);
         for part in [
             imp._cast_heading.upcast_ref::<gtk::Widget>(),
             imp._cast_scroller.upcast_ref(),
@@ -220,10 +294,26 @@ impl ShowView {
         let target = rating_key.as_str().to_variant();
         imp._play_button.set_action_target_value(Some(&target));
         imp._play_button.set_action_name(Some("win.play-item"));
+        imp._restart_button.set_action_target_value(Some(&target));
+        imp._restart_button
+            .set_action_name(Some("win.play-item-from-beginning"));
         imp._shuffle_button.set_action_target_value(Some(&target));
         imp._shuffle_button
             .set_action_name(Some("win.shuffle-by-id"));
+        self.load(rating_key, true);
+    }
 
+    /// Asks again what the page shows, after something about it changed:
+    /// what is on it stays until the answer is there, and so does the
+    /// season that was chosen.
+    pub fn refresh(&self) {
+        if let Some(key) = self.rating_key() {
+            self.load(key, false);
+        }
+    }
+
+    fn load(&self, rating_key: ItemId, first: bool) {
+        let imp = self.imp();
         let Some(server) = Session::current().server() else {
             return;
         };
@@ -235,11 +325,11 @@ impl ShowView {
                     let server = server.clone();
                     runtime::run(async move {
                         let item = server.item(rating_key).await?;
-                        // A film is all there is of it.
-                        let children = if item.kind == ItemKind::Movie {
-                            Vec::new()
-                        } else {
+                        // A film or an episode is all there is of it.
+                        let children = if matches!(item.kind, ItemKind::Show | ItemKind::Season) {
                             server.children(rating_key).await?
+                        } else {
+                            Vec::new()
                         };
                         Ok::<_, girens_model::Error>((item, children))
                     })
@@ -248,6 +338,10 @@ impl ShowView {
                 let (show, children) = match loaded {
                     Ok(loaded) => loaded,
                     Err(err) => {
+                        if !first {
+                            log::warn!("Could not ask for {rating_key} again: {err}");
+                            return;
+                        }
                         row_list::replace_from(view.store(), 1, Vec::<Row>::new());
                         let retry = glib::clone!(
                             #[weak]
@@ -262,11 +356,30 @@ impl ShowView {
                         return;
                     }
                 };
-                view.fill(&show, children);
+                view.fill(&show, children, first);
+                if !first {
+                    return;
+                }
                 view.load_extras(&show);
-                if let Some(thumb) = show.thumb.as_deref() {
-                    if let Some(texture) = images::cover(&server, show.rating_key, thumb, super::Shape::Poster.size(super::COVER_WIDTH)).await {
-                        view.imp()._cover_image.set_paintable(Some(&texture));
+                let imp = view.imp();
+                let (cover, shape) = match show.kind {
+                    ItemKind::Episode | ItemKind::Clip => (show.thumb.clone(), super::Shape::Wide),
+                    _ => (show.thumb.clone(), super::Shape::Poster),
+                };
+                let art = show.art.clone();
+                let key = show.rating_key;
+                if let Some(thumb) = cover {
+                    let size = match shape {
+                        super::Shape::Wide => (336, 189),
+                        _ => (220, 330),
+                    };
+                    if let Some(texture) = images::cover(&server, key, &thumb, size).await {
+                        imp._cover_image.set_paintable(Some(&texture));
+                    }
+                }
+                if let Some(art) = art {
+                    if let Some(texture) = images::cover(&server, key, &art, (1280, 720)).await {
+                        imp._backdrop.set_paintable(Some(&texture));
                     }
                 }
             }
@@ -277,45 +390,132 @@ impl ShowView {
     }
 
     /// `children` are the seasons of the show, or directly its episodes when
-    /// the library does not use seasons.
-    fn fill(&self, show: &Item, children: Vec<Item>) {
+    /// the library does not use seasons, or the episodes of a season.
+    fn fill(&self, show: &Item, children: Vec<Item>, first: bool) {
         let imp = self.imp();
+        let kind = show.kind;
         imp._title_label.set_text(&show.title);
+        imp.still
+            .set(matches!(kind, ItemKind::Episode | ItemKind::Clip));
+        self.set_narrow(imp.narrow.get());
+
+        // What it is part of.
+        let link = |key: Option<ItemId>, title: Option<&str>| match (key, title) {
+            (Some(key), Some(title)) if !title.is_empty() => Some(format!(
+                "<a href=\"{}\">{}</a>",
+                glib::markup_escape_text(key.as_str()),
+                glib::markup_escape_text(title)
+            )),
+            _ => None,
+        };
+        let parents: Vec<String> = match kind {
+            ItemKind::Episode => [
+                link(show.grandparent_rating_key, show.grandparent_title.as_deref()),
+                link(show.parent_rating_key, show.parent_title.as_deref()),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            ItemKind::Season => link(show.parent_rating_key, show.parent_title.as_deref())
+                .into_iter()
+                .collect(),
+            _ => Vec::new(),
+        };
+        imp._parents_label.set_markup(&parents.join(" · "));
+        imp._parents_label.set_visible(!parents.is_empty());
+
         let seasons = show
             .child_count
-            .filter(|count| *count > 0)
+            .filter(|count| *count > 0 && kind == ItemKind::Show)
             .map(|count| ngettext_f("{} season", "{} seasons", count));
         let episodes = show
             .leaf_count
             .filter(|count| *count > 0)
             .map(|count| ngettext_f("{} episode", "{} episodes", count));
+        let length = show
+            .duration
+            .filter(|duration| *duration > 0 && kind.is_playable())
+            .map(super::album_view::playing_time);
+        let number = match kind {
+            ItemKind::Episode => show.season_episode().map(|number| number.to_uppercase()),
+            _ => None,
+        };
+        let released = match kind {
+            ItemKind::Episode => show
+                .originally_available_at
+                .as_deref()
+                .and_then(util::format_date),
+            _ => show.year.map(|year| year.to_string()),
+        };
+        let genres: Vec<&str> = show.genres.iter().take(3).map(|genre| genre.tag.as_str()).collect();
         imp._subtitle_label.set_text(&util::detail_line([
-            show.year.map(|year| year.to_string()),
+            number,
+            released,
             seasons,
             episodes,
+            length,
+            (!genres.is_empty()).then(|| genres.join(", ")),
         ]));
+        imp._subtitle_label
+            .set_visible(!imp._subtitle_label.text().is_empty());
+
+        // How far the user is.
+        let progress = super::cover_box::progress(show);
+        let played = show.is_watched() && progress.is_none();
+        imp._progress_box.set_visible(progress.is_some() || played);
+        imp._progress_bar.set_visible(progress.is_some());
+        imp._progress_bar.set_fraction(progress.unwrap_or(0.0));
+        imp._progress_label.set_text(&match (played, kind.is_playable(), show.duration) {
+            (true, ..) => gettext("Played"),
+            (false, true, Some(duration)) if duration > show.view_offset => gettext_f(
+                "{} left",
+                &[&super::album_view::playing_time(duration - show.view_offset)],
+            ),
+            (false, false, _) => match (show.viewed_leaf_count, show.leaf_count) {
+                (Some(viewed), Some(total)) => gettext_f(
+                    "{0} of {1} played",
+                    &[&viewed.to_string(), &total.to_string()],
+                ),
+                _ => String::new(),
+            },
+            _ => String::new(),
+        });
+
+        // Going on where the user was is what the first button does.
+        let resumes = kind.is_playable() && show.view_offset > 0;
+        imp._play_content.set_label(&if resumes {
+            gettext_f("Resume from {}", &[&clock(show.view_offset)])
+        } else {
+            gettext("Play")
+        });
+        imp._play_button.set_action_name(Some(if resumes {
+            "win.resume-item"
+        } else {
+            "win.play-item"
+        }));
+        imp._restart_button.set_visible(resumes);
+        imp._shuffle_button
+            .set_visible(matches!(kind, ItemKind::Show | ItemKind::Season));
+
         let summary = show.summary.as_deref().unwrap_or_default();
-        imp._description_label.set_text(summary);
-        // A long description shows its first lines, and the rest when asked.
-        imp._description_label.set_lines(SUMMARY_LINES);
-        imp._description_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        imp._whole_button
-            .set_visible(summary.chars().count() > LONG_SUMMARY);
-        imp._rating_bin
-            .set_child(Some(&extras::stars(show.rating_key, show.user_rating)));
+        if first || imp._description_label.text() != summary {
+            imp._description_label.set_text(summary);
+            imp._description_label.set_visible(!summary.is_empty());
+            // A long description shows its first lines, and the rest when asked.
+            imp._description_label.set_lines(SUMMARY_LINES);
+            imp._description_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            imp._whole_button.set_label(&gettext("More"));
+            imp._whole_button
+                .set_visible(summary.chars().count() > LONG_SUMMARY);
+        }
+        if first {
+            imp._rating_bin
+                .set_child(Some(&extras::stars(show.rating_key, show.user_rating)));
+        }
         imp._more_button
             .set_menu_model(Some(&super::cover_box::menu(show, true)));
 
-        if show.kind == ItemKind::Movie {
-            let length = show
-                .duration
-                .filter(|duration| *duration > 0)
-                .map(super::album_view::playing_time);
-            imp._subtitle_label.set_text(&util::detail_line([
-                show.year.map(|year| year.to_string()),
-                length,
-            ]));
-            imp._shuffle_button.set_visible(false);
+        if !matches!(kind, ItemKind::Show | ItemKind::Season) {
             row_list::replace_from(self.store(), 1, vec![Row::Footer]);
             return;
         }
@@ -330,45 +530,85 @@ impl ShowView {
             .iter()
             .filter(|child| child.kind == ItemKind::Season)
             .collect();
+        // The season that was chosen stays; a page that opens shows the
+        // first season the user has not finished.
+        let chosen = imp
+            .season
+            .get()
+            .filter(|chosen| seasons.iter().any(|season| season.rating_key == *chosen))
+            .or_else(|| {
+                seasons
+                    .iter()
+                    .find(|season| !season.is_watched())
+                    .map(|season| season.rating_key)
+            })
+            .or_else(|| seasons.first().map(|season| season.rating_key));
+        // What was fetched of the seasons may be out of date.
+        imp.episodes.borrow_mut().clear();
+        while let Some(button) = imp._season_box.first_child() {
+            imp._season_box.remove(&button);
+        }
         imp._season_box.set_visible(seasons.len() > 1);
+        imp._seasons_heading.set_visible(seasons.len() > 1);
+        imp.season.set(None);
         if seasons.len() > MANY_SEASONS {
-            self.offer_seasons(&seasons);
+            self.offer_seasons(&seasons, chosen, !first);
             return;
         }
-        let mut first: Option<gtk::ToggleButton> = None;
+        let mut group: Option<gtk::ToggleButton> = None;
+        let mut active: Option<gtk::ToggleButton> = None;
         for season in &seasons {
             let button = gtk::ToggleButton::with_label(&util::season_name(season));
+            // A season that was played to the end says so.
+            if season.is_watched() {
+                let content = adw::ButtonContent::builder()
+                    .label(util::season_name(season))
+                    .icon_name("object-select-symbolic")
+                    .build();
+                button.set_child(Some(&content));
+                button.set_tooltip_text(Some(&gettext("Played")));
+            }
             button.add_css_class("season-choice");
-            match &first {
+            match &group {
                 Some(first) => button.set_group(Some(first)),
-                None => first = Some(button.clone()),
+                None => group = Some(button.clone()),
             }
             let key = season.rating_key;
+            let quiet = !first;
             button.connect_toggled(glib::clone!(
                 #[weak(rename_to = view)]
                 self,
                 move |button| {
                     if button.is_active() {
-                        view.show_season(key);
+                        // Only the season that shows when the page is asked
+                        // again keeps its rows meanwhile.
+                        let again = quiet && view.imp().season.get().is_none();
+                        view.show_season(key, again);
                     }
                 }
             ));
+            if Some(key) == chosen {
+                active = Some(button.clone());
+            }
             imp._season_box.append(&button);
         }
-        // Activating the first toggle loads its season.
-        if let Some(first) = first {
-            first.set_active(true);
+        // Activating the toggle loads its season.
+        if let Some(active) = active.or(group) {
+            active.set_active(true);
         }
     }
 
     /// Many seasons are chosen from a list, with a button to the one
     /// before and the one after: a row of buttons would fill the page.
-    fn offer_seasons(&self, seasons: &[&Item]) {
+    fn offer_seasons(&self, seasons: &[&Item], chosen: Option<ItemId>, quiet: bool) {
         let names: Vec<String> = seasons.iter().map(|season| util::season_name(season)).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let keys: Vec<ItemId> = seasons.iter().map(|season| season.rating_key).collect();
         let count = keys.len() as u32;
         let list = gtk::DropDown::from_strings(&names);
+        if let Some(at) = chosen.and_then(|chosen| keys.iter().position(|key| *key == chosen)) {
+            list.set_selected(at as u32);
+        }
         let before = gtk::Button::builder()
             .icon_name("go-previous-symbolic")
             .tooltip_text(crate::i18n::gettext("Previous"))
@@ -402,7 +642,8 @@ impl ShowView {
                 before.set_sensitive(at > 0);
                 after.set_sensitive(at + 1 < count);
                 if let Some(key) = keys.get(at as usize) {
-                    view.show_season(*key);
+                    let again = quiet && view.imp().season.get().is_none();
+                    view.show_season(*key, again);
                 }
             }
         );
@@ -416,7 +657,8 @@ impl ShowView {
     }
 
     /// Shows a season, fetching its episodes the first time.
-    fn show_season(&self, season: ItemId) {
+    /// With `quiet` the rows that are there stay until the new ones are.
+    fn show_season(&self, season: ItemId, quiet: bool) {
         let imp = self.imp();
         imp.season.set(Some(season));
         if let Some(task) = imp.season_task.take() {
@@ -426,7 +668,9 @@ impl ShowView {
             self.show_episodes(episodes);
             return;
         }
-        row_list::replace_from(self.store(), 1, vec![Row::Loading]);
+        if !quiet {
+            row_list::replace_from(self.store(), 1, vec![Row::Loading]);
+        }
         let Some(server) = Session::current().server() else {
             return;
         };
@@ -447,7 +691,7 @@ impl ShowView {
                         let retry = glib::clone!(
                             #[weak]
                             view,
-                            move || view.show_season(season)
+                            move || view.show_season(season, false)
                         );
                         crate::notify::failure_with_retry(
                             &crate::messages::load_episodes(),
@@ -484,6 +728,7 @@ impl ShowView {
                 imp._cast_scroller.set_visible(!cast.is_empty());
                 let related = related.unwrap_or_default();
                 imp._related_heading.set_visible(!related.is_empty());
+                // Films and shows by their poster, in a row as high as any.
                 imp._related_list.set_visible(!related.is_empty());
                 imp._related_list.set_items(related);
             }
@@ -501,5 +746,16 @@ impl ShowView {
             .collect();
         // The header stays; only the episodes are exchanged.
         row_list::replace_from(self.store(), 1, rows);
+    }
+}
+
+/// A place in something as it is read off a clock: `12:34`, `1:02:03`.
+pub fn clock(milliseconds: u64) -> String {
+    let seconds = milliseconds / 1000;
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
     }
 }

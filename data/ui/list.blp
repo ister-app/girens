@@ -5,17 +5,9 @@ using Adw 1;
 // factory are set up in src/views/list.rs.
 template $list : Adw.Bin {
   Overlay {
+    // A row of tiles, or in grid mode a grid of them, made in code.
     ScrolledWindow _scrolled_window {
       vscrollbar-policy: never;
-
-      GridView _grid_view {
-        styles [
-          "cover-grid",
-        ]
-
-        max-columns: 1;
-        orientation: horizontal;
-      }
     }
 
     // Shown instead of the tiles when there are none.

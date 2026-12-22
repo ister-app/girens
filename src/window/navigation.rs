@@ -112,11 +112,7 @@ impl PageView {
             PageView::Search(view) => view.update_item(item),
             PageView::Album(view) => view.update_item(item),
             PageView::Artist(view) => view.update_item(item),
-            PageView::Show(view) => {
-                if let Some(key) = view.rating_key() {
-                    view.show(key);
-                }
-            }
+            PageView::Show(view) => view.refresh(),
             PageView::Tiles(view) => view.update_item(item),
             PageView::Downloads(_) | PageView::Photo(_) | PageView::Plain | PageView::Player => {}
         }
@@ -528,6 +524,7 @@ impl PlexWindow {
             }
             Location::Show(key) => {
                 let view = views::ShowView::default();
+                view.set_narrow(self.default_width() < 820);
                 view.show(*key);
                 let (page, ..) = self.wrap(&view, Err(view.title_label()), Vec::new(), true);
                 (page, PageView::Show(view))
@@ -729,8 +726,14 @@ impl PlexWindow {
     pub(super) fn apply_width(&self, width: i32) {
         let imp = self.imp();
         let cover_width = |margin: i32| (width / 2 - margin).min(views::COVER_WIDTH);
+        views::list::set_narrow(width < 700);
         for shown in self.all_pages() {
             shown.view.set_cover_width(&cover_width);
+        }
+        for shown in self.all_pages() {
+            if let PageView::Show(view) = &shown.view {
+                view.set_narrow(width < 820);
+            }
         }
         imp._player_view.set_window_width(width);
         imp._media_box_music.set_narrow(width < 550);

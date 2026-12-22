@@ -39,6 +39,13 @@ mod imp {
         #[template_child]
         pub _menu_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub _play_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub _picture_frame: TemplateChild<gtk::Overlay>,
+        /// In a row every picture is as high as the next, and as wide as
+        /// its shape asks; in a grid every tile is as wide as the next.
+        pub by_height: Cell<bool>,
+        #[template_child]
         pub _long_press: TemplateChild<gtk::GestureLongPress>,
         #[template_child]
         pub _right_click: TemplateChild<gtk::GestureClick>,
@@ -95,7 +102,12 @@ mod imp {
             self._menu_button.connect_clicked(glib::clone!(
                 #[weak]
                 cover,
-                move |_| cover.show_menu(16.0, 16.0)
+                move |_| cover.show_menu_at_button()
+            ));
+            self._play_button.connect_clicked(glib::clone!(
+                #[weak]
+                cover,
+                move |_| cover.play()
             ));
             // Claiming a press on the menu button keeps the tile from
             // activating; the menu opens on release, like any button.
@@ -105,7 +117,7 @@ mod imp {
                 #[weak]
                 cover,
                 move |gesture, _, x, y| {
-                    if cover.is_on_menu_button(x, y) {
+                    if cover.is_on_menu_button(x, y) || cover.is_on_play_button(x, y) {
                         gesture.set_state(gtk::EventSequenceState::Claimed);
                     }
                 }
@@ -115,7 +127,9 @@ mod imp {
                 cover,
                 move |_, _, x, y| {
                     if cover.is_on_menu_button(x, y) {
-                        cover.show_menu(16.0, 16.0);
+                        cover.show_menu_at_button();
+                    } else if cover.is_on_play_button(x, y) {
+                        cover.play();
                     }
                 }
             ));
@@ -173,6 +187,24 @@ impl Shape {
             Shape::Wide => (width * 8 / 5, width * 9 / 10),
         }
     }
+
+    /// Width and height of a picture that is `height` high.
+    pub fn size_for_height(self, height: i32) -> (i32, i32) {
+        match self {
+            Shape::Poster => (height * 2 / 3, height),
+            Shape::Square => (height, height),
+            Shape::Wide => (height * 16 / 9, height),
+        }
+    }
+
+    /// The size to fetch a picture of this shape in: enough for a tile of
+    /// the usual size in a row or a grid.
+    pub fn fetch_size(self) -> (i32, i32) {
+        match self {
+            Shape::Wide => (352, 198),
+            shape => shape.size(super::COVER_WIDTH),
+        }
+    }
 }
 
 /// What a tile shows for an item of each kind.
@@ -194,6 +226,10 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
     let year = || item.year.map(|year| year.to_string());
     let parent = || item.parent_title.clone().unwrap_or_default();
     let own_image = || item.thumb.clone().map(|thumb| (item.rating_key, thumb));
+    // Among stills, what has a wide picture of its own is shown by that.
+    let backdrop = stills
+        && item.art.is_some()
+        && matches!(item.kind, ItemKind::Movie | ItemKind::Show | ItemKind::Season);
 
     let (title, subtitle, shape) = match item.kind {
         // Among the episodes of its own season an episode is told by its
@@ -222,8 +258,10 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
         ItemKind::Artist | ItemKind::Playlist | ItemKind::Photo => {
             (item.title.clone(), None, Shape::Square)
         }
+        _ if backdrop => (item.title.clone(), year(), Shape::Wide),
         _ => (item.title.clone(), year(), Shape::Poster),
     };
+    let shape = if backdrop { Shape::Wide } else { shape };
 
     // Who made an album or a track is one click away. A book has no page
     // for who wrote it.
@@ -235,19 +273,19 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
     };
 
     let action = match item.kind {
-        ItemKind::Episode | ItemKind::Clip | ItemKind::Track => {
-            Some(("win.play-item", item.rating_key))
+        // Among the episodes that follow what plays, an episode plays.
+        ItemKind::Episode if in_show_view => Some(("win.play-item", item.rating_key)),
+        ItemKind::Clip | ItemKind::Track => Some(("win.play-item", item.rating_key)),
+        // A film, a season and an episode have a page, as a show has: what
+        // it is about and who is in it.
+        ItemKind::Movie | ItemKind::Episode | ItemKind::Season => {
+            Some(("win.show-show-by-id", item.rating_key))
         }
-        // A film has a page, as a show has: what it is about and who is in it.
-        ItemKind::Movie => Some(("win.show-show-by-id", item.rating_key)),
         ItemKind::Playlist => Some(("win.show-playlist-by-id", item.rating_key)),
         ItemKind::Photo if item.is_photo_album() => {
             Some(("win.show-photo-album-by-id", item.rating_key))
         }
         ItemKind::Photo => Some(("win.show-photo-by-id", item.rating_key)),
-        ItemKind::Season => item
-            .parent_rating_key
-            .map(|key| ("win.show-show-by-id", key)),
         ItemKind::Show => Some(("win.show-show-by-id", item.rating_key)),
         ItemKind::Artist => Some(("win.show-artist-by-id", item.rating_key)),
         ItemKind::Album => Some(("win.show-album-by-id", item.rating_key)),
@@ -266,6 +304,7 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
             .grandparent_rating_key
             .zip(item.grandparent_thumb.clone())
             .or_else(own_image),
+        _ if backdrop => item.art.clone().map(|art| (item.rating_key, art)),
         _ => own_image(),
     };
 
@@ -279,110 +318,158 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
     }
 }
 
+/// What can be done with `item`, for the menu of its tile, of its row and
+/// of its page: the same everywhere.
+/// How far the user is in `item`, between nothing and all of it: the place
+/// in a film or an episode, the part that was played of a show, a season or
+/// an album. `None` where there is nothing to show of that.
+pub fn progress(item: &Item) -> Option<f64> {
+    if matches!(item.kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Clip | ItemKind::Track) {
+        return match (item.view_offset, item.duration) {
+            (offset, Some(duration)) if offset > 0 && duration > 0 => {
+                Some((offset as f64 / duration as f64).min(1.0))
+            }
+            _ => None,
+        };
+    }
+    match (item.viewed_leaf_count, item.leaf_count) {
+        (Some(viewed), Some(total)) if viewed > 0 && viewed < total => {
+            Some(f64::from(viewed) / f64::from(total))
+        }
+        _ => None,
+    }
+}
+
 pub fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
     let menu = gio::Menu::new();
+    let new_section = || {
+        let section = gio::Menu::new();
+        menu.append_section(None, &section);
+        section
+    };
     // Labels are passed translated: xgettext only finds literal
     // `gettext("…")` calls.
-    let add = |label: &str, action: &str, key: ItemId| {
+    let add = |section: &gio::Menu, label: &str, action: &str, key: ItemId| {
         let entry = gio::MenuItem::new(Some(label), None);
         entry.set_action_and_target_value(Some(action), Some(&key.as_str().to_variant()));
-        menu.append_item(&entry);
+        section.append_item(&entry);
     };
-    let video = matches!(
+    let photo = item.kind == ItemKind::Photo;
+    let playlist = item.kind == ItemKind::Playlist;
+    let many = matches!(
         item.kind,
-        ItemKind::Episode | ItemKind::Season | ItemKind::Show | ItemKind::Movie
+        ItemKind::Album | ItemKind::Artist | ItemKind::Show | ItemKind::Season | ItemKind::Playlist
     );
     let watched = item.is_watched();
-    let started = item.view_offset != 0;
+    let started = item.view_offset != 0 || item.viewed_leaf_count.is_some_and(|seen| seen > 0);
+    let book = item.rating_key.as_str().starts_with("book-");
 
-    if item.kind == ItemKind::Album {
-        add(
-            &gettext("Go to album view"),
-            "win.show-album-by-id",
-            item.rating_key,
-        );
+    // Playing it.
+    let play = new_section();
+    if !photo {
+        add(&play, &gettext("Play"), "win.play-item", item.rating_key);
+        if many {
+            add(&play, &gettext("Shuffle"), "win.shuffle-by-id", item.rating_key);
+        }
+        if matches!(item.kind, ItemKind::Episode | ItemKind::Movie) && item.view_offset != 0 {
+            add(
+                &play,
+                &gettext("Start from the beginning"),
+                "win.play-item-from-beginning",
+                item.rating_key,
+            );
+        }
+        if !playlist && crate::player::can_enqueue() {
+            add(&play, &gettext("Play next"), "win.queue-next-by-id", item.rating_key);
+            add(
+                &play,
+                &gettext("Add to play queue"),
+                "win.queue-add-by-id",
+                item.rating_key,
+            );
+        }
     }
+
+    // Where it belongs.
+    let places = new_section();
     match item.kind {
-        ItemKind::Artist => add(
-            &gettext("Go to artist view"),
-            "win.show-artist-by-id",
-            item.rating_key,
-        ),
-        ItemKind::Album => {
+        ItemKind::Album if !book => {
             if let Some(artist) = item.parent_rating_key {
-                add(
-                    &gettext("Go to artist view"),
-                    "win.show-artist-by-id",
-                    artist,
-                );
+                add(&places, &gettext("Go to artist view"), "win.show-artist-by-id", artist);
+            }
+        }
+        ItemKind::Track => {
+            if let Some(album) = item.parent_rating_key {
+                add(&places, &gettext("Go to album view"), "win.show-album-by-id", album);
+            }
+            if let Some(artist) = item.grandparent_rating_key {
+                add(&places, &gettext("Go to artist view"), "win.show-artist-by-id", artist);
+            }
+        }
+        ItemKind::Episode if !in_show_view => {
+            add(&places, &gettext("Go to episode"), "win.show-show-by-id", item.rating_key);
+            if let Some(show) = item.grandparent_rating_key {
+                add(&places, &gettext("Go to show view"), "win.show-show-by-id", show);
+            }
+        }
+        ItemKind::Episode => {
+            add(&places, &gettext("Go to episode"), "win.show-show-by-id", item.rating_key);
+        }
+        ItemKind::Season if !in_show_view => {
+            if let Some(show) = item.parent_rating_key {
+                add(&places, &gettext("Go to show view"), "win.show-show-by-id", show);
             }
         }
         _ => {}
     }
-    if !in_show_view {
-        let show = match item.kind {
-            ItemKind::Episode => item.grandparent_rating_key,
-            ItemKind::Season => item.parent_rating_key,
-            ItemKind::Show => Some(item.rating_key),
-            _ => None,
-        };
-        if let Some(show) = show {
-            add(&gettext("Go to show view"), "win.show-show-by-id", show);
+
+    // What the server keeps of it.
+    let state = new_section();
+    if !photo && !playlist {
+        if !watched || item.view_offset != 0 {
+            add(
+                &state,
+                &gettext("Mark as Played"),
+                "win.mark-as-played-by-id",
+                item.rating_key,
+            );
         }
-    }
-    if video && (!watched || started) {
+        if watched || started {
+            add(
+                &state,
+                &gettext("Mark as Unplayed"),
+                "win.mark-as-unplayed-by-id",
+                item.rating_key,
+            );
+        }
         add(
-            &gettext("Mark as Played"),
-            "win.mark-as-played-by-id",
-            item.rating_key,
-        );
-    }
-    if video && (watched || started) {
-        add(
-            &gettext("Mark as Unplayed"),
-            "win.mark-as-unplayed-by-id",
+            &state,
+            &gettext("Add to playlist…"),
+            "win.add-to-playlist-by-id",
             item.rating_key,
         );
     }
     let offline = crate::sync::Sync::current().is_downloaded(item.rating_key);
     // Photos are looked at, not kept offline.
     let can_download = crate::session::Session::current().can_download();
-    if !offline && can_download && item.kind != ItemKind::Photo {
-        add(&gettext("Sync"), "win.sync-by-id", item.rating_key);
+    if !offline && can_download && !photo {
+        add(&state, &gettext("Sync"), "win.sync-by-id", item.rating_key);
     }
-    if matches!(
-        item.kind,
-        ItemKind::Album | ItemKind::Artist | ItemKind::Show | ItemKind::Playlist
-    ) {
-        add(&gettext("Shuffle"), "win.shuffle-by-id", item.rating_key);
-    }
-    if matches!(item.kind, ItemKind::Episode | ItemKind::Movie) && started {
-        add(
-            &gettext("Start from the beginning"),
-            "win.play-item-from-beginning",
-            item.rating_key,
-        );
-    }
+
+    let more = new_section();
     if item.rating_key.as_str().starts_with("podcast-") && super::ister::server().is_some() {
         add(
+            &more,
             &gettext("Unfollow…"),
             "win.unfollow-podcast-by-id",
             item.rating_key,
         );
     }
     if super::ister::has_history(item.rating_key) {
-        add(
-            &gettext("Play history…"),
-            "win.history-by-id",
-            item.rating_key,
-        );
+        add(&more, &gettext("Play history…"), "win.history-by-id", item.rating_key);
     }
     if super::ister::has_artwork(item.rating_key) {
-        add(
-            &gettext("Choose artwork…"),
-            "win.artwork-by-id",
-            item.rating_key,
-        );
+        add(&more, &gettext("Choose artwork…"), "win.artwork-by-id", item.rating_key);
     }
     // What another player of the user can be told to start.
     if crate::remote::Link::tied()
@@ -397,6 +484,7 @@ pub fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
         )
     {
         add(
+            &more,
             &gettext("Play on another device…"),
             "win.play-on-by-id",
             item.rating_key,
@@ -438,7 +526,13 @@ impl CoverBox {
             Shape::Poster if wide => Shape::Wide,
             shape => shape,
         };
-        let (width, height) = shape.size(width);
+        // In a row the height is a fifth more than the width of a tile in
+        // a grid: a poster is narrower there, a still wider.
+        let (width, height) = if imp.by_height.get() {
+            shape.size_for_height(super::list::row_height(width))
+        } else {
+            shape.size(width)
+        };
         imp._cover_frame.set_size_request(width, height);
     }
 
@@ -476,15 +570,23 @@ impl CoverBox {
             }
         }
 
-        let playable = matches!(item.kind, ItemKind::Movie | ItemKind::Episode);
-        match (playable && item.view_offset != 0, item.duration) {
-            (true, Some(duration)) if duration > 0 => {
-                imp._progress_bar
-                    .set_fraction((item.view_offset as f64 / duration as f64).min(1.0));
+        match progress(item) {
+            Some(fraction) => {
+                imp._progress_bar.set_fraction(fraction);
                 imp._progress_bar.set_visible(true);
             }
-            _ => imp._progress_bar.set_visible(false),
+            None => imp._progress_bar.set_visible(false),
         }
+        // An artist is pictured in a circle, with the name centred.
+        let round = item.kind == ItemKind::Artist;
+        if round {
+            imp._picture_frame.add_css_class("round");
+        } else {
+            imp._picture_frame.remove_css_class("round");
+        }
+        let align = if round { 0.5 } else { 0.0 };
+        imp._title_label.set_xalign(align);
+        imp._subtitle_label.set_xalign(align);
 
         let has_watched_state = !matches!(
             item.kind,
@@ -492,8 +594,10 @@ impl CoverBox {
         );
         // There is nothing to do with a photo but open it.
         imp._menu_button.set_visible(item.kind != ItemKind::Photo);
+        imp._play_button
+            .set_visible(item.kind != ItemKind::Photo && !round);
         imp._watched_image
-            .set_visible(has_watched_state && !item.is_watched());
+            .set_visible(has_watched_state && item.is_watched());
 
         match presentation.action {
             Some((action, key)) => {
@@ -534,7 +638,7 @@ impl CoverBox {
         };
         // The usual width, also when the tile is narrower: the same picture
         // then serves a window of any size.
-        let size = presentation.shape.size(super::COVER_WIDTH);
+        let size = presentation.shape.fetch_size();
         let session = Session::current();
         let server = session.server();
         let machine = session.machine_identifier();
@@ -581,6 +685,9 @@ impl CoverBox {
         }
         imp._progress_bar.set_visible(false);
         imp._watched_image.set_visible(false);
+        imp._menu_button.set_visible(false);
+        imp._play_button.set_visible(false);
+        imp._picture_frame.remove_css_class("round");
         imp._downloaded_image.set_visible(false);
         imp._cover_image.set_paintable(gdk::Paintable::NONE);
         imp._placeholder_image.set_visible(false);
@@ -597,9 +704,40 @@ impl CoverBox {
 
     /// Whether a point of the tile lies on its menu button.
     fn is_on_menu_button(&self, x: f64, y: f64) -> bool {
-        let button = self.imp()._menu_button.upcast_ref::<gtk::Widget>();
+        self.is_on(self.imp()._menu_button.upcast_ref(), x, y)
+    }
+
+    fn is_on_play_button(&self, x: f64, y: f64) -> bool {
+        self.is_on(self.imp()._play_button.upcast_ref(), x, y)
+    }
+
+    fn is_on(&self, button: &gtk::Widget, x: f64, y: f64) -> bool {
         self.pick(x, y, gtk::PickFlags::DEFAULT)
             .is_some_and(|hit| &hit == button || hit.is_ancestor(button))
+    }
+
+    /// Whether the pictures of a row are equally high (`true`) or the
+    /// tiles of a grid equally wide.
+    pub fn set_by_height(&self, by_height: bool) {
+        self.imp().by_height.set(by_height);
+    }
+
+    /// Plays what the tile shows, without opening its page.
+    fn play(&self) {
+        let key = self.imp().item.borrow().as_ref().map(|item| item.rating_key);
+        if let Some(key) = key {
+            let _ = self.activate_action("win.play-item", Some(&key.as_str().to_variant()));
+        }
+    }
+
+    /// Opens the menu under its button.
+    fn show_menu_at_button(&self) {
+        let button = &self.imp()._menu_button;
+        let at = button
+            .compute_point(self, &gtk::graphene::Point::new(0.0, 0.0))
+            .map(|point| (f64::from(point.x()) + 12.0, f64::from(point.y()) + 24.0))
+            .unwrap_or((16.0, 16.0));
+        self.show_menu(at.0, at.1);
     }
 
     fn show_menu(&self, x: f64, y: f64) {
@@ -652,7 +790,7 @@ mod tests {
         assert_eq!(tile.subtitle.as_deref(), Some("s02e05 - Title"));
         // Cached under the show, so that all its episodes share one file.
         assert_eq!(tile.image, Some(("9".into(), "/show".into())));
-        assert_eq!(tile.action, Some(("win.play-item", "1".into())));
+        assert_eq!(tile.action, Some(("win.show-show-by-id", "1".into())));
         // On the page of the show itself, its own still, and smaller.
         let in_show = present(&episode, true, false);
         assert_eq!(in_show.image, Some(("1".into(), "/own".into())));
@@ -679,16 +817,15 @@ mod tests {
         assert_eq!(opens(ItemKind::Playlist), Some("win.show-playlist-by-id"));
         // A track by itself, as among what the user was listening to, plays.
         assert_eq!(opens(ItemKind::Track), Some("win.play-item"));
-        // A season opens its show, when it knows which that is.
+        // A season opens its own page, under the name of its show.
         let season = Item {
             parent_rating_key: Some("7".into()),
             parent_title: Some("Show".into()),
             ..item(ItemKind::Season)
         };
         let tile = present(&season, false, false);
-        assert_eq!(tile.action, Some(("win.show-show-by-id", "7".into())));
+        assert_eq!(tile.action, Some(("win.show-show-by-id", "1".into())));
         assert_eq!((tile.title.as_str(), tile.subtitle.as_deref()), ("Show", Some("Title")));
-        assert_eq!(opens(ItemKind::Season), None);
     }
 
     #[test]

@@ -23,7 +23,7 @@ pub mod sleep;
 pub mod epub;
 pub mod reading;
 mod downloads_view;
-mod list;
+pub mod list;
 mod loading_view;
 mod login_view;
 mod media_box;

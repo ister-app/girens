@@ -896,6 +896,10 @@ impl PlexWindow {
                 window.open_root(Location::Section(section));
             }
         });
+        // The heading of the playlists on the start page; its target is not used.
+        add("show-playlists", |window, _| {
+            window.open_root(Location::Playlists)
+        });
         add("show-playlist-by-id", |window, key| {
             window.open(Location::Playlist(key))
         });
@@ -963,6 +967,9 @@ impl PlexWindow {
         add("sync-by-id", |window, key| window.sync_item(key));
         add("play-item", |window, key| {
             window.play(PlayTarget::Item(key), false, StartMode::Ask)
+        });
+        add("resume-item", |window, key| {
+            window.play(PlayTarget::Item(key), false, StartMode::Resume)
         });
         add("play-item-from-beginning", |window, key| {
             window.play(PlayTarget::Item(key), false, StartMode::Beginning)

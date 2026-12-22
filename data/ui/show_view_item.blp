@@ -21,8 +21,8 @@ template $show_view_item : Box {
         "cover_image",
       ]
 
-      height-request: 90;
-      width-request: 160;
+      height-request: 99;
+      width-request: 176;
       valign: center;
       halign: center;
       content-fit: cover;
@@ -34,17 +34,25 @@ template $show_view_item : Box {
         "watched_tip",
       ]
 
-      halign: end;
+      halign: start;
       valign: start;
-      margin-top: 8;
-      margin-end: 8;
-      pixel-size: 8;
-      tooltip-text: _("Unwatched");
+      margin-top: 6;
+      margin-start: 6;
+      pixel-size: 12;
+      icon-name: "object-select-symbolic";
+      tooltip-text: _("Played");
     }
 
     [overlay]
     ProgressBar _progress_bar {
       valign: end;
+      margin-start: 6;
+      margin-end: 6;
+      margin-bottom: 6;
+
+      styles [
+        "tile-progress",
+      ]
     }
   }
 
@@ -86,5 +94,17 @@ template $show_view_item : Box {
       ellipsize: end;
       wrap: true;
     }
+  }
+
+  // What can be done with the episode; made when it is opened.
+  MenuButton _menu_button {
+    icon-name: "view-more-symbolic";
+    tooltip-text: _("More");
+    valign: center;
+
+    styles [
+      "flat",
+      "circular",
+    ]
   }
 }
