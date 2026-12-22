@@ -79,6 +79,7 @@ object Core {
 class GirensApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppearancePrefs.start(this)
         SleepPrefs.start(this)
         DownloadPrefs.start(this)
         Core.start(this)

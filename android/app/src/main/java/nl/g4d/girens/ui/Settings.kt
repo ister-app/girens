@@ -1,5 +1,6 @@
 package nl.g4d.girens.ui
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,6 +38,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import nl.g4d.girens.AppearancePrefs
 import nl.g4d.girens.Core
 import nl.g4d.girens.core.BridgeException
 import androidx.compose.runtime.produceState
@@ -140,6 +142,17 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                 about = null,
                 onClick = { model.open(Page.Settings(SettingsPart.About)) },
             )
+        }
+        // Older versions of Android take no colours from the wallpaper.
+        if (Build.VERSION.SDK_INT >= 31) {
+            Spacer(Modifier.padding(top = 16.dp))
+            SettingsGroup {
+                SettingsSwitch(
+                    stringResource(R.string.dynamic_colours),
+                    stringResource(R.string.dynamic_colours_about),
+                    AppearancePrefs.dynamicColours,
+                ) { AppearancePrefs.dynamicColours = it }
+            }
         }
         if (admin) {
             Spacer(Modifier.padding(top = 16.dp))

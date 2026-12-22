@@ -1,15 +1,20 @@
 package nl.g4d.girens.ui
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import nl.g4d.girens.AppearancePrefs
 
 // The yellow of the armchair in the icon, and what goes with it.
 private val Yellow = Color(0xFFE9C320)
@@ -81,13 +86,23 @@ private val Dark = darkColorScheme(
     surfaceContainerHighest = Color(0xFF38352B),
 )
 
-/** The colours of Girens, light or dark as the system is. */
+/**
+ * The colours of Girens, or those Android takes from the wallpaper when the
+ * user wants that; light or dark as the system is.
+ */
 @Composable
 fun GirensTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+    val dark = isSystemInDarkTheme()
+    val colours = if (Build.VERSION.SDK_INT >= 31 && AppearancePrefs.dynamicColours) {
+        val context = LocalContext.current
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        if (dark) Dark else Light
+    }
+    MaterialTheme(colorScheme = colours, content = content)
 }
 
-/** The button for what a page is mainly for, in the yellow of Girens. */
+/** The button for what a page is mainly for, in the main colour. */
 @Composable
 fun MainButton(
     onClick: () -> Unit,

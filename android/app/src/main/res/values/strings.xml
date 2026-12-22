@@ -121,6 +121,8 @@
     <string name="resolution">Convert video to</string>
     <string name="prefer_clips">Prefer music clips</string>
     <string name="prefer_clips_about">Play the clip of a track when it has one.</string>
+    <string name="dynamic_colours">Dynamic colours</string>
+    <string name="dynamic_colours_about">Use the colours of your wallpaper instead of the yellow of Girens.</string>
     <string name="keep_offline">Keep for offline</string>
     <string name="stop_keeping">No longer keep</string>
     <string name="kept">Kept on this device</string>

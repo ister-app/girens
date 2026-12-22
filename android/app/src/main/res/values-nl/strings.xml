@@ -120,6 +120,8 @@
     <string name="resolution">Video omzetten naar</string>
     <string name="prefer_clips">Voorkeur voor muziekclips</string>
     <string name="prefer_clips_about">Speel de clip van een nummer af als die er is.</string>
+    <string name="dynamic_colours">Dynamische kleuren</string>
+    <string name="dynamic_colours_about">Gebruik de kleuren van je achtergrond in plaats van het geel van Girens.</string>
     <string name="keep_offline">Bewaren voor offline</string>
     <string name="stop_keeping">Niet meer bewaren</string>
     <string name="kept">Bewaard op dit apparaat</string>
