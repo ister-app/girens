@@ -86,6 +86,7 @@ fun SearchScreen(model: AppModel, query: String, padding: PaddingValues) {
         searching = false
     }
     val shown = found
+    val groups = remember(shown) { grouped(shown.orEmpty()) }
     Column(Modifier.fillMaxSize().padding(padding)) {
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -114,14 +115,37 @@ fun SearchScreen(model: AppModel, query: String, padding: PaddingValues) {
             }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
-                items(shown, key = { it.id }) { item ->
-                    ItemLine(item, numbered = false) {
-                        if (item.kind == Kind.TRACK) model.play(item) else model.open(Page.Details(item))
+                for ((kind, title, items) in groups) {
+                    item(key = kind, contentType = "heading") { Heading(stringResource(title)) }
+                    items(items, key = { it.id }, contentType = { "line" }) { item ->
+                        ItemLine(item, numbered = false) {
+                            if (item.kind == Kind.TRACK) model.play(item) else model.open(Page.Details(item))
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** The kinds in the order the page shows them in, each with what it is called. */
+private val names = listOf(
+    Kind.MOVIE to R.string.movies,
+    Kind.SHOW to R.string.shows,
+    Kind.EPISODE to R.string.episodes,
+    Kind.ARTIST to R.string.artists,
+    Kind.ALBUM to R.string.albums,
+    Kind.TRACK to R.string.tracks,
+    Kind.PLAYLIST to R.string.playlists,
+    Kind.CLIP to R.string.videos,
+    Kind.SEASON to R.string.seasons,
+    Kind.OTHER to R.string.more,
+)
+
+/** What was found kind by kind, as the page in the browser has it; a kind without a name of its own is under "More". */
+private fun grouped(found: List<Item>): List<Triple<Kind, Int, List<Item>>> {
+    val by = found.groupBy { item -> if (names.any { it.first == item.kind }) item.kind else Kind.OTHER }
+    return names.mapNotNull { (kind, title) -> by[kind]?.let { Triple(kind, title, it) } }
 }
 
 /** Kept by whoever shows the page, so that it survives a look at a result. */

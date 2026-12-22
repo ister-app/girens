@@ -95,6 +95,8 @@
     <string name="related">Related</string>
     <string name="tracks">Tracks</string>
     <string name="albums">Albums</string>
+    <string name="movies">Movies</string>
+    <string name="videos">Videos</string>
     <string name="shows">Shows</string>
     <string name="episodes">Episodes</string>
     <string name="seasons">Seasons</string>
