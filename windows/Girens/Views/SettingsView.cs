@@ -166,7 +166,13 @@ internal sealed class SettingsView : Grid
         column.Children.Add(Heading(Texts.Get("about")));
         column.Children.Add(Line("\uE946", "Girens", $"{Texts.Get("version", Hub.Version)} · {Texts.Get("about_text")}",
             Ui.Link(Texts.Get("website"), () => MainWindow.OpenBrowser("https://gitlab.gnome.org/tijder/girens"))));
-        column.Children.Add(Line("\uE8F1", Texts.Get("sources"), Texts.Get("sources_about"), Ui.Button(Texts.Get("sources"), ShowSources)));
+        // Only an Ister server tells where it got what it shows.
+        var sources = await AppModel.Or(() => bridge.Attributions(), []);
+        if (sources.Length > 0)
+        {
+            column.Children.Add(Line("\uE8F1", Texts.Get("sources"), Texts.Get("sources_about"),
+                Ui.Button(Texts.Get("sources"), () => ShowSources(sources))));
+        }
     }
 
     /// <summary>How things play: as they are or converted, and what is preferred.</summary>
@@ -421,10 +427,10 @@ internal sealed class SettingsView : Grid
     }
 
     /// <summary>The programs and libraries Girens is made with, and under which terms.</summary>
-    private async void ShowSources()
+    private async void ShowSources(Attribution[] sources)
     {
         var lines = new StackPanel { Spacing = 10, MinWidth = 380 };
-        foreach (var source in await AppModel.Or(() => Hub.Bridge.Attributions(), []))
+        foreach (var source in sources)
         {
             var line = Ui.Column(0, Ui.Text(source.Name, "BodyStrong"));
             if (source.License != null) line.Children.Add(Ui.Text(source.License, "Caption", dim: true));
