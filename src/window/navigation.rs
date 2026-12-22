@@ -445,7 +445,17 @@ impl PlexWindow {
                 let view = views::DownloadsView::default();
                 view.set_cover_width(self.cover_width(30));
                 view.refresh();
-                let (page, ..) = self.wrap(&view, Ok(gettext("Downloads")), Vec::new(), true);
+                let clear = gtk::Button::builder()
+                    .icon_name("user-trash-symbolic")
+                    .tooltip_text(gettext("Remove All Downloads"))
+                    .build();
+                clear.connect_clicked(glib::clone!(
+                    #[weak]
+                    view,
+                    move |_| view.ask_remove_all()
+                ));
+                let (page, ..) =
+                    self.wrap(&view, Ok(gettext("Downloads")), vec![clear.upcast()], true);
                 (page, PageView::Downloads(view))
             }
             Location::Section(section) => {

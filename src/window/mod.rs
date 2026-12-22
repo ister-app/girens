@@ -604,10 +604,29 @@ impl PlexWindow {
                     .present(Some(&window));
             }
         ));
+        // How many downloads the run that is going on finished.
+        let fetched = std::rc::Rc::new(Cell::new(0u32));
         Sync::current().connect(glib::clone!(
             #[weak(rename_to = window)]
             self,
             move |event| {
+                match event {
+                    sync::Event::Busy(true) => fetched.set(0),
+                    sync::Event::Downloading(_, false) => fetched.set(fetched.get() + 1),
+                    // Someone who went on with something else is told.
+                    sync::Event::Busy(false) if fetched.get() > 0 && !window.is_active() => {
+                        let notification = gio::Notification::new(&gettext("Downloads finished"));
+                        notification.set_body(Some(&crate::i18n::ngettext_f(
+                            "{} item is on this device now",
+                            "{} items are on this device now",
+                            fetched.get(),
+                        )));
+                        if let Some(app) = window.application() {
+                            app.send_notification(Some("downloads"), &notification);
+                        }
+                    }
+                    _ => {}
+                }
                 if let sync::Event::Busy(busy) = event {
                     let imp = window.imp();
                     // While a sync runs the button stops it.

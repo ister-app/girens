@@ -141,6 +141,44 @@ impl DownloadsView {
         }
     }
 
+    /// Asks whether everything kept on this device may go, and takes it
+    /// away: what was asked to be kept is no longer, and the copies go with
+    /// the next sync, which starts at once.
+    pub fn ask_remove_all(&self) {
+        let dialog = adw::AlertDialog::builder()
+            .heading(gettext("Remove All Downloads?"))
+            .body(gettext(
+                "Films, music, books and comics kept on this device are removed from it. They stay on the server.",
+            ))
+            .build();
+        dialog.add_responses(&[
+            ("cancel", &gettext("Cancel")),
+            ("remove", &gettext("Remove All")),
+        ]);
+        dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(
+            Some("remove"),
+            glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |_, _| {
+                    let manager = sync::Sync::current();
+                    for entry in manager.entries() {
+                        manager.remove(entry.rating_key);
+                    }
+                    manager.run();
+                    for (file, _) in girens_core::shelf::all() {
+                        girens_core::shelf::forget(&file);
+                    }
+                    view.refresh();
+                }
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
     pub fn set_cover_width(&self, width: i32) {
         self.imp().list.set_cover_width(width);
     }
