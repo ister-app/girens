@@ -966,16 +966,37 @@ impl PlexWindow {
             window.set_watched(key, false)
         });
 
-        add("fetch-pending-by-id", |_, key| {
+        add("fetch-pending-by-id", |window, key| {
             let Some(server) = Session::current().server() else {
                 return;
             };
-            glib::spawn_future_local(async move {
-                match runtime::run(async move { server.fetch_pending(key).await }).await {
-                    Ok(()) => crate::notify::message(&crate::messages::server_fetches()),
-                    Err(err) => crate::notify::failure(&crate::messages::could_not_fetch(), &err),
+            glib::spawn_future_local(glib::clone!(
+                #[weak]
+                window,
+                async move {
+                    match runtime::run(async move { server.fetch_pending(key).await }).await {
+                        Ok(()) => crate::notify::message(&crate::messages::server_fetches()),
+                        Err(err) => {
+                            crate::notify::failure(&crate::messages::could_not_fetch(), &err);
+                            return;
+                        }
+                    }
+                    // The lists it is in tell so once the server has it,
+                    // which takes a moment.
+                    for wait in [6, 20] {
+                        glib::timeout_future_seconds(wait).await;
+                        for shown in window.all_pages() {
+                            if let navigation::PageView::Album(view) = &shown.view {
+                                if let Some(shown) = view.rating_key() {
+                                    if shown.as_str().starts_with("podcast-") {
+                                        view.show(shown);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-            });
+            ));
         });
         add("queue-next-by-id", |window, key| {
             if let Some(player) = window.imp().player.get() {
