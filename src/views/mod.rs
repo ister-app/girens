@@ -44,6 +44,7 @@ mod show_view_item;
 mod sidebar_box;
 mod sync_views;
 mod theme_switcher;
+mod zoom_picture;
 
 pub use album_item::AlbumItem;
 pub use album_view::AlbumView;

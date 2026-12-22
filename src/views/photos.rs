@@ -15,6 +15,8 @@ use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::session::Session;
 use crate::runtime;
 
+use super::zoom_picture::{Orientation, ZoomPicture};
+
 /// The side of a tile of the grid, in pixels.
 const TILE: i32 = 150;
 /// How many pictures are fetched at the same time.
@@ -94,8 +96,41 @@ fn servers() -> Option<(IsterServer, Server)> {
     Some((super::ister::server()?, Session::current().server()?))
 }
 
+/// How much larger than it is a picture may be shown before a sharper one
+/// is fetched.
+const STRETCH: f64 = 1.1;
+
+/// The picture of a photo to fetch next for a viewer that has one of `have`
+/// pixels wide and shows it over `wanted`; `None` when what it has will do.
+/// `asked` is the width it asked for last: a server that gave less has no
+/// larger one but the photo itself, which is also what someone who looks
+/// closer is after. That one is megabytes, so it is only fetched then.
+fn sharper(have: f64, asked: u32, wanted: f64, zoomed: bool) -> Option<Picture> {
+    if have <= 0.0 {
+        // The server made no small ones.
+        return Some(Picture::Full);
+    }
+    if wanted <= have * STRETCH {
+        return None;
+    }
+    let wanted = wanted.ceil() as u32;
+    let largest = covers::fitting(u32::MAX, 1).0;
+    let kept = f64::from(wanted) <= f64::from(largest) * STRETCH;
+    Some(if zoomed || have < f64::from(asked) || !kept {
+        Picture::Full
+    } else {
+        Picture::Thumb(wanted)
+    })
+}
+
 /// A picture of a photo, fetched when it is not kept yet.
 async fn picture(photo: &Photo, picture: Picture) -> Option<gdk::Texture> {
+    turned_picture(photo, picture).await.map(|(texture, _)| texture)
+}
+
+/// Like [`picture`], with how it is to be turned: the photo itself is as
+/// the camera held it, the smaller ones the server makes are upright.
+async fn turned_picture(photo: &Photo, picture: Picture) -> Option<(gdk::Texture, Orientation)> {
     let (ister, general) = servers()?;
     let file = covers::photo_target(&general, &photo.id, &picture.name());
     let url = ister.photo_url(&photo.node_url, &photo.id, picture);
@@ -109,10 +144,20 @@ async fn picture(photo: &Photo, picture: Picture) -> Option<gdk::Texture> {
         log::warn!("Could not download a photo: {err}");
         return None;
     }
-    gio::spawn_blocking(move || gdk::Texture::from_filename(file).ok())
-        .await
-        .ok()
-        .flatten()
+    gio::spawn_blocking(move || {
+        use std::io::Read;
+        let mut orientation = Orientation::default();
+        if picture == Picture::Full {
+            let mut start = Vec::new();
+            // What a camera notes comes first in the file.
+            std::fs::File::open(&file).ok()?.take(256 * 1024).read_to_end(&mut start).ok()?;
+            orientation = Orientation::of_jpeg(&start);
+        }
+        Some((gdk::Texture::from_filename(file).ok()?, orientation))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// The month a photo was taken in, as `2024-05`.
@@ -1358,7 +1403,17 @@ struct Viewer {
     context: Context,
     title: gtk::Label,
     stack: gtk::Stack,
-    picture: gtk::Picture,
+    picture: ZoomPicture,
+    /// Counts the photos that were shown, to know what still belongs to
+    /// the one in view.
+    turn: Cell<u64>,
+    /// The turn for which pictures are being fetched.
+    fetching: Cell<u64>,
+    /// The width of the picture in view and the one that was asked for it.
+    have: Cell<f64>,
+    asked: Cell<u32>,
+    /// Waits for a moment without changes before a sharper one is fetched.
+    settling: RefCell<Option<glib::SourceId>>,
     video: gtk::Video,
     favorite: gtk::ToggleButton,
     /// Whether the favourite button is set by the viewer itself.
@@ -1393,6 +1448,10 @@ impl Viewer {
         self.next.set_visible(self.index.get() + 1 < count);
         // What played before stops.
         self.video.set_media_stream(gtk::MediaStream::NONE);
+        self.turn.set(self.turn.get() + 1);
+        self.have.set(0.0);
+        self.asked.set(0);
+        self.picture.fit();
 
         let video = (photo.kind == PhotoKind::Video)
             .then(|| photo.media_file_id.clone())
@@ -1405,20 +1464,75 @@ impl Viewer {
             return;
         }
         self.stack.set_visible_child(&self.picture);
-        self.picture.set_widget_name(&photo.id);
+        // The small one is there at once; one that is sharp follows.
+        self.fetch(photo, Some(Picture::Thumb(TILE as u32 * 2)));
+    }
+
+    /// Fetches `first`, and then what it takes to have the photo sharp in
+    /// the size it is shown.
+    fn fetch(self: &Rc<Self>, photo: Photo, first: Option<Picture>) {
+        let turn = self.turn.get();
+        // What is on its way looks again itself when it is there.
+        if self.fetching.replace(turn) == turn {
+            return;
+        }
         let viewer = self.clone();
         glib::spawn_future_local(async move {
-            // The small one is there at once; the large one follows.
-            for size in [Picture::Thumb(TILE as u32 * 2), Picture::Full] {
-                let texture = picture(&photo, size).await;
-                if viewer.picture.widget_name() != photo.id {
+            let mut next = first.or_else(|| viewer.sharper());
+            while let Some(size) = next {
+                let found = turned_picture(&photo, size).await;
+                if viewer.turn.get() != turn {
                     return;
                 }
-                if let Some(texture) = texture {
-                    viewer.picture.set_paintable(Some(&texture));
+                if let Some((texture, orientation)) = found {
+                    viewer.picture.set_texture(&texture, orientation);
+                    viewer.have.set(viewer.picture.texture_width());
                 }
+                next = match size {
+                    Picture::Thumb(width) => {
+                        viewer.asked.set(covers::fitting(width, 1).0);
+                        viewer.sharper()
+                    }
+                    // There is nothing beyond the photo itself.
+                    _ => {
+                        viewer.have.set(f64::INFINITY);
+                        None
+                    }
+                };
             }
+            viewer.fetching.set(0);
         });
+    }
+
+    fn sharper(&self) -> Option<Picture> {
+        sharper(
+            self.have.get(),
+            self.asked.get(),
+            self.picture.shown_width(),
+            self.picture.is_zoomed(),
+        )
+    }
+
+    /// The photo takes another size on screen: when that lasts, it may need
+    /// a sharper picture.
+    fn resized(self: &Rc<Self>) {
+        if let Some(waiting) = self.settling.take() {
+            waiting.remove();
+        }
+        let viewer = Rc::downgrade(self);
+        let source = glib::timeout_add_local_once(
+            std::time::Duration::from_millis(150),
+            move || {
+                let Some(viewer) = viewer.upgrade() else {
+                    return;
+                };
+                viewer.settling.take();
+                if let Some(photo) = viewer.current().filter(|photo| photo.kind != PhotoKind::Video) {
+                    viewer.fetch(photo, None);
+                }
+            },
+        );
+        self.settling.replace(Some(source));
     }
 
     fn turn(self: &Rc<Self>, by: i64) {
@@ -1740,10 +1854,7 @@ pub fn viewer(
     title: &gtk::Label,
     tools: &gtk::Box,
 ) -> gtk::Widget {
-    let picture = gtk::Picture::builder()
-        .content_fit(gtk::ContentFit::Contain)
-        .can_shrink(true)
-        .build();
+    let picture = ZoomPicture::default();
     let video = gtk::Video::builder().autoplay(true).build();
     let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();
     stack.add_child(&picture);
@@ -1780,6 +1891,11 @@ pub fn viewer(
         title: title.clone(),
         stack,
         picture,
+        turn: Cell::new(0),
+        fetching: Cell::new(0),
+        have: Cell::new(0.0),
+        asked: Cell::new(0),
+        settling: RefCell::new(None),
         video,
         favorite: favorite.clone(),
         setting: Cell::new(false),
@@ -1787,6 +1903,12 @@ pub fn viewer(
         next: next.clone(),
         root: root.clone(),
         slideshow: RefCell::new(None),
+    });
+    let weak = Rc::downgrade(&state);
+    state.picture.connect_size_changed(move || {
+        if let Some(viewer) = weak.upgrade() {
+            viewer.resized();
+        }
     });
     previous.connect_clicked(glib::clone!(
         #[strong]
@@ -1904,6 +2026,9 @@ pub fn viewer(
             });
         }),
     );
+    add("zoom-in", Box::new(|viewer| viewer.picture.zoom_in()));
+    add("zoom-out", Box::new(|viewer| viewer.picture.zoom_out()));
+    add("zoom-fit", Box::new(|viewer| viewer.picture.fit()));
     if let Some(album) = state.context.album.clone() {
         let id = album.id.clone();
         add(
@@ -2028,6 +2153,9 @@ pub fn viewer(
                     state.index.set(count.saturating_sub(1));
                     state.show();
                 }
+                gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add => state.picture.zoom_in(),
+                gdk::Key::minus | gdk::Key::KP_Subtract => state.picture.zoom_out(),
+                gdk::Key::_0 | gdk::Key::KP_0 => state.picture.fit(),
                 gdk::Key::i => {
                     let _ = state.root.activate_action("photo.info", None);
                 }
@@ -2097,6 +2225,22 @@ mod tests {
             })
             .collect();
         assert_eq!(laid, ["2024-05", "0+2", "2+1", "2024-04", "3+1"]);
+    }
+
+    #[test]
+    fn the_photo_itself_is_only_fetched_to_look_closer() {
+        // The tile is what there is first; the window decides what follows.
+        assert_eq!(sharper(320.0, 320, 1100.0, false), Some(Picture::Thumb(1100)));
+        assert_eq!(sharper(1280.0, 1280, 1100.0, false), None);
+        assert_eq!(sharper(1280.0, 1280, 2750.0, true), Some(Picture::Full));
+        // Sharp enough, also from close by.
+        assert_eq!(sharper(1280.0, 1280, 1300.0, true), None);
+        // A screen larger than anything the server keeps.
+        assert_eq!(sharper(1920.0, 1920, 3840.0, false), Some(Picture::Full));
+        // The server had less than was asked, or nothing at all.
+        assert_eq!(sharper(1536.0, 1920, 1900.0, false), Some(Picture::Full));
+        assert_eq!(sharper(0.0, 320, 0.0, false), Some(Picture::Full));
+        assert_eq!(sharper(f64::INFINITY, 1920, 9000.0, true), None);
     }
 
     #[test]
