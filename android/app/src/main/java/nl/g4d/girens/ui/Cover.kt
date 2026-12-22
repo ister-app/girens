@@ -2,6 +2,8 @@ package nl.g4d.girens.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -29,6 +31,7 @@ import kotlinx.coroutines.withContext
 import nl.g4d.girens.Core
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.Item
+import java.io.IOException
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
@@ -44,22 +47,62 @@ private val files = LruCache<String, String>(4000)
 
 private fun asked(key: String, size: IntSize) = "$key|${size.width}x${size.height}"
 
+/** How a picture is turned to stand upright; `sideways` when its sides change places by it. */
+private class Turn(val matrix: Matrix, val sideways: Boolean)
+
+/** How the picture in `file` is to be turned to stand upright, or null when it does. */
+private fun turn(file: String): Turn? {
+    val orientation = try {
+        ExifInterface(file).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    } catch (err: IOException) {
+        // Not a kind of file that tells.
+        return null
+    }
+    // Mirrored first, then turned clockwise.
+    val (mirrored, degrees) = when (orientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> true to 0f
+        ExifInterface.ORIENTATION_ROTATE_180 -> false to 180f
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> true to 180f
+        ExifInterface.ORIENTATION_TRANSPOSE -> true to 270f
+        ExifInterface.ORIENTATION_ROTATE_90 -> false to 90f
+        ExifInterface.ORIENTATION_TRANSVERSE -> true to 90f
+        ExifInterface.ORIENTATION_ROTATE_270 -> false to 270f
+        else -> return null
+    }
+    val matrix = Matrix().apply {
+        if (mirrored) postScale(-1f, 1f)
+        postRotate(degrees)
+    }
+    return Turn(matrix, degrees % 180f != 0f)
+}
+
 /**
- * Reads the picture in `file`, no larger than about twice `size`: a photo
- * as the camera made it would not fit in memory many times.
+ * Reads the picture in `file`, upright, no larger than about twice `size`:
+ * a photo as the camera made it would not fit in memory many times.
  */
 private fun decoded(file: String, size: IntSize): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file, bounds)
+    // A phone held upright still writes its photos lying down, with a note
+    // to turn them, which the decoder leaves to us.
+    val turn = turn(file)
+    val (width, height) = if (turn?.sideways == true) size.height to size.width else size.width to size.height
     var sample = 1
-    while (bounds.outWidth / (sample * 2) >= size.width * 2 && bounds.outHeight / (sample * 2) >= size.height * 2) sample *= 2
+    while (bounds.outWidth / (sample * 2) >= width * 2 && bounds.outHeight / (sample * 2) >= height * 2) sample *= 2
     val options = BitmapFactory.Options().apply {
         inSampleSize = sample
         // Kept where the screen is painted from: no copy in the memory of
-        // the app, and none to make each time it is first drawn.
-        inPreferredConfig = Bitmap.Config.HARDWARE
+        // the app, and none to make each time it is first drawn. A picture
+        // there cannot be turned any more, so one that needs it goes later.
+        inPreferredConfig = if (turn == null) Bitmap.Config.HARDWARE else Bitmap.Config.ARGB_8888
     }
-    return BitmapFactory.decodeFile(file, options)?.asImageBitmap()
+    val read = BitmapFactory.decodeFile(file, options) ?: return null
+    if (turn == null) return read.asImageBitmap()
+    val upright = Bitmap.createBitmap(read, 0, 0, read.width, read.height, turn.matrix, true)
+    if (upright !== read) read.recycle()
+    val kept = upright.copy(Bitmap.Config.HARDWARE, false) ?: return upright.asImageBitmap()
+    upright.recycle()
+    return kept.asImageBitmap()
 }
 
 /**
