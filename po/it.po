@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.3\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 01:32+0100\n"
+"POT-Creation-Date: 2026-12-22 01:39+0100\n"
 "PO-Revision-Date: 2024-08-14 10:09+0000\n"
 "Last-Translator: luca rastelli <mad_fer_it@msn.com>\n"
 "Language-Team: Italian <https://hosted.weblate.org/projects/girens/girens/it/"
@@ -74,8 +74,8 @@ msgid "Shuffle"
 msgstr "Mischia"
 
 #: data/ui/album_header.blp:113 data/ui/album_item.blp:47
-#: data/ui/cover_box.blp:80 data/ui/show_view.blp:124 src/views/photos.rs:931
-#: src/views/photos.rs:1054 src/views/photos.rs:1766
+#: data/ui/cover_box.blp:80 data/ui/show_view.blp:124 src/views/photos.rs:1137
+#: src/views/photos.rs:1260 src/views/photos.rs:1972
 msgid "More"
 msgstr ""
 
@@ -95,13 +95,13 @@ msgstr ""
 
 #: data/ui/list.blp:40 data/ui/media_box_music.blp:117
 #: data/ui/media_box_video_bottom.blp:114 src/views/remote.rs:386
-#: src/views/photos.rs:1556
+#: src/views/photos.rs:1762
 msgid "Previous"
 msgstr ""
 
 #: data/ui/list.blp:55 data/ui/media_box_music.blp:142
 #: data/ui/media_box_video_bottom.blp:132 src/views/remote.rs:391
-#: src/views/photos.rs:1557
+#: src/views/photos.rs:1763
 msgid "Next"
 msgstr ""
 
@@ -836,6 +836,18 @@ msgstr ""
 msgid "Could not keep it on this device"
 msgstr "Connessione a {}."
 
+#: src/messages.rs:254
+#, rust-format
+msgid "{} selected"
+msgid_plural "{} selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/messages.rs:258
+#, fuzzy
+msgid "Could not change the photos"
+msgstr "Connessione a {}."
+
 #: src/notify.rs:32
 msgid "Retry"
 msgstr ""
@@ -1134,11 +1146,11 @@ msgstr ""
 msgid "This playlist is empty"
 msgstr ""
 
-#: src/views/album_view.rs:459 src/views/photos.rs:1050
+#: src/views/album_view.rs:459 src/views/photos.rs:1256
 msgid "Rename…"
 msgstr ""
 
-#: src/views/album_view.rs:460 src/views/photos.rs:1051
+#: src/views/album_view.rs:460 src/views/photos.rs:1257
 msgid "Delete…"
 msgstr ""
 
@@ -1148,7 +1160,8 @@ msgid "Rename Playlist"
 msgstr "Scalette"
 
 #: src/views/album_view.rs:728 src/views/album_view.rs:761
-#: src/views/photos.rs:793 src/views/photos.rs:808 src/views/podcasts.rs:275
+#: src/views/photos.rs:271 src/views/photos.rs:999 src/views/photos.rs:1014
+#: src/views/podcasts.rs:275
 msgid "_Cancel"
 msgstr ""
 
@@ -1166,7 +1179,7 @@ msgid ""
 "The playlist is removed from the server. What is on it stays in the library."
 msgstr ""
 
-#: src/views/album_view.rs:761 src/views/photos.rs:1687
+#: src/views/album_view.rs:761 src/views/photos.rs:272 src/views/photos.rs:1893
 msgid "_Delete"
 msgstr ""
 
@@ -1505,7 +1518,7 @@ msgstr "Connessione a {}."
 msgid "Could not load the devices"
 msgstr "Connessione a {}."
 
-#: src/views/remote.rs:1217 src/views/photos.rs:1321
+#: src/views/remote.rs:1217 src/views/photos.rs:1527
 msgid "Name"
 msgstr ""
 
@@ -1633,7 +1646,8 @@ msgstr ""
 msgid "Artists"
 msgstr ""
 
-#: src/views/search_view.rs:25 src/views/photos.rs:914 src/views/photos.rs:1370
+#: src/views/search_view.rs:25 src/views/photos.rs:1120
+#: src/views/photos.rs:1576
 msgid "Albums"
 msgstr ""
 
@@ -1976,15 +1990,51 @@ msgstr ""
 msgid "Artwork"
 msgstr ""
 
-#: src/views/photos.rs:380
+#: src/views/photos.rs:268
+msgid "Delete These Photos for Good?"
+msgstr ""
+
+#: src/views/photos.rs:269
+msgid "They cannot be brought back."
+msgstr ""
+
+#: src/views/photos.rs:566
+msgid "Cancel the selection"
+msgstr ""
+
+#: src/views/photos.rs:569 src/views/photos.rs:1948
+msgid "Delete for Good…"
+msgstr ""
+
+#: src/views/photos.rs:570 src/views/photos.rs:1947
+msgid "Put Back"
+msgstr ""
+
+#: src/views/photos.rs:572 src/views/photos.rs:1967
+msgid "Move to Trash"
+msgstr ""
+
+#: src/views/photos.rs:574 src/views/photos.rs:1956
+msgid "Remove from This Album"
+msgstr ""
+
+#: src/views/photos.rs:576 src/views/photos.rs:1952
+msgid "Add to Album…"
+msgstr ""
+
+#: src/views/photos.rs:577 src/views/photos.rs:1773
+msgid "Favorite"
+msgstr ""
+
+#: src/views/photos.rs:586
 msgid "The Trash Is Empty"
 msgstr ""
 
-#: src/views/photos.rs:382
+#: src/views/photos.rs:588
 msgid "No Photos"
 msgstr ""
 
-#: src/views/photos.rs:545
+#: src/views/photos.rs:751
 #, rust-format
 msgid "{} photo"
 msgid_plural "{} photos"
@@ -1992,122 +2042,122 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. / The albums of the user and the ones shared with them.
-#: src/views/photos.rs:613
+#: src/views/photos.rs:819
 msgid "No Albums"
 msgstr ""
 
-#: src/views/photos.rs:619
+#: src/views/photos.rs:825
 #, fuzzy
 msgid "Could not load the albums"
 msgstr "Connessione a {}."
 
-#: src/views/photos.rs:631
+#: src/views/photos.rs:837
 #, rust-format
 msgid "by {}"
 msgstr ""
 
-#: src/views/photos.rs:663
+#: src/views/photos.rs:869
 msgid "My Photos"
 msgstr ""
 
-#: src/views/photos.rs:667 src/views/photos.rs:923 src/views/photos.rs:972
+#: src/views/photos.rs:873 src/views/photos.rs:1129 src/views/photos.rs:1178
 msgid "Shared with Me"
 msgstr ""
 
-#: src/views/photos.rs:687
+#: src/views/photos.rs:893
 msgid "No Folders"
 msgstr ""
 
-#: src/views/photos.rs:704
+#: src/views/photos.rs:910
 msgid "Loose Files"
 msgstr ""
 
 #. / Where the photos were taken.
-#: src/views/photos.rs:744
+#: src/views/photos.rs:950
 #, fuzzy
 msgid "No Places"
 msgstr "Scalette"
 
-#: src/views/photos.rs:817
+#: src/views/photos.rs:1023
 msgid "New Album"
 msgstr ""
 
-#: src/views/photos.rs:817
+#: src/views/photos.rs:1023
 msgid "C_reate"
 msgstr ""
 
-#: src/views/photos.rs:826
+#: src/views/photos.rs:1032
 #, fuzzy
 msgid "Could not create the album"
 msgstr "Connessione a {}."
 
-#: src/views/photos.rs:839
+#: src/views/photos.rs:1045
 msgid "Photos and videos"
 msgstr ""
 
-#: src/views/photos.rs:845 src/views/photos.rs:999 src/views/photos.rs:1138
+#: src/views/photos.rs:1051 src/views/photos.rs:1205 src/views/photos.rs:1344
 msgid "Add Photos"
 msgstr ""
 
-#: src/views/photos.rs:861
+#: src/views/photos.rs:1067
 #, rust-format
 msgid "Sending photo {0} of {1}…"
 msgstr ""
 
-#: src/views/photos.rs:888
+#: src/views/photos.rs:1094
 #, rust-format
 msgid "{} photo added"
 msgid_plural "{} photos added"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/photos.rs:891
+#: src/views/photos.rs:1097
 #, rust-format
 msgid "{} was there already"
 msgid_plural "{} were there already"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/photos.rs:897
+#: src/views/photos.rs:1103
 #, rust-format
 msgid "{} failed"
 msgid_plural "{} failed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/photos.rs:911
+#: src/views/photos.rs:1117
 msgid "Timeline"
 msgstr ""
 
-#: src/views/photos.rs:915
+#: src/views/photos.rs:1121
 msgid "Folders"
 msgstr ""
 
-#: src/views/photos.rs:917
+#: src/views/photos.rs:1123
 msgid "Places"
 msgstr ""
 
-#: src/views/photos.rs:922 src/views/photos.rs:961
+#: src/views/photos.rs:1128 src/views/photos.rs:1167
 msgid "Favorites"
 msgstr ""
 
-#: src/views/photos.rs:924 src/views/photos.rs:983
+#: src/views/photos.rs:1130 src/views/photos.rs:1189
 msgid "Trash"
 msgstr ""
 
-#: src/views/photos.rs:927
+#: src/views/photos.rs:1133
 msgid "New Album…"
 msgstr ""
 
-#: src/views/photos.rs:1018
+#: src/views/photos.rs:1224
 msgid "Empty Trash"
 msgstr ""
 
-#: src/views/photos.rs:1027
+#: src/views/photos.rs:1233
 msgid "Empty the Trash?"
 msgstr ""
 
-#: src/views/photos.rs:1029
+#: src/views/photos.rs:1235
 #, rust-format
 msgid "The photos in it are gone for good. Left alone, a photo stays {} day."
 msgid_plural ""
@@ -2115,146 +2165,122 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/views/photos.rs:1033
+#: src/views/photos.rs:1239
 msgid "_Empty Trash"
 msgstr ""
 
-#: src/views/photos.rs:1041
+#: src/views/photos.rs:1247
 #, fuzzy
 msgid "Could not empty the trash"
 msgstr "Connessione a {}."
 
-#: src/views/photos.rs:1300 src/views/photos.rs:1737
+#: src/views/photos.rs:1506 src/views/photos.rs:1943
 msgid "Details"
 msgstr ""
 
-#: src/views/photos.rs:1322
+#: src/views/photos.rs:1528
 msgid "Taken"
 msgstr ""
 
-#: src/views/photos.rs:1331
+#: src/views/photos.rs:1537
 msgid "Size"
 msgstr ""
 
-#: src/views/photos.rs:1341
+#: src/views/photos.rs:1547
 msgid "Camera"
 msgstr ""
 
-#: src/views/photos.rs:1344
+#: src/views/photos.rs:1550
 msgid "Lens"
 msgstr ""
 
-#: src/views/photos.rs:1346
+#: src/views/photos.rs:1552
 msgid "Exposure"
 msgstr ""
 
-#: src/views/photos.rs:1355
+#: src/views/photos.rs:1561
 msgid "Place"
 msgstr ""
 
-#: src/views/photos.rs:1364
+#: src/views/photos.rs:1570
 msgid "Folder"
 msgstr ""
 
-#: src/views/photos.rs:1366
+#: src/views/photos.rs:1572
 msgid "Sent by"
 msgstr ""
 
-#: src/views/photos.rs:1407
+#: src/views/photos.rs:1613
 msgid "Add to Album"
 msgstr ""
 
-#: src/views/photos.rs:1508
+#: src/views/photos.rs:1714
 msgid "Save Photo"
 msgstr ""
 
-#: src/views/photos.rs:1522
+#: src/views/photos.rs:1728
 msgid "Photo saved"
 msgstr ""
 
-#: src/views/photos.rs:1523
+#: src/views/photos.rs:1729
 #, fuzzy
 msgid "Could not save the photo"
 msgstr "Connessione a {}."
 
-#: src/views/photos.rs:1567
-msgid "Favorite"
-msgstr ""
-
-#: src/views/photos.rs:1659
+#: src/views/photos.rs:1865
 #, fuzzy
 msgid "Could not move the photo to the trash"
 msgstr "Connessione a {}."
 
-#: src/views/photos.rs:1660
+#: src/views/photos.rs:1866
 msgid "Moved to the trash"
 msgstr ""
 
-#: src/views/photos.rs:1670
+#: src/views/photos.rs:1876
 #, fuzzy
 msgid "Could not put the photo back"
 msgstr "Connessione a {}."
 
-#: src/views/photos.rs:1671
+#: src/views/photos.rs:1877
 msgid "Photo put back"
 msgstr ""
 
-#: src/views/photos.rs:1685
+#: src/views/photos.rs:1891
 msgid "Delete This Photo for Good?"
 msgstr ""
 
-#: src/views/photos.rs:1686
+#: src/views/photos.rs:1892
 msgid "It cannot be brought back."
 msgstr ""
 
-#: src/views/photos.rs:1692
+#: src/views/photos.rs:1898
 #, fuzzy
 msgid "Could not delete the photo"
 msgstr "Connessione a {}."
 
-#: src/views/photos.rs:1708
+#: src/views/photos.rs:1914
 #, fuzzy
 msgid "Could not take the photo out of the album"
 msgstr "Connessione a {}."
 
-#: src/views/photos.rs:1723
+#: src/views/photos.rs:1929
 #, fuzzy
 msgid "Could not set the cover of the album"
 msgstr "Connessione a {}."
 
-#: src/views/photos.rs:1724
+#: src/views/photos.rs:1930
 msgid "This is the cover of the album now"
 msgstr ""
 
-#: src/views/photos.rs:1741
-msgid "Put Back"
-msgstr ""
-
-#: src/views/photos.rs:1742
-msgid "Delete for Good…"
-msgstr ""
-
-#: src/views/photos.rs:1746
-msgid "Add to Album…"
-msgstr ""
-
-#: src/views/photos.rs:1750
-msgid "Remove from This Album"
-msgstr ""
-
-#: src/views/photos.rs:1755
+#: src/views/photos.rs:1961
 msgid "Use as Album Cover"
 msgstr ""
 
-#: src/views/photos.rs:1758
+#: src/views/photos.rs:1964
 msgid "Save a Copy…"
 msgstr ""
 
-#: src/views/photos.rs:1761
-msgid "Move to Trash"
-msgstr ""
-
-#: src/views/photos.rs:1774
+#: src/views/photos.rs:1980
 msgid "Slideshow"
 msgstr ""
 

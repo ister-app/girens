@@ -212,3 +212,10 @@ button.photo-turn {
   min-width: 40px;
   min-height: 40px;
 }
+
+/* A photo that is selected, to do something with several at once. */
+button.photo-chosen .photo-tile {
+  outline: 4px solid @accent_bg_color;
+  outline-offset: -4px;
+  opacity: 0.8;
+}

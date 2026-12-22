@@ -244,12 +244,76 @@ fn photo_tile(photo: &Photo) -> gtk::Button {
         .build()
 }
 
+/// What is done with the photos that are selected.
+#[derive(Clone, Copy)]
+enum Chosen {
+    Cancel,
+    Favorite,
+    Album,
+    /// Out of the album they are seen in.
+    Remove,
+    Trash,
+    Restore,
+    Purge,
+}
+
+/// Whether a click selects from the start; for a test, which has no keys.
+fn always_selects() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("GIRENS_DEBUG_PHOTO_SELECT").is_some()
+}
+
+/// Asks whether the photos are to go for good, and has them go.
+fn ask_purge(parent: &impl IsA<gtk::Widget>, ids: Vec<String>) {
+    let dialog = adw::AlertDialog::builder()
+        .heading(gettext("Delete These Photos for Good?"))
+        .body(gettext("They cannot be brought back."))
+        .build();
+    dialog.add_response("cancel", &gettext("_Cancel"));
+    dialog.add_response("delete", &gettext("_Delete"));
+    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(Some("delete"), move |_, _| {
+        let Some(server) = super::ister::server() else {
+            return;
+        };
+        let ids = ids.clone();
+        glib::spawn_future_local(async move {
+            let done = runtime::run(async move { server.purge_photos(Some(&ids)).await }).await;
+            if let Err(err) = done {
+                crate::notify::failure(&crate::messages::change_photos(), &err);
+            }
+            changed();
+        });
+    });
+    dialog.present(Some(parent));
+}
+
 /// The photos a filter leaves, by month, as a list that only makes the
 /// rows in view.
 pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
     let photos: Rc<RefCell<Vec<Photo>>> = Rc::new(RefCell::new(Vec::new()));
     let columns = Rc::new(Cell::new(6usize));
     let store = gio::ListStore::new::<glib::BoxedAnyObject>();
+    // The photos that are selected, to do something with all of them: with
+    // the Ctrl key, the other mouse button or a long press, and from then
+    // on with a plain click.
+    let chosen: Rc<RefCell<std::collections::BTreeSet<String>>> = Rc::default();
+    let bar = gtk::ActionBar::builder().revealed(false).build();
+    let count = gtk::Label::builder().css_classes(["heading"]).build();
+    let update_bar = Rc::new(glib::clone!(
+        #[strong]
+        chosen,
+        #[weak]
+        bar,
+        #[weak]
+        count,
+        move || {
+            let chosen = chosen.borrow().len() as u32;
+            bar.set_revealed(chosen > 0);
+            count.set_label(&crate::messages::selected(chosen));
+        }
+    ));
 
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, item| {
@@ -268,6 +332,10 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
         columns,
         #[strong]
         context,
+        #[strong]
+        chosen,
+        #[strong]
+        update_bar,
         move |_, item| {
             let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
                 return;
@@ -301,12 +369,76 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
                     let shown = photos.borrow();
                     for index in *start..(*start + *count).min(shown.len()) {
                         let tile = photo_tile(&shown[index]);
+                        let id = shown[index].id.clone();
+                        if chosen.borrow().contains(&id) {
+                            tile.add_css_class("photo-chosen");
+                        }
+                        let toggle = Rc::new(glib::clone!(
+                            #[strong]
+                            chosen,
+                            #[strong]
+                            update_bar,
+                            #[weak]
+                            tile,
+                            move || {
+                                let now = {
+                                    let mut chosen = chosen.borrow_mut();
+                                    let was = chosen.remove(&id);
+                                    if !was {
+                                        chosen.insert(id.clone());
+                                    }
+                                    !was
+                                };
+                                if now {
+                                    tile.add_css_class("photo-chosen");
+                                } else {
+                                    tile.remove_css_class("photo-chosen");
+                                }
+                                update_bar();
+                            }
+                        ));
+                        let press = gtk::GestureClick::builder()
+                            .button(0)
+                            .propagation_phase(gtk::PropagationPhase::Capture)
+                            .build();
+                        press.connect_pressed(glib::clone!(
+                            #[strong]
+                            toggle,
+                            move |press, _, _, _| {
+                                let with_control = press
+                                    .current_event_state()
+                                    .contains(gtk::gdk::ModifierType::CONTROL_MASK);
+                                let button = press.current_button();
+                                if button == 3 || (button == 1 && with_control) {
+                                    press.set_state(gtk::EventSequenceState::Claimed);
+                                    toggle();
+                                }
+                            }
+                        ));
+                        tile.add_controller(press);
+                        let long = gtk::GestureLongPress::new();
+                        long.connect_pressed(glib::clone!(
+                            #[strong]
+                            toggle,
+                            move |long, _, _| {
+                                long.set_state(gtk::EventSequenceState::Claimed);
+                                toggle();
+                            }
+                        ));
+                        tile.add_controller(long);
                         tile.connect_clicked(glib::clone!(
                             #[strong]
                             photos,
                             #[strong]
                             context,
+                            #[strong]
+                            chosen,
                             move |tile| {
+                                // While photos are selected a click selects.
+                                if !chosen.borrow().is_empty() || always_selects() {
+                                    toggle();
+                                    return;
+                                }
                                 open(
                                     tile,
                                     Open::One {
@@ -372,8 +504,82 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
 
     let scrolled = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
         .child(&view)
         .build();
+    // What can be done with the selected photos, under them.
+    let act = Rc::new(glib::clone!(
+        #[strong]
+        chosen,
+        #[strong]
+        update_bar,
+        #[strong]
+        lay_out,
+        #[strong]
+        context,
+        #[weak]
+        bar,
+        move |what: Chosen| {
+            let ids: Vec<String> = chosen.take().into_iter().collect();
+            update_bar();
+            lay_out();
+            let Some(server) = super::ister::server() else {
+                return;
+            };
+            let album = context.album.as_ref().map(|album| album.id.clone());
+            match what {
+                Chosen::Cancel => {}
+                Chosen::Album => present_add_to_album(&bar, ids),
+                Chosen::Purge => ask_purge(&bar, ids),
+                other => {
+                    glib::spawn_future_local(async move {
+                        let done = runtime::run(async move {
+                            match (other, album) {
+                                (Chosen::Favorite, _) => server.set_photo_favorite(&ids, true).await,
+                                (Chosen::Trash, _) => server.trash_photos(&ids).await,
+                                (Chosen::Restore, _) => server.restore_photos(&ids).await,
+                                (Chosen::Remove, Some(album)) => {
+                                    server.remove_photos_from_album(&album, &ids).await
+                                }
+                                _ => Ok(()),
+                            }
+                        })
+                        .await;
+                        if let Err(err) = done {
+                            crate::notify::failure(&crate::messages::change_photos(), &err);
+                        }
+                        changed();
+                    });
+                }
+            }
+        }
+    ));
+    let button = |icon: &str, tip: String, what: Chosen| {
+        let button = gtk::Button::builder()
+            .icon_name(icon)
+            .tooltip_text(tip)
+            .build();
+        let act = act.clone();
+        button.connect_clicked(move |_| act(what));
+        button
+    };
+    bar.pack_start(&button("window-close-symbolic", gettext("Cancel the selection"), Chosen::Cancel));
+    bar.pack_start(&count);
+    if context.trash {
+        bar.pack_end(&button("user-trash-symbolic", gettext("Delete for Good…"), Chosen::Purge));
+        bar.pack_end(&button("edit-undo-symbolic", gettext("Put Back"), Chosen::Restore));
+    } else {
+        bar.pack_end(&button("user-trash-symbolic", gettext("Move to Trash"), Chosen::Trash));
+        if context.album.is_some() {
+            bar.pack_end(&button("list-remove-symbolic", gettext("Remove from This Album"), Chosen::Remove));
+        }
+        bar.pack_end(&button("folder-new-symbolic", gettext("Add to Album…"), Chosen::Album));
+        bar.pack_end(&button("starred-symbolic", gettext("Favorite"), Chosen::Favorite));
+    }
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    page.append(&scrolled);
+    page.append(&bar);
+    let scrolled = page;
     let empty = adw::StatusPage::builder()
         .icon_name("image-x-generic-symbolic")
         .title(if context.trash {
@@ -1382,7 +1588,7 @@ fn present_info(parent: &impl IsA<gtk::Widget>, photo: Photo) {
 }
 
 /// Asks which album the photo `id` goes in, and puts it there.
-fn present_add_to_album(parent: &impl IsA<gtk::Widget>, id: String) {
+fn present_add_to_album(parent: &impl IsA<gtk::Widget>, ids: Vec<String>) {
     let Some(server) = super::ister::server() else {
         return;
     };
@@ -1415,10 +1621,10 @@ fn present_add_to_album(parent: &impl IsA<gtk::Widget>, id: String) {
         #[strong]
         server,
         move |album: String, name: String| {
-            let (server, id) = (server.clone(), id.clone());
+            let (server, ids) = (server.clone(), ids.clone());
             glib::spawn_future_local(async move {
                 let added = runtime::run(async move {
-                    server.add_photos_to_album(&album, &[id]).await
+                    server.add_photos_to_album(&album, &ids).await
                 })
                 .await;
                 match added {
@@ -1640,7 +1846,7 @@ pub fn viewer(
         "add-to-album",
         Box::new(|viewer| {
             if let Some(photo) = viewer.current() {
-                present_add_to_album(&viewer.root, photo.id);
+                present_add_to_album(&viewer.root, vec![photo.id]);
             }
         }),
     );

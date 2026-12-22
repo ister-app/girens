@@ -249,3 +249,11 @@ pub fn kept_on_device() -> String {
 pub fn keep_on_device() -> String {
     gettext("Could not keep it on this device")
 }
+
+pub fn selected(count: u32) -> String {
+    ngettext_f("{} selected", "{} selected", count)
+}
+
+pub fn change_photos() -> String {
+    gettext("Could not change the photos")
+}
