@@ -118,6 +118,13 @@ pub struct PlexServer {
     pub(crate) commands: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
+/// The filter that makes `/all` of a library with `music` list its albums
+/// instead of its artists. The server has `/albums` for that too, but it
+/// ignores the sort there and always answers in alphabetical order.
+fn albums_of(music: bool) -> &'static [(&'static str, &'static str)] {
+    if music { &[("type", "9")] } else { &[] }
+}
+
 impl PlexServer {
     /// Connects to `base_url` and verifies the token.
     pub async fn connect(base_url: &str, token: &str, client: &ClientInfo) -> Result<Self> {
@@ -349,9 +356,9 @@ impl PlexServer {
     /// The `size` newest of a library; of one with `music` its albums,
     /// which are what is added to it.
     pub async fn section_newest(&self, section: ItemId, music: bool, size: u32) -> Result<Vec<Item>> {
-        let list = if music { "albums" } else { "all" };
-        let path = format!("/library/sections/{section}/{list}");
-        Ok(self.page(&path, 0, size, Some("addedAt:desc")).await?.items)
+        let path = format!("/library/sections/{section}/all");
+        let filter = albums_of(music);
+        Ok(self.page_of(&path, 0, size, Some("addedAt:desc"), filter).await?.items)
     }
 
     /// Who is in a film, a series or an episode.
@@ -425,12 +432,11 @@ impl PlexServer {
     /// What the user played last, played most and rated highest of a
     /// library, `size` of each; of one with `music` its albums.
     pub async fn section_discover(&self, section: ItemId, music: bool, size: u32) -> Result<Discover> {
-        let list = if music { "albums" } else { "all" };
-        let path = format!("/library/sections/{section}/{list}");
+        let path = format!("/library/sections/{section}/all");
         // Only what was played or rated at all: `viewCount>>=0` is how the
         // server is asked for a number above zero.
-        let played = [("viewCount>>", "0")];
-        let rated = [("userRating>>", "0")];
+        let played = [albums_of(music), &[("viewCount>>", "0")]].concat();
+        let rated = [albums_of(music), &[("userRating>>", "0")]].concat();
         let (recent, most, highest) = tokio::join!(
             self.page_of(&path, 0, size, Some("lastViewedAt:desc"), &played),
             self.page_of(&path, 0, size, Some("viewCount:desc"), &played),

@@ -100,6 +100,37 @@ async fn sections_and_sorts() {
     assert!(sorts.iter().any(|sort| sort.key == "titleSort"));
 }
 
+/// `/albums` ignores the sort, which made every row the same list.
+#[tokio::test]
+async fn the_rows_of_a_music_library_are_sorted_albums() {
+    let (mock, server) = connect().await;
+    for (sort, filter) in [
+        ("addedAt:desc", None),
+        ("lastViewedAt:desc", Some("viewCount>>")),
+        ("viewCount:desc", Some("viewCount>>")),
+        ("userRating:desc", Some("userRating>>")),
+    ] {
+        let mut asked = Mock::given(method("GET"))
+            .and(path("/library/sections/5/all"))
+            .and(query_param("type", "9"))
+            .and(query_param("sort", sort));
+        if let Some(filter) = filter {
+            asked = asked.and(query_param(filter, "0"));
+        }
+        asked
+            .respond_with(fixture("section_artist_albums"))
+            .expect(1)
+            .mount(&mock)
+            .await;
+    }
+
+    assert!(!server.section_newest(5.into(), true, 20).await.unwrap().is_empty());
+    let found = server.section_discover(5.into(), true, 20).await.unwrap();
+    assert!(!found.recently_played.is_empty());
+    assert!(!found.most_played.is_empty());
+    assert!(!found.highest_rated.is_empty());
+}
+
 #[tokio::test]
 async fn a_section_page_reports_the_total() {
     let (mock, server) = connect().await;
