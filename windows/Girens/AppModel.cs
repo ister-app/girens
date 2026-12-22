@@ -838,6 +838,9 @@ internal sealed class AppModel : Observable
         {
             await Bridge.FetchPending(item.Id);
             Say(Texts.Get("fetching_episode"));
+            // The server needs a moment; then the pages ask again and show what it has.
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            HomeVersion++;
         }
         catch (BridgeException err)
         {

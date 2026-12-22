@@ -89,6 +89,12 @@ internal static class ItemMenu
                 if (await AppModel.Or(() => bridge.IsAdmin(), false)) artwork.Visibility = unfollow.Visibility = Visibility.Visible;
             };
         }
+        if (item.NewestFirst is { } newest)
+        {
+            // Only the page of a podcast knows the order; the server keeps the other one for the user.
+            menu.Items.Add(Entry(Texts.Get(newest ? "oldest_episodes_first" : "newest_episodes_first"), "\uE8CB",
+                () => model.Change(() => bridge.SetPodcastOrder(item.Id, !newest))));
+        }
         if (model.Remote is { Available: true } remote && item.Kind is not (Kind.Photo or Kind.Playlist) && !item.Id.StartsWith("book-"))
         {
             if (remote.Devices.Any(device => device.Online && !device.Own))

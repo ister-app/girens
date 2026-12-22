@@ -126,7 +126,12 @@ internal sealed class DetailsView : Grid
             item.Kind == Kind.Episode ? item.SeasonEpisode : null,
             IsMusic(item) ? item.OriginallyAvailableAt ?? item.Year?.ToString() : null,
             item.DurationMs is { } length && item.IsVideo() ? Format.Minutes((long)length) : null,
+            item.ContentRating,
+            // What people think of it, out of ten.
+            item.AudienceRating is { } thought and > 0 ? "★ " + thought.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) : null,
             item.Genres.Length > 0 ? string.Join(", ", item.Genres.Take(3)) : null,
+            item.Studio,
+            item.Status,
             item.Watched && !IsMusic(item) ? Texts.Get("watched") : null,
         }.Where(fact => !string.IsNullOrEmpty(fact)));
         if (facts.Length > 0) about.Children.Add(Ui.Text(facts, dim: true));

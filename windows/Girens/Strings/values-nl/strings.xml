@@ -43,4 +43,6 @@
     <string name="played">Afgespeeld</string>
     <string name="begun">Begonnen</string>
     <string name="time_left">Nog %1$s</string>
+    <string name="oldest_episodes_first">Oudste afleveringen eerst</string>
+    <string name="newest_episodes_first">Nieuwste afleveringen eerst</string>
 </resources>

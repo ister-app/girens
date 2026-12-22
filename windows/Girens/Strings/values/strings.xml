@@ -45,4 +45,6 @@
     <string name="played">Played</string>
     <string name="begun">Begun</string>
     <string name="time_left">%1$s left</string>
+    <string name="oldest_episodes_first">Oldest episodes first</string>
+    <string name="newest_episodes_first">Newest episodes first</string>
 </resources>
