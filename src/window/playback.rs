@@ -20,6 +20,11 @@ impl PlexWindow {
         let music_controls = MediaControls::new(&player, false);
         music_controls.add_music(&imp._media_box_music);
         let _ = imp.music_controls.set(music_controls);
+        // Where the music bar was once the queue ran out: what to go on with.
+        if let Some(parent) = imp._media_box_music.parent().and_downcast::<gtk::Box>() {
+            let ended = views::queue_end::bar(&player);
+            parent.insert_child_after(&ended, imp._media_box_music.prev_sibling().as_ref());
+        }
 
         player.connect(glib::clone!(
             #[weak(rename_to = window)]
