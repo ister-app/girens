@@ -413,7 +413,9 @@ impl Server {
             }
             // The server converts by itself, without a session to look after.
             Server::Ister(server) => Ok(Opened {
-                url: server.stream_url(item, options.direct, options.keep_surround)?,
+                url: server
+                    .stream_url_to_play(item, options.direct, options.keep_surround)
+                    .await?,
                 session: None,
                 subtitle_delay: girens_ister::SUBTITLE_DELAY,
                 segmented: true,

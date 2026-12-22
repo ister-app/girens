@@ -623,3 +623,38 @@ async fn hold_a_session_on_a_real_server() {
     println!("the queue at the end: {:?}", after.items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>());
     let _ = server.update_timeline(&playing, at, PlaybackState::Stopped, None, &Report::default()).await;
 }
+
+/// A file with sound a player may not be able to decode (DTS): asked for
+/// with `convertAudio`, the server gives the video as it is and the sound as
+/// AAC. `ISTER_DTS_MOVIE` names the film to try it with.
+#[tokio::test]
+#[ignore = "needs ISTER_URL, ISTER_USER, ISTER_PASSWORD and ISTER_DTS_MOVIE"]
+async fn the_sound_alone_is_converted_on_a_real_server() {
+    let Some(server) = connect().await else {
+        return;
+    };
+    let Ok(title) = std::env::var("ISTER_DTS_MOVIE") else {
+        return;
+    };
+    let found = server.search(&title, ItemKind::Movie, 5).await.unwrap();
+    let movie = server.item(found.first().expect("the film is on the server").rating_key).await.unwrap();
+    let part = movie.parts().next().unwrap();
+    for stream in &part.streams {
+        println!("in the file: type {} codec {:?}", stream.stream_type, stream.codec);
+    }
+    let address = format!("{}&convertAudio=true", server.stream_url(&movie, true, false).unwrap());
+    let master = reqwest::get(&address).await.unwrap().text().await.unwrap();
+    assert!(master.contains("stream_video_copy.m3u8"), "{master}");
+    assert!(master.contains("audio-192k"), "{master}");
+    assert!(!master.contains("audio-copy"), "{master}");
+    // What a player gets out of it.
+    let probed = std::process::Command::new("ffprobe")
+        .args(["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height", "-of", "csv=p=0"])
+        .arg(&address)
+        .output()
+        .unwrap();
+    let streams = String::from_utf8_lossy(&probed.stdout).into_owned();
+    println!("from the stream:\n{streams}");
+    assert!(streams.contains("aac"), "{streams}");
+    assert!(!streams.contains("dts"), "{streams}");
+}

@@ -27,6 +27,11 @@ const COVER_CODECS: [&str; 5] = ["mjpeg", "png", "bmp", "gif", "webp"];
 /// Whether the stream carries the video of `part` as it is, without
 /// converting it.
 pub fn carried_as_it_is(part: &girens_model::model::Part) -> bool {
+    video_carried(part) && sound_plays(part)
+}
+
+/// Whether the stream carries the video of `part` as it is.
+fn video_carried(part: &girens_model::model::Part) -> bool {
     part.streams
         .iter()
         .filter(|stream| stream.stream_type == 1)
@@ -35,6 +40,31 @@ pub fn carried_as_it_is(part: &girens_model::model::Part) -> bool {
         // what plays.
         .find(|codec| !COVER_CODECS.contains(&codec.as_str()))
         .is_none_or(|codec| COPIED_CODECS.contains(&codec.as_str()))
+}
+
+/// The formats of sound the player of an Apple device plays out of the
+/// stream. The stream of a file as it is carries its sound untouched, and
+/// that player waits forever on what it cannot decode, like DTS.
+#[cfg(target_vendor = "apple")]
+const PLAYED_SOUND: [&str; 4] = ["aac", "ac3", "eac3", "mp3"];
+
+/// Whether the player can play every sound track of `part` as it is. It
+/// picks a track by itself, so one it cannot play is enough to convert.
+#[cfg(target_vendor = "apple")]
+fn sound_plays(part: &girens_model::model::Part) -> bool {
+    part.streams
+        .iter()
+        .filter(|stream| stream.stream_type == 2)
+        .all(|stream| {
+            let codec = stream.codec.as_deref().unwrap_or_default().to_ascii_lowercase();
+            PLAYED_SOUND.contains(&codec.as_str())
+        })
+}
+
+/// mpv plays any sound, and a browser is left to what it did before.
+#[cfg(not(target_vendor = "apple"))]
+fn sound_plays(_part: &girens_model::model::Part) -> bool {
+    true
 }
 
 const STREAM_TOKEN_AGE: Duration = Duration::from_secs(12 * 3600);
@@ -1488,7 +1518,57 @@ impl IsterServer {
     /// still has the sound as it is in the file, for a receiver to decode.
     pub fn stream_url(&self, item: &Item, direct: bool, keep_surround: bool) -> Result<String> {
         let address = self.stream_address(item, direct, keep_surround)?;
-        // What it was opened with is told to the server with the reports.
+        self.note_opened(item, &address);
+        Ok(address)
+    }
+
+    /// As [`Self::stream_url`], but for a file whose video the player shows
+    /// as it is while it cannot play its sound: the server is then asked for
+    /// the video untouched with the sound converted, which keeps the picture
+    /// at its own resolution. A server from before it could be asked that
+    /// ignores it and answers with the sound of the file; then all of it is
+    /// converted, as before.
+    pub async fn stream_url_to_play(
+        &self,
+        item: &Item,
+        direct: bool,
+        keep_surround: bool,
+    ) -> Result<String> {
+        let part = item.parts().next().ok_or(Error::NotFound(item.rating_key))?;
+        if direct && video_carried(part) && !sound_plays(part) {
+            let address = format!(
+                "{}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true&token={}",
+                part.key,
+                self.stream_token()
+            );
+            if self.converts_sound(&address).await {
+                self.note_opened(item, &address);
+                return Ok(address);
+            }
+        }
+        self.stream_url(item, direct, keep_surround)
+    }
+
+    /// Whether the server answered `address`, which asks for converted
+    /// sound, with that: no sound as it is in the file is left in the list.
+    async fn converts_sound(&self, address: &str) -> bool {
+        let answer = match self.inner.http.get(address).send().await {
+            Ok(answer) if answer.status().is_success() => answer.text().await,
+            Ok(answer) => {
+                log::warn!("The server refused the stream with converted sound: {}", answer.status());
+                return false;
+            }
+            Err(err) => {
+                log::warn!("Could not ask for the stream with converted sound: {err}");
+                return false;
+            }
+        };
+        answer.is_ok_and(|list| list.contains("#EXT-X-STREAM-INF") && !list.contains("audio-copy"))
+    }
+
+    /// Keeps what `item` was opened with: it is told to the server with the
+    /// reports.
+    fn note_opened(&self, item: &Item, address: &str) {
         let direct = address.contains("direct=true");
         if let Some(part) = item.parts().next() {
             locked(&self.inner.opened).insert(
@@ -1499,7 +1579,6 @@ impl IsterServer {
                 },
             );
         }
-        Ok(address)
     }
 
     pub(crate) fn http(&self) -> &reqwest::Client {
