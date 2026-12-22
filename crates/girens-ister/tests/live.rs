@@ -268,6 +268,7 @@ async fn devices_commands_and_playing_along_on_a_real_server() {
         volume: Some(40),
         repeat: Some(Repeat::One),
         sampled: Some(std::time::Instant::now()),
+        ..Default::default()
     };
     server.update_timeline(playing, 70_000, PlaybackState::Playing, None, &report).await.unwrap();
     let session = loop {
@@ -611,6 +612,7 @@ async fn hold_a_session_on_a_real_server() {
             volume: Some(50),
             repeat: None,
             sampled: Some(std::time::Instant::now()),
+            ..Default::default()
         };
         let _ = server.update_timeline(&playing, at, PlaybackState::Playing, None, &report).await;
         at += 3000;
@@ -657,4 +659,25 @@ async fn the_sound_alone_is_converted_on_a_real_server() {
     println!("from the stream:\n{streams}");
     assert!(streams.contains("aac"), "{streams}");
     assert!(!streams.contains("dts"), "{streams}");
+}
+
+/// A player that stops tells the server so, and its session is gone at
+/// once instead of a minute after its last report.
+#[tokio::test]
+#[ignore = "needs ISTER_URL, ISTER_USER and ISTER_PASSWORD; changes what was watched"]
+async fn a_stop_ends_the_session_on_a_real_server() {
+    let Some(server) = connect().await else {
+        return;
+    };
+    let movies = server.search("a", ItemKind::Movie, 1).await.unwrap();
+    let movie = server.item(movies.first().expect("a film").rating_key).await.unwrap();
+    let queue = server.create_play_queue(&movie, None, false).await.unwrap();
+    let playing = &queue.items[queue.selected_index().unwrap()];
+    let report = girens_ister::remote::Report { sampled: Some(std::time::Instant::now()), ..Default::default() };
+    server.update_timeline(playing, 5_000, PlaybackState::Playing, None, &report).await.unwrap();
+    let mine = |sessions: &[girens_ister::remote::Session]| sessions.iter().any(|session| session.queue == queue.id.as_str());
+    assert!(mine(&server.sessions().await.unwrap()), "the session shows while it plays");
+    let last = girens_ister::remote::Report { ended: true, ..Default::default() };
+    server.update_timeline(playing, 6_000, PlaybackState::Stopped, None, &last).await.unwrap();
+    assert!(!mine(&server.sessions().await.unwrap()), "the session is gone after the stop");
 }

@@ -612,6 +612,11 @@ pub const UPDATE_PLAY_QUEUE_PLAIN: &str = "mutation UpdatePlayQueue($id: ID!, $i
 // document that names it, so those that do come without it as well.
 
 /// Only a server that knows of the volume takes this.
+/// The player closed: the session ends at once, and with it what the
+/// server converts for it.
+pub const END_PLAYBACK: &str =
+    "mutation EndPlayback($queue: ID!) { endPlayback(playQueueId: $queue) }";
+
 pub const KNOWS_VOLUME: &str =
     "query KnowsVolume { serverActivitySnapshot { nowPlaying { volume } } }";
 
@@ -1040,6 +1045,7 @@ pub const ALL: &[&str] = &[
     UPDATE_PLAY_QUEUE,
     UPDATE_PLAY_QUEUE_PLAIN,
     KNOWS_VOLUME,
+    END_PLAYBACK,
     NOW_PLAYING_PLAIN,
     NOW_PLAYING_CHANGES_PLAIN,
     SEND_PLAYBACK_COMMAND_PLAIN,

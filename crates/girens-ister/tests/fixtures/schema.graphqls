@@ -288,6 +288,12 @@ type Mutation {
     volume: the playing device's output volume, 0-100, so a remote control can show it; omit when the client cannot tell.
     """
     updatePlayQueue(id: ID!, progressInMilliseconds: Int!, playQueueItemId: ID!, streamSettings: StreamSettingsInput, playState: PlayState, deviceId: ID, anchorPositionMs: Int, anchorServerTimeMs: Float, repeatMode: RepeatMode, volume: Int): PlayQueue
+    """
+    The player closed (the viewer clicked away): the playback session of this queue ends at once instead of 60 s
+    after its last heartbeat, and the transcoder stops working for this viewer shortly after. Send no heartbeat
+    after it. Always true, also for a session that is already gone.
+    """
+    endPlayback(playQueueId: ID!): Boolean!
     movePlayQueueItem(playQueueId: ID!, playQueueItemId: ID!, afterPlayQueueItemId: ID): PlayQueue!
     removePlayQueueItem(playQueueId: ID!, playQueueItemId: ID!): PlayQueue!
     addPlayQueueItem(playQueueId: ID!, mediaType: MediaType!, mediaId: ID!, afterPlayQueueItemId: ID): PlayQueue!
@@ -1080,6 +1086,10 @@ enum PlayQueueSourceType {
     MOVIE
     SHOW
     ALBUM
+    """
+    Everything in a library of movies, music (its tracks) or shows (their episodes), in a seeded
+    random order; requires shuffle. Libraries of other types cannot be played as a whole.
+    """
     LIBRARY
     BOOK
     PODCAST

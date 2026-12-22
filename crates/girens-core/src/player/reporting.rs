@@ -17,6 +17,12 @@ impl Inner {
     }
 
     pub(super) fn send_timeline(&self, playing: &Playing, playback: PlaybackState) {
+        self.send_timeline_of(playing, playback, false);
+    }
+
+    /// As [`Self::send_timeline`]; `ended` with a stop after which nothing
+    /// plays, so that the server can let go of the session.
+    pub(super) fn send_timeline_of(&self, playing: &Playing, playback: PlaybackState, ended: bool) {
         if !playing.reports {
             return;
         }
@@ -43,6 +49,7 @@ impl Inner {
                     (false, false) => girens_ister::remote::Repeat::None,
                 }),
                 sampled: Some(sampled),
+                ended,
             }
         };
 

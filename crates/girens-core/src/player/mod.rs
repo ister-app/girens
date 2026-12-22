@@ -1077,7 +1077,10 @@ impl Player {
                         position,
                         PlaybackState::Stopped,
                         session.as_deref(),
-                        &Default::default(),
+                        &girens_ister::remote::Report {
+                            ended: true,
+                            ..Default::default()
+                        },
                     )
                     .await
                 {
@@ -1833,9 +1836,6 @@ impl Inner {
         let Some(playing) = self.state.borrow_mut().current.take() else {
             return;
         };
-        self.send_timeline(&playing, PlaybackState::Stopped);
-        self.end_transcode_session(&playing);
-
         let (index, length, repeat_all) = {
             let state = self.state.borrow();
             (
@@ -1845,6 +1845,8 @@ impl Inner {
             )
         };
         let next = next_after(playing.end_action, index, length, failed, repeat_all);
+        self.send_timeline_of(&playing, PlaybackState::Stopped, next.is_none());
+        self.end_transcode_session(&playing);
         match next {
             Some((index, mode)) => {
                 self.emit(Event::QueueChanged);

@@ -266,6 +266,9 @@ pub struct Report {
     pub repeat: Option<Repeat>,
     /// When the reported position was read.
     pub sampled: Option<Instant>,
+    /// With a report that playback stopped: nothing plays after it, the
+    /// player is done with the queue.
+    pub ended: bool,
 }
 
 /// How asking to play along ended.

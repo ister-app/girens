@@ -1641,10 +1641,13 @@ impl IsterServer {
                 "mediaFileId": opened.file.as_str(),
             })
         });
+        // Stopped with nothing after it: the server is told that the
+        // session is over, after this last report and never before it, as a
+        // report that came later would bring the session back.
+        let over = report.ended && state == PlaybackState::Stopped;
         let state = match state {
             PlaybackState::Playing => "PLAYING",
-            // The server has no word for stopped: it notices by itself
-            // that the reports end.
+            // The report itself has no word for stopped.
             PlaybackState::Paused | PlaybackState::Stopped => "PAUSED",
         };
         // For who plays along: the moment, on the clock of the server, at
@@ -1676,7 +1679,23 @@ impl IsterServer {
             _ => queries::UPDATE_PLAY_QUEUE_PLAIN,
         };
         let _: Value = self.query(document, variables).await?;
+        if over {
+            self.end_playback(queue).await;
+        }
         Ok(())
+    }
+
+    /// Tells the server that this player is done with `queue`, so that it
+    /// does not wait a minute for the reports to stay away and stops
+    /// converting for it. A server from before it could be told, or one
+    /// that cannot be reached, lets the session run out as it always did.
+    async fn end_playback(&self, queue: &str) {
+        let told = self
+            .query::<Value>(queries::END_PLAYBACK, json!({ "queue": queue }))
+            .await;
+        if let Err(err) = told {
+            log::debug!("The server was not told that playback ended: {err}");
+        }
     }
 
     /// The entry of a queue of the server that stands for `item`, made
