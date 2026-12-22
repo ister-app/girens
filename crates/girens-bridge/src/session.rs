@@ -27,6 +27,7 @@ fn account(stored: &store::Account, active: Option<&str>) -> Account {
         thumb: stored.thumb.clone(),
         profile_id: stored.profile.clone(),
         server_url: stored.server.as_ref().map(|server| server.url.clone()),
+        server_id: stored.server.as_ref().map(|server| server.uuid.clone()),
         active: active == Some(stored.id.as_str()),
     }
 }

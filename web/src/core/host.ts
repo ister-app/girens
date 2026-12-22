@@ -6,7 +6,7 @@ import { pagePlayer } from "./player-engine";
 
 const SETTING = "girens.setting.";
 const KEY = "girens.key.";
-const KEPT = "girens.kept.";
+export const KEPT = "girens.kept.";
 
 type Listener = (event: Event) => void;
 const listeners = new Set<Listener>();
@@ -21,9 +21,17 @@ function read(name: string): string | undefined {
     return localStorage.getItem(name) ?? undefined;
 }
 
+// Which account is in use is of this tab: another tab can be on another
+// server. What a tab chose last is where a new tab starts.
+const OF_TAB = new Set(["user-uuid"]);
+
 export const host: Host = {
-    readSetting: (key) => read(SETTING + key),
-    writeSetting: (key, value) => localStorage.setItem(SETTING + key, value),
+    readSetting: (key) =>
+        (OF_TAB.has(key) ? sessionStorage.getItem(SETTING + key) : undefined) ?? read(SETTING + key),
+    writeSetting: (key, value) => {
+        if (OF_TAB.has(key)) sessionStorage.setItem(SETTING + key, value);
+        localStorage.setItem(SETTING + key, value);
+    },
     // A browser has no keyring a page may use: tokens are kept with the
     // rest, for this site only.
     lookupKey: (key) => read(KEY + key),

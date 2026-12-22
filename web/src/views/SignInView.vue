@@ -1,17 +1,32 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
+import { looksLikeHost } from "@/core/server-key";
 import StagePage from "@/components/StagePage.vue";
 
 const session = useSession();
-const address = ref("");
 const url = ref("");
 const token = ref("");
 const login = ref("");
 const password = ref("");
 const code = ref("");
+
+// A link to a server nobody is signed in to here: that is what to sign in
+// to. A host is an Ister server; anything else is the id of a Plex one.
+const linked = session.asked && looksLikeHost(session.asked) ? session.asked : undefined;
+const address = ref(linked ?? "");
+const tab = ref(linked ? "ister" : "plex");
+
+// The Ister server this page is served with, offered first, once.
+const offered = ref<{ name: string; host: string }>();
+onMounted(async () => (offered.value = await session.proposal()));
+
+function pass(): void {
+    session.passProposal();
+    offered.value = undefined;
+}
 </script>
 
 <template>
@@ -19,7 +34,16 @@ const code = ref("");
         :title="t('Sign in')"
         :text="t('Play the movies, shows and music of your Plex or Ister server')"
     >
-        <TabsRoot default-value="plex" class="tabs">
+        <section v-if="offered" class="way offered">
+            <h2>{{ t("Sign in to {name}", { name: offered.name }) }}</h2>
+            <p>{{ t("The server at {host}, where this page is from", { host: offered.host }) }}</p>
+            <button class="button primary" :disabled="session.busy" @click="session.signInIster(offered.host)">
+                {{ t("Sign in to {name}", { name: offered.name }) }}
+            </button>
+            <button class="later" @click="pass">{{ t("Another server") }}</button>
+        </section>
+        <p v-if="linked" class="hint">{{ t("Sign in to {name} to open this link", { name: linked }) }}</p>
+        <TabsRoot v-if="!offered" v-model="tab" class="tabs">
             <TabsList class="list" :aria-label="t('Sign in')">
                 <TabsTrigger class="tab" value="plex">Plex</TabsTrigger>
                 <TabsTrigger class="tab" value="ister">Ister</TabsTrigger>
@@ -141,6 +165,21 @@ label {
     padding: var(--gap-4);
     border-radius: var(--radius);
     background: var(--surface-2);
+}
+
+.offered {
+    box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.later {
+    justify-self: center;
+    color: var(--text-dim);
+    font-size: var(--text-s);
+}
+
+.later:hover {
+    color: var(--text);
+    text-decoration: underline;
 }
 
 .way h2 {

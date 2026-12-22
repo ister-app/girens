@@ -69,6 +69,20 @@ fn parse(text: &str) -> Option<Map<String, Value>> {
 
 fn read() -> Map<String, Value> {
     let path = config_file();
+    // A page in a browser keeps the text itself, not in a file, and is not
+    // the only one to write it: every tab of the browser has a core of its
+    // own. It is read each time, so that one tab does not undo what another
+    // wrote; that costs next to nothing there.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = &path;
+        return crate::host::kept()
+            .read("config")
+            .and_then(|text| parse(&text))
+            .unwrap_or_default();
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
     let cached = CACHE.with_borrow(|cache| {
         cache
             .as_ref()
@@ -78,12 +92,6 @@ fn read() -> Map<String, Value> {
     if let Some(config) = cached {
         return config;
     }
-    // A page in a browser keeps the text itself, not in a file.
-    #[cfg(target_arch = "wasm32")]
-    let config = crate::host::kept()
-        .read("config")
-        .and_then(|text| parse(&text))
-        .unwrap_or_default();
     #[cfg(not(target_arch = "wasm32"))]
     let config = match std::fs::read_to_string(&path) {
         Ok(text) => parse(&text).unwrap_or_else(|| {
@@ -110,6 +118,7 @@ fn read() -> Map<String, Value> {
     };
     CACHE.set(Some((path, config.clone())));
     config
+    }
 }
 
 fn write(config: &Map<String, Value>) {

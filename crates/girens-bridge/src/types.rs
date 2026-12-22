@@ -325,6 +325,8 @@ pub struct Account {
     pub profile_id: Option<String>,
     /// Address of the server that was used last.
     pub server_url: Option<String>,
+    /// What that server is known by, the same on every device.
+    pub server_id: Option<String>,
     /// Whether this is the account in use.
     pub active: bool,
 }

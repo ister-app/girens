@@ -137,5 +137,9 @@
     "Only for accounts with two-factor authentication": "Alleen voor accounts met tweestapsverificatie",
     "Username or Email": "Gebruikersnaam of e-mailadres",
     "Reachable": "Bereikbaar",
-    "Not reachable": "Niet bereikbaar"
+    "Not reachable": "Niet bereikbaar",
+    "Sign in to {name}": "Aanmelden bij {name}",
+    "The server at {host}, where this page is from": "De server op {host}, waar deze pagina vandaan komt",
+    "Another server": "Een andere server",
+    "Sign in to {name} to open this link": "Meld je aan bij {name} om deze link te openen"
 }

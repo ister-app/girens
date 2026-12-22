@@ -2,7 +2,7 @@
 // signing in, choosing a server.
 
 import { defineStore } from "pinia";
-import { computed, ref, shallowRef } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { bridge, failureKind, failureText, startBridge } from "@/core/bridge";
 import type {
     Account,
@@ -13,7 +13,16 @@ import type {
     ServerChoice,
     ServerInfo,
 } from "@/core/bridge";
+import { KEPT } from "@/core/host";
+import { LAST, addressOf, keyOf, serverInHash } from "@/core/server-key";
+import { router } from "@/router";
 import { useToasts } from "./toasts";
+
+/** Set once the server this page is served with was offered, or passed by. */
+const PROPOSED = "girens.proposed";
+
+/** Where to go once signed in: kept while the browser is at the provider. */
+const RETURN = "girens.return";
 
 export type Stage =
     | { is: "starting" }
@@ -42,10 +51,20 @@ export const useSession = defineStore("session", () => {
     /** Whether the last start ended on a server that did not answer. */
     let unreachable = false;
     let waiting = 0;
+    /** The server the sign-in page is to offer, when an address asked for one nobody is signed in to. */
+    const asked = ref<string>();
+    /** After another account was chosen: its start page, not the page of the one before. */
+    let toStart = false;
 
     const account = computed(() => accounts.value.find((one) => one.active));
     const connected = computed(() => stage.value.is === "connected");
     const isIster = computed(() => account.value?.kind === "ister");
+    /** What the server in use is called in an address. */
+    const serverKey = computed(() => {
+        const now = account.value;
+        if (!now || !server.value) return undefined;
+        return now.kind === "ister" ? keyOf(now) : server.value.id.toLowerCase();
+    });
 
     /** Does `work` and tells the user when it fails; whether it went well. */
     async function guarded(work: () => Promise<unknown>): Promise<boolean> {
@@ -65,18 +84,6 @@ export const useSession = defineStore("session", () => {
         } catch {
             accounts.value = [];
         }
-    }
-
-    /** The address to ask a server at, as the core makes it of what was typed. */
-    function addressOf(typed: string): string {
-        const address = typed.trim().replace(/\/+$/, "");
-        if (address.includes("://")) return address;
-        const host = address.replace(/^\[([^\]]*)\].*$/, "$1").split(/[/:]/)[0].toLowerCase();
-        const atHome =
-            !host.includes(".") ||
-            /^\d+(\.\d+){3}$/.test(host) ||
-            [".local", ".lan", ".internal", ".home.arpa"].some((ending) => host.endsWith(ending));
-        return `${atHome ? "http" : "https"}://${address}`;
     }
 
     function checkReachable(): void {
@@ -125,6 +132,66 @@ export const useSession = defineStore("session", () => {
         admin.value = isAdmin;
         version.value++;
         stage.value = { is: "connected" };
+        asked.value = undefined;
+        await toAddress();
+    }
+
+    /** Makes the address name the server in use, on the page that was asked for. */
+    async function toAddress(): Promise<void> {
+        const key = serverKey.value;
+        if (!key) return;
+        await router.isReady();
+        const back = sessionStorage.getItem(RETURN);
+        sessionStorage.removeItem(RETURN);
+        const start = toStart;
+        toStart = false;
+        if (start) return void (await router.replace({ name: "home", params: { server: key } }));
+        // Back from signing in: the page that was asked for before it.
+        if (back?.startsWith("#/")) await router.replace(back.slice(1));
+        const now = router.currentRoute.value;
+        const named = String(now.params.server ?? "").toLowerCase();
+        if (named === key) return;
+        // The page stays when the address only did not say which server
+        // yet; one of another server means nothing here.
+        if ((!named || named === LAST) && now.name) {
+            await router.replace({ name: now.name, params: { ...now.params, server: key }, query: now.query });
+        }
+        else await router.replace({ name: "home", params: { server: key } });
+    }
+
+    /**
+     * Makes the account in use one that uses the server `wanted`, as an
+     * address names it. `false`: nobody is signed in to that server.
+     */
+    async function useServer(wanted: string): Promise<boolean> {
+        await loadAccounts();
+        const fits = (one: Account) => keyOf(one)?.toLowerCase() === wanted;
+        const now = accounts.value.find((one) => one.active);
+        if (now && fits(now)) return true;
+        const other = accounts.value.find(fits);
+        if (other) {
+            await bridge().switchAccount(other.id);
+            await loadAccounts();
+            return true;
+        }
+        // An account of plex.tv may use more servers than the one it used last.
+        for (const one of accounts.value.filter((one) => one.kind === "plex")) {
+            try {
+                await bridge().switchAccount(one.id);
+                await bridge().restoreAccount();
+                const servers = await bridge().servers();
+                if (!servers.some((choice) => choice.id.toLowerCase() === wanted)) continue;
+                await bridge().connectServer(servers.find((choice) => choice.id.toLowerCase() === wanted)!.id);
+                await loadAccounts();
+                return true;
+            } catch (error) {
+                console.warn(error);
+            }
+        }
+        // Back to who was in use.
+        if (now) await bridge().switchAccount(now.id).catch(() => {});
+        await loadAccounts();
+        return false;
     }
 
     async function chooseOrSignIn(): Promise<void> {
@@ -140,15 +207,26 @@ export const useSession = defineStore("session", () => {
         } else stage.value = { is: "signIn" };
     }
 
-    async function start(): Promise<void> {
+    async function start(wanted?: string): Promise<void> {
         unreachable = false;
         try {
+            if (wanted && !(await useServer(wanted))) {
+                // Nobody is signed in to the server the address names: that
+                // is what to sign in to, and the page asked for comes after.
+                forget();
+                asked.value = wanted;
+                sessionStorage.setItem(RETURN, location.hash);
+                stage.value = { is: "signIn" };
+                return;
+            }
             await loadAccounts();
             if (!accounts.value.some((one) => one.active)) {
                 stage.value = accounts.value.length ? { is: "servers" } : { is: "signIn" };
                 if (accounts.value.length) checkReachable();
                 return;
             }
+            // `useServer` may have connected already, to another server of the account.
+            if (wanted && (await bridge().server().catch(() => undefined))) return await nowConnected();
             await bridge().restoreAccount();
             if (await bridge().connectStoredServer()) return await nowConnected();
         } catch (error) {
@@ -186,7 +264,42 @@ export const useSession = defineStore("session", () => {
                 toasts.show(failureText(error));
             }
         }
-        await start();
+        await start(serverInHash(location.hash));
+        follow();
+    }
+
+    /** Has the session follow the address, and other tabs. */
+    function follow(): void {
+        // Another server in the address, by a link, a bookmark or going
+        // back: that server it is.
+        watch(
+            () => String(router.currentRoute.value.params.server ?? "").toLowerCase(),
+            async (named) => {
+                if (stage.value.is !== "connected" || !named) return;
+                const key = serverKey.value;
+                if (named === key) return;
+                if (named === LAST) return void toAddress();
+                const here = location.hash;
+                stage.value = { is: "starting" };
+                forget();
+                await start(named);
+                // `start` leaves the page alone; the address still says which.
+                if ((stage.value as Stage).is === "connected" && location.hash !== here && serverInHash(here) === serverKey.value) {
+                    await router.replace(here.slice(1));
+                }
+            },
+        );
+        // An account that was signed out in another tab is gone here too.
+        window.addEventListener("storage", (event) => {
+            if (event.key !== KEPT + "config") return;
+            const was = account.value?.id;
+            void loadAccounts().then(() => {
+                if (was && !accounts.value.some((one) => one.id === was)) {
+                    forget();
+                    void toOverview();
+                }
+            });
+        });
     }
 
     async function connect(id: string): Promise<void> {
@@ -229,6 +342,7 @@ export const useSession = defineStore("session", () => {
         }
         stage.value = { is: "starting" };
         forget();
+        toStart = true;
         await guarded(() => bridge().switchAccount(one.id));
         await start();
         // An Ister server that answers but lets nobody in: the sign-in to
@@ -246,6 +360,7 @@ export const useSession = defineStore("session", () => {
     }
 
     async function signInPlex(): Promise<void> {
+        passProposal();
         const mine = ++waiting;
         // Opened at the click, or the browser holds it back as a pop-up.
         const page = window.open("about:blank", "_blank");
@@ -264,6 +379,7 @@ export const useSession = defineStore("session", () => {
     }
 
     async function signInIster(address: string): Promise<void> {
+        passProposal();
         busy.value = true;
         await guarded(async () => {
             // The provider sends the browser back to this page.
@@ -275,6 +391,7 @@ export const useSession = defineStore("session", () => {
     }
 
     async function connectWithToken(url: string, token: string): Promise<void> {
+        passProposal();
         busy.value = true;
         const done = await guarded(() => bridge().connectUrl(url.trim(), token.trim()));
         busy.value = false;
@@ -282,10 +399,38 @@ export const useSession = defineStore("session", () => {
     }
 
     async function signInWithPassword(login: string, password: string, code: string): Promise<void> {
+        passProposal();
         busy.value = true;
         const done = await guarded(() => bridge().plexPasswordLogin(login.trim(), password, code.trim()));
         busy.value = false;
         if (done) await chooseOrSignIn();
+    }
+
+    /**
+     * The Ister server this page is served with, to offer as the first way
+     * to sign in: once, to someone who is not signed in anywhere yet.
+     */
+    async function proposal(): Promise<{ name: string; host: string } | undefined> {
+        if (accounts.value.length || asked.value || localStorage.getItem(PROPOSED)) return undefined;
+        try {
+            const answer = await fetch(new URL("/.well-known/ister", location.origin), {
+                cache: "no-store",
+                signal: AbortSignal.timeout(6000),
+            });
+            if (!answer.ok) return undefined;
+            // Its name, where to sign in and where its API is, a line each;
+            // a host that only serves the page answers with the page.
+            const [name, signIn, api] = (await answer.text()).split("\n").map((line) => line.trim());
+            if (!name || !/^https?:\/\//.test(signIn ?? "") || !/^https?:\/\//.test(api ?? "")) return undefined;
+            return { name, host: location.host };
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** The offer was taken or passed by: it is not made again. */
+    function passProposal(): void {
+        localStorage.setItem(PROPOSED, "1");
     }
 
     async function cancelSignIn(): Promise<void> {
@@ -331,6 +476,8 @@ export const useSession = defineStore("session", () => {
         version,
         connected,
         isIster,
+        serverKey,
+        asked,
         behindOverview,
         guarded,
         boot,
@@ -344,6 +491,8 @@ export const useSession = defineStore("session", () => {
         signInIster,
         connectWithToken,
         signInWithPassword,
+        proposal,
+        passProposal,
         cancelSignIn,
         otherServer,
         signOut,
