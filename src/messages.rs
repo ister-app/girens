@@ -293,3 +293,13 @@ pub fn play_along() -> String {
 pub fn last_on(when: &str) -> String {
     gettext_f("Last on {}", &[when])
 }
+
+/// The heading over what the user was busy with, in a library that holds
+/// `kind`.
+pub fn continue_with(kind: girens_model::model::ItemKind) -> String {
+    if kind == girens_model::model::ItemKind::Artist {
+        gettext("Continue listening")
+    } else {
+        gettext("Continue watching")
+    }
+}

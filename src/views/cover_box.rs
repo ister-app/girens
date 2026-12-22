@@ -250,6 +250,13 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
             (item.title.clone(), item.parent_title.clone(), Shape::Poster)
         }
         ItemKind::Album => (item.title.clone(), item.parent_title.clone(), Shape::Square),
+        // A chapter stands for its book: the book by name, with the
+        // chapter that plays under it.
+        ItemKind::Track if item.rating_key.as_str().starts_with("chapter-") => (
+            item.parent_title.clone().unwrap_or_else(|| item.title.clone()),
+            Some(item.title.clone()),
+            Shape::Poster,
+        ),
         ItemKind::Track => (
             item.title.clone(),
             item.grandparent_title.clone().or_else(|| item.parent_title.clone()),
@@ -335,6 +342,10 @@ fn only_read(item: &Item) -> bool {
 /// in a film or an episode, the part that was played of a show, a season or
 /// an album. `None` where there is nothing to show of that.
 pub fn progress(item: &Item) -> Option<f64> {
+    // Of a book the server tells how far the user is in all of it.
+    if let Some(progress) = item.progress {
+        return Some(progress.clamp(0.0, 1.0)).filter(|progress| *progress > 0.0);
+    }
     if matches!(item.kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Clip | ItemKind::Track) {
         return match (item.view_offset, item.duration) {
             (offset, Some(duration)) if offset > 0 && duration > 0 => {

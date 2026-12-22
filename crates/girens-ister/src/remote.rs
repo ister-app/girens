@@ -32,6 +32,8 @@ pub(crate) struct State {
     clock_busy: tokio::sync::Mutex<()>,
     /// Whether the server knows of the volume of a player.
     volume: tokio::sync::OnceCell<bool>,
+    /// Whether the server tells how far someone is in a whole book.
+    pub(crate) book_progress: tokio::sync::OnceCell<bool>,
 }
 
 #[derive(Clone, Copy)]

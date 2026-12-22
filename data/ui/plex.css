@@ -24,6 +24,7 @@ gridview.cover-grid {
 
 /* How far the user is, as a thin bar over the foot of the picture. */
 progressbar.tile-progress > trough {
+  min-width: 0;
   min-height: 4px;
   border-radius: 2px;
   background-color: alpha(black, 0.55);

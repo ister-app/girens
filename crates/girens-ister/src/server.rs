@@ -542,7 +542,7 @@ impl IsterServer {
             .query(queries::RECENTLY_WATCHED, json!({ "library": library }))
             .await?;
         let context = self.context();
-        Ok(answer
+        let mut items: Vec<Item> = answer
             .recently_watched
             .unwrap_or_default()
             .iter()
@@ -557,7 +557,96 @@ impl IsterServer {
                         .map(|book| context.book(book))
                 })
             })
-            .collect())
+            .collect();
+        // A book shows how far the user is in all of it, not in the
+        // chapter that plays.
+        let books = items
+            .iter()
+            .any(|item| matches!(map::split(item.rating_key), Some((Kind::Chapter | Kind::Book, _))));
+        if books {
+            let known = self.book_progress(library).await;
+            for item in &mut items {
+                let book = match map::split(item.rating_key) {
+                    Some((Kind::Chapter, _)) => item.parent_rating_key,
+                    Some((Kind::Book, _)) => Some(item.rating_key),
+                    _ => None,
+                };
+                item.progress = book
+                    .and_then(|book| known.get(&book))
+                    // One that was finished has no bar, like an episode.
+                    .and_then(|(progress, finished)| (!finished).then_some(*progress));
+            }
+        }
+        Ok(items)
+    }
+
+    /// How far the user is in each book of "continue", and whether it is
+    /// finished; nothing of a server that does not tell.
+    async fn book_progress(&self, library: Option<&str>) -> HashMap<ItemId, (f64, bool)> {
+        #[derive(Deserialize)]
+        struct Progress {
+            progress: f64,
+            finished: bool,
+        }
+        #[derive(Deserialize)]
+        struct Book {
+            id: String,
+            progress: Option<Progress>,
+        }
+        #[derive(Deserialize)]
+        struct Chapter {
+            book: Book,
+        }
+        #[derive(Deserialize)]
+        struct Entry {
+            chapter: Option<Chapter>,
+            book: Option<Book>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            recently_watched: Option<Vec<Entry>>,
+        }
+        let variables = json!({ "library": library });
+        let first: std::sync::Mutex<Option<Option<Answer>>> = std::sync::Mutex::new(None);
+        let asked = self
+            .remote()
+            .book_progress
+            .get_or_try_init(|| async {
+                match self.query::<Answer>(queries::BOOK_PROGRESS, variables.clone()).await {
+                    Ok(answer) => Ok((true, Some(answer))),
+                    Err(Error::Server(message)) if message.contains("progress") => Ok((false, None)),
+                    // Not known yet; asked again next time.
+                    Err(err) => Err(err),
+                }
+                .map(|(knows, answer)| {
+                    first.lock().unwrap().replace(answer);
+                    knows
+                })
+            })
+            .await;
+        if !asked.is_ok_and(|knows| *knows) {
+            return HashMap::new();
+        }
+        // The answer that told the server knows it serves as well.
+        let kept = first.lock().unwrap().take().flatten();
+        let answer = match kept {
+            Some(answer) => answer,
+            None => match self.query::<Answer>(queries::BOOK_PROGRESS, variables).await {
+                Ok(answer) => answer,
+                Err(_) => return HashMap::new(),
+            },
+        };
+        answer
+            .recently_watched
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|entry| entry.book.or(entry.chapter.map(|chapter| chapter.book)))
+            .filter_map(|book| {
+                let progress = book.progress?;
+                Some((map::id(Kind::Book, &book.id), (progress.progress, progress.finished)))
+            })
+            .collect()
     }
 
     /// The movies, shows or artists of a library.

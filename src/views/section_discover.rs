@@ -79,7 +79,7 @@ pub fn page(
                     let (deck, newest, own) = found;
                     let own = own.unwrap_or_default();
                     let made: Vec<(String, Vec<Item>)> = vec![
-                        (gettext("Continue watching"), deck.unwrap_or_default()),
+                        (crate::messages::continue_with(kind), deck.unwrap_or_default()),
                         (gettext("Recently added"), newest.unwrap_or_default()),
                         (crate::messages::recently_played(), own.recently_played),
                         (crate::messages::most_played(), own.most_played),

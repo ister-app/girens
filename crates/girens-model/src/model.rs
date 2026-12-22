@@ -97,6 +97,10 @@ pub struct Item {
     /// Resume position in milliseconds.
     #[serde(default)]
     pub view_offset: u64,
+    /// How far the user is in all of it, from 0 to 1, where that is more
+    /// than the place in the item itself: a chapter tells it of its book.
+    #[serde(default)]
+    pub progress: Option<f64>,
     #[serde(default)]
     pub view_count: u32,
     /// 0–10; the UI shows half of it as stars.
@@ -377,6 +381,12 @@ impl LibrarySection {
     /// music also by its albums and tracks, series also by their episodes.
     /// Of any other library there is only one thing to list.
     pub fn browse_kinds(&self) -> &'static [ItemKind] {
+        // Books and podcasts come as music, but are one list of what
+        // they are.
+        let key = self.key.as_str();
+        if key.starts_with("book-") || key.starts_with("podcast-") {
+            return &[];
+        }
         match self.kind {
             ItemKind::Artist => &[ItemKind::Artist, ItemKind::Album, ItemKind::Track],
             ItemKind::Show => &[ItemKind::Show, ItemKind::Episode],
