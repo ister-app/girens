@@ -615,12 +615,8 @@ impl PlexWindow {
                     sync::Event::Downloading(_, false) => fetched.set(fetched.get() + 1),
                     // Someone who went on with something else is told.
                     sync::Event::Busy(false) if fetched.get() > 0 && !window.is_active() => {
-                        let notification = gio::Notification::new(&gettext("Downloads finished"));
-                        notification.set_body(Some(&crate::i18n::ngettext_f(
-                            "{} item is on this device now",
-                            "{} items are on this device now",
-                            fetched.get(),
-                        )));
+                        let notification = gio::Notification::new(&crate::messages::downloads_finished());
+                        notification.set_body(Some(&crate::messages::downloaded_now(fetched.get())));
                         if let Some(app) = window.application() {
                             app.send_notification(Some("downloads"), &notification);
                         }

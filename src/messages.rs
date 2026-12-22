@@ -253,3 +253,31 @@ pub fn selected(count: u32) -> String {
 pub fn change_photos() -> String {
     gettext("Could not change the photos")
 }
+
+pub fn show_all() -> String {
+    gettext("Show all")
+}
+
+pub fn sleep_timer_left(left: &str) -> String {
+    gettext_f("Sleep Timer: {}", &[left])
+}
+
+pub fn new_playlist_row() -> String {
+    gettext("New Playlist…")
+}
+
+pub fn less() -> String {
+    gettext("Less")
+}
+
+pub fn downloads_finished() -> String {
+    gettext("Downloads finished")
+}
+
+pub fn downloaded_now(count: u32) -> String {
+    ngettext_f(
+        "{} item is on this device now",
+        "{} items are on this device now",
+        count,
+    )
+}

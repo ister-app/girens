@@ -537,7 +537,7 @@ pub fn shelf_heading(title: &str, action: Option<(&str, glib::Variant)>, list: &
             let button = gtk::Button::builder()
                 .child(&content)
                 .css_classes(["flat", "row-heading"])
-                .tooltip_text(crate::i18n::gettext("Show all"))
+                .tooltip_text(crate::messages::show_all())
                 .action_name(name)
                 .action_target(&target)
                 .build();

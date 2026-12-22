@@ -627,7 +627,7 @@ impl PlayerView {
                 // How long the timer has left, when it runs.
                 if let Some(content) = sleep.child().and_downcast::<adw::ButtonContent>() {
                     content.set_label(&match super::sleep::left() {
-                        Some(left) => gettext_f("Sleep Timer: {}", &[&left]),
+                        Some(left) => crate::messages::sleep_timer_left(&left),
                         None => gettext("Sleep Timer…"),
                     });
                 }

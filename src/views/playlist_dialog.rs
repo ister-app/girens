@@ -88,7 +88,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, track: ItemId) {
                 })
                 .collect();
             let new = adw::ButtonRow::builder()
-                .title(gettext("New Playlist…"))
+                .title(crate::messages::new_playlist_row())
                 .start_icon_name("list-add-symbolic")
                 .build();
             {

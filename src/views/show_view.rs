@@ -150,7 +150,7 @@ mod imp {
                     if label.lines() == SUMMARY_LINES {
                         label.set_lines(-1);
                         label.set_ellipsize(gtk::pango::EllipsizeMode::None);
-                        button.set_label(&gettext("Less"));
+                        button.set_label(&crate::messages::less());
                     } else {
                         label.set_lines(SUMMARY_LINES);
                         label.set_ellipsize(gtk::pango::EllipsizeMode::End);
