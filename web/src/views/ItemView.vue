@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // One item: a film, a show with its seasons, an album with its tracks, a
 // playlist with what is on it.
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
 import { BookOpen, Check, Ellipsis, History, MonitorSmartphone, Play, Shuffle, Star, Trash2, X } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { DropdownMenuItem, DropdownMenuSeparator } from "reka-ui";
-import { bridge } from "@/core/bridge";
+import { bridge, failureText } from "@/core/bridge";
 import type { Item } from "@/core/bridge";
 import { clock, length, progressOf } from "@/core/format";
 import { useLoaded } from "@/core/loading";
@@ -71,9 +71,29 @@ const season = computed(() => {
         seasons[0]
     );
 });
-const episodes = useLoaded(
-    async (): Promise<Item[]> => (season.value ? bridge().children(season.value.id) : []),
-    [() => season.value?.id, () => session.version],
+// The episodes of each season that was looked at. Another season shows at
+// once: what is known of it, or else the places of its episodes until they
+// are there, never the episodes of the season before.
+const episodesOf = shallowRef<Record<string, Item[]>>({});
+const episodesError = ref<string>();
+const seasonEpisodes = computed(() => (season.value ? episodesOf.value[season.value.id] : undefined));
+
+async function loadEpisodes(): Promise<void> {
+    const of = season.value?.id;
+    if (!of) return;
+    episodesError.value = undefined;
+    try {
+        const found = await bridge().children(of);
+        episodesOf.value = { ...episodesOf.value, [of]: found };
+    } catch (error) {
+        if (season.value?.id === of) episodesError.value = failureText(error);
+    }
+}
+
+watch([() => season.value?.id, () => session.version], () => void loadEpisodes(), { immediate: true });
+watch(
+    () => props.id,
+    () => (episodesOf.value = {}),
 );
 const remote = useRemote();
 // A book of an Ister server: what there is to read of it.
@@ -310,8 +330,13 @@ async function deleteList(): Promise<void> {
                         {{ t("Open the season") }}
                     </RouterLink>
                 </div>
-                <EpisodeList v-if="episodes.value.value?.length" :items="episodes.value.value" @changed="session.changed()" />
-                <PageState v-else :loading="episodes.loading.value" :error="episodes.error.value" @retry="episodes.reload" />
+                <PageState v-if="episodesError" :error="episodesError" @retry="loadEpisodes" />
+                <EpisodeList
+                    v-else
+                    :items="seasonEpisodes ?? []"
+                    :waiting="seasonEpisodes ? 0 : Math.min(season?.leafCount ?? 6, 12)"
+                    @changed="session.changed()"
+                />
             </template>
             <EpisodeList v-else-if="kind === 'season'" :items="children.value.value" @changed="children.reload" />
             <template v-else>

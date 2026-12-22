@@ -10,13 +10,26 @@ import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
 import ItemMenu from "./ItemMenu.vue";
 
-defineProps<{ items: Item[] }>();
+defineProps<{
+    items: Item[];
+    /** How many places to hold while the episodes are not there yet. */
+    waiting?: number;
+}>();
 const emit = defineEmits<{ changed: [] }>();
 const player = usePlayer();
 </script>
 
 <template>
-    <ol class="episodes">
+    <ol v-if="!items.length && waiting" class="episodes" aria-busy="true">
+        <li v-for="place in waiting" :key="place" class="place" aria-hidden="true">
+            <span class="still"><span class="picture" /></span>
+            <span class="text">
+                <span class="line" />
+                <span class="line short" />
+            </span>
+        </li>
+    </ol>
+    <ol v-else class="episodes">
         <li v-for="episode in items" :key="episode.id" :class="{ now: player.current?.id === episode.id }">
             <button class="still" :aria-label="t('Play')" @click="player.play(episode)">
                 <CoverImage
@@ -77,6 +90,30 @@ li:hover {
     flex: none;
     width: 176px;
     border-radius: var(--radius);
+}
+
+/* A place kept for an episode: as large as one. */
+.place:hover {
+    background: none;
+}
+
+.picture {
+    display: block;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius);
+    background: var(--surface-2);
+}
+
+.line {
+    height: 12px;
+    width: min(320px, 60%);
+    border-radius: 4px;
+    background: var(--surface-2);
+}
+
+.line.short {
+    width: min(140px, 30%);
+    margin-top: 6px;
 }
 
 .go {
