@@ -348,6 +348,11 @@ impl MediaControls {
         self.add_volume(volume);
     }
 
+    /// One more button for the volume.
+    pub fn add_volume_button(&self, volume: &gtk::ScaleButton) {
+        self.add_volume(volume);
+    }
+
     fn add_revealer(&self, revealer: &gtk::Revealer) {
         revealer.set_reveal_child(false);
         self.inner

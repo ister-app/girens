@@ -25,7 +25,16 @@ template $PlexWindow : Adw.ApplicationWindow {
       child: $loading_view _loading_view {};
     }
     Adw.ViewStackPage _main_content {
-      child: Adw.OverlaySplitView _split_view {
+      // The music that plays has a bar under everything, which opens
+      // into a sheet that shows it large, over all of the window.
+      child: Adw.BottomSheet _sheet {
+        reveal-bottom-bar: false;
+        show-drag-handle: false;
+        full-width: true;
+
+        bottom-bar: $media_box_music _media_box_music {};
+
+        content: Adw.OverlaySplitView _split_view {
         max-sidebar-width: 260;
         min-sidebar-width: 200;
         sidebar: Adw.ToolbarView {
@@ -108,15 +117,8 @@ template $PlexWindow : Adw.ApplicationWindow {
           button-label: _("Try again");
         }
 
-        // The music that plays has a bar under the pages, which opens
-        // into a sheet that shows it large.
-        Adw.BottomSheet _sheet {
+        Overlay {
           vexpand: true;
-          reveal-bottom-bar: false;
-          show-drag-handle: true;
-
-          content: Overlay {
-            vexpand: true;
 
             // Runs while what was clicked is being fetched for playing.
             [overlay]
@@ -131,12 +133,10 @@ template $PlexWindow : Adw.ApplicationWindow {
             // The pages: each with a header bar of its own, one on top of
             // the other as the user goes deeper.
             Adw.NavigationView _nav {}
-          };
-
-          bottom-bar: $media_box_music _media_box_music {};
         }
       };
     };
+      };
     }
   };
 }

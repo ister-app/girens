@@ -52,9 +52,17 @@ template $section_view : Adw.Bin {
         spacing: 12;
         visible: false;
 
-        Box _kind_box {
-          spacing: 6;
-          visible: false;
+        // What does not fit in a narrow window is scrolled to.
+        ScrolledWindow {
+          hscrollbar-policy: external;
+          vscrollbar-policy: never;
+          propagate-natural-width: true;
+          visible: bind _kind_box.visible;
+
+          Box _kind_box {
+            spacing: 6;
+            visible: false;
+          }
         }
 
         Label _count_label {

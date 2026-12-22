@@ -861,7 +861,7 @@ impl PlexWindow {
         let on_main_view = imp
             .frame_stack
             .visible_child()
-            .is_some_and(|child| child == *imp._split_view.upcast_ref::<gtk::Widget>());
+            .is_some_and(|child| child == *imp._sheet.upcast_ref::<gtk::Widget>());
         if !on_main_view || imp.checking_connection.replace(true) {
             return;
         }

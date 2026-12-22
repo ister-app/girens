@@ -49,6 +49,8 @@ mod imp {
         #[template_child]
         pub _split_view: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
+        pub _content_box_wrapper: TemplateChild<gtk::Box>,
+        #[template_child]
         pub _sidebar_box: TemplateChild<views::SidebarBox>,
         #[template_child]
         pub _profile_button: TemplateChild<gtk::Button>,
@@ -138,6 +140,7 @@ mod imp {
                 _login_view: TemplateChild::default(),
                 _loading_view: TemplateChild::default(),
                 _split_view: TemplateChild::default(),
+                _content_box_wrapper: TemplateChild::default(),
                 _sidebar_box: TemplateChild::default(),
                 _profile_button: TemplateChild::default(),
                 _offline_banner: TemplateChild::default(),
@@ -875,7 +878,7 @@ impl PlexWindow {
 
     fn show_main(&self) {
         let imp = self.imp();
-        imp.frame_stack.set_visible_child(&*imp._split_view);
+        imp.frame_stack.set_visible_child(&*imp._sheet);
     }
 
     // Actions

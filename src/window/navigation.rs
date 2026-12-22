@@ -783,7 +783,7 @@ impl PlexWindow {
             }
         }
         imp._player_view.set_window_width(width);
-        imp._media_box_music.set_narrow(width < 550);
+        imp._media_box_music.set_narrow(width < 700);
     }
 
     /// The photo on screen, when the page on top shows one.

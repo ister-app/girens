@@ -46,10 +46,8 @@ impl PlexWindow {
         sheet.set_sheet(Some(&views::now_playing::sheet(&player, &music_controls, close)));
         let _ = imp.music_controls.set(music_controls);
         // Where the music bar was once the queue ran out: what to go on with.
-        if let Some(parent) = sheet.parent().and_downcast::<gtk::Box>() {
-            let ended = views::queue_end::bar(&player);
-            parent.insert_child_after(&ended, Some(&sheet));
-        }
+        imp._content_box_wrapper
+            .append(&views::queue_end::bar(&player));
 
         player.connect(glib::clone!(
             #[weak(rename_to = window)]
