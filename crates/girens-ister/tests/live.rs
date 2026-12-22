@@ -711,8 +711,21 @@ async fn make_a_playlist_by_rules_on_a_real_server() {
     let listed = server.playlists().await.unwrap();
     let found = listed.iter().find(|item| item.rating_key == playlist);
     let items = server.playlist_items(playlist).await;
+    // Its rules come back as given, and can be changed; another name
+    // leaves them be.
+    let read = server.smart_playlist(playlist).await;
+    let mut other = wanted.clone();
+    other.limit = Some(1);
+    let changed = server.update_smart_playlist(playlist, &other).await;
+    let renamed = server.rename_playlist(playlist, "Girens test renamed").await;
+    let after = server.smart_playlist(playlist).await;
     server.delete_playlist(playlist).await.unwrap();
 
+    assert_eq!(read.unwrap(), Some(wanted.clone()));
+    changed.unwrap();
+    renamed.unwrap();
+    other.name = "Girens test renamed".to_owned();
+    assert_eq!(after.unwrap(), Some(other));
     assert!(found.is_some_and(|item| item.smart), "the playlist is listed as one by rules");
     let items = items.unwrap();
     assert!(!items.is_empty() && items.len() <= 3, "{} items", items.len());

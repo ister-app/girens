@@ -997,6 +997,13 @@ impl PlexWindow {
         add("podcast-oldest-first-by-id", |window, key| {
             window.set_podcast_order(key, false)
         });
+        add("edit-dynamic-playlist-by-id", |window, key| {
+            views::smart_playlist::present_existing(
+                window,
+                window.imp()._sidebar_box.sections(),
+                key,
+            );
+        });
         add("unfollow-podcast-by-id", |window, key| {
             views::podcasts::ask_unfollow(window, key)
         });

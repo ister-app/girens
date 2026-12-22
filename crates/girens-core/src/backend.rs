@@ -580,6 +580,24 @@ impl Server {
         }
     }
 
+    /// The rules of a playlist that fills itself, where they can be
+    /// changed here.
+    pub async fn smart_playlist(&self, playlist: ItemId) -> Result<Option<SmartPlaylist>> {
+        match self {
+            Server::Plex(_) => Ok(None),
+            Server::Ister(server) => server.smart_playlist(playlist).await,
+        }
+    }
+
+    /// Gives a playlist that fills itself another name, other rules or
+    /// another order.
+    pub async fn update_smart_playlist(&self, playlist: ItemId, wanted: &SmartPlaylist) -> Result<()> {
+        match self {
+            Server::Plex(_) => Err(Error::NotFound(playlist)),
+            Server::Ister(server) => server.update_smart_playlist(playlist, wanted).await,
+        }
+    }
+
     pub async fn delete_playlist(&self, playlist: ItemId) -> Result<()> {
         each!(self, server => server.delete_playlist(playlist).await)
     }

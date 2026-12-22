@@ -442,6 +442,11 @@ impl AlbumHeader {
         let own = gio::Menu::new();
         if !playlist.smart {
             own.append(Some(&gettext("Rename…")), Some("playlist.rename"));
+        } else if super::smart_playlist::offered() {
+            own.append(
+                Some(&gettext("Edit…")),
+                Some(&format!("win.edit-dynamic-playlist-by-id::{}", playlist.rating_key)),
+            );
         }
         if !playlist.smart || super::smart_playlist::offered() {
             own.append(Some(&gettext("Delete…")), Some("playlist.delete"));

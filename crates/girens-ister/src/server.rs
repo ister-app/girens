@@ -1231,34 +1231,30 @@ impl IsterServer {
         struct Answer {
             create_playlist: Made,
         }
-        let (kind, library) = map::split(wanted.section).ok_or(Error::NotFound(wanted.section))?;
-        let holds = match kind {
-            Kind::Movie => "MOVIE",
-            Kind::Show => "EPISODE",
-            Kind::Artist => "TRACK",
-            _ => return Err(Error::NotFound(wanted.section)),
-        };
-        let conditions: Vec<Value> = wanted
-            .rules
-            .iter()
-            .map(|rule| json!({ "field": rule.field, "operator": rule.operator, "value": rule.value }))
-            .collect();
-        let sorted = paging(None, 0, 1, wanted.sort.as_deref());
-        let input = json!({ "input": {
-            "name": wanted.name,
-            "libraryId": library,
-            "type": "SMART",
-            "filterKind": holds,
-            "filter": {
-                "match": if wanted.any { "ANY" } else { "ALL" },
-                "conditions": conditions,
-                "limit": wanted.limit,
-            },
-            "sorting": sorted["sorting"],
-            "sortingOrder": sorted["order"],
-        } });
+        let input = json!({ "input": smart_input(wanted)? });
         let made: Answer = self.query(queries::CREATE_PLAYLIST, input).await?;
         Ok(map::id(Kind::Playlist, &made.create_playlist.id))
+    }
+
+    /// The rules of the playlist `id`, to change them; `None` for a
+    /// playlist the user fills, and for one with rules within rules,
+    /// which only the server's own page can change.
+    pub async fn smart_playlist(&self, id: ItemId) -> Result<Option<SmartPlaylist>> {
+        let playlist = self.playlist(id).await?;
+        Ok(smart_of(&playlist))
+    }
+
+    /// Gives the playlist `id` the name, rules and order of `wanted`. The
+    /// library it is of stays what it was.
+    pub async fn update_smart_playlist(&self, id: ItemId, wanted: &SmartPlaylist) -> Result<()> {
+        let (_, uuid) = map::split(id).ok_or(Error::NotFound(id))?;
+        let _: Value = self
+            .query(
+                queries::UPDATE_PLAYLIST,
+                json!({ "id": uuid, "input": smart_input(wanted)? }),
+            )
+            .await?;
+        Ok(())
     }
 
     pub async fn playlist_page(&self, id: ItemId, offset: u32, size: u32) -> Result<Page<Item>> {
@@ -2212,10 +2208,15 @@ impl IsterServer {
         let (_, uuid) = map::split(playlist).ok_or(Error::NotFound(playlist))?;
         let answer: Answer = self.query(queries::PLAYLIST_BRIEF, json!({ "id": uuid })).await?;
         let brief = answer.playlist_by_id.ok_or(Error::NotFound(playlist))?;
+        let mut input = json!({ "name": name, "libraryId": brief.library_id, "type": brief.kind });
         if brief.kind != "MANUAL" {
-            return Err(Error::Server("a playlist that fills itself cannot be renamed here".into()));
+            // One that fills itself keeps its rules and its order.
+            let kept = self.playlist(playlist).await?;
+            input["filterKind"] = json!(kept.filter_kind);
+            input["filter"] = kept.filter.map(filter_input).unwrap_or(Value::Null);
+            input["sorting"] = json!(kept.sorting);
+            input["sortingOrder"] = json!(kept.sorting_order);
         }
-        let input = json!({ "name": name, "libraryId": brief.library_id, "type": brief.kind });
         let _: Value = self
             .query(queries::UPDATE_PLAYLIST, json!({ "id": uuid, "input": input }))
             .await?;
@@ -2298,6 +2299,118 @@ fn by_id(id: ItemId) -> Result<Value> {
 /// the keys of [`IsterServer::section_sorts`].
 /// The rules of a playlist as the server gave them, as it takes them: the
 /// same, less what it adds to tell what kind of thing each part is.
+/// What the server is told to make or change a playlist by rules.
+fn smart_input(wanted: &SmartPlaylist) -> Result<Value> {
+    let (kind, library) = map::split(wanted.section).ok_or(Error::NotFound(wanted.section))?;
+    let holds = match kind {
+        Kind::Movie => "MOVIE",
+        Kind::Show => "EPISODE",
+        Kind::Artist => "TRACK",
+        _ => return Err(Error::NotFound(wanted.section)),
+    };
+    let conditions: Vec<Value> = wanted
+        .rules
+        .iter()
+        .map(|rule| json!({ "field": rule.field, "operator": rule.operator, "value": rule.value }))
+        .collect();
+    let sorted = paging(None, 0, 1, wanted.sort.as_deref());
+    Ok(json!({
+        "name": wanted.name,
+        "libraryId": library,
+        "type": "SMART",
+        "filterKind": holds,
+        "filter": {
+            "match": if wanted.any { "ANY" } else { "ALL" },
+            "conditions": conditions,
+            "limit": wanted.limit,
+        },
+        "sorting": sorted["sorting"],
+        "sortingOrder": sorted["order"],
+    }))
+}
+
+/// The rules of a playlist as the server tells them, where they are a
+/// plain list.
+fn smart_of(playlist: &wire::Playlist) -> Option<SmartPlaylist> {
+    let filter = playlist.filter.as_ref()?;
+    let kind = match playlist.filter_kind.as_deref()? {
+        "MOVIE" => Kind::Movie,
+        "EPISODE" => Kind::Show,
+        "TRACK" => Kind::Artist,
+        _ => return None,
+    };
+    if filter["groups"].as_array().is_some_and(|groups| !groups.is_empty()) {
+        return None;
+    }
+    let rules = filter["conditions"]
+        .as_array()?
+        .iter()
+        .map(|condition| {
+            Some(girens_model::model::SmartRule {
+                field: condition["field"].as_str()?.to_owned(),
+                operator: condition["operator"].as_str()?.to_owned(),
+                value: condition["value"].as_str().map(str::to_owned),
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let key = match playlist.sorting.as_deref() {
+        Some("DATE_CREATED") => "addedAt",
+        Some("RELEASE_YEAR") => "year",
+        _ => "titleSort",
+    };
+    let direction = if playlist.sorting_order.as_deref() == Some("DESCENDING") {
+        "desc"
+    } else {
+        "asc"
+    };
+    Some(SmartPlaylist {
+        name: playlist.name.clone(),
+        section: map::id(kind, playlist.library_id.as_deref()?),
+        any: filter["match"].as_str() == Some("ANY"),
+        rules,
+        limit: filter["limit"].as_u64().map(|limit| limit as u32),
+        sort: Some(format!("{key}:{direction}")),
+    })
+}
+
+#[cfg(test)]
+mod smart {
+    use super::*;
+
+    fn playlist(filter: Value) -> wire::Playlist {
+        serde_json::from_value(json!({
+            "id": "p", "name": "Fresh", "type": "SMART", "libraryType": "MOVIE",
+            "libraryId": "lib", "filterKind": "MOVIE", "filter": filter,
+            "sorting": "DATE_CREATED", "sortingOrder": "DESCENDING",
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn plain_rules_come_back_as_they_were_given() {
+        let read = smart_of(&playlist(json!({
+            "match": "ANY", "limit": 25,
+            "conditions": [{ "field": "GENRE", "operator": "CONTAINS", "value": "Drama" }],
+        })))
+        .unwrap();
+        assert!(read.any);
+        assert_eq!(read.limit, Some(25));
+        assert_eq!(read.sort.as_deref(), Some("addedAt:desc"));
+        assert_eq!(read.rules[0].field, "GENRE");
+        // And go to the server the same way.
+        let input = smart_input(&read).unwrap();
+        assert_eq!(input["filter"]["match"], "ANY");
+        assert_eq!(input["sorting"], "DATE_CREATED");
+        assert_eq!(input["sortingOrder"], "DESCENDING");
+    }
+
+    #[test]
+    fn rules_within_rules_are_left_to_the_server() {
+        let nested = json!({ "match": "ALL", "conditions": [], "groups": [{ "match": "ANY" }] });
+        assert!(smart_of(&playlist(nested)).is_none());
+    }
+}
+
 fn filter_input(mut filter: Value) -> Value {
     fn clean(value: &mut Value) {
         match value {

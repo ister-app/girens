@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use girens_model::model::{ItemKind, LibrarySection, SmartPlaylist, SmartRule};
+use girens_model::ItemId;
 use gtk::glib;
 
 use crate::backend::Feature;
@@ -133,6 +134,8 @@ struct Form {
     rows: RefCell<Vec<Rc<Row>>>,
     create: gtk::Button,
     sections: Vec<LibrarySection>,
+    /// The playlist that is being changed, rather than a new one made.
+    editing: Option<ItemId>,
 }
 
 impl Form {
@@ -177,6 +180,27 @@ impl Form {
             .set_model(Some(&names(&operators, |(_, name, _)| name.as_str())));
         row.operator.set_selected(0);
         row.value.set_visible(operators.iter().all(|(_, _, fixed)| fixed.is_none()));
+    }
+
+    /// Sets a row to an existing rule. Says whether the rule is one that
+    /// can be set here.
+    fn fill(&self, row: &Row, rule: &SmartRule) -> bool {
+        let fields = fields(self.kind());
+        let Some(field) = fields.iter().position(|(name, _, _)| *name == rule.field) else {
+            return false;
+        };
+        row.field.set_selected(field as u32);
+        self.fit(row);
+        let value = rule.value.as_deref().unwrap_or_default();
+        let operators = operators(fields[field].2);
+        let Some(operator) = operators.iter().position(|(name, _, fixed)| {
+            *name == rule.operator && fixed.is_none_or(|fixed| fixed == value)
+        }) else {
+            return false;
+        };
+        row.operator.set_selected(operator as u32);
+        row.value.set_text(value);
+        true
     }
 
     fn add_row(self: &Rc<Self>) {
@@ -267,9 +291,18 @@ impl Form {
         };
         self.create.set_sensitive(false);
         let form = self.clone();
+        let editing = self.editing;
         glib::spawn_future_local(async move {
-            let made =
-                runtime::run(async move { server.create_smart_playlist(&wanted).await }).await;
+            let made = runtime::run(async move {
+                match editing {
+                    Some(playlist) => server
+                        .update_smart_playlist(playlist, &wanted)
+                        .await
+                        .map(|()| playlist),
+                    None => server.create_smart_playlist(&wanted).await,
+                }
+            })
+            .await;
             match made {
                 Ok(playlist) => {
                     let Some(dialog) = form.dialog.upgrade() else {
@@ -286,7 +319,12 @@ impl Form {
                     }
                 }
                 Err(err) => {
-                    crate::notify::failure(&gettext("Could not make the playlist"), &err);
+                    let what = if editing.is_some() {
+                        gettext("Could not change the playlist")
+                    } else {
+                        gettext("Could not make the playlist")
+                    };
+                    crate::notify::failure(&what, &err);
                     form.check();
                 }
             }
@@ -304,6 +342,36 @@ pub fn offered() -> bool {
 /// Asks what the playlist is to hold, of the libraries in `sections` that
 /// can have one, and makes it.
 pub fn present(parent: &impl IsA<gtk::Widget>, sections: &[LibrarySection]) {
+    present_for(parent, sections, None);
+}
+
+/// Shows the rules of the playlist `playlist` to change them, or tells
+/// that they cannot be changed here.
+pub fn present_existing(parent: &impl IsA<gtk::Widget>, sections: Vec<LibrarySection>, playlist: ItemId) {
+    let Some(server) = Session::current().server() else {
+        return;
+    };
+    let parent = parent.as_ref().downgrade();
+    glib::spawn_future_local(async move {
+        let known = runtime::run(async move { server.smart_playlist(playlist).await }).await;
+        let Some(parent) = parent.upgrade() else {
+            return;
+        };
+        match known {
+            Ok(Some(rules)) => present_for(&parent, &sections, Some((playlist, rules))),
+            Ok(None) => crate::notify::message(&gettext(
+                "The rules of this playlist can only be changed on the page of the server",
+            )),
+            Err(err) => crate::notify::failure(&gettext("Could not read the playlist"), &err),
+        }
+    });
+}
+
+fn present_for(
+    parent: &impl IsA<gtk::Widget>,
+    sections: &[LibrarySection],
+    existing: Option<(ItemId, SmartPlaylist)>,
+) {
     let sections: Vec<LibrarySection> = sections
         .iter()
         .filter(|section| {
@@ -377,7 +445,11 @@ pub fn present(parent: &impl IsA<gtk::Widget>, sections: &[LibrarySection]) {
 
     let cancel = gtk::Button::with_label(&gettext("Cancel"));
     let create = gtk::Button::builder()
-        .label(gettext("Create"))
+        .label(if existing.is_some() {
+            gettext("Save")
+        } else {
+            gettext("Create")
+        })
         .css_classes(["suggested-action"])
         .build();
     let header = adw::HeaderBar::builder()
@@ -390,7 +462,11 @@ pub fn present(parent: &impl IsA<gtk::Widget>, sections: &[LibrarySection]) {
     view.add_top_bar(&header);
     view.set_content(Some(&page));
     let dialog = adw::Dialog::builder()
-        .title(gettext("New Dynamic Playlist"))
+        .title(if existing.is_some() {
+            gettext("Edit Dynamic Playlist")
+        } else {
+            gettext("New Dynamic Playlist")
+        })
         .content_width(520)
         .content_height(620)
         .child(&view)
@@ -407,8 +483,40 @@ pub fn present(parent: &impl IsA<gtk::Widget>, sections: &[LibrarySection]) {
         rows: RefCell::new(Vec::new()),
         create,
         sections,
+        editing: existing.as_ref().map(|(playlist, _)| *playlist),
     });
-    form.add_row();
+    match &existing {
+        Some((_, known)) => {
+            form.name.set_text(&known.name);
+            // The library of a playlist is not changed afterwards.
+            let library = form
+                .sections
+                .iter()
+                .position(|section| section.key == known.section);
+            form.library.set_selected(library.unwrap_or(0) as u32);
+            form.library.set_sensitive(false);
+            form.any.set_selected(u32::from(known.any));
+            form.limit.set_value(f64::from(known.limit.unwrap_or(0)));
+            let order = orders()
+                .iter()
+                .position(|(sort, _)| Some(*sort) == known.sort.as_deref());
+            form.order.set_selected(order.unwrap_or(0) as u32);
+            let mut all = library.is_some();
+            for rule in &known.rules {
+                form.add_row();
+                let row = form.rows.borrow().last().cloned();
+                all &= row.is_some_and(|row| form.fill(&row, rule));
+            }
+            if !all {
+                crate::notify::message(&gettext(
+                    "The rules of this playlist can only be changed on the page of the server",
+                ));
+                return;
+            }
+            form.check();
+        }
+        None => form.add_row(),
+    }
     form.name.connect_changed({
         let form = Rc::downgrade(&form);
         move |_| {
