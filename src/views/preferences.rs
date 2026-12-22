@@ -129,6 +129,11 @@ pub fn present_page(parent: &impl IsA<gtk::Widget>, page_name: Option<&str>) {
     for page in super::remote::preferences_pages() {
         dialog.add(&page);
     }
+    // And of an Ister server: the languages of the account, and the
+    // server itself.
+    for page in super::server_prefs::pages() {
+        dialog.add(&page);
+    }
     if let Some(name) = page_name {
         dialog.set_visible_page_name(name);
     }

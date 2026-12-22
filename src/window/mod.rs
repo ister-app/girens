@@ -724,7 +724,7 @@ impl PlexWindow {
     pub fn debug_open(&self, dialog: &str) {
         match dialog {
             "preferences" => views::preferences::present(self),
-            "devices" | "sharing" => views::preferences::present_page(self, Some(dialog)),
+            "devices" | "sharing" | "languages" | "server" => views::preferences::present_page(self, Some(dialog)),
             "shortcuts" => self.show_shortcuts(),
             "about" => self.show_about(),
             "accounts" => self.show_accounts(),

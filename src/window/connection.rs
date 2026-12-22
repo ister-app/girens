@@ -466,7 +466,6 @@ impl PlexWindow {
     /// Shows the server that was just connected: its libraries first, then
     /// what comes from plex.tv.
     pub(super) async fn connected(&self) {
-        views::ister::learn_admin();
         self.show_library().await;
         self.load_account_details().await;
     }
@@ -481,6 +480,7 @@ impl PlexWindow {
         let (Some(server), Some(user)) = (imp.session.server(), imp.session.user_key()) else {
             return;
         };
+        views::ister::learn_admin();
         self.show_main();
         imp._offline_banner.set_revealed(false);
         Sync::current().rescan(server.machine_identifier(), &user);
