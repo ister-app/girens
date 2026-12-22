@@ -1,0 +1,1001 @@
+import Foundation
+import SwiftUI
+
+/// The steps of adding a server: its kind first, then the sign-in that kind has.
+enum SignInStep {
+    case choose, plex, ister
+}
+
+/// Where the app is between starting and showing a server.
+enum Stage: Hashable {
+    case starting
+    case signIn
+    /// Signing in through the browser; `plex` tells where.
+    case waiting(login: BrowserLogin, plex: Bool)
+    case chooseServer(servers: [ServerChoice])
+    /// The servers that are signed in on this device, to choose from.
+    case servers
+    /// What is kept on this device, without a server.
+    case offline
+    case connected(server: ServerInfo)
+
+    var isWaiting: Bool {
+        if case .waiting = self { return true }
+        return false
+    }
+
+    var isConnected: Bool {
+        if case .connected = self { return true }
+        return false
+    }
+
+    var isChoosingServer: Bool {
+        if case .chooseServer = self { return true }
+        return false
+    }
+}
+
+/// The parts of a server, each with pages of its own above it.
+enum Tab: Hashable, CaseIterable {
+    case home, search, library, settings
+}
+
+/// A page above the first one of a tab.
+enum Page: Hashable {
+    case library(section: Section)
+    case details(item: Item)
+    /// Someone of a cast, with what they are in.
+    case person(member: CastMember)
+    /// One of the pages behind the settings.
+    case settings(part: SettingsPart)
+    /// What plays elsewhere, to control from here.
+    case remote(session: String)
+    /// Some of the photos: an album, a folder, a place, the favourites or the trash.
+    case photos(title: String, filter: PhotoFilter, album: PhotoAlbum?)
+    /// A series of comics with its volumes.
+    case series(series: ComicSeries)
+}
+
+/// A book that is being read, and the file of it that is open.
+struct Reading: Hashable {
+    var book: BookInfo
+    var file: BookFile
+}
+
+/// The photos that are looked at one by one, and which of them shows.
+struct PhotoViewer: Hashable {
+    var photos: [Photo]
+    var index: Int
+    var album: PhotoAlbum?
+}
+
+enum SettingsPart: Hashable {
+    case playback, sleep, language, sharing, downloads, photoBackup, nowPlaying, devices, about, server,
+         users, activity
+}
+
+/// What plays, as the pages show it.
+struct Playing: Hashable {
+    var item: Item
+    var video: Bool
+    var loading: Bool
+    var paused = false
+    var positionMs: Int64 = 0
+    var skippable: Skippable?
+}
+
+/// How far the photos are that are being sent to the server.
+struct Uploading: Hashable {
+    var done: Int
+    var total: Int
+}
+
+/// A sentence for the user, shown for a moment.
+struct Message: Identifiable, Hashable {
+    let id = UUID()
+    var text: String
+}
+
+/// A page to show in the browser.
+struct BrowserPage: Identifiable, Hashable {
+    let id = UUID()
+    var url: URL
+}
+
+/// What a library is browsed by, as a key: its uuid and the kind.
+struct SortKey: Hashable {
+    var uuid: String
+    var of: Kind?
+}
+
+/// How near its end an item is when stopping there counts as having played it out.
+private let endingMs: Int64 = 8000
+
+/// What the app knows and does apart from its pages: which server is
+/// connected, what plays, and where the user is.
+@MainActor
+final class AppModel: ObservableObject {
+    /// The one model of the app: there before any page is, for a car that
+    /// starts the app without its screen.
+    static let shared = AppModel()
+
+    @Published private(set) var stage: Stage = .starting
+
+    /// Something is being asked of the server for the whole screen.
+    @Published private(set) var busy = false
+
+    /// The servers that are signed in, as the overview lists them.
+    @Published private(set) var accounts: [Account] = []
+
+    /// Whether each of them answers; absent while that is being asked.
+    @Published private(set) var reachable: [String: Bool] = [:]
+
+    /// The server that is connected, also while the overview is in front.
+    @Published private(set) var connectedTo: ServerInfo?
+
+    @Published var tab: Tab = .home
+
+    /// The pages above the first one of each tab.
+    @Published var stacks: [Tab: [Page]] = [:]
+
+    /// The pages above the first one of the tab that shows.
+    var pages: [Page] {
+        get { stacks[tab] ?? [] }
+        set { stacks[tab] = newValue }
+    }
+
+    /// The libraries of the server.
+    @Published private(set) var sections: [Section] = []
+
+    /// The library the library tab shows; the first one while `nil`.
+    @Published var librarySection: Section?
+
+    /// Whether the library tab shows the whole library, not what to discover.
+    @Published var browsing = false
+
+    /// The order each library is browsed in, by its uuid and what it is
+    /// browsed by; asked when shown.
+    @Published var sorts: [SortKey: String] = [:]
+
+    /// What each library is browsed by, by its uuid; asked when shown.
+    @Published var views: [String: Kind] = [:]
+
+    /// Counts up when the library tab is to ask the server again.
+    @Published private(set) var libraryVersion = 0
+
+    /// What is being searched for.
+    @Published var query = ""
+
+    /// The library that is searched; all of them while `nil`.
+    @Published var searchSection: Section?
+
+    @Published private(set) var playing: Playing?
+
+    /// The player with its queue and streams, renewed when they change.
+    @Published private(set) var player: PlayerState?
+
+    /// Whether what plays starts over when it ends.
+    @Published private(set) var `repeat` = false
+
+    /// How fast it plays, 1.0 being as it was made.
+    @Published private(set) var speed = 1.0
+
+    /// The subtitles that are pictures, to draw over the video now.
+    @Published private(set) var subtitles: SubtitlePictures?
+
+    /// When playback pauses by itself.
+    @Published private(set) var sleepAt: Date?
+
+    private var sleep: Task<Void, Never>?
+
+    /// How many items still play before playback pauses by itself, the one
+    /// that plays among them.
+    @Published private(set) var sleepItems: Int?
+
+    /// Whether playback is going to pause by itself.
+    var sleeps: Bool { sleepAt != nil || sleepItems != nil }
+
+    /// Whether playback begins from nothing: then the timer may start by itself.
+    private var begins = false
+
+    /// The item that began to play last, to count the ones that follow it.
+    private var started: String?
+
+    /// Whether the server has photos, and what goes with them.
+    @Published private(set) var photoConfig: PhotoConfig?
+
+    /// Whether the library tab shows the photos rather than a library.
+    @Published var inPhotos = false
+
+    /// Counts up when photos were changed: marked, moved to the trash, put
+    /// in an album.
+    @Published var photosVersion = 0
+
+    /// The libraries of comics of the server, which are browsed by series.
+    @Published private(set) var comicLibraries: [ComicLibrary] = []
+
+    /// The library of comics the library tab shows, rather than a library of items.
+    @Published var inComics: ComicLibrary?
+
+    /// The book that fills the screen, while one is read.
+    @Published var reading: Reading?
+
+    /// The last of a queue of music that ran out: what to suggest more after.
+    @Published var ended: Item?
+
+    /// The item a session is being chosen for, to add it to its queue.
+    @Published var addsToSession: Item?
+
+    /// The item whose cover or background is being chosen.
+    @Published var choosesArtwork: Item?
+
+    /// The item whose times it was played are shown.
+    @Published var showsHistory: Item?
+
+    /// The item a playlist is being chosen for, to add it to.
+    @Published var picksPlaylist: Item?
+
+    /// The photos that fill the screen, when one was opened.
+    @Published var viewer: PhotoViewer?
+
+    /// How far the photos are that are being sent to the server; `nil`
+    /// when none are.
+    @Published var uploading: Uploading?
+
+    /// What plays elsewhere and which other players there are.
+    @Published private(set) var remote: RemoteState?
+
+    /// Whether copies are being fetched.
+    @Published private(set) var downloading = false
+
+    /// How far the copy of each item is, from 0 to 1; absent when not known.
+    @Published private(set) var downloadProgress: [String: Double] = [:]
+
+    /// Counts up when what is kept on this device changed.
+    @Published private(set) var downloadsVersion = 0
+
+    /// Whether the player fills the screen.
+    @Published var playerOpen = false
+
+    /// An item that was partly watched and asks where to start.
+    @Published private(set) var asksResume: Item?
+
+    /// The sentence for the user that shows now.
+    @Published var message: Message?
+
+    /// The page that shows in the browser, over the app.
+    @Published var browserPage: BrowserPage?
+
+    /// Counts up when what the start page shows may have changed.
+    @Published private(set) var homeVersion = 0
+
+    /// How far adding a server is: choosing its kind, or signing in to one.
+    @Published var signInStep: SignInStep = .choose
+
+    private var login: Task<Void, Never>?
+
+    /// Whether the last start ended on a server that did not answer, rather
+    /// than on one that refused.
+    private var unreachable = false
+
+    private init() {
+        let events = Core.shared.events
+        Task { [weak self] in
+            for await event in events {
+                await self?.hear(event)
+            }
+        }
+        Task { await start() }
+    }
+
+    // MARK: Telling the user
+
+    /// Shows the user a sentence.
+    func say(_ text: String) {
+        if !text.isEmpty {
+            message = Message(text: text)
+        }
+    }
+
+    /// Opens a page in the browser, over the app.
+    func browse(_ address: String) {
+        if let url = URL(string: address) {
+            browserPage = BrowserPage(url: url)
+        }
+    }
+
+    /// Does `work`, and tells the user when it fails.
+    func act(_ work: @escaping () async throws -> Void) {
+        Task { await guarded(work) }
+    }
+
+    @discardableResult
+    private func guarded(_ work: () async throws -> Void) async -> Bool {
+        do {
+            try await work()
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            NSLog("girens: %@", String(describing: error))
+            say(said(error))
+            return false
+        }
+    }
+
+    // MARK: The sleep timer
+
+    /// Pauses once so many items have played, the one that plays among
+    /// them; `nil` lets it play on.
+    func sleepAfter(items: Int?) {
+        sleepIn(minutes: nil)
+        sleepItems = items
+    }
+
+    /// Starts the timer as the user set it for the night, when it is night
+    /// and none runs.
+    private func sleepByItself() {
+        if sleeps || !SleepPrefs.auto || !SleepPrefs.isNight() {
+            return
+        }
+        if SleepPrefs.countsItems {
+            sleepAfter(items: SleepPrefs.items)
+            say(LP("sleep_started_items", SleepPrefs.items))
+        } else {
+            sleepIn(minutes: SleepPrefs.minutes)
+            say(L("sleep_started", SleepPrefs.minutes))
+        }
+    }
+
+    /// Pauses what plays after so many minutes; `nil` lets it play on.
+    func sleepIn(minutes: Int?) {
+        sleep?.cancel()
+        sleep = nil
+        sleepItems = nil
+        sleepAt = minutes.map { Date().addingTimeInterval(Double($0) * 60) }
+        guard let minutes else { return }
+        sleep = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(minutes) * 60_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.sleepAt = nil
+            await self.guarded { try await bridge.pause() }
+        }
+    }
+
+    // MARK: Books
+
+    /// Opens what there is to read of a book: the text rather than the
+    /// pictures of its pages.
+    func read(_ book: BookInfo) {
+        guard let file = book.files.first(where: { $0.format == .epub })
+            ?? book.files.first(where: { $0.format != .other }) else {
+            return
+        }
+        reading = Reading(book: book, file: file)
+    }
+
+    // MARK: Changing what the server holds
+
+    /// Changes what the server holds (a playlist, say) and has the pages
+    /// ask again.
+    func change(_ work: @escaping () async throws -> Void) {
+        act {
+            try await work()
+            self.homeVersion += 1
+        }
+    }
+
+    /// Changes photos and has whoever lists them ask again.
+    func changePhotos(_ work: @escaping () async throws -> Void) {
+        act {
+            try await work()
+            self.photosVersion += 1
+        }
+    }
+
+    /// Something on the server changed that pages show.
+    func changed() {
+        homeVersion += 1
+    }
+
+    // MARK: Copies on this device
+
+    /// What is kept on this device changed: the pages that list it ask again.
+    func keptChanged() {
+        downloadsVersion += 1
+    }
+
+    private func refreshRemote() async {
+        remote = try? await bridge.remoteState()
+    }
+
+    /// Keeps nothing on this device any more: no item and no book.
+    func keepNothing() {
+        act {
+            try await bridge.cancelDownloads()
+            for entry in try await bridge.kept() {
+                try await bridge.stopKeeping(id: entry.id)
+            }
+            for book in bridge.keptBooks() {
+                bridge.forgetBook(fileId: book.fileId)
+            }
+            try await bridge.runDownloads()
+            self.downloadsVersion += 1
+        }
+    }
+
+    /// Keeps an item on this device, or no longer.
+    func keep(_ item: Item, keep: Bool) {
+        act {
+            if keep {
+                try await bridge.keep(kept: Kept(
+                    id: item.id, converted: DownloadPrefs.smaller, onlyUnwatched: false, maxItems: nil
+                ))
+            } else {
+                try await bridge.stopKeeping(id: item.id)
+            }
+            // Taking away needs no network; fetching may have to wait for one.
+            if !keep || DownloadPrefs.mayRun() {
+                try await bridge.runDownloads()
+            } else {
+                self.say(L("download_waits_for_wifi"))
+            }
+            self.downloadsVersion += 1
+        }
+    }
+
+    private func hear(_ event: DownloadEvent) {
+        switch event {
+        case .busy(let busy):
+            downloading = busy
+            if !busy {
+                downloadProgress = [:]
+            }
+            downloadsVersion += 1
+        case .progress(let id, let fraction):
+            if let fraction {
+                downloadProgress[id] = fraction
+            }
+        case .ended(let item):
+            downloadProgress[item.id] = nil
+            downloadsVersion += 1
+        case .listChanged:
+            downloadsVersion += 1
+        case .started:
+            break
+        }
+    }
+
+    // MARK: Starting and the servers
+
+    private func start() async {
+        unreachable = false
+        do {
+            try await bridge.prepare()
+            await loadAccounts()
+            if !accounts.contains(where: \.active) {
+                stage = accounts.isEmpty ? .signIn : .servers
+                return
+            }
+            _ = try await bridge.restoreAccount()
+            if try await bridge.connectStoredServer() {
+                await connected()
+                return
+            }
+        } catch BridgeError.Network(let message) {
+            say(message)
+            unreachable = true
+            toOverview()
+            return
+        } catch {
+            // Choosing or signing in again is what is left.
+        }
+        await chooseOrSignIn()
+    }
+
+    private func loadAccounts() async {
+        accounts = (try? await bridge.accounts()) ?? []
+    }
+
+    /// Asks each server whether it answers, for the overview.
+    private func checkReachable() {
+        reachable = [:]
+        for account in accounts {
+            Task {
+                let answers = (try? await bridge.accountReachable(id: account.id)) ?? false
+                self.reachable[account.id] = answers
+            }
+        }
+    }
+
+    /// To the overview of the servers; what is connected stays so.
+    func toOverview() {
+        Task {
+            await loadAccounts()
+            stage = accounts.isEmpty ? .signIn : .servers
+            checkReachable()
+        }
+    }
+
+    /// Where going back from the overview or from adding a server leads.
+    private var behindOverview: Stage? {
+        let server = connectedTo.map { Stage.connected(server: $0) }
+        switch stage {
+        case .servers:
+            return server
+        case .signIn where signInStep != .choose:
+            return .signIn
+        case .signIn where !accounts.isEmpty:
+            return .servers
+        case .chooseServer:
+            return server ?? (accounts.count > 1 ? .servers : nil)
+        default:
+            return nil
+        }
+    }
+
+    var canLeaveOverview: Bool { behindOverview != nil }
+
+    /// Away from the overview or from adding a server, to where one was.
+    func leaveOverview() {
+        // From signing in to one kind of server back to choosing the kind.
+        if stage == .signIn && signInStep != .choose {
+            signInStep = .choose
+            return
+        }
+        if let behind = behindOverview {
+            stage = behind
+        }
+    }
+
+    /// The name of the server that is connected, for the overview.
+    var connectedName: String? { connectedTo?.name }
+
+    func addServer() {
+        signInStep = .choose
+        stage = .signIn
+    }
+
+    /// To what is kept on this device, for when no server answers.
+    func toOffline() {
+        stage = .offline
+    }
+
+    /// Opens one of the servers of the overview.
+    func openAccount(_ account: Account) {
+        if account.active, let server = connectedTo {
+            stage = .connected(server: server)
+            return
+        }
+        stage = .starting
+        Task {
+            forget()
+            await guarded { try await bridge.switchAccount(id: account.id) }
+            await start()
+            // An Ister server that answers but lets nobody in: the sign-in
+            // to it ran out, and signing in again is what opens it.
+            if stage == .servers, !unreachable, account.kind == .ister, let address = account.serverUrl {
+                signInIster(address)
+            }
+        }
+    }
+
+    /// Forgets a server and its sign-in on this device.
+    func removeAccount(_ account: Account) {
+        Task {
+            if account.active {
+                forget()
+            }
+            await guarded { try await bridge.removeAccount(id: account.id) }
+            toOverview()
+        }
+    }
+
+    /// Nothing is connected any more, or is about not to be.
+    private func forget() {
+        connectedTo = nil
+        playing = nil
+        playerOpen = false
+        sections = []
+        librarySection = nil
+        searchSection = nil
+        sorts = [:]
+        views = [:]
+        query = ""
+        stacks = [:]
+        tab = .home
+    }
+
+    private func chooseOrSignIn() async {
+        let servers = (try? await bridge.servers()) ?? []
+        await loadAccounts()
+        if servers.count == 1 {
+            connect(servers[0].id)
+            return
+        }
+        if !servers.isEmpty {
+            stage = .chooseServer(servers: servers)
+        } else if !accounts.isEmpty {
+            stage = .servers
+            checkReachable()
+        } else {
+            stage = .signIn
+        }
+    }
+
+    private func connected() async {
+        // What another server answered is not what this one has.
+        Answers.clear()
+        guard let server = (try? await bridge.server()) ?? nil else {
+            await chooseOrSignIn()
+            return
+        }
+        forget()
+        await loadAccounts()
+        connectedTo = server
+        stage = .connected(server: server)
+        homeVersion += 1
+        await refreshPlayer()
+        await refreshRemote()
+        inPhotos = false
+        viewer = nil
+        inComics = nil
+        reading = nil
+        comicLibraries = (try? await bridge.comicLibraries()) ?? []
+        photoConfig = try? await bridge.photoConfig()
+        downloading = (try? await bridge.downloadsBusy()) ?? false
+        sections = (try? await bridge.sections()) ?? []
+    }
+
+    /// Whether the server lets the user keep copies on this device.
+    var canDownload: Bool { connectedTo?.canDownload == true }
+
+    /// The account whose server is connected.
+    var account: Account? { accounts.first(where: \.active) }
+
+    func connect(_ server: String) {
+        Task {
+            busy = true
+            let done = await guarded { try await bridge.connectServer(id: server) }
+            busy = false
+            if done {
+                await connected()
+            }
+        }
+    }
+
+    func signInPlex() {
+        login = Task {
+            await guarded {
+                let started = try await bridge.startPlexLogin()
+                self.stage = .waiting(login: started, plex: true)
+                self.browse(started.url)
+                while !(try await bridge.finishPlexLogin()) {
+                    try await Task.sleep(nanoseconds: 2_000_000_000)
+                }
+                self.browserPage = nil
+                await self.chooseOrSignIn()
+            }
+            if stage.isWaiting {
+                stage = .signIn
+            }
+        }
+    }
+
+    /// Signs in at plex.tv without the browser; `code` is empty without
+    /// two-factor authentication.
+    func signInPlexPassword(name: String, password: String, code: String) {
+        Task {
+            busy = true
+            let done = await guarded {
+                try await bridge.plexPasswordLogin(
+                    login: name.trimmingCharacters(in: .whitespaces),
+                    password: password,
+                    verificationCode: code.trimmingCharacters(in: .whitespaces)
+                )
+            }
+            busy = false
+            if done {
+                await chooseOrSignIn()
+            }
+        }
+    }
+
+    /// Connects to a Plex server by its address and a token, without a
+    /// plex.tv account.
+    func connectPlexServer(url: String, token: String) {
+        Task {
+            busy = true
+            let done = await guarded {
+                try await bridge.connectUrl(
+                    url: url.trimmingCharacters(in: .whitespaces),
+                    token: token.trimmingCharacters(in: .whitespaces)
+                )
+            }
+            busy = false
+            if done {
+                await connected()
+            }
+        }
+    }
+
+    /// The name of the Ister server at `address`, or `nil` when none
+    /// answers there.
+    func findIster(_ address: String) async -> String? {
+        try? await bridge.findIster(address: address.trimmingCharacters(in: .whitespaces))
+    }
+
+    func signInIster(_ address: String) {
+        login = Task {
+            busy = true
+            await guarded {
+                let started = try await bridge.startIsterLogin(
+                    address: address.trimmingCharacters(in: .whitespaces)
+                )
+                self.busy = false
+                self.stage = .waiting(login: started, plex: false)
+                self.browse(started.url)
+                try await bridge.finishIsterLogin()
+                self.browserPage = nil
+                await self.connected()
+            }
+            busy = false
+            if stage.isWaiting {
+                stage = .signIn
+            }
+        }
+    }
+
+    func cancelSignIn() {
+        login?.cancel()
+        browserPage = nil
+        stage = .signIn
+        act { try await bridge.cancelLogin() }
+    }
+
+    /// To the list of servers of the account, to use another.
+    func otherServer() {
+        Task {
+            let servers = (try? await bridge.servers()) ?? []
+            if !servers.isEmpty {
+                stage = .chooseServer(servers: servers)
+            }
+        }
+    }
+
+    func signOut() {
+        if let account {
+            removeAccount(account)
+        }
+    }
+
+    // MARK: Where the user is
+
+    func open(_ page: Page) {
+        pages.append(page)
+    }
+
+    /// Has the page of `item` show its new name.
+    func renamed(_ item: Item, name: String) {
+        guard let at = pages.lastIndex(where: {
+            if case .details(let shown) = $0 { return shown.id == item.id }
+            return false
+        }) else {
+            return
+        }
+        var named = item
+        named.title = name
+        pages[at] = .details(item: named)
+    }
+
+    /// To a tab; to its first page when it is showing already.
+    func select(_ to: Tab) {
+        if to == tab {
+            pages = []
+        } else {
+            tab = to
+        }
+    }
+
+    /// The library tab with this library.
+    func showLibrary(_ section: Section) {
+        librarySection = section
+        tab = .library
+        pages = []
+    }
+
+    /// The search tab, looking in this library.
+    func searchIn(_ section: Section) {
+        searchSection = section
+        tab = .search
+        pages = []
+    }
+
+    func refreshLibrary() {
+        libraryVersion += 1
+    }
+
+    /// The kind of items a library is browsed by, when that is not what it
+    /// holds itself: the albums or tracks of music, the episodes of series.
+    func browsedBy(_ section: Section) -> Kind? {
+        guard let kind = views[section.uuid], kind != section.kind, section.kinds.contains(kind) else {
+            return nil
+        }
+        return kind
+    }
+
+    /// Browses a library by another kind of items, and remembers that.
+    func browseBy(_ section: Section, kind: Kind) {
+        views[section.uuid] = kind
+        act { try await bridge.setSectionView(uuid: section.uuid, of: kind == section.kind ? nil : kind) }
+    }
+
+    /// The order a library is in, for what it is browsed by now.
+    func sortOf(_ section: Section) -> String? {
+        sorts[SortKey(uuid: section.uuid, of: browsedBy(section))]
+    }
+
+    /// Browses a library in another order, and remembers that.
+    func sort(_ section: Section, sort: String) {
+        let of = browsedBy(section)
+        sorts[SortKey(uuid: section.uuid, of: of)] = sort
+        act { try await bridge.setSectionSort(uuid: section.uuid, of: of, sort: sort) }
+    }
+
+    /// Finds out what a library was browsed by last, and in which order.
+    func recallView(_ section: Section) async {
+        do {
+            let asked = try await bridge.sectionView(uuid: section.uuid)
+            let kind = views[section.uuid] ?? asked ?? section.kind
+            let of = kind == section.kind ? nil : kind
+            let known = SortKey(uuid: section.uuid, of: of)
+            if sorts[known] == nil, let sort = try await bridge.sectionSort(uuid: section.uuid, of: of) {
+                sorts[known] = sort
+            }
+            // Last: the library shows from here on, and then in its order.
+            if views[section.uuid] == nil {
+                views[section.uuid] = kind
+            }
+        } catch {
+            // As the server has it then.
+            if views[section.uuid] == nil {
+                views[section.uuid] = section.kind
+            }
+        }
+    }
+
+    func shuffle(_ section: Section) {
+        act {
+            try await bridge.playSection(
+                section: section.id, of: self.browsedBy(section), sort: self.sortOf(section), shuffle: true
+            )
+        }
+    }
+
+    /// One page back within the tab that shows.
+    func back() {
+        if !pages.isEmpty {
+            pages.removeLast()
+        }
+    }
+
+    // MARK: Playing
+
+    func play(_ item: Item, shuffle: Bool = false, start: Start = .ask) {
+        act { try await bridge.play(id: item.id, shuffle: shuffle, start: start) }
+    }
+
+    func playFromPlaylist(_ playlist: Item, item: Item) {
+        act { try await bridge.playPlaylistItem(playlist: playlist.id, item: item.id) }
+    }
+
+    func answerResume(_ start: Start?) {
+        asksResume = nil
+        act {
+            if let start {
+                try await bridge.startCurrent(start: start)
+            } else {
+                try await bridge.stop()
+            }
+        }
+    }
+
+    func stop() {
+        playerOpen = false
+        act { try await bridge.stop() }
+    }
+
+    private func refreshPlayer() async {
+        player = try? await bridge.playerState()
+    }
+
+    private func hear(_ event: Event) async {
+        switch event {
+        case .message(let text):
+            say(text)
+        case .player(let event):
+            await hear(event)
+        case .downloads(let event):
+            hear(event)
+        case .remoteChanged:
+            await refreshRemote()
+        case .failure:
+            break
+        }
+    }
+
+    private func hear(_ event: PlayerEvent) async {
+        switch event {
+        case .busy(let busy):
+            self.busy = busy
+        case .loading(let item):
+            ended = nil
+            if playing == nil {
+                begins = true
+            }
+            playing = Playing(item: item, video: playing?.video ?? false, loading: true)
+            if item.isVideo {
+                playerOpen = true
+            }
+        case .askResume(let item):
+            asksResume = item
+        case .started(let item, let video):
+            // Another item began: one less to go before playback pauses.
+            if let counted = sleepItems, !begins, let before = started, before != item.id {
+                if counted <= 1 {
+                    sleepItems = nil
+                    await guarded { try await bridge.pause() }
+                } else {
+                    sleepItems = counted - 1
+                }
+            }
+            started = item.id
+            if begins {
+                begins = false
+                sleepByItself()
+            }
+            playing = Playing(item: item, video: video, loading: false)
+            if video {
+                playerOpen = true
+            }
+            await refreshPlayer()
+        case .paused(let paused):
+            playing?.paused = paused
+        case .position(let positionMs):
+            playing?.positionMs = Int64(positionMs)
+        case .skippable(let part):
+            playing?.skippable = part
+        case .queueChanged, .streamsChanged:
+            await refreshPlayer()
+        case .repeatChanged(let `repeat`):
+            self.repeat = `repeat`
+        case .speedChanged(let speed):
+            self.speed = speed
+        case .subtitles(let pictures):
+            subtitles = pictures
+        case .stopped:
+            begins = false
+            started = nil
+            // A queue of music that played to its end, and was not stopped:
+            // the last of it was nearly over and nothing came after.
+            let last = playing
+            let length = Int64(last?.item.durationMs ?? 0)
+            if let last, !last.video, !last.loading, player?.hasNext != true, length > 0,
+               last.positionMs >= length - endingMs {
+                ended = last.item
+            } else {
+                ended = nil
+            }
+            playing = nil
+            playerOpen = false
+            asksResume = nil
+            subtitles = nil
+            sleepIn(minutes: nil)
+            // What was watched moved on the start page.
+            homeVersion += 1
+            await refreshPlayer()
+        case .mpvCreated, .following, .passedThrough:
+            break
+        }
+    }
+}

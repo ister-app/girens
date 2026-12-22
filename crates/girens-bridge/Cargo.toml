@@ -31,7 +31,8 @@ tokio = { version = "1", features = ["macros", "sync"] }
 # time; this is the newest it knows.
 uniffi = "0.32"
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Not on iOS either, where the interface plays.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]
 libmpv2 = { version = "7", features = ["render"] }
 
 # In a browser wasm-bindgen is the way out, and what crosses is a plain

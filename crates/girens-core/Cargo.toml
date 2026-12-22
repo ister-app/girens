@@ -18,9 +18,12 @@ serde_json = "1"
 tokio = { version = "1", features = ["sync", "macros"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "fs", "time"] }
+
+# On iOS the interface plays, as the page does in a browser.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]
 libmpv2 = { version = "7", features = ["render"] }
 libmpv2-sys = "4"
-tokio = { version = "1", features = ["rt-multi-thread", "fs", "time"] }
 
 # In a browser the page plays, and the tasks and random numbers are the
 # browser's.

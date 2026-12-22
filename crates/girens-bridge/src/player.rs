@@ -259,10 +259,11 @@ pub struct PlayerState {
 pub(crate) fn start(listener: std::sync::Arc<dyn Listener>) {
     let player = Player::new();
     let hears = listener.clone();
-    // In a browser the page plays; there is no mpv to hand over.
-    #[cfg(target_arch = "wasm32")]
+    // In a browser the page plays, and on iOS the interface; there is no
+    // mpv to hand over.
+    #[cfg(page_player)]
     let _ = &hears;
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(page_player))]
     player.connect_mpv_created(move |mpv| {
         #[cfg(target_os = "android")]
         crate::android::mpv_created(mpv.clone());

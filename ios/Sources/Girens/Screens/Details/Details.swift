@@ -1,0 +1,1094 @@
+import SwiftUI
+
+/// An item with what belongs to it: the seasons and episodes of a series,
+/// the tracks of an album, who is in a film.
+struct DetailsScreen: View {
+    @EnvironmentObject private var model: AppModel
+    let opened: Item
+
+    /// What the server tells of the item alone, which is more than a list knows.
+    @State private var fetched: Item?
+
+    private var item: Item {
+        if opened.kind == .playlist {
+            return opened
+        }
+        if let fetched, fetched.id == opened.id {
+            return fetched
+        }
+        return Answers.get("item:\(opened.id)") ?? opened
+    }
+
+    var body: some View {
+        let item = item
+        Group {
+            switch item.kind {
+            case .photo:
+                // A Plex server calls an album of photos a photo too.
+                if item.photoAlbum {
+                    PhotoAlbumScreen(album: item)
+                } else {
+                    PlexPhotoScreen(photo: item)
+                }
+            case .album, .artist, .playlist:
+                MusicDetails(item: item)
+            default:
+                VideoDetails(item: item)
+            }
+        }
+        .navigationTitle(item.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: "\(opened.id)|\(model.homeVersion)") {
+            if opened.kind == .playlist {
+                return
+            }
+            do {
+                let fresh = try await bridge.item(id: opened.id)
+                Answers.put("item:\(opened.id)", fresh)
+                fetched = fresh
+            } catch is CancellationError {
+            } catch {
+                model.say(said(error))
+            }
+        }
+    }
+}
+
+/// The stars the user gives an item; pressing the ones given takes them
+/// back. On a dark picture (`light`) the stars are yellow on white.
+struct RatingStars: View {
+    @EnvironmentObject private var model: AppModel
+    let item: Item
+    var light = false
+
+    /// What the user just gave: shown at once, and put right by the server
+    /// when it refuses.
+    @State private var pressed: Int?
+
+    private var given: Int {
+        pressed ?? Int((item.userRating ?? 0) / 2)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(1...5, id: \.self) { star in
+                Button {
+                    let stars = given == star ? 0 : star
+                    pressed = stars
+                    let id = item.id
+                    model.act {
+                        try await bridge.rate(id: id, rating: Float(stars * 2))
+                        model.changed()
+                    }
+                } label: {
+                    Image(systemName: star > given ? "star" : "star.fill")
+                        .font(.title3)
+                        .foregroundStyle(colour(star))
+                        .padding(4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("rate_stars", star))
+            }
+        }
+        .onChange(of: "\(item.id)|\(item.userRating ?? -1)") { _, _ in
+            pressed = nil
+        }
+    }
+
+    private func colour(_ star: Int) -> Color {
+        if star > given {
+            return light ? Color.white.opacity(0.35) : Color(.tertiaryLabel)
+        }
+        return light ? Color.yellow : Color.accentColor
+    }
+}
+
+extension Item {
+    /// Whether the user can rate this kind of item.
+    fileprivate var rates: Bool {
+        kind == .movie || kind == .show || kind == .episode || kind == .album || kind == .track
+    }
+}
+
+/// What an item is about: a few lines of it, and all of it when asked.
+private struct DetailsSummary: View {
+    let item: Item
+    @State private var whole = false
+
+    var body: some View {
+        if let text = item.summary, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(text)
+                    .font(.subheadline)
+                    .lineLimit(whole ? nil : 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { whole.toggle() }
+                if text.count > 240 {
+                    Button(whole ? L("less") : L("more")) { whole.toggle() }
+                        .font(.subheadline)
+                }
+            }
+        }
+    }
+}
+
+/// The buttons to play an item with.
+private struct PlayButtons: View {
+    @EnvironmentObject private var model: AppModel
+    let item: Item
+
+    var body: some View {
+        let resumes = item.playable && item.viewOffsetMs > 0
+        HStack(spacing: 8) {
+            Button {
+                model.play(item, start: resumes ? .resume : .ask)
+            } label: {
+                Label(
+                    resumes ? L("resume_from", clock(Int64(item.viewOffsetMs))) : L("play"),
+                    systemImage: "play.fill"
+                )
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            if !item.playable {
+                Button {
+                    model.play(item, shuffle: true)
+                } label: {
+                    Label(L("shuffle"), systemImage: "shuffle")
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .controlSize(.large)
+    }
+}
+
+/// What else can be done with the item of a page, as the menu of its bar.
+private struct ItemMenu: ViewModifier {
+    @EnvironmentObject private var model: AppModel
+    let item: Item
+
+    @State private var deletes = false
+    @State private var renames = false
+    @State private var name = ""
+    @State private var unfollows = false
+    @State private var elsewhere = false
+    /// Whether the user runs the server: then its artwork and podcasts are theirs to change.
+    @State private var admin = false
+    /// Whether the user keeps this item on the device.
+    @State private var kept: Bool?
+
+    private var resumes: Bool { item.playable && item.viewOffsetMs > 0 }
+
+    private var devices: [RemoteDevice] {
+        (model.remote?.devices ?? []).filter { !$0.own && $0.online }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        choices
+                    } label: {
+                        Label(L("more"), systemImage: "ellipsis.circle")
+                    }
+                }
+            }
+            .task(id: item.id) {
+                if model.account?.kind == .ister {
+                    admin = (try? await bridge.isAdmin()) ?? false
+                } else {
+                    admin = false
+                }
+            }
+            .task(id: "\(item.id)|\(model.downloadsVersion)") {
+                let id = item.id
+                kept = (try? await bridge.kept()).map { all in all.contains { $0.id == id } }
+            }
+            .background {
+                // Each on a view of its own: one view presents one thing.
+                Color.clear.alert(L("delete_playlist"), isPresented: $deletes) {
+                    Button(L("delete"), role: .destructive) {
+                        let id = item.id
+                        model.change { try await bridge.deletePlaylist(playlist: id) }
+                        model.back()
+                    }
+                    Button(L("cancel"), role: .cancel) {}
+                } message: {
+                    Text(L("delete_playlist_confirm", item.title))
+                }
+                Color.clear.alert(L("rename"), isPresented: $renames) {
+                    TextField(L("playlist_name"), text: $name)
+                    Button(L("rename")) { rename() }
+                    Button(L("cancel"), role: .cancel) {}
+                }
+                Color.clear.alert(L("unfollow_podcast"), isPresented: $unfollows) {
+                    Button(L("unfollow_podcast"), role: .destructive) {
+                        let id = item.id
+                        model.act {
+                            try await bridge.unfollowPodcast(podcast: id)
+                            model.refreshLibrary()
+                            model.changed()
+                            model.back()
+                        }
+                    }
+                    Button(L("cancel"), role: .cancel) {}
+                } message: {
+                    Text(L("unfollow_podcast_about", item.title))
+                }
+                Color.clear.confirmationDialog(L("play_on"), isPresented: $elsewhere, titleVisibility: .visible) {
+                    ForEach(devices, id: \.id) { device in
+                        Button(device.name) {
+                            let id = item.id
+                            model.act { try await bridge.playOn(deviceId: device.id, itemId: id) }
+                        }
+                    }
+                }
+            }
+    }
+
+    private func rename() {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty {
+            return
+        }
+        let item = item
+        model.change {
+            try await bridge.renamePlaylist(playlist: item.id, name: name)
+            model.renamed(item, name: name)
+        }
+    }
+
+    @ViewBuilder
+    private var choices: some View {
+        if resumes {
+            Button {
+                model.play(item, start: .beginning)
+            } label: {
+                Label(L("from_beginning"), systemImage: "backward.end")
+            }
+        }
+        QueueChoices(model: model, item: item)
+        if item.kind == .playlist && !item.smart {
+            Button {
+                name = item.title
+                renames = true
+            } label: {
+                Label(L("rename"), systemImage: "pencil")
+            }
+        }
+        if model.canDownload && item.kind != .playlist && item.kind != .artist {
+            let kept = kept == true
+            Button {
+                model.keep(item, keep: !kept)
+            } label: {
+                Label(
+                    kept ? L("stop_keeping") : L("keep_offline"),
+                    systemImage: kept ? "trash" : "arrow.down.circle"
+                )
+            }
+        }
+        if item.playable && !devices.isEmpty {
+            Button {
+                elsewhere = true
+            } label: {
+                Label(L("play_on"), systemImage: "tv")
+            }
+        }
+        if model.keepsHistory(item: item) {
+            Button {
+                model.showsHistory = item
+            } label: {
+                Label(L("play_history"), systemImage: "clock.arrow.circlepath")
+            }
+        }
+        if admin && bridge.hasArtwork(item: item.id) {
+            Button {
+                model.choosesArtwork = item
+            } label: {
+                Label(L("choose_artwork"), systemImage: "photo")
+            }
+        }
+        if item.isVideo || item.kind == .show || item.kind == .season {
+            Button {
+                let item = item
+                model.act {
+                    if item.watched {
+                        try await bridge.markUnwatched(id: item.id)
+                    } else {
+                        try await bridge.markWatched(id: item.id)
+                    }
+                    model.changed()
+                }
+            } label: {
+                Label(
+                    item.watched ? L("mark_unwatched") : L("mark_watched"),
+                    systemImage: item.watched ? "circle" : "checkmark.circle"
+                )
+            }
+        }
+        if admin && item.id.hasPrefix("podcast-") {
+            Button(role: .destructive) {
+                unfollows = true
+            } label: {
+                Label(L("unfollow_podcast"), systemImage: "minus.circle")
+            }
+        }
+        if item.kind == .playlist {
+            Button(role: .destructive) {
+                deletes = true
+            } label: {
+                Label(L("delete_playlist"), systemImage: "trash")
+            }
+        }
+    }
+}
+
+/// The ways to put an item in a queue or a playlist, as lines of a menu.
+private struct QueueChoices: View {
+    let model: AppModel
+    let item: Item
+
+    var body: some View {
+        if item.kind != .playlist {
+            Button {
+                let id = item.id
+                model.act { try await bridge.enqueue(id: id, next: true) }
+            } label: {
+                Label(L("play_next"), systemImage: "text.line.first.and.arrowtriangle.forward")
+            }
+            Button {
+                let id = item.id
+                model.act { try await bridge.enqueue(id: id, next: false) }
+            } label: {
+                Label(L("add_to_queue"), systemImage: "text.badge.plus")
+            }
+            // Something plays elsewhere: its queue can take this too.
+            if item.playable && (model.remote?.sessions ?? []).contains(where: { !$0.own }) {
+                Button {
+                    model.addsToSession = item
+                } label: {
+                    Label(L("add_to_session"), systemImage: "tv")
+                }
+            }
+            if item.kind == .track || item.kind == .movie || item.kind == .episode {
+                Button {
+                    model.picksPlaylist = item
+                } label: {
+                    Label(L("add_to_playlist"), systemImage: "music.note.list")
+                }
+            }
+        }
+    }
+}
+
+/// The playlists there are, to add an item to one of; or a new one.
+struct PlaylistPicker: View {
+    @EnvironmentObject private var model: AppModel
+    let item: Item
+
+    @State private var playlists: [Item] = []
+    @State private var makes = false
+    @State private var name = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Button {
+                    name = ""
+                    makes = true
+                } label: {
+                    Label(L("new_playlist"), systemImage: "plus")
+                }
+                ForEach(playlists, id: \.id) { playlist in
+                    Button {
+                        add(to: playlist)
+                    } label: {
+                        Text(playlist.title).foregroundStyle(Color.primary)
+                    }
+                }
+            }
+            .navigationTitle(L("add_to_playlist"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("cancel")) { model.picksPlaylist = nil }
+                }
+            }
+            .alert(L("new_playlist"), isPresented: $makes) {
+                TextField(L("playlist_name"), text: $name)
+                Button(L("create")) { create() }
+                Button(L("cancel"), role: .cancel) {}
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .task(id: item.id) {
+            // Sound goes with sound and video with video.
+            let sound = item.kind == .track
+            let all = (try? await bridge.playlists()) ?? []
+            playlists = all.filter { $0.playlistKind == nil || ($0.playlistKind == "audio") == sound }
+        }
+    }
+
+    private func add(to playlist: Item) {
+        let id = item.id
+        model.picksPlaylist = nil
+        model.change {
+            try await bridge.addToPlaylist(playlist: playlist.id, item: id)
+            model.say(L("added_to_playlist"))
+        }
+    }
+
+    private func create() {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty {
+            return
+        }
+        let id = item.id
+        model.picksPlaylist = nil
+        model.change {
+            _ = try await bridge.createPlaylist(name: name, item: id)
+            model.say(L("added_to_playlist"))
+        }
+    }
+}
+
+/// The menu at the end of a line of a list. In `playlist` the line can be
+/// taken out; `onUp` and `onDown` move it a place.
+struct LineMenu: View {
+    @EnvironmentObject private var model: AppModel
+    let item: Item
+    var playlist: Item?
+    var onUp: (() -> Void)?
+    var onDown: (() -> Void)?
+
+    var body: some View {
+        Menu {
+            QueueChoices(model: model, item: item)
+            if model.keepsHistory(item: item) {
+                Button {
+                    model.showsHistory = item
+                } label: {
+                    Label(L("play_history"), systemImage: "clock.arrow.circlepath")
+                }
+            }
+            if let onUp {
+                Button(action: onUp) {
+                    Label(L("move_up"), systemImage: "arrow.up")
+                }
+            }
+            if let onDown {
+                Button(action: onDown) {
+                    Label(L("move_down"), systemImage: "arrow.down")
+                }
+            }
+            if let playlist, let entry = item.playlistEntry {
+                Button(role: .destructive) {
+                    model.change { try await bridge.removeFromPlaylist(playlist: playlist.id, entry: entry) }
+                } label: {
+                    Label(L("remove_from_playlist"), systemImage: "minus.circle")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(Color.secondary)
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(L("more"))
+    }
+}
+
+/// The place of lines that are being asked for.
+private struct LoadingLines: View {
+    var body: some View {
+        SkeletonLines(count: 4, ratio: 16.0 / 9.0)
+    }
+}
+
+/// A film, a series, a season, an episode or a clip: its wide picture with
+/// the button to play it, then what it is, who is in it and what is like it.
+private struct VideoDetails: View {
+    @EnvironmentObject private var model: AppModel
+    let item: Item
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                DetailsHero(item: item)
+                about
+                if item.kind == .show {
+                    Seasons(show: item)
+                } else if item.kind == .season {
+                    Episodes(of: item)
+                }
+                CastRow(item: item)
+                if item.kind == .show || item.kind == .movie {
+                    let id = item.id
+                    Answered("related:\(id)") {
+                        try await bridge.related(id: id, size: 12)
+                    } content: { related in
+                        VStack(spacing: 0) {
+                            ItemRow(title: L("related"), items: related ?? []) { model.open(.details(item: $0)) }
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, 16)
+        }
+        .modifier(ItemMenu(item: item))
+    }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(item.title + (item.kind != .episode ? item.year.map { " (\($0))" } ?? "" : ""))
+                .font(.title2.weight(.semibold))
+            if !facts.isEmpty {
+                Text(facts).font(.subheadline).foregroundStyle(.secondary)
+            }
+            if item.rates {
+                RatingStars(item: item)
+            }
+            PlayButtons(item: item)
+            DetailsSummary(item: item)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private var facts: String {
+        let genres = item.genres.prefix(3).joined(separator: ", ")
+        let parts: [String?] = [
+            item.kind == .episode || item.kind == .season ? item.subtitle : nil,
+            item.isVideo ? item.durationMs.map { minutes(Int64($0)) } : nil,
+            genres.isEmpty ? nil : genres,
+            item.watched ? L("watched") : nil,
+        ]
+        return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// The seasons of a series to choose from, and the episodes of the one chosen.
+private struct Seasons: View {
+    @EnvironmentObject private var model: AppModel
+    let show: Item
+
+    /// The season the user chose; the first that is not watched through until then.
+    @State private var chosen: String?
+
+    var body: some View {
+        let id = show.id
+        Answered("children:\(id)", again: model.homeVersion) {
+            try await bridge.children(id: id)
+        } content: { seasons in
+            VStack(spacing: 0) {
+                if let seasons {
+                    if !seasons.isEmpty {
+                        let season = shown(of: seasons)
+                        Heading(L("seasons"))
+                        SeasonPicker(seasons: seasons, chosen: season) { chosen = $0.id }
+                        if let season {
+                            Episodes(of: season)
+                        }
+                    }
+                } else {
+                    LoadingLines()
+                }
+            }
+        }
+    }
+
+    private func shown(of seasons: [Item]) -> Item? {
+        seasons.first { $0.id == chosen }
+            ?? seasons.first { ($0.viewedLeafCount ?? 0) < ($0.leafCount ?? 1) }
+            ?? seasons.first
+    }
+}
+
+/// The episodes of a season, each a line.
+private struct Episodes: View {
+    @EnvironmentObject private var model: AppModel
+    let season: Item
+
+    init(of season: Item) {
+        self.season = season
+    }
+
+    var body: some View {
+        let id = season.id
+        Answered("children:\(id)", again: model.homeVersion) {
+            try await bridge.children(id: id)
+        } content: { episodes in
+            LazyVStack(spacing: 0) {
+                if let episodes {
+                    ForEach(episodes, id: \.id) { episode in
+                        ItemLine(item: episode, numbered: false) {
+                            model.open(.details(item: episode))
+                        } trailing: {
+                            LineMenu(item: episode)
+                        }
+                    }
+                } else {
+                    LoadingLines()
+                }
+            }
+        }
+    }
+}
+
+/// Who is in an item, side by side.
+private struct CastRow: View {
+    @EnvironmentObject private var model: AppModel
+    let item: Item
+
+    var body: some View {
+        let id = item.id
+        Answered("cast:\(id)") {
+            try await bridge.cast(id: id)
+        } content: { cast in
+            VStack(spacing: 0) {
+                if let cast, !cast.isEmpty {
+                    Heading(L("cast"))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 12) {
+                            ForEach(cast, id: \.self) { member in
+                                CastCard(member: member) { model.open(.person(member: member)) }
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// From how many seasons they are chosen from a list.
+private let manySeasons = 6
+
+/// Chooses the season whose episodes show. A few stand side by side; many
+/// make way for a list to pick from, with an arrow to the season before and
+/// the one after, so that nothing has to be scrolled sideways.
+private struct SeasonPicker: View {
+    let seasons: [Item]
+    let chosen: Item?
+    let choose: (Item) -> Void
+
+    var body: some View {
+        if seasons.count <= manySeasons {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(seasons, id: \.id) { one in
+                        Chip(title: one.title, selected: one.id == chosen?.id) { choose(one) }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        } else {
+            let at = seasons.firstIndex { $0.id == chosen?.id } ?? -1
+            HStack(spacing: 4) {
+                Button {
+                    if at > 0 {
+                        choose(seasons[at - 1])
+                    }
+                } label: {
+                    Image(systemName: "chevron.backward").frame(width: 40, height: 40)
+                }
+                .disabled(at <= 0)
+                .accessibilityLabel(L("previous"))
+                Menu {
+                    ForEach(seasons, id: \.id) { one in
+                        Button {
+                            choose(one)
+                        } label: {
+                            if one.id == chosen?.id {
+                                Label(one.title, systemImage: "checkmark")
+                            } else if one.leafCount != nil && one.viewedLeafCount == one.leafCount {
+                                Label(one.title, systemImage: "checkmark.circle")
+                            } else {
+                                Text(one.title)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("\(chosen?.title ?? "")  \(at + 1) / \(seasons.count)").lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Color.accentColor.opacity(0.18), in: Capsule())
+                }
+                Button {
+                    if at + 1 < seasons.count {
+                        choose(seasons[at + 1])
+                    }
+                } label: {
+                    Image(systemName: "chevron.forward").frame(width: 40, height: 40)
+                }
+                .disabled(at >= seasons.count - 1)
+                .accessibilityLabel(L("next"))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+        }
+    }
+}
+
+/// One of a few choices that stand side by side.
+private struct Chip: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .foregroundStyle(selected ? Color.accentColor : Color.primary)
+                .background(selected ? Color.accentColor.opacity(0.18) : Color(.secondarySystemFill), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The wide picture of an item, with the button that plays it.
+private struct DetailsHero: View {
+    @EnvironmentObject private var model: AppModel
+    let item: Item
+
+    var body: some View {
+        // An episode and a clip have a wide picture of their own.
+        let own = item.kind == .episode || item.kind == .clip
+        Cover(item: item, art: !own, still: true)
+            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            // On a wide screen the middle of the picture shows, no higher than this.
+            .frame(maxHeight: 360)
+            .clipped()
+            .overlay {
+                if item.playable {
+                    Button {
+                        model.play(item, start: item.viewOffsetMs > 0 ? .resume : .ask)
+                    } label: {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 28))
+                            .foregroundStyle(.white)
+                            .frame(width: 64, height: 64)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .environment(\.colorScheme, .dark)
+                    }
+                    .buttonStyle(.plain)
+                    .shadow(radius: 6)
+                    .accessibilityLabel(L("play"))
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let progress = item.progress {
+                    ProgressView(value: progress).progressViewStyle(.linear).frame(height: 3)
+                }
+            }
+    }
+}
+
+/// Someone of a cast: their picture, their name and who they play.
+private struct CastCard: View {
+    let member: CastMember
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 0) {
+                Picture(id: member.id, key: member.thumb)
+                    .frame(width: 72, height: 72)
+                    .clipShape(Circle())
+                Text(member.name)
+                    .font(.caption)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 6)
+                if let role = member.role {
+                    Text(role)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(width: 88)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A line of an album or a playlist, and where it stands in it.
+private struct TrackRow: Identifiable {
+    let id: String
+    let index: Int
+    let item: Item
+}
+
+/// An album, an artist or a playlist: its cover before a blur of itself,
+/// the buttons to play it, and its tracks or albums.
+private struct MusicDetails: View {
+    @EnvironmentObject private var model: AppModel
+    let item: Item
+
+    /// A book without chapters has nothing to play: it is read.
+    private var plays: Bool {
+        !item.id.hasPrefix("book-") || (item.leafCount ?? 1) > 0
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                MusicHead(item: item)
+                about
+                held
+            }
+            .padding(.bottom, 16)
+        }
+        .modifier(ItemMenu(item: item))
+    }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if plays {
+                PlayButtons(item: item)
+            }
+            BookReading(item: item)
+            if !facts.isEmpty && item.kind == .album {
+                Text(facts).font(.footnote).foregroundStyle(.secondary)
+            }
+            if item.rates {
+                RatingStars(item: item)
+            }
+            if let summary = item.summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(L("description")).font(.headline)
+                DetailsSummary(item: item)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private var facts: String {
+        let genres = item.genres.prefix(3).joined(separator: ", ")
+        let parts: [String?] = [
+            item.originallyAvailableAt ?? item.year.map { String($0) },
+            genres.isEmpty ? nil : genres,
+        ]
+        return parts.compactMap { $0 }.joined(separator: " • ")
+    }
+
+    private var held: some View {
+        let item = item
+        return Answered("children:\(item.id)", again: model.homeVersion) { () async throws -> [Item] in
+            if item.kind == .playlist {
+                return try await bridge.playlistItems(id: item.id, offset: 0, size: 500).items
+            }
+            return try await bridge.children(id: item.id)
+        } content: { held in
+            VStack(spacing: 0) {
+                if let held {
+                    if held.isEmpty {
+                        EmptyView()
+                    } else if item.kind == .artist {
+                        Heading(L("albums"))
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 12, alignment: .top)], spacing: 12) {
+                            ForEach(held, id: \.id) { album in
+                                ItemCard(item: album) { model.open(.details(item: album)) }
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    } else {
+                        Heading(heading)
+                        LazyVStack(spacing: 0) {
+                            ForEach(rows(held)) { row in
+                                line(row, of: held)
+                            }
+                        }
+                    }
+                } else {
+                    LoadingLines()
+                }
+            }
+        }
+    }
+
+    private var heading: String {
+        if item.id.hasPrefix("book-") {
+            return L("chapters")
+        }
+        if item.id.hasPrefix("podcast-") {
+            return L("podcast_episodes")
+        }
+        return L("tracks")
+    }
+
+    /// The same track can be in a playlist twice: there its place tells them apart.
+    private func rows(_ held: [Item]) -> [TrackRow] {
+        held.enumerated().map { TrackRow(id: $0.element.playlistEntry ?? $0.element.id, index: $0.offset, item: $0.element) }
+    }
+
+    private func line(_ row: TrackRow, of held: [Item]) -> some View {
+        let track = row.item
+        let index = row.index
+        let playlist = item.kind == .playlist ? item : nil
+        let id = item.id
+        // In a playlist the user fills, a line can go up or down one place.
+        let entry = playlist != nil && !item.smart ? track.playlistEntry : nil
+        var up: (() -> Void)?
+        var down: (() -> Void)?
+        if let entry, index > 0 {
+            let after = index >= 2 ? held[index - 2].playlistEntry : nil
+            up = { model.change { try await bridge.moveInPlaylist(playlist: id, entry: entry, after: after) } }
+        }
+        if let entry, index + 1 < held.count, let after = held[index + 1].playlistEntry {
+            down = { model.change { try await bridge.moveInPlaylist(playlist: id, entry: entry, after: after) } }
+        }
+        return ItemLine(item: track, numbered: item.kind == .album) {
+            if item.kind == .playlist {
+                model.playFromPlaylist(item, item: track)
+            } else if track.playable {
+                model.play(track)
+            } else {
+                model.open(.details(item: track))
+            }
+        } trailing: {
+            LineMenu(item: track, playlist: playlist, onUp: up, onDown: down)
+        }
+    }
+}
+
+/// The cover of an album or artist before a blur of itself, with its name.
+private struct MusicHead: View {
+    @EnvironmentObject private var model: AppModel
+    let item: Item
+
+    var body: some View {
+        HStack(spacing: 16) {
+            cover
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title + (item.kind == .album ? item.year.map { " (\($0))" } ?? "" : ""))
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(3)
+                if item.kind == .album, let artist = item.parentTitle {
+                    Button {
+                        guard let parent = item.parentId else { return }
+                        model.act {
+                            let artist = try await bridge.item(id: parent)
+                            model.open(.details(item: artist))
+                        }
+                    } label: {
+                        Text(artist).font(.subheadline.weight(.medium)).foregroundStyle(.white).lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(item.parentId == nil)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 28)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack {
+                Cover(item: item).blur(radius: 40)
+                // Darker towards the page, into which it runs out.
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.45), location: 0),
+                        .init(color: Color.black.opacity(0.35), location: 0.7),
+                        .init(color: Color(.systemBackground), location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .clipped()
+        }
+    }
+
+    @ViewBuilder
+    private var cover: some View {
+        if item.kind == .artist {
+            Cover(item: item).frame(width: 112, height: 112).clipShape(Circle())
+        } else if item.isBook {
+            // A book stands upright, at the height an album cover has.
+            Cover(item: item).frame(width: 75, height: 112).clipShape(RoundedRectangle(cornerRadius: 10))
+        } else {
+            Cover(item: item).frame(width: 112, height: 112).clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+    }
+}
+
+/// Someone of a cast: who they are, and what of the server they are in.
+struct PersonScreen: View {
+    @EnvironmentObject private var model: AppModel
+    let member: CastMember
+
+    /// The server may tell more about a person than their name.
+    @State private var about: Item?
+
+    var body: some View {
+        let id = member.id
+        ScrollView {
+            VStack(spacing: 12) {
+                Picture(id: member.id, key: member.thumb)
+                    .frame(width: 144, height: 144)
+                    .clipShape(Circle())
+                Text(member.name).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                if let about {
+                    DetailsSummary(item: about).frame(maxWidth: 560)
+                }
+                Answered("credits:\(id)") {
+                    try await bridge.personCredits(id: id)
+                } content: { credits in
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let credits {
+                            if !credits.isEmpty {
+                                Text(L("appears_in"))
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.top, 8)
+                                LazyVGrid(
+                                    columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)],
+                                    spacing: 12
+                                ) {
+                                    ForEach(credits, id: \.id) { item in
+                                        ItemCard(item: item) { model.open(.details(item: item)) }
+                                    }
+                                }
+                            }
+                        } else {
+                            LoadingLines().padding(.horizontal, -16)
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .navigationTitle(member.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: id) {
+            about = try? await bridge.item(id: id)
+        }
+    }
+}

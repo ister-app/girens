@@ -8,7 +8,24 @@ use crate::server::LIBRARY_IDENTIFIER;
 use crate::{PlexServer, Result};
 
 /// The client profile the transcoder uses for streams played by Girens.
+#[cfg(not(target_os = "ios"))]
 const TRANSCODE_PLATFORM: &str = "Chrome";
+/// The player of iOS plays what Safari plays.
+#[cfg(target_os = "ios")]
+const TRANSCODE_PLATFORM: &str = "Safari";
+
+/// How the transcoder hands over what it makes: as a list of short files,
+/// which is DASH for mpv and a browser. The player of iOS only knows HLS.
+#[cfg(not(target_os = "ios"))]
+const TRANSCODE_PROTOCOL: &str = "dash";
+#[cfg(target_os = "ios")]
+const TRANSCODE_PROTOCOL: &str = "hls";
+
+/// The name of the list in that protocol.
+#[cfg(not(target_os = "ios"))]
+const TRANSCODE_LIST: &str = "start.mpd";
+#[cfg(target_os = "ios")]
+const TRANSCODE_LIST: &str = "start.m3u8";
 
 /// A client profile with nothing in it. The one of [`TRANSCODE_PLATFORM`]
 /// turns all sound into stereo AAC whatever is asked on top of it; this one
@@ -18,8 +35,15 @@ const SURROUND_PLATFORM: &str = "Generic";
 /// What the transcoder may make with [`SURROUND_PLATFORM`]: the same DASH
 /// stream, with Dolby and DTS sound left as it is in the file. Other sound
 /// becomes AAC, with its channels kept.
+#[cfg(not(target_os = "ios"))]
 const SURROUND_TARGET: &str = "add-transcode-target(type=videoProfile&context=streaming\
 &protocol=dash&container=mp4&videoCodec=h264&audioCodec=eac3,ac3,dca,truehd,aac)";
+
+/// The same as an HLS stream, with the Dolby sound the player of iOS hands
+/// on; it does not know DTS.
+#[cfg(target_os = "ios")]
+const SURROUND_TARGET: &str = "add-transcode-target(type=videoProfile&context=streaming\
+&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=eac3,ac3,aac)";
 
 /// What to ask the transcoder for.
 #[derive(Debug, Clone)]
@@ -87,13 +111,13 @@ fn valid_resolution(resolution: Option<&str>) -> Option<&str> {
 
 impl PlexServer {
     /// Asks the server to decide how it will transcode `item`. Has to be
-    /// called before the DASH stream of the same session is opened.
+    /// called before the stream of the same session is opened.
     pub async fn transcode_decision(&self, item: &Item, request: &TranscodeRequest) -> Result<()> {
         let mut params = vec![
             ("hasMDE", "1"),
             ("path", item.key.as_str()),
             ("session", request.session.as_str()),
-            ("protocol", "dash"),
+            ("protocol", TRANSCODE_PROTOCOL),
             ("directPlay", "0"),
             ("directStream", "1"),
             ("fastSeek", "1"),
@@ -122,14 +146,15 @@ impl PlexServer {
             .map(drop)
     }
 
-    /// The DASH manifest mpv plays for a transcoded item.
+    /// The list the player plays for a transcoded item: a DASH manifest,
+    /// or an HLS list on iOS.
     pub fn transcode_url(&self, item: &Item, request: &TranscodeRequest) -> Url {
         let offset = request.offset.to_string();
         let mut params = vec![
             ("path", item.key.as_str()),
             ("mediaIndex", "0"),
             ("partIndex", "0"),
-            ("protocol", "dash"),
+            ("protocol", TRANSCODE_PROTOCOL),
             ("fastSeek", "1"),
             ("copyts", "1"),
             ("offset", offset.as_str()),
@@ -139,7 +164,7 @@ impl PlexServer {
         if let Some(resolution) = valid_resolution(request.video_resolution.as_deref()) {
             params.push(("videoResolution", resolution));
         }
-        let path = format!("/{}/:/transcode/universal/start.mpd", stream_type(item));
+        let path = format!("/{}/:/transcode/universal/{TRANSCODE_LIST}", stream_type(item));
         self.url(&path, &params, true)
     }
 

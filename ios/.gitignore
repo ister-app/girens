@@ -1,0 +1,8 @@
+/.build/
+/.core/
+/xtool/
+/Sources/Girens/Generated/
+/Sources/girens_bridgeFFI/include/girens_bridgeFFI.h
+.swiftpm/
+/Sources/Girens/Resources/*.lproj/
+.bsp

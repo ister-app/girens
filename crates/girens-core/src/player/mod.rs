@@ -4,7 +4,7 @@
 //! the main loop when it has events, and what happens when a file ends is
 //! decided by an explicit [`EndAction`] instead of a set of flags.
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(page_player)]
 pub mod engine;
 mod reporting;
 mod streams;
@@ -13,7 +13,7 @@ use girens_ister::remote::Repeat;
 use girens_model::ItemId;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(page_player))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use girens_model::time::{Duration, Instant};
@@ -21,12 +21,12 @@ use girens_model::time::{Duration, Instant};
 use girens_model::model::{Item, ItemKind, LibrarySection, Segment, SegmentKind, StreamKind};
 use girens_model::subtitles::{Cue, PictureSubtitles};
 use girens_model::{PlayQueue, PlaybackState};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(page_player))]
 use libmpv2::events::{Event as MpvEvent, PropertyData};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(page_player))]
 use libmpv2::{Format, Mpv, SetData};
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(page_player)]
 use engine::{Mpv, SetData};
 // The list a copy of a stream starts at; a browser keeps no copies.
 #[cfg(not(target_arch = "wasm32"))]
@@ -1288,7 +1288,7 @@ impl Inner {
         self.set_mpv("audio-spdif", formats);
     }
 
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(page_player, allow(dead_code))]
     /// The output did not take the sound as it is. mpv goes on to decode it
     /// but then waits forever for sound that does not come; setting the
     /// formats again gets it going. What was refused is left out until the
@@ -1569,7 +1569,7 @@ impl Inner {
     // mpv events
 
     /// What the page told since the last time.
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(page_player)]
     fn drain_events(self: &Rc<Self>) {
         use engine::{Told, Value};
 
@@ -1595,7 +1595,7 @@ impl Inner {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(page_player))]
     fn drain_events(self: &Rc<Self>) {
         let Some(mpv) = self.mpv.get() else {
             return;
@@ -1926,12 +1926,12 @@ fn passthrough_formats(enabled: bool) -> &'static str {
     }
 }
 
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[cfg_attr(page_player, allow(dead_code))]
 /// What mpv 0.42 logs, at its verbose level, when the output refused the
 /// sound as it is and it starts decoding instead.
 const PASSTHROUGH_REFUSED: &str = "Falling back to PCM output.";
 
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[cfg_attr(page_player, allow(dead_code))]
 /// The formats still to pass on after the output refused the track with
 /// `codec` (as mpv names it). Refused lossless DTS is tried once more as its
 /// core, which older receivers and optical outputs do take. Never the same
@@ -1951,11 +1951,11 @@ fn without_refused(formats: &str, codec: &str) -> String {
 }
 
 /// A page tells what it cannot play by itself.
-#[cfg(target_arch = "wasm32")]
+#[cfg(page_player)]
 fn request_log(_mpv: &Mpv, _level: &std::ffi::CStr) {}
 
 /// The player of the page, which wakes the main loop for what it tells.
-#[cfg(target_arch = "wasm32")]
+#[cfg(page_player)]
 fn create_mpv() -> Result<Mpv, engine::Error> {
     Mpv::new(|| {
         if let Some(inner) = PLAYER.with_borrow(Weak::upgrade) {
@@ -1965,7 +1965,7 @@ fn create_mpv() -> Result<Mpv, engine::Error> {
 }
 
 /// Has mpv send its log from `level` on as events; `no` ends that.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(page_player))]
 fn request_log(mpv: &Mpv, level: &std::ffi::CStr) {
     // SAFETY: the handle is valid for as long as `mpv` is borrowed, and
     // `level` is a C string that mpv copies.
@@ -1976,7 +1976,7 @@ fn request_log(mpv: &Mpv, level: &std::ffi::CStr) {
 }
 
 /// Creates the mpv core and makes it wake the main loop for its events.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(page_player))]
 fn create_mpv() -> Result<Mpv, libmpv2::Error> {
     let mut mpv = Mpv::with_initializer(|init| {
         // The interface draws the video itself, through the render API;
