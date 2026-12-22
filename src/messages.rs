@@ -281,3 +281,15 @@ pub fn downloaded_now(count: u32) -> String {
         count,
     )
 }
+
+pub fn continue_here() -> String {
+    gettext("Continue here")
+}
+
+pub fn play_along() -> String {
+    gettext("Play along")
+}
+
+pub fn last_on(when: &str) -> String {
+    gettext_f("Last on {}", &[when])
+}

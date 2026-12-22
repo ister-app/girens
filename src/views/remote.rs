@@ -308,6 +308,45 @@ fn session_row(link: &Link, session: &Session, popover: &gtk::Popover) -> adw::A
         row.set_activatable(true);
         let open = open(present_control);
         row.connect_activated(move |_| open());
+    } else {
+        // What may not be controlled can still be watched along with, or
+        // be taken over when it is the user's own.
+        if link.can_fetch(session) {
+            let fetch = gtk::Button::builder()
+                .icon_name("go-bottom-symbolic")
+                .tooltip_text(crate::messages::continue_here())
+                .valign(gtk::Align::Center)
+                .css_classes(["flat"])
+                .build();
+            fetch.connect_clicked({
+                let (link, session, popover) = (link.clone(), session.clone(), popover.downgrade());
+                move |_| {
+                    link.fetch(&session);
+                    if let Some(popover) = popover.upgrade() {
+                        popover.popdown();
+                    }
+                }
+            });
+            row.add_suffix(&fetch);
+        }
+        if link.shares() && link.following() != Some(session.queue_id()) {
+            let along = gtk::Button::builder()
+                .icon_name("view-reveal-symbolic")
+                .tooltip_text(crate::messages::play_along())
+                .valign(gtk::Align::Center)
+                .css_classes(["flat"])
+                .build();
+            along.connect_clicked({
+                let (link, queue, popover) = (link.clone(), session.queue_id(), popover.downgrade());
+                move |_| {
+                    link.follow(queue);
+                    if let Some(popover) = popover.upgrade() {
+                        popover.popdown();
+                    }
+                }
+            });
+            row.add_suffix(&along);
+        }
     }
     row
 }
@@ -1157,6 +1196,15 @@ pub fn preferences_pages() -> Vec<adw::PreferencesPage> {
     vec![devices_page(&link), sharing_page(&link)]
 }
 
+/// The day and the time of `stamp`, a moment as the server writes it,
+/// as they are written here.
+fn last_seen(stamp: &str) -> Option<String> {
+    let when = glib::DateTime::from_iso8601(stamp, None).ok()?.to_local().ok()?;
+    let today = glib::DateTime::now_local().ok()?;
+    let format = if when.ymd() == today.ymd() { "%X" } else { "%x" };
+    when.format(format).ok().map(Into::into)
+}
+
 fn devices_page(link: &Link) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder()
         .name("devices")
@@ -1227,10 +1275,19 @@ fn devices_page(link: &Link) -> adw::PreferencesPage {
                     continue;
                 }
                 other_count += 1;
-                row.set_title(&if device.online {
+                // What kind of device it is, and when it was last on.
+                let state = if device.online {
                     gettext("On now")
                 } else {
-                    gettext("Not on")
+                    match device.last_seen_at.as_deref().and_then(last_seen) {
+                        Some(when) => crate::messages::last_on(&when),
+                        None => gettext("Not on"),
+                    }
+                };
+                row.set_title(&if device.platform.is_empty() {
+                    state
+                } else {
+                    format!("{} · {state}", device.platform)
                 });
                 let remove = gtk::Button::builder()
                     .icon_name("user-trash-symbolic")
