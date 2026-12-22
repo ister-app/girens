@@ -12,6 +12,7 @@ impl PlexWindow {
         let player = Player::new();
         // Before the controls, which show what it knows.
         crate::remote::Link::start(&player);
+        views::sleep::start(&player);
         views::remote::setup_button(&imp._remote_button);
 
         self.player_page();

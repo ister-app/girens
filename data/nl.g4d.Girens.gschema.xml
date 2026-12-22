@@ -49,6 +49,31 @@
         <summary>When playing music and the track has a music clip, play that instead of the audio</summary>
         <description></description>
     </key>
+    <key type="b" name="sleep-auto">
+        <default>false</default>
+        <summary>Start the sleep timer by itself at night</summary>
+        <description></description>
+    </key>
+    <key type="i" name="sleep-from">
+        <default>1320</default>
+        <summary>From when the sleep timer starts by itself, in minutes of the day</summary>
+        <description></description>
+    </key>
+    <key type="i" name="sleep-until">
+        <default>360</default>
+        <summary>Until when the sleep timer starts by itself, in minutes of the day</summary>
+        <description></description>
+    </key>
+    <key type="i" name="sleep-minutes">
+        <default>30</default>
+        <summary>After how many minutes a sleep timer that started by itself pauses</summary>
+        <description></description>
+    </key>
+    <key type="i" name="sleep-items">
+        <default>0</default>
+        <summary>After how many items a sleep timer that started by itself pauses; 0 to count minutes</summary>
+        <description></description>
+    </key>
     <key type="b" name="ask-profile-at-start">
         <default>false</default>
         <summary>Ask who is watching at start</summary>

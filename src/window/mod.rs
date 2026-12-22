@@ -96,6 +96,8 @@ mod imp {
         pub _shortcuts_button: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub _preferences_button: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub _sleep_button: TemplateChild<adw::ActionRow>,
 
         pub settings: gio::Settings,
         pub session: Rc<Session>,
@@ -157,6 +159,7 @@ mod imp {
                 _about_button: TemplateChild::default(),
                 _shortcuts_button: TemplateChild::default(),
                 _preferences_button: TemplateChild::default(),
+                _sleep_button: TemplateChild::default(),
                 session: Session::current(),
                 settings,
                 launch_options: RefCell::default(),
@@ -526,6 +529,20 @@ impl PlexWindow {
             move |_| window.show_accounts()
         ));
 
+        imp._sleep_button.connect_activated(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| {
+                window.imp()._menu_popover.popdown();
+                views::sleep::present(&window);
+            }
+        ));
+        // The menu tells how the timer stands when it is opened.
+        imp._menu_popover.connect_show(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.imp()._sleep_button.set_subtitle(&views::sleep::summary())
+        ));
         imp._preferences_button.connect_activated(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -692,6 +709,13 @@ impl PlexWindow {
                     .collect::<Vec<_>>()
             ),
             (Some("previous"), _) => player.previous(),
+            (Some("remove"), Some(index)) => player.remove_queued(index as usize),
+            // `tolast <n>`: the n-th of the queue goes to its end.
+            (Some("tolast"), Some(index)) => {
+                let last = player.queue_items().len().saturating_sub(1);
+                player.move_queued(index as usize, last);
+            }
+            (Some("paused"), _) => eprintln!("paused: {}", player.is_paused()),
             (Some("seek"), Some(seconds)) => player.seek_to(seconds * 1000),
             (Some("subtitle"), Some(nth)) => {
                 let stream = player.loaded_item().and_then(|item| {
@@ -724,6 +748,7 @@ impl PlexWindow {
     pub fn debug_open(&self, dialog: &str) {
         match dialog {
             "preferences" => views::preferences::present(self),
+            "sleep" => views::sleep::present(self),
             "devices" | "sharing" | "languages" | "server" => views::preferences::present_page(self, Some(dialog)),
             "shortcuts" => self.show_shortcuts(),
             "about" => self.show_about(),

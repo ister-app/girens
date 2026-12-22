@@ -133,6 +133,11 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                 if let Some(window) = window.upgrade() {
                     // `press <class> <n>` presses the n-th widget with
                     // that style class on the page in view.
+                    // `sleep <seconds>` starts the sleep timer.
+                    if action == "sleep" {
+                        crate::views::sleep::set_seconds(key.parse().unwrap_or(5));
+                        return;
+                    }
                     if action == "press" {
                         let index = parts_after.as_deref().and_then(|n| n.parse().ok()).unwrap_or(0);
                         let mut found = Vec::new();

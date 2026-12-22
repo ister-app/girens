@@ -117,11 +117,12 @@ pub fn present_page(parent: &impl IsA<gtk::Widget>, page_name: Option<&str>) {
         .icon_name("preferences-system-symbolic")
         .build();
     page.add(&playback);
+    page.add(&super::sleep::preferences_group());
     page.add(&profiles);
     let dialog = adw::PreferencesDialog::builder()
         .title(gettext("Preferences"))
         // Room for all of it; the default cuts the last group in two.
-        .content_height(520)
+        .content_height(640)
         .build();
     dialog.add(&page);
     // With a server that has them: the devices of the user, and who may
