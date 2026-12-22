@@ -397,6 +397,40 @@ impl PlexWindow {
         (page, toolbar, header)
     }
 
+    /// Lets the views of `stack` be chosen in the header bar of a page,
+    /// and in a bar at its bottom when the window is narrow. The header
+    /// then names the page, if `named`.
+    fn switch_views(
+        &self,
+        stack: &adw::ViewStack,
+        toolbar: &adw::ToolbarView,
+        header: &adw::HeaderBar,
+        named: bool,
+    ) {
+        let switcher = adw::ViewSwitcher::builder()
+            .stack(stack)
+            .policy(adw::ViewSwitcherPolicy::Wide)
+            .build();
+        let bar = adw::ViewSwitcherBar::builder().stack(stack).build();
+        toolbar.add_bottom_bar(&bar);
+        let split_view = self.imp()._split_view.get();
+        split_view
+            .bind_property("collapsed", &bar, "reveal")
+            .sync_create()
+            .build();
+        let title = glib::clone!(
+            #[weak]
+            header,
+            move |split_view: &adw::OverlaySplitView| {
+                let wide = !split_view.is_collapsed();
+                header.set_title_widget(wide.then_some(&switcher));
+                header.set_show_title(wide || named);
+            }
+        );
+        title(&split_view);
+        split_view.connect_collapsed_notify(title);
+    }
+
     /// Makes the page for `location`.
     fn build(&self, location: &Location) -> Shown {
         let (page, view) = match location {
@@ -469,34 +503,11 @@ impl PlexWindow {
                         .sync_create()
                         .build();
                 }
-                let switcher = adw::ViewSwitcher::builder()
-                    .stack(&stack)
-                    .policy(adw::ViewSwitcherPolicy::Wide)
-                    .build();
                 let (page, toolbar, header) =
                     self.wrap(&stack, Err(view.title_label()), tools, true);
-                header.set_title_widget(Some(&switcher));
-                // In a narrow window the choice goes to the bottom.
-                let bar = adw::ViewSwitcherBar::builder().stack(&stack).build();
-                toolbar.add_bottom_bar(&bar);
-                let split_view = self.imp()._split_view.get();
-                split_view
-                    .bind_property("collapsed", &bar, "reveal")
-                    .sync_create()
-                    .build();
-                // And the header names the library again.
-                let title = glib::clone!(
-                    #[weak]
-                    header,
-                    #[strong]
-                    switcher,
-                    move |split_view: &adw::OverlaySplitView| {
-                        let wide = !split_view.is_collapsed();
-                        header.set_title_widget(wide.then_some(&switcher));
-                    }
-                );
-                title(&split_view);
-                split_view.connect_collapsed_notify(title);
+                // The buttons leave no room for a name in a narrow window;
+                // the sidebar and the bar below tell where one is.
+                self.switch_views(&stack, &toolbar, &header, false);
                 (page, PageView::Grid(view))
             }
             // A grid like that of a library.
@@ -536,9 +547,10 @@ impl PlexWindow {
                 (page, PageView::Photo(view))
             }
             Location::Photos => {
-                let (view, switcher, tools) = views::photos::overview();
-                let (page, _, header) = self.wrap(&view, Ok(gettext("Photos")), tools, false);
-                header.set_title_widget(Some(&switcher));
+                let (view, tools) = views::photos::overview();
+                let (page, toolbar, header) =
+                    self.wrap(&view, Ok(gettext("Photos")), tools, false);
+                self.switch_views(&view, &toolbar, &header, true);
                 (page, PageView::Plain)
             }
             Location::PhotoSet(what) => match what.as_ref() {

@@ -902,8 +902,8 @@ pub fn upload(parent: &impl IsA<gtk::Widget>, album: Option<String>) {
 }
 
 /// The page of all photos: the timeline, the albums, the folders and the
-/// places. Gives the page, the switcher for the header bar and the tools.
-pub fn overview() -> (gtk::Widget, gtk::Widget, Vec<gtk::Widget>) {
+/// places. Gives the views to switch between and the tools.
+pub fn overview() -> (adw::ViewStack, Vec<gtk::Widget>) {
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(
         &grid(Filter::default(), Context::default()),
@@ -916,10 +916,6 @@ pub fn overview() -> (gtk::Widget, gtk::Widget, Vec<gtk::Widget>) {
     if CONFIG.with_borrow(|config| config.places_enabled) {
         stack.add_titled_with_icon(&places(), Some("places"), &gettext("Places"), "mark-location-symbolic");
     }
-    let switcher = adw::ViewSwitcher::builder()
-        .stack(&stack)
-        .policy(adw::ViewSwitcherPolicy::Wide)
-        .build();
 
     let menu = gio::Menu::new();
     let sets = gio::Menu::new();
@@ -1005,7 +1001,7 @@ pub fn overview() -> (gtk::Widget, gtk::Widget, Vec<gtk::Widget>) {
         send.connect_clicked(|button| upload(button, None));
         tools.push(send.upcast());
     }
-    (stack.upcast(), switcher.upcast(), tools)
+    (stack, tools)
 }
 
 /// The page of a set of photos, with the tools that go with it.
