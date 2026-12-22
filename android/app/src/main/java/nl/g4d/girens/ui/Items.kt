@@ -24,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,17 +64,19 @@ fun ItemCard(item: Item, modifier: Modifier = Modifier, still: Boolean = false, 
                 )
             }
         }
+        // A chapter goes by the name of its book, with its own under it.
+        val book = item.parentTitle?.takeIf { item.isChapter() }
         Text(
-            if (item.kind == Kind.EPISODE) item.grandparentTitle ?: item.title else item.title,
+            book ?: if (item.kind == Kind.EPISODE) item.grandparentTitle ?: item.title else item.title,
             Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val under = if (item.kind == Kind.EPISODE) {
-            listOfNotNull(item.seasonEpisode, item.title).joinToString(" · ")
-        } else {
-            item.subtitle()
+        val under = when {
+            book != null -> item.title
+            item.kind == Kind.EPISODE -> listOfNotNull(item.seasonEpisode, item.title).joinToString(" · ")
+            else -> item.subtitle()
         }
         Text(
             under.orEmpty(),
@@ -138,12 +142,25 @@ fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = nu
             )
             Spacer(Modifier.width(12.dp))
         }
+        // An episode of a podcast or a chapter of a book tells whether it was heard.
+        val followed = item.isFollowed()
         Column(Modifier.weight(1f)) {
             val title = if (item.kind == Kind.EPISODE && item.index != null) "${item.index}. ${item.title}" else item.title
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val under = when (item.kind) {
-                Kind.EPISODE -> item.durationMs?.let { minutes(it.toLong()) }
-                Kind.TRACK -> if (numbered) null else item.subtitle()
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                // What the server has yet to fetch stands back.
+                color = if (item.pending) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else Color.Unspecified,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val under = when {
+                followed -> listOfNotNull(
+                    item.released(),
+                    item.leftMs()?.takeIf { !item.watched }?.let { stringResource(R.string.time_left, minutes(it)) },
+                ).joinToString(" · ").ifEmpty { null }
+                item.kind == Kind.EPISODE -> item.durationMs?.let { minutes(it.toLong()) }
+                item.kind == Kind.TRACK -> if (numbered) null else item.subtitle()
                 else -> item.subtitle()
             }
             if (under != null) {
@@ -155,7 +172,8 @@ fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = nu
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            item.progress()?.let {
+            // A line is about the item itself: a chapter shows how far it is, not its book.
+            item.ownProgress()?.let {
                 LinearProgressIndicator(progress = { it }, Modifier.padding(top = 4.dp).fillMaxWidth().height(2.dp))
             }
         }
@@ -168,11 +186,25 @@ fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = nu
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        } else if (item.watched) {
-            Icon(
+        }
+        val mark = Modifier.padding(start = 12.dp).size(18.dp)
+        when {
+            item.pending -> Icon(
+                painterResource(R.drawable.ic_cloud_download),
+                stringResource(R.string.not_fetched_yet),
+                mark,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            item.watched && (followed || item.kind != Kind.TRACK) -> Icon(
                 painterResource(R.drawable.ic_check_circle),
                 contentDescription = null,
-                Modifier.padding(start = 12.dp).size(18.dp),
+                mark,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            followed && item.viewOffsetMs > 0u -> Icon(
+                painterResource(R.drawable.ic_pause),
+                stringResource(R.string.begun),
+                mark,
                 tint = MaterialTheme.colorScheme.primary,
             )
         }

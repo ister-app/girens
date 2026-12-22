@@ -49,8 +49,54 @@ extension Item {
         }
     }
 
+    /// Something one keeps up with rather than plays over and over: an
+    /// episode of a podcast or a chapter of a book.
+    var isFollowed: Bool { id.hasPrefix("podcast") || id.hasPrefix("chapter-") }
+
+    /// The book a chapter is of, when the item is a chapter that knows it:
+    /// a card to go on with shows the book, with the chapter under it.
+    var bookTitle: String? { id.hasPrefix("chapter-") ? parentTitle : nil }
+
+    /// When the item came out, as the user writes a date.
+    var released: String? {
+        guard let day = originallyAvailableAt, let date = Item.days.date(from: String(day.prefix(10))) else {
+            return nil
+        }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    /// Reads the `2026-12-22` of the server.
+    private static let days: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    /// What a line of a podcast or a book says under the title: that the
+    /// server has yet to fetch it, when it came out, and how much is left
+    /// of one that was begun.
+    var followedDetail: String? {
+        guard isFollowed else { return nil }
+        var parts: [String] = []
+        if pending {
+            parts.append(L("not_fetched_yet"))
+        }
+        if let released {
+            parts.append(released)
+        }
+        if let duration = durationMs, viewOffsetMs > 0, Int64(duration) > Int64(viewOffsetMs) {
+            parts.append(L("time_left", clock(Int64(duration) - Int64(viewOffsetMs))))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     /// How far the user is in the item, from 0 to 1; `nil` when not begun.
+    /// For a book that is how far in the whole book, not in a chapter.
     var progress: Double? {
+        if let whole = wholeProgress {
+            return whole > 0 ? min(1, whole) : nil
+        }
         guard let duration = durationMs, duration > 0, viewOffsetMs > 0 else { return nil }
         return min(1, max(0, Double(viewOffsetMs) / Double(duration)))
     }

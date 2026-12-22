@@ -1,5 +1,8 @@
 package nl.g4d.girens.ui
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import nl.g4d.girens.core.Item
 import nl.g4d.girens.core.Kind
 
@@ -34,9 +37,36 @@ fun Item.subtitle(): String? = when (kind) {
     else -> year?.toString()
 }
 
-/** How far the user is in the item, from 0 to 1; `null` when not begun. */
+/**
+ * How far the user is in the item, from 0 to 1; `null` when not begun. A
+ * chapter of a book tells how far the user is in the whole book.
+ */
 fun Item.progress(): Float? {
+    wholeProgress?.let { whole -> return if (whole > 0) whole.toFloat().coerceIn(0f, 1f) else null }
+    return ownProgress()
+}
+
+/** How far the user is in the item itself, also when it is a chapter of a book. */
+fun Item.ownProgress(): Float? {
     val duration = durationMs?.toLong() ?: return null
     val offset = viewOffsetMs.toLong()
     return if (offset > 0 && duration > 0) (offset.toFloat() / duration).coerceIn(0f, 1f) else null
+}
+
+/** A chapter of a book: where it continues it goes by the name of its book. */
+fun Item.isChapter() = id.startsWith("chapter-")
+
+/** Something one keeps up with, like an episode of a podcast or a chapter of a book. */
+fun Item.isFollowed() = id.startsWith("podcast") || isChapter()
+
+/** The day the item came out, written as the user is used to; `null` when the server does not tell. */
+fun Item.released(): String? = originallyAvailableAt?.let { day ->
+    runCatching { LocalDate.parse(day.take(10)).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrNull()
+}
+
+/** How much of a begun item is still to come, in milliseconds; `null` when it is not begun. */
+fun Item.leftMs(): Long? {
+    val duration = durationMs?.toLong() ?: return null
+    val offset = viewOffsetMs.toLong()
+    return if (offset in 1 until duration) duration - offset else null
 }

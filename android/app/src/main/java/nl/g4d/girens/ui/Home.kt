@@ -237,15 +237,18 @@ private fun WideCard(item: Item, onClick: () -> Unit) {
             // A narrow card has less room for its words.
             val narrow = shape == Shape.UPRIGHT
             Column(Modifier.height(CAPTION).padding(start = 10.dp, end = 10.dp, top = 6.dp)) {
+                // A chapter goes by the name of its book, with its own under it.
+                val book = item.parentTitle?.takeIf { item.isChapter() }
                 Text(
-                    item.title,
+                    book ?: item.title,
                     style = if (narrow) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val about = when (item.kind) {
-                    Kind.EPISODE -> listOfNotNull(item.grandparentTitle, item.seasonEpisode).joinToString(" · ")
-                    Kind.MOVIE -> item.summary?.takeIf { it.isNotBlank() } ?: item.subtitle()
+                val about = when {
+                    book != null -> item.title
+                    item.kind == Kind.EPISODE -> listOfNotNull(item.grandparentTitle, item.seasonEpisode).joinToString(" · ")
+                    item.kind == Kind.MOVIE -> item.summary?.takeIf { it.isNotBlank() } ?: item.subtitle()
                     else -> item.subtitle()
                 }
                 Text(

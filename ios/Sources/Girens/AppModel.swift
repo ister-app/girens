@@ -329,6 +329,20 @@ final class AppModel: ObservableObject {
         Task { await guarded(work) }
     }
 
+    /// Asks the server to fetch an episode it only knows from the feed of
+    /// its podcast: it cannot be played before that.
+    func fetchPending(_ item: Item) {
+        Task {
+            do {
+                try await bridge.fetchPending(id: item.id)
+                say(L("fetching_episode"))
+            } catch {
+                NSLog("girens: %@", String(describing: error))
+                say(L("fetch_episode_failed"))
+            }
+        }
+    }
+
     @discardableResult
     private func guarded(_ work: () async throws -> Void) async -> Bool {
         do {
@@ -915,10 +929,19 @@ final class AppModel: ObservableObject {
     // MARK: Playing
 
     func play(_ item: Item, shuffle: Bool = false, start: Start = .ask) {
+        // What the server has yet to fetch cannot be played: it is asked for.
+        if item.pending {
+            fetchPending(item)
+            return
+        }
         act { try await bridge.play(id: item.id, shuffle: shuffle, start: start) }
     }
 
     func playFromPlaylist(_ playlist: Item, item: Item) {
+        if item.pending {
+            fetchPending(item)
+            return
+        }
         act { try await bridge.playPlaylistItem(playlist: playlist.id, item: item.id) }
     }
 

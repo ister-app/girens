@@ -757,6 +757,8 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
                     }
                     ItemLine(track, numbered = item.kind == Kind.ALBUM, menu = { LineMenu(model, track, playlist, up, down) }) {
                         when {
+                            // Playing what the server has yet to fetch asks the server for it.
+                            track.pending -> model.play(track)
                             item.kind == Kind.PLAYLIST -> model.playFromPlaylist(item, track)
                             track.playable -> model.play(track)
                             else -> model.open(Page.Details(track))

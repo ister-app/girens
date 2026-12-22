@@ -31,7 +31,7 @@ struct ItemCard: View {
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: coverCorner))
-                Text(item.kind == .episode ? item.grandparentTitle ?? item.title : item.title)
+                Text(item.kind == .episode ? item.grandparentTitle ?? item.title : item.bookTitle ?? item.title)
                     .font(.subheadline)
                     .lineLimit(1)
                     .padding(.top, 6)
@@ -51,6 +51,10 @@ struct ItemCard: View {
     private var under: String? {
         if item.kind == .episode {
             return [item.seasonEpisode, item.title].compactMap { $0 }.joined(separator: " · ")
+        }
+        // A chapter goes by the name of its book, with its own under it.
+        if item.bookTitle != nil {
+            return item.title
         }
         return item.subtitle
     }
@@ -132,10 +136,19 @@ struct ItemLine<Trailing: View>: View {
             Button(action: action) {
                 HStack(spacing: 0) {
                     if numbered {
-                        Text(item.index.map(String.init) ?? "")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 32, alignment: .leading)
+                        // What is followed shows its state where a song has its number.
+                        if let state {
+                            Image(systemName: state.symbol)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 32, alignment: .leading)
+                                .accessibilityLabel(state.name)
+                        } else {
+                            Text(item.index.map(String.init) ?? "")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 32, alignment: .leading)
+                        }
                     } else {
                         Cover(item: item, still: true)
                             .aspectRatio(item.kind == .episode ? 16.0 / 9.0 : item.coverRatio, contentMode: .fit)
@@ -144,7 +157,7 @@ struct ItemLine<Trailing: View>: View {
                             .padding(.trailing, 12)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).lineLimit(1)
+                        Text(title).lineLimit(1).foregroundStyle(item.pending ? .secondary : .primary)
                         if let under {
                             Text(under).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
@@ -160,6 +173,11 @@ struct ItemLine<Trailing: View>: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.leading, 12)
                         }
+                    } else if let state, !numbered {
+                        Image(systemName: state.symbol)
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 12)
+                            .accessibilityLabel(state.name)
                     } else if item.watched {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.tint)
@@ -184,7 +202,26 @@ struct ItemLine<Trailing: View>: View {
         return item.title
     }
 
+    /// How an episode of a podcast or a chapter of a book stands: yet to be
+    /// fetched by the server, played, or begun.
+    private var state: (symbol: String, name: String)? {
+        guard item.isFollowed else { return nil }
+        if item.pending {
+            return ("icloud.and.arrow.down", L("not_fetched_yet"))
+        }
+        if item.watched {
+            return ("checkmark", L("played"))
+        }
+        if item.viewOffsetMs > 0 {
+            return ("pause.fill", L("begun"))
+        }
+        return nil
+    }
+
     private var under: String? {
+        if item.isFollowed {
+            return item.followedDetail ?? (numbered ? nil : item.subtitle)
+        }
         switch item.kind {
         case .episode: return item.durationMs.map { minutes(Int64($0)) }
         case .track: return numbered ? nil : item.subtitle

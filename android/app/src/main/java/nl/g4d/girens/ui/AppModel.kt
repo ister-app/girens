@@ -836,7 +836,23 @@ class AppModel : ViewModel() {
     }
 
     fun play(item: Item, shuffle: Boolean = false, start: Start = Start.Ask) {
+        // What the server has yet to fetch cannot be played: it is asked for.
+        if (item.pending) return fetchPending(item)
         act { bridge.play(item.id, shuffle, start) }
+    }
+
+    /** Has the server fetch an episode it only knows from the feed, and says so. */
+    private fun fetchPending(item: Item) {
+        viewModelScope.launch {
+            val text = try {
+                bridge.fetchPending(item.id)
+                R.string.fetching_episode
+            } catch (err: BridgeException) {
+                Log.w("girens", "${err.javaClass.simpleName}: ${err.message}")
+                R.string.fetch_episode_failed
+            }
+            messages.tryEmit(SleepPrefs.text(text))
+        }
     }
 
     fun playFromPlaylist(playlist: Item, item: Item) {

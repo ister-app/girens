@@ -194,7 +194,7 @@ private struct WideCard: View {
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: wideCorner))
-                Text(item.title)
+                Text(item.bookTitle ?? item.title)
                     .font(narrow ? .subheadline.weight(.medium) : .body.weight(.medium))
                     .lineLimit(1)
                     .padding(.top, 8)
@@ -212,6 +212,10 @@ private struct WideCard: View {
     }
 
     private var about: String? {
+        // A chapter goes by the name of its book, with its own under it.
+        if item.bookTitle != nil {
+            return item.title
+        }
         switch item.kind {
         case .episode:
             return [item.grandparentTitle, item.seasonEpisode].compactMap { $0 }.joined(separator: " · ")

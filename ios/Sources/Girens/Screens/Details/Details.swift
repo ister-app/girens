@@ -1159,7 +1159,8 @@ private struct MusicDetails: View {
         return ItemLine(item: track, numbered: item.kind == .album) {
             if item.kind == .playlist {
                 model.playFromPlaylist(item, item: track)
-            } else if track.playable {
+            } else if track.playable || track.pending {
+                // `play` asks the server for what it has yet to fetch.
                 model.play(track)
             } else {
                 model.open(.details(item: track))
