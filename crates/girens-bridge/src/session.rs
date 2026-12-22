@@ -238,6 +238,25 @@ impl Bridge {
         .await
     }
 
+    /// Signs in at plex.tv with a username or e-mail address and a
+    /// password; `verification_code` is that of the authenticator of an
+    /// account with two-factor authentication, and empty otherwise. The
+    /// account is in use afterwards.
+    pub async fn plex_password_login(
+        &self,
+        login: String,
+        password: String,
+        verification_code: String,
+    ) -> Result<(), BridgeError> {
+        self.on_core(|| async {
+            Session::current()
+                .login(login, password, verification_code)
+                .await?;
+            Ok(())
+        })
+        .await
+    }
+
     /// The name of the Ister server at `address`, to tell the user what was
     /// found there before signing in.
     pub async fn find_ister(&self, address: String) -> Result<String, BridgeError> {

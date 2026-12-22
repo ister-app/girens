@@ -49,6 +49,9 @@ import nl.g4d.girens.core.Start
 import nl.g4d.girens.core.SubtitlePictures
 
 /** Where the app is between starting and showing a server. */
+/** The steps of adding a server: its kind first, then the sign-in that kind has. */
+enum class SignInStep { Choose, Plex, Ister }
+
 sealed interface Stage {
     data object Starting : Stage
     data object SignIn : Stage
@@ -501,6 +504,7 @@ class AppModel : ViewModel() {
             val server = connectedTo
             return when {
                 stage == Stage.Servers -> server
+                stage == Stage.SignIn && signInStep != SignInStep.Choose -> Stage.SignIn
                 stage == Stage.SignIn && accounts.isNotEmpty() -> Stage.Servers
                 stage is Stage.ChooseServer -> server ?: Stage.Servers.takeIf { accounts.size > 1 }
                 else -> null
@@ -511,10 +515,22 @@ class AppModel : ViewModel() {
 
     /** Away from the overview or from adding a server, to where one was. */
     fun leaveOverview() {
+        // From signing in to one kind of server back to choosing the kind.
+        if (stage == Stage.SignIn && signInStep != SignInStep.Choose) {
+            signInStep = SignInStep.Choose
+            return
+        }
         behindOverview?.let { stage = it }
     }
 
+    /** How far adding a server is: choosing its kind, or signing in to one. */
+    var signInStep by mutableStateOf(SignInStep.Choose)
+
+    /** The name of the server that is connected, for the overview. */
+    val connectedName get() = connectedTo?.server?.name
+
     fun addServer() {
+        signInStep = SignInStep.Choose
         stage = Stage.SignIn
     }
 
@@ -648,6 +664,33 @@ class AppModel : ViewModel() {
             }
             if (stage is Stage.Waiting) stage = Stage.SignIn
         }
+    }
+
+    /** Signs in at plex.tv without the browser; `code` is empty without two-factor authentication. */
+    fun signInPlexPassword(name: String, password: String, code: String) {
+        viewModelScope.launch {
+            busy = true
+            val done = guarded { bridge.plexPasswordLogin(name.trim(), password, code.trim()) }
+            busy = false
+            if (done) chooseOrSignIn()
+        }
+    }
+
+    /** Connects to a Plex server by its address and a token, without a plex.tv account. */
+    fun connectPlexServer(url: String, token: String) {
+        viewModelScope.launch {
+            busy = true
+            val done = guarded { bridge.connectUrl(url.trim(), token.trim()) }
+            busy = false
+            if (done) connected()
+        }
+    }
+
+    /** The name of the Ister server at `address`, or `null` when none answers there. */
+    suspend fun findIster(address: String): String? = try {
+        bridge.findIster(address.trim())
+    } catch (err: BridgeException) {
+        null
     }
 
     fun signInIster(address: String) {

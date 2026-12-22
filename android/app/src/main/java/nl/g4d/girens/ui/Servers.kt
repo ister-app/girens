@@ -43,6 +43,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.g4d.girens.Core
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import nl.g4d.girens.R
 import nl.g4d.girens.core.BridgeException
 import androidx.compose.runtime.produceState
@@ -71,7 +79,18 @@ private fun Account.kindName() = stringResource(
 fun ServersScreen(model: AppModel) {
     var removing by remember { mutableStateOf<Account?>(null) }
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.servers)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.servers)) },
+                navigationIcon = {
+                    if (model.canLeaveOverview) {
+                        IconButton(onClick = model::leaveOverview) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                        }
+                    }
+                },
+            )
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = model::addServer,
@@ -108,8 +127,20 @@ fun ServersScreen(model: AppModel) {
                     }
                 }
             }
-            items(model.accounts, key = { it.id }) { account ->
-                ServerRow(account, model.reachable[account.id], onOpen = { model.openAccount(account) }) {
+            // The one in use first and apart, so that it is plain which that is.
+            val used = model.accounts.firstOrNull { it.active }
+            val others = model.accounts.filter { !it.active }
+            if (used != null) {
+                item(key = "used") { ServersHeading(stringResource(R.string.in_use)) }
+                item(key = used.id) {
+                    ServerCard(used, model.reachable[used.id], model.connectedName, onOpen = { model.openAccount(used) }) {
+                        removing = used
+                    }
+                }
+                if (others.isNotEmpty()) item(key = "others") { ServersHeading(stringResource(R.string.other_servers)) }
+            }
+            items(others, key = { it.id }) { account ->
+                ServerCard(account, model.reachable[account.id], null, onOpen = { model.openAccount(account) }) {
                     removing = account
                 }
             }
@@ -134,52 +165,96 @@ fun ServersScreen(model: AppModel) {
 }
 
 @Composable
-private fun ServerRow(account: Account, reachable: Boolean?, onOpen: () -> Unit, onRemove: () -> Unit) {
+private fun ServersHeading(text: String) {
+    Text(
+        text,
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * A server of the overview: what it is called, what kind it is and whether
+ * it answers. The one in use has `connected`, the name of what it is
+ * connected to, and stands out by its colour, its edge and a check mark.
+ */
+@Composable
+private fun ServerCard(account: Account, reachable: Boolean?, connected: String?, onOpen: () -> Unit, onRemove: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val used = account.active
+    val colours = MaterialTheme.colorScheme
+    OutlinedCard(
+        onClick = onOpen,
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = if (used) colours.secondaryContainer else colours.surface),
+        border = if (used) BorderStroke(2.dp, colours.primary) else CardDefaults.outlinedCardBorder(),
     ) {
-        Icon(painterResource(R.drawable.ic_server), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(account.shownName(), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (reachable != null) {
-                    Surface(
-                        Modifier.size(8.dp),
-                        shape = CircleShape,
-                        color = if (reachable) Color(0xFF3FA34D) else MaterialTheme.colorScheme.error,
-                    ) {}
-                    Spacer(Modifier.width(6.dp))
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(if (used) colours.primary else colours.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                val tint = if (used) colours.onPrimary else colours.onSurfaceVariant
+                if (account.kind == AccountKind.PLEX) {
+                    Icon(Icons.Default.Person, null, tint = tint)
+                } else {
+                    Icon(painterResource(R.drawable.ic_server), null, tint = tint)
                 }
-                val state = when (reachable) {
-                    true -> stringResource(R.string.reachable)
-                    false -> stringResource(R.string.unreachable)
-                    null -> null
-                }
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                val title = connected?.takeIf { it.isNotBlank() } ?: account.shownName()
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (used) FontWeight.Bold else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 val about = listOfNotNull(
-                    state,
                     account.kindName(),
-                    account.name.takeIf { it != account.shownName() },
-                    stringResource(R.string.in_use).takeIf { account.active },
+                    account.shownName().takeIf { it != title },
+                    account.name.takeIf { it.isNotBlank() && it != title && it != account.shownName() },
                 )
                 Text(
                     about.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colours.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (reachable != null) {
+                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            Modifier.size(8.dp),
+                            shape = CircleShape,
+                            color = if (reachable) Color(0xFF3FA34D) else colours.error,
+                        ) {}
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(if (reachable) R.string.reachable else R.string.unreachable),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (reachable) colours.onSurfaceVariant else colours.error,
+                        )
+                    }
+                }
             }
-        }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.remove)) },
-                    onClick = { menu = false; onRemove() },
-                )
+            if (used) {
+                Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.in_use), tint = colours.primary)
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
+                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.open_server)) },
+                        onClick = { menu = false; onOpen() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.remove)) },
+                        onClick = { menu = false; onRemove() },
+                    )
+                }
             }
         }
     }

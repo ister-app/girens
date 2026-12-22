@@ -39,6 +39,29 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.delay
 import nl.g4d.girens.R
 
 @Composable
@@ -57,35 +80,247 @@ fun StartingScreen() {
     Centered { CircularProgressIndicator() }
 }
 
+/**
+ * Adding a server, a step at a time: first what kind it is, then the
+ * ways that kind has to sign in.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SignInScreen(model: AppModel) {
-    var address by rememberSaveable { mutableStateOf("") }
-    Centered {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall)
-        Spacer(Modifier.height(12.dp))
-        MainButton(onClick = model::signInPlex, Modifier.fillMaxWidth(), enabled = !model.busy) {
-            Text(stringResource(R.string.sign_in_plex))
+    val step = model.signInStep
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        when (step) {
+                            SignInStep.Choose -> stringResource(R.string.add_server_title)
+                            SignInStep.Plex -> "Plex"
+                            SignInStep.Ister -> "Ister"
+                        },
+                    )
+                },
+                navigationIcon = {
+                    if (model.canLeaveOverview) {
+                        IconButton(onClick = model::leaveOverview) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (step) {
+                    SignInStep.Choose -> ChooseKind(model)
+                    SignInStep.Plex -> PlexSignIn(model)
+                    SignInStep.Ister -> IsterSignIn(model)
+                }
+                if (model.busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+            }
         }
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-        Text(stringResource(R.string.sign_in_ister_title), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun ChooseKind(model: AppModel) {
+    Text(
+        stringResource(R.string.choose_kind),
+        Modifier.padding(bottom = 4.dp),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    KindCard("Plex", stringResource(R.string.kind_plex_about)) { model.signInStep = SignInStep.Plex }
+    KindCard("Ister", stringResource(R.string.kind_ister_about)) { model.signInStep = SignInStep.Ister }
+}
+
+/** One of the kinds of server to choose between: its name behind its first letter, and what it takes. */
+@Composable
+private fun KindCard(name: String, about: String, onClick: () -> Unit) {
+    OutlinedCard(onClick = onClick, Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    name.take(1),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleLarge)
+                Text(about, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A way to sign in that is used less: folded until it is asked for. */
+@Composable
+private fun Folded(title: String, about: String, content: @Composable () -> Unit) {
+    var open by rememberSaveable(title) { mutableStateOf(false) }
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+        }
+        AnimatedVisibility(open) {
+            Column(
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { content() }
+        }
+    }
+}
+
+@Composable
+private fun PlexSignIn(model: AppModel) {
+    MainButton(onClick = model::signInPlex, Modifier.fillMaxWidth(), enabled = !model.busy) {
+        Text(stringResource(R.string.sign_in_plex_browser))
+    }
+    Text(
+        stringResource(R.string.sign_in_plex_browser_about),
+        Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    Text(
+        stringResource(R.string.sign_in_other_ways),
+        Modifier.padding(top = 16.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Folded(stringResource(R.string.sign_in_password_title), stringResource(R.string.sign_in_password_about)) {
+        var name by rememberSaveable { mutableStateOf("") }
+        // Not kept when the app is put away: a password belongs nowhere but here.
+        var password by remember { mutableStateOf("") }
+        var code by rememberSaveable { mutableStateOf("") }
+        val filled = name.isNotBlank() && password.isNotEmpty()
+        val submit = { if (filled && !model.busy) model.signInPlexPassword(name, password, code) }
         OutlinedTextField(
-            address,
-            onValueChange = { address = it },
+            name,
+            onValueChange = { name = it },
             Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.sign_in_ister_address)) },
+            label = { Text(stringResource(R.string.username)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) model.signInIster(address) }),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
         )
-        OutlinedButton(
-            onClick = { model.signInIster(address) },
+        OutlinedTextField(
+            password,
+            onValueChange = { password = it },
             Modifier.fillMaxWidth(),
-            enabled = address.isNotBlank() && !model.busy,
-        ) { Text(stringResource(R.string.sign_in_ister)) }
-        if (model.busy) CircularProgressIndicator()
-        if (model.accounts.isNotEmpty()) {
-            TextButton(onClick = { model.leaveOverview() }) { Text(stringResource(R.string.cancel)) }
+            label = { Text(stringResource(R.string.password)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+        )
+        OutlinedTextField(
+            code,
+            onValueChange = { code = it },
+            Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.verification_code)) },
+            supportingText = { Text(stringResource(R.string.verification_code_about)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { submit() }),
+        )
+        OutlinedButton(onClick = submit, Modifier.fillMaxWidth(), enabled = filled && !model.busy) {
+            Text(stringResource(R.string.sign_in_title))
         }
+    }
+    Folded(stringResource(R.string.sign_in_token_title), stringResource(R.string.sign_in_token_about)) {
+        var url by rememberSaveable { mutableStateOf("") }
+        var token by remember { mutableStateOf("") }
+        val filled = url.isNotBlank() && token.isNotBlank()
+        val submit = { if (filled && !model.busy) model.connectPlexServer(url, token) }
+        OutlinedTextField(
+            url,
+            onValueChange = { url = it },
+            Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.plex_server_url)) },
+            supportingText = { Text(stringResource(R.string.plex_server_url_about)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+        )
+        OutlinedTextField(
+            token,
+            onValueChange = { token = it },
+            Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.token)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { submit() }),
+        )
+        OutlinedButton(onClick = submit, Modifier.fillMaxWidth(), enabled = filled && !model.busy) {
+            Text(stringResource(R.string.connect))
+        }
+    }
+}
+
+@Composable
+private fun IsterSignIn(model: AppModel) {
+    var address by rememberSaveable { mutableStateOf("") }
+    // What answers at the address, looked up a moment after the typing stops.
+    var looking by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<String?>(null) }
+    var missing by remember { mutableStateOf(false) }
+    LaunchedEffect(address) {
+        looking = false
+        found = null
+        missing = false
+        if (address.isBlank()) return@LaunchedEffect
+        delay(600)
+        looking = true
+        val name = model.findIster(address)
+        looking = false
+        found = name
+        missing = name == null
+    }
+    val submit = { if (address.isNotBlank() && !model.busy) model.signInIster(address) }
+    OutlinedTextField(
+        address,
+        onValueChange = { address = it },
+        Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.sign_in_ister_address)) },
+        supportingText = {
+            Text(
+                when {
+                    looking -> stringResource(R.string.ister_looking)
+                    found != null -> stringResource(R.string.ister_found, found.orEmpty())
+                    missing -> stringResource(R.string.ister_not_found)
+                    address.isBlank() -> stringResource(R.string.ister_address_about)
+                    else -> stringResource(R.string.ister_opens_browser)
+                },
+            )
+        },
+        isError = missing,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { submit() }),
+    )
+    MainButton(onClick = submit, Modifier.fillMaxWidth(), enabled = address.isNotBlank() && !model.busy) {
+        Text(stringResource(R.string.sign_in_ister))
     }
 }
 
