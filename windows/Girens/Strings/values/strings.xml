@@ -39,4 +39,10 @@
     <string name="search_movies">Movies</string>
     <string name="search_videos">Videos</string>
     <string name="search_for">Search: %1$s</string>
+    <string name="fetching_episode">The server is fetching the episode; it can be played in a moment</string>
+    <string name="fetch_episode_failed">Could not have the server fetch the episode</string>
+    <string name="not_on_server_yet">Not on the server yet</string>
+    <string name="played">Played</string>
+    <string name="begun">Begun</string>
+    <string name="time_left">%1$s left</string>
 </resources>

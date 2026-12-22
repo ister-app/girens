@@ -822,7 +822,28 @@ internal sealed class AppModel : Observable
 
     public void Play(Item item, bool shuffle = false, Start? start = null)
     {
+        // What the server does not have yet cannot be played: it is fetched first.
+        if (item.Pending)
+        {
+            FetchPending(item);
+            return;
+        }
         Act(() => Bridge.Play(item.Id, shuffle, start ?? new Start.Ask()));
+    }
+
+    /// <summary>Has the server fetch an episode it only knows from the feed, and tells the user so.</summary>
+    public async void FetchPending(Item item)
+    {
+        try
+        {
+            await Bridge.FetchPending(item.Id);
+            Say(Texts.Get("fetching_episode"));
+        }
+        catch (BridgeException err)
+        {
+            Log.Write($"{err.GetType().Name}: {err.Message}");
+            Say(Texts.Get("fetch_episode_failed"));
+        }
     }
 
     public void PlayFromPlaylist(Item playlist, Item item)

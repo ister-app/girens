@@ -199,6 +199,32 @@ internal sealed class ItemLine : Button
             lead = cover;
         }
 
+        // What is followed shows how it stands: played, begun, or not on the server yet.
+        var followed = item.IsFollowed();
+        (string? stateGlyph, string? state) = !followed ? (null, null)
+            : item.Pending ? (Glyph.Fetch, Texts.Get("not_on_server_yet"))
+            : item.Watched ? (Glyph.Check, Texts.Get("played"))
+            : item.ViewOffsetMs > 0 ? (Glyph.Pause, Texts.Get("begun"))
+            : (null, null);
+        FontIcon? mark = null;
+        if (stateGlyph != null)
+        {
+            mark = new FontIcon
+            {
+                Glyph = stateGlyph,
+                FontSize = 14,
+                Foreground = Ui.Brush(item.Pending ? "TextFillColorSecondaryBrush" : "AccentTextFillColorPrimaryBrush"),
+            };
+            ToolTipService.SetToolTip(mark, state);
+            // Where a song has its number.
+            if (numbered)
+            {
+                mark.Width = 28;
+                mark.HorizontalAlignment = HorizontalAlignment.Right;
+                lead = mark;
+            }
+        }
+
         var title = item.Kind == Kind.Episode && item.Index != null ? $"{item.Index}. {item.Title}" : item.Title;
         var under = item.Kind switch
         {
@@ -206,13 +232,26 @@ internal sealed class ItemLine : Button
             Kind.Track => numbered ? null : item.Subtitle(),
             _ => item.Subtitle(),
         };
-        var lines = Ui.Column(0, Ui.Text(title, wrap: false));
-        if (item.Kind != Kind.Episode && under != null)
+        var lines = Ui.Column(0, Ui.Text(title, dim: item.Pending, wrap: false));
+        if (followed)
+        {
+            // When it came out, and how much is left of one that was begun.
+            under = string.Join(" · ", new[]
+            {
+                item.Pending ? state : null,
+                Format.Day(item.OriginallyAvailableAt),
+                item.Watched ? null : item.TimeLeft(),
+            }.Where(part => !string.IsNullOrEmpty(part)));
+            if (under.Length == 0) under = null;
+            if (under != null) lines.Children.Add(Ui.Text(under, "Caption", dim: true, wrap: false));
+        }
+        else if (item.Kind != Kind.Episode && under != null)
         {
             lines.Children.Add(Ui.Links(item.SubtitleParts(), model.OpenItem, "Caption", dim: true));
         }
         else if (under != null) lines.Children.Add(Ui.Text(under, "Caption", dim: true, wrap: false));
-        if (item.Progress() is { } progress)
+        // In a list of chapters each tells of itself, not of the whole book.
+        if (!item.Watched && item.Progress(itself: true) is { } progress)
         {
             lines.Children.Add(new ProgressBar { Value = progress * 100, Margin = new Thickness(0, 4, 0, 0), MaxWidth = 240, HorizontalAlignment = HorizontalAlignment.Left });
         }
@@ -221,8 +260,15 @@ internal sealed class ItemLine : Button
         if (item.Kind == Kind.Track && item.DurationMs is { } duration)
         {
             trail = Ui.Text(Format.Clock((long)duration), "Caption", dim: true);
+            // Without a number to stand in for, the state goes before the length.
+            if (mark != null && !numbered)
+            {
+                trail.VerticalAlignment = VerticalAlignment.Center;
+                trail = Ui.Row(10, mark, trail);
+            }
         }
-        else if (item.Watched)
+        else if (mark != null && !numbered) trail = mark;
+        else if (item.Watched && mark == null)
         {
             trail = new FontIcon { Glyph = Glyph.Check, FontSize = 14, Foreground = Ui.Brush("AccentTextFillColorPrimaryBrush") };
         }
@@ -244,7 +290,13 @@ internal sealed class ItemLine : Button
         Background = Ui.Brush("SubtleFillColorTransparentBrush");
         BorderThickness = new Thickness(0);
         ContextFlyout = ItemMenu.For(model, item, this, playlist);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, under == null ? title : $"{title}, {under}");
-        Click += (_, _) => pressed();
+        var named = under == null ? title : $"{title}, {under}";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, state == null || item.Pending ? named : $"{named}, {state}");
+        // What the server does not have yet is fetched first.
+        Click += (_, _) =>
+        {
+            if (item.Pending) model.FetchPending(item);
+            else pressed();
+        };
     }
 }

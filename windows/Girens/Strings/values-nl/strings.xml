@@ -37,4 +37,10 @@
     <string name="search_movies">Films</string>
     <string name="search_videos">Video\'s</string>
     <string name="search_for">Zoeken: %1$s</string>
+    <string name="fetching_episode">De server haalt de aflevering op; zo meteen kan die worden afgespeeld</string>
+    <string name="fetch_episode_failed">De server kon de aflevering niet ophalen</string>
+    <string name="not_on_server_yet">Nog niet op de server</string>
+    <string name="played">Afgespeeld</string>
+    <string name="begun">Begonnen</string>
+    <string name="time_left">Nog %1$s</string>
 </resources>

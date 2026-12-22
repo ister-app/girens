@@ -1,3 +1,4 @@
+using System.Globalization;
 using Girens.Core;
 
 namespace Girens;
@@ -62,6 +63,9 @@ internal static class Format
     public static ((string Text, string? Id)[] Title, (string Text, string? Id)[] Under) CardParts(this Item item) => item.Kind == Kind.Episode
         ? (Parts([(item.GrandparentTitle ?? item.Title, item.GrandparentTitle == null ? null : item.GrandparentId)]),
             Parts([(item.SeasonEpisode, item.ParentId), (item.Title, null)]))
+        // A chapter stands for its book: the book by name, with the chapter under it.
+        : item.IsChapterOfNamedBook()
+        ? ([(item.ParentTitle!, item.ParentId)], [(item.Title, null)])
         : ([(item.Title, null)], item.SubtitleParts());
 
     private static (string Text, string? Id)[] Parts((string? Text, string? Id)[] parts) =>
@@ -70,12 +74,43 @@ internal static class Format
     /// <summary>The two lines of a card: an episode goes by its series, with itself under it.</summary>
     public static (string Title, string? Under) CardLines(this Item item) => item.Kind == Kind.Episode
         ? (item.GrandparentTitle ?? item.Title, Joined(item.SeasonEpisode, item.Title))
+        : item.IsChapterOfNamedBook() ? (item.ParentTitle!, item.Title)
         : (item.Title, item.Subtitle());
 
-    /// <summary>How far the user is in the item, from 0 to 1; null when not begun.</summary>
-    public static double? Progress(this Item item)
+    private static bool IsChapterOfNamedBook(this Item item) =>
+        item.Id.StartsWith("chapter-") && !string.IsNullOrEmpty(item.ParentTitle);
+
+    /// <summary>
+    /// Whether the item is something one keeps up with rather than plays
+    /// over and over: an episode of a podcast or a chapter of a book.
+    /// </summary>
+    public static bool IsFollowed(this Item item) => item.Id.StartsWith("podcast") || item.Id.StartsWith("chapter-");
+
+    /// <summary>
+    /// How far the user is in the item, from 0 to 1; null when not begun.
+    /// Of a book the server tells how far the user is in all of it, which
+    /// is what shows unless only the item <paramref name="itself"/> is asked for.
+    /// </summary>
+    public static double? Progress(this Item item, bool itself = false)
     {
+        if (!itself && item.WholeProgress is { } whole) return whole > 0 ? Math.Clamp(whole, 0, 1) : null;
         if (item.DurationMs is not { } duration || duration == 0 || item.ViewOffsetMs == 0) return null;
         return Math.Clamp((double)item.ViewOffsetMs / duration, 0, 1);
+    }
+
+    /// <summary>How much of a begun item is left to play, as <c>12 min left</c>; null when not begun.</summary>
+    public static string? TimeLeft(this Item item) =>
+        item.ViewOffsetMs > 0 && item.DurationMs is { } duration && duration > item.ViewOffsetMs
+            ? Texts.Get("time_left", Minutes((long)(duration - item.ViewOffsetMs)))
+            : null;
+
+    /// <summary>A day the bridge writes as <c>2020-01-02</c>, as the user writes days; null when it is not one.</summary>
+    public static string? Day(string? written)
+    {
+        if (!DateOnly.TryParseExact(written, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) return null;
+        // The long form of the culture, without the day of the week and with a short month.
+        var culture = CultureInfo.CurrentCulture;
+        var pattern = culture.DateTimeFormat.LongDatePattern.Replace("dddd", "").Replace("MMMM", "MMM").Trim(' ', ',', '.');
+        return day.ToString(pattern, culture);
     }
 }

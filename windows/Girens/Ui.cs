@@ -428,6 +428,8 @@ internal static class Glyph
     public const string Shuffle = "\uE8B1";
     public const string Delete = "\uE74D";
     public const string Cloud = "\uE753";
+    /// <summary>A cloud with an arrow down: what the server has yet to fetch.</summary>
+    public const string Fetch = "\uEBD3";
     public const string Offline = "\uEB5E";
     public const string Devices = "\uE772";
     public const string Podcast = "\uEFA9";
