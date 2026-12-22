@@ -653,6 +653,19 @@ impl CoverBox {
         let Some((key, thumb)) = presentation.image else {
             return;
         };
+        // The colours of the picture while it is on its way, where the
+        // server told them.
+        let blur = if item.art.as_deref() == Some(thumb.as_str()) {
+            item.art_blur_hash.as_deref()
+        } else if item.thumb.as_deref() == Some(thumb.as_str()) {
+            item.thumb_blur_hash.as_deref()
+        } else {
+            item.cover_blur_hash()
+        };
+        if let Some(texture) = blur.and_then(crate::blurhash::texture) {
+            imp._cover_image.set_paintable(Some(&texture));
+            imp._placeholder_image.set_visible(false);
+        }
         // The usual width, also when the tile is narrower: the same picture
         // then serves a window of any size.
         let size = presentation.shape.fetch_size();
