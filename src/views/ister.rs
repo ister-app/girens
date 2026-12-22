@@ -147,7 +147,7 @@ pub fn present_history(parent: &impl IsA<gtk::Widget>, item: ItemId) {
                     play.album.clone(),
                     play.chapter
                         .map(|chapter| gettext_f("Chapter {}", &[&chapter.to_string()])),
-                    (!play.finished).then(|| crate::messages::not_end()),
+                    (!play.finished).then(crate::messages::not_end),
                 ]);
                 let row = adw::ActionRow::builder()
                     .title(moment(&play.at))
