@@ -42,6 +42,7 @@ internal static class HistoryDialog
         await Fill();
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
             Title = item.Title,
             Content = new ScrollViewer { Content = list, MaxHeight = 420 },
@@ -129,6 +130,7 @@ internal static class ArtworkDialog
         await Fill();
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
             Title = $"{Texts.Get("choose_artwork")}: {item.Title}",
             Content = Ui.Column(8, tabs, note, new ScrollViewer { Content = choices, MaxHeight = 400, MinWidth = 460 }),
@@ -160,6 +162,7 @@ internal static class PodcastDialog
         var note = Ui.Text("", dim: true);
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
             Title = Texts.Get("add_podcast"),
             Content = Ui.Column(10, field, note, new ScrollViewer { Content = found, MaxHeight = 340 }),
@@ -329,6 +332,7 @@ internal static class ProfileDialog
         var faces = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 116 };
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
             Title = Texts.Get("who_is_watching"),
             Content = profiles.Length > 0 ? faces : Ui.Text(Texts.Get("empty"), dim: true),
@@ -371,6 +375,7 @@ internal static class ProfileDialog
             var box = new PasswordBox { Header = Texts.Get("pin_of", chosen.Title), MaxLength = 4 };
             var asking = new ContentDialog
             {
+                RequestedTheme = Ui.Theme,
                 XamlRoot = on.XamlRoot,
                 Title = Texts.Get("who_is_watching"),
                 Content = box,

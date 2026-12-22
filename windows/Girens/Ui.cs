@@ -10,7 +10,110 @@ internal static class Ui
 {
     public static T Resource<T>(string name) => (T)Application.Current.Resources[name];
 
-    public static Brush Brush(string name) => Resource<Brush>(name);
+    /// <summary>
+    /// The theme the window shows. A colour looked up in code is that of
+    /// the theme the app started in; when the user chose the other one
+    /// since, it is taken from that theme instead.
+    /// </summary>
+    public static ElementTheme Theme { get; set; } = ElementTheme.Default;
+
+    private static readonly Windows.UI.ViewManagement.AccessibilitySettings Seeing = new();
+    private static readonly Dictionary<(ElementTheme, string), Brush> Found = [];
+
+    /// <summary>Whether Windows shows in a theme of high contrast, with the few colours the user chose.</summary>
+    public static bool HighContrast => Seeing.HighContrast;
+
+    public static Brush Brush(string name)
+    {
+        var started = Application.Current.RequestedTheme == ApplicationTheme.Dark ? ElementTheme.Dark : ElementTheme.Light;
+        // In high contrast every theme has the colours of Windows.
+        if (Theme == ElementTheme.Default || Theme == started || HighContrast) return Resource<Brush>(name);
+        if (Found.TryGetValue((Theme, name), out var known)) return known;
+        string[] keys = Theme == ElementTheme.Dark ? ["Dark", "Default"] : ["Light"];
+        var brush = Themed(Application.Current.Resources, keys, name) as Brush ?? Resource<Brush>(name);
+        Found[(Theme, name)] = brush;
+        return brush;
+    }
+
+    private static object? Themed(ResourceDictionary resources, string[] keys, string name)
+    {
+        foreach (var key in keys)
+        {
+            if (resources.ThemeDictionaries.TryGetValue(key, out var theme) && theme is ResourceDictionary themed
+                && themed.TryGetValue(name, out var found))
+            {
+                return found;
+            }
+        }
+        foreach (var merged in resources.MergedDictionaries)
+        {
+            if (Themed(merged, keys, name) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// How a page comes in, as in Windows: up a little from below. Windows
+    /// leaves it out when the user turned animations off.
+    /// </summary>
+    public static Microsoft.UI.Xaml.Media.Animation.Transition Entrance() =>
+        new Microsoft.UI.Xaml.Media.Animation.EntranceThemeTransition { FromHorizontalOffset = 0, FromVerticalOffset = 40 };
+
+    /// <summary>Has what lies over the window come in out of nothing, unless the user turned animations off.</summary>
+    public static void FadeIn(UIElement element)
+    {
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
+        var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = 0,
+            To = 1,
+            Duration = TimeSpan.FromMilliseconds(167),
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, element);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
+        var story = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        story.Children.Add(fade);
+        story.Begin();
+    }
+
+    /// <summary>
+    /// Names something that shows only a symbol: for who points at it, and
+    /// for who has the screen read out.
+    /// </summary>
+    public static void Name(DependencyObject element, string name)
+    {
+        ToolTipService.SetToolTip(element, name);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(element, name);
+    }
+
+    /// <summary>
+    /// Has the arrow keys go from one to the next of what the element
+    /// holds, as in a list of Windows, and Home and End to its ends.
+    /// </summary>
+    public static T Keys<T>(T holder) where T : FrameworkElement
+    {
+        holder.XYFocusKeyboardNavigation = Microsoft.UI.Xaml.Input.XYFocusKeyboardNavigationMode.Enabled;
+        holder.KeyDown += (_, pressed) =>
+        {
+            if (pressed.Key is not (Windows.System.VirtualKey.Home or Windows.System.VirtualKey.End)) return;
+            if (pressed.OriginalSource is TextBox or PasswordBox or Slider) return;
+            var last = pressed.Key == Windows.System.VirtualKey.End;
+            UIElement? to = holder switch
+            {
+                ItemsRepeater { ItemsSourceView.Count: > 0 } repeated =>
+                    repeated.GetOrCreateElement(last ? repeated.ItemsSourceView.Count - 1 : 0),
+                Panel { Children.Count: > 0 } panel => last ? panel.Children[^1] : panel.Children[0],
+                _ => null,
+            };
+            if (to == null) return;
+            to.UpdateLayout();
+            to.StartBringIntoView();
+            var first = to is Control ? to : Microsoft.UI.Xaml.Input.FocusManager.FindFirstFocusableElement(to) as UIElement;
+            first?.Focus(FocusState.Keyboard);
+            pressed.Handled = true;
+        };
+        return holder;
+    }
 
     /// <summary>A text in one of the styles of Windows: <c>Title</c>, <c>Subtitle</c>, <c>BodyStrong</c>, <c>Body</c>, <c>Caption</c>.</summary>
     public static TextBlock Text(string text, string style = "Body", bool dim = false, bool wrap = true)
@@ -23,6 +126,13 @@ internal static class Ui
             TextTrimming = wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis,
         };
         if (dim) block.Foreground = Brush("TextFillColorSecondaryBrush");
+        // A screen reader goes from heading to heading.
+        if (style is "Title" or "Subtitle")
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(block, style == "Title"
+                ? Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1
+                : Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        }
         return block;
     }
 
@@ -95,8 +205,8 @@ internal static class Ui
     }
 
     /// <summary>
-    /// Writes a line of parts in the block, as on a web page: a part that
-    /// names an item is a link to it, in the colour of the line.
+    /// Writes a line of parts in the block: a part that names an item is a
+    /// link to it, as Windows shows a link.
     /// </summary>
     public static void Links(TextBlock block, (string Text, string? Id)[] parts, Action<string> go)
     {
@@ -112,12 +222,7 @@ internal static class Ui
                 block.Inlines.Add(run);
                 continue;
             }
-            var link = new Microsoft.UI.Xaml.Documents.Hyperlink
-            {
-                Foreground = block.Foreground,
-                UnderlineStyle = Microsoft.UI.Xaml.Documents.UnderlineStyle.None,
-                IsTabStop = false,
-            };
+            var link = new Microsoft.UI.Xaml.Documents.Hyperlink();
             link.Inlines.Add(run);
             link.Click += (_, _) => go(id);
             block.Inlines.Add(link);
@@ -248,8 +353,8 @@ internal static class Ui
                 Margin = new Thickness(4, 0, 4, 12),
                 Background = Brush("AcrylicInAppFillColorDefaultBrush"),
                 Visibility = Visibility.Collapsed,
-                IsTabStop = false,
             };
+            Name(arrow, Girens.Texts.Get(direction < 0 ? "previous" : "next"));
             // Most of what shows, so that the eye keeps its place.
             arrow.Click += (_, _) => By(direction * Math.Max(160, row.ViewportWidth * 0.8));
             return arrow;
@@ -258,11 +363,25 @@ internal static class Ui
         var on = Arrow("\uE76C", HorizontalAlignment.Right, 1);
         var holder = new Grid { Children = { row, back, on } };
         var over = false;
+        var keyed = false;
         void Show()
         {
-            back.Visibility = over && row.HorizontalOffset > 1 ? Visibility.Visible : Visibility.Collapsed;
-            on.Visibility = over && row.HorizontalOffset < row.ScrollableWidth - 1 ? Visibility.Visible : Visibility.Collapsed;
+            var shown = over || keyed;
+            back.Visibility = shown && row.HorizontalOffset > 1 ? Visibility.Visible : Visibility.Collapsed;
+            on.Visibility = shown && row.HorizontalOffset < row.ScrollableWidth - 1 ? Visibility.Visible : Visibility.Collapsed;
         }
+        // With the keyboard in the row its arrows show as well.
+        holder.GotFocus += (_, focused) =>
+        {
+            keyed = (focused.OriginalSource as Control)?.FocusState == FocusState.Keyboard;
+            Show();
+        };
+        holder.LostFocus += (_, _) =>
+        {
+            keyed = false;
+            Show();
+        };
+        Keys(content);
         holder.PointerEntered += (_, entered) =>
         {
             // A finger pans the row itself.

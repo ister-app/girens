@@ -41,7 +41,7 @@ internal sealed class PlayerBar : Grid
             BorderThickness = new Thickness(0),
             Padding = new Thickness(4),
         };
-        ToolTipService.SetToolTip(open, Texts.Get("now_playing"));
+        Ui.Name(open, Texts.Get("now_playing"));
         open.Click += (_, _) => model.PlayerOpen = true;
         Children.Add(open);
 

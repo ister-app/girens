@@ -45,6 +45,7 @@ internal static class Remotes
         list.SelectedIndex = 0;
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
             Title = title,
             Content = list,
@@ -316,6 +317,7 @@ internal sealed class RemoteView : Grid
         choices.SelectionChanged += (_, _) => people.Visibility = choices.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = XamlRoot,
             Title = Texts.Get("session_sharing"),
             Content = Ui.Column(4, choices, people),

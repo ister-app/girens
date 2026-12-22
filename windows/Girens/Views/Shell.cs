@@ -177,6 +177,11 @@ internal sealed class Shell : Grid
         foreach (var gone in views.Keys.Where(key => !kept.Contains(key)).ToList()) views.Remove(gone);
         object showing = model.Pages.Count > 0 ? model.Pages[^1] : model.Place;
         if (!views.TryGetValue(showing, out var view)) views[showing] = view = Make(showing);
+        // A page comes in as pages do in Windows.
+        if (!ReferenceEquals(navigation.Content, view)) view.Transitions = [Ui.Entrance()];
+        // The arrow keys go from one thing on the page to the next, also
+        // from one row of cards to the row under it.
+        view.XYFocusKeyboardNavigation = Microsoft.UI.Xaml.Input.XYFocusKeyboardNavigationMode.Enabled;
         navigation.Content = view;
         Clear();
     }

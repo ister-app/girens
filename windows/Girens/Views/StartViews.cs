@@ -337,6 +337,7 @@ internal sealed class ServersView : Grid
         {
             var asked = new ContentDialog
             {
+                RequestedTheme = Ui.Theme,
                 XamlRoot = XamlRoot,
                 Title = Texts.Get("remove_server_title", account.ShownName()),
                 Content = Texts.Get("remove_server_text"),
@@ -352,7 +353,7 @@ internal sealed class ServersView : Grid
             Flyout = new MenuFlyout { Items = { remove } },
             VerticalAlignment = VerticalAlignment.Stretch,
         };
-        ToolTipService.SetToolTip(more, Texts.Get("more"));
+        Ui.Name(more, Texts.Get("more"));
         return Ui.Across(0, 8, open, more);
     }
 }

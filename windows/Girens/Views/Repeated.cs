@@ -23,7 +23,7 @@ internal sealed record Placed<T>(T Value, int Index);
 internal static class Repeated
 {
     /// <summary>A grid of cards of one size that fills the width, made as they scroll into view.</summary>
-    public static ItemsRepeater Grid<T>(double width, double height, Func<T, int, UIElement> make) => new()
+    public static ItemsRepeater Grid<T>(double width, double height, Func<T, int, UIElement> make) => Ui.Keys(new ItemsRepeater
     {
         Layout = new UniformGridLayout
         {
@@ -34,14 +34,14 @@ internal static class Repeated
             ItemsJustification = UniformGridLayoutItemsJustification.Start,
         },
         ItemTemplate = new Made<T>(make),
-    };
+    });
 
     /// <summary>Lines under each other, made as they scroll into view.</summary>
-    public static ItemsRepeater List<T>(Func<T, int, UIElement> make) => new()
+    public static ItemsRepeater List<T>(Func<T, int, UIElement> make) => Ui.Keys(new ItemsRepeater
     {
         Layout = new StackLayout { Spacing = 2 },
         ItemTemplate = new Made<T>(make),
-    };
+    });
 
     public static List<Placed<T>> Places<T>(IEnumerable<T> things) => things.Select((thing, index) => new Placed<T>(thing, index)).ToList();
 }

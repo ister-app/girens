@@ -124,6 +124,7 @@ internal static class NameDialog
         name.SelectAll();
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
             Title = title,
             Content = name,
@@ -141,6 +142,7 @@ internal static class NameDialog
     {
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
             Title = title,
             Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
@@ -171,6 +173,7 @@ internal static class PlaylistPicker
         }
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
             Title = Texts.Get("add_to_playlist"),
             Content = list,

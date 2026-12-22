@@ -61,9 +61,8 @@ internal sealed class ItemTile : Button
             Margin = new Thickness(8, 8, 8, item.Progress() == null ? 8 : 16),
             Style = Ui.Resource<Style>("AccentButtonStyle"),
             Visibility = Visibility.Collapsed,
-            IsTabStop = false,
         };
-        ToolTipService.SetToolTip(play, Texts.Get("play"));
+        Ui.Name(play, Texts.Get("play"));
         play.Click += (_, _) => App.Model.Play(item);
         var menu = ItemMenu.For(App.Model, item, this);
         var more = new Button
@@ -76,19 +75,33 @@ internal sealed class ItemTile : Button
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
             Margin = play.Margin,
-            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0x99, 0, 0, 0)),
-            Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White),
-            BorderThickness = new Thickness(0),
+            // Solid, as it lies over a picture of any colour.
+            Background = Ui.Brush("SolidBackgroundFillColorBaseBrush"),
             Visibility = Visibility.Collapsed,
-            IsTabStop = false,
             Flyout = menu,
         };
-        ToolTipService.SetToolTip(more, Texts.Get("more"));
+        Ui.Name(more, Texts.Get("more"));
         if (item.Kind != Kind.Photo) cover.Children.Add(play);
         cover.Children.Add(more);
         var over = false;
         var open = false;
-        void Buttons() => play.Visibility = more.Visibility = over || open ? Visibility.Visible : Visibility.Collapsed;
+        var keyed = false;
+        void Buttons() => play.Visibility = more.Visibility = over || open || keyed ? Visibility.Visible : Visibility.Collapsed;
+        // With the keyboard on the card they show too, to be the next stops.
+        GotFocus += (_, focused) =>
+        {
+            keyed = (focused.OriginalSource as Control)?.FocusState == FocusState.Keyboard
+                || focused.OriginalSource is Microsoft.UI.Xaml.Documents.Hyperlink && keyed;
+            Buttons();
+        };
+        LostFocus += (_, _) =>
+        {
+            // Focus that goes on to one of the buttons stays in the card.
+            var to = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot);
+            if (ReferenceEquals(to, play) || ReferenceEquals(to, more) || ReferenceEquals(to, this)) return;
+            keyed = false;
+            Buttons();
+        };
         PointerEntered += (_, entered) =>
         {
             over = entered.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch;
@@ -124,6 +137,7 @@ internal sealed class ItemTile : Button
         HorizontalContentAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
         ToolTipService.SetToolTip(this, under == null ? title : $"{title}\n{under}");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, under == null ? title : $"{title}, {under}");
         ContextFlyout = ItemMenu.For(App.Model, item, this);
         Click += (_, _) => pressed(item);
     }
@@ -220,7 +234,7 @@ internal sealed class ItemLine : Button
             BorderThickness = new Thickness(0),
             Padding = new Thickness(8),
         };
-        ToolTipService.SetToolTip(more, Texts.Get("more"));
+        Ui.Name(more, Texts.Get("more"));
         more.Flyout = ItemMenu.For(model, item, this, playlist);
 
         Content = Ui.Across(1, 14, lead, lines, trail, more);
@@ -230,6 +244,7 @@ internal sealed class ItemLine : Button
         Background = Ui.Brush("SubtleFillColorTransparentBrush");
         BorderThickness = new Thickness(0);
         ContextFlyout = ItemMenu.For(model, item, this, playlist);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, under == null ? title : $"{title}, {under}");
         Click += (_, _) => pressed();
     }
 }

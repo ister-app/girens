@@ -42,6 +42,22 @@ internal sealed class SettingsView : Grid
         return Ui.Card(Ui.Across(1, 16, parts.ToArray()), new Thickness(16, 14, 16, 14));
     }
 
+    /// <summary>The way to a part of the settings, as its title: "Settings" in it leads back, as in the settings of Windows.</summary>
+    private BreadcrumbBar Crumbs(string title)
+    {
+        var crumbs = new BreadcrumbBar { ItemsSource = new[] { Texts.Get("settings"), title }, Margin = new Thickness(0, 0, 0, 8) };
+        crumbs.Resources["BreadcrumbBarItemThemeFontSize"] = 28.0;
+        crumbs.Resources["BreadcrumbBarChevronFontSize"] = 16.0;
+        crumbs.Resources["BreadcrumbBarItemFontWeight"] = Microsoft.UI.Text.FontWeights.SemiBold;
+        crumbs.ItemClicked += (_, clicked) =>
+        {
+            if (clicked.Index == 0) model.Back();
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(crumbs,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
+        return crumbs;
+    }
+
     private static TextBlock Heading(string text)
     {
         var heading = Ui.Text(text, "BodyStrong");
@@ -157,7 +173,7 @@ internal sealed class SettingsView : Grid
     private async Task FillPlayback()
     {
         var bridge = Hub.Bridge;
-        column.Children.Add(Ui.Text(Texts.Get("playback"), "Title"));
+        column.Children.Add(Crumbs(Texts.Get("playback")));
         var direct = await Switch("play-media-direct");
         column.Children.Add(Line("\uE768", Texts.Get("play_direct"), Texts.Get("play_direct_about"), direct));
         var resolution = new ComboBox { MinWidth = 140 };
@@ -191,7 +207,7 @@ internal sealed class SettingsView : Grid
         var bridge = Hub.Bridge;
         async Task<int> Number(string key, int otherwise) =>
             int.TryParse(await AppModel.Or(() => bridge.Setting(key), ""), out var value) ? value : otherwise;
-        column.Children.Add(Ui.Text(Texts.Get("sleep_timer"), "Title"));
+        column.Children.Add(Crumbs(Texts.Get("sleep_timer")));
         column.Children.Add(Ui.Text(Texts.Get("sleep_intro"), "Caption", dim: true));
         var auto = await Switch("sleep-auto");
         column.Children.Add(Line("\uE708", Texts.Get("sleep_auto"), Texts.Get("sleep_auto_about"), auto));
@@ -276,7 +292,7 @@ internal sealed class SettingsView : Grid
             known = changed;
             model.Act(() => bridge.SetAccountSettings(changed));
         }
-        column.Children.Add(Ui.Text(Texts.Get("language_settings"), "Title"));
+        column.Children.Add(Crumbs(Texts.Get("language_settings")));
         column.Children.Add(Ui.Text(Texts.Get("language_applies"), "Caption", dim: true));
         void List(string title, string hint, Func<string[]> chosen, Action<string[]> change)
         {
@@ -357,7 +373,7 @@ internal sealed class SettingsView : Grid
             known = changed;
             model.Act(() => bridge.SetSharingSettings(changed));
         }
-        column.Children.Add(Ui.Text(Texts.Get("sharing_settings"), "Title"));
+        column.Children.Add(Crumbs(Texts.Get("sharing_settings")));
         StackPanel People(Func<string[]> chosen, Action<string[]> change)
         {
             var people = new StackPanel { Margin = new Thickness(28, 0, 0, 4) };
@@ -418,6 +434,7 @@ internal sealed class SettingsView : Grid
         }
         await new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = XamlRoot,
             Title = Texts.Get("sources"),
             Content = new ScrollViewer { Content = lines, MaxHeight = 480 },
@@ -430,7 +447,7 @@ internal sealed class SettingsView : Grid
     {
         if (!server.CanRemote) return;
         var bridge = Hub.Bridge;
-        column.Children.Add(Ui.Text(Texts.Get("devices"), "Title"));
+        column.Children.Add(Crumbs(Texts.Get("devices")));
         var list = new StackPanel { Spacing = 6 };
         column.Children.Add(list);
         async Task Show()

@@ -40,6 +40,7 @@ internal static class Photos
         var name = new TextBox { PlaceholderText = Texts.Get("new_album") };
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
             Title = Texts.Get("add_to_album"),
             Content = Ui.Column(12, list, name),
@@ -827,11 +828,11 @@ internal sealed class PhotoViewerView : Grid
         }
         await new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = XamlRoot,
             Title = photo.FileName,
             Content = lines,
             CloseButtonText = Texts.Get("close"),
-            RequestedTheme = App.Window.Content is FrameworkElement root ? root.ActualTheme : ElementTheme.Default,
         }.ShowAsync();
     }
 

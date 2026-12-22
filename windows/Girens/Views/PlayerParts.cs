@@ -20,8 +20,7 @@ internal static class PlayerParts
             Padding = new Thickness(10),
             CornerRadius = new CornerRadius(6),
         };
-        ToolTipService.SetToolTip(button, name);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+        Ui.Name(button, name);
         button.Click += (_, _) => pressed();
         return button;
     }
@@ -29,8 +28,7 @@ internal static class PlayerParts
     public static void SetGlyph(Button button, string glyph, string name)
     {
         if (button.Content is FontIcon icon) icon.Glyph = glyph;
-        ToolTipService.SetToolTip(button, name);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+        Ui.Name(button, name);
     }
 }
 
@@ -120,7 +118,7 @@ internal static class QueueFlyout
 {
     public static Flyout For(AppModel model)
     {
-        var list = new StackPanel { Spacing = 2, MinWidth = 340 };
+        var list = Ui.Keys(new StackPanel { Spacing = 2, MinWidth = 340 });
         var flyout = new Flyout
         {
             Content = new ScrollViewer { Content = list, MaxHeight = 480 },

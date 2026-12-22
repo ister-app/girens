@@ -78,7 +78,7 @@ internal sealed class LibraryView : Grid
         shuffle.Click += (_, _) => model.Shuffle(section);
         var refresh = new AppBarButton { Label = Texts.Get("refresh"), Icon = new SymbolIcon(Symbol.Refresh) };
         refresh.Click += (_, _) => model.RefreshLibrary();
-        ToolTipService.SetToolTip(shuffle, Texts.Get("shuffle_library"));
+        Ui.Name(shuffle, Texts.Get("shuffle_library"));
         if (section.Id.StartsWith("podcast-"))
         {
             // Who runs the server may have it follow another podcast.

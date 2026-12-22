@@ -27,7 +27,8 @@ internal sealed class DetailsView : Grid
         backdrop.Background = null;
         // The picture behind the page fades out towards its text.
         backdrop.OpacityTransition = new ScalarTransition();
-        Children.Add(backdrop);
+        // In high contrast nothing lies behind the text.
+        if (!Ui.HighContrast) Children.Add(backdrop);
         Children.Add(new ScrollViewer { Content = column });
         IDisposable? watching = null;
         Loaded += (_, _) => watching ??= model.Watch(Fill, nameof(AppModel.HomeVersion));
@@ -236,7 +237,7 @@ internal sealed class DetailsView : Grid
         if (menu.Items.Count > 0)
         {
             var more = new Button { Content = Ui.Icon(Glyph.More), Flyout = menu, VerticalAlignment = VerticalAlignment.Stretch };
-            ToolTipService.SetToolTip(more, Texts.Get("more"));
+            Ui.Name(more, Texts.Get("more"));
             row.Children.Add(more);
         }
         return row;
@@ -251,7 +252,7 @@ internal sealed class DetailsView : Grid
             ?? seasons[0];
         var current = season;
         var setting = false;
-        var episodes = new StackPanel { Spacing = 2 };
+        var episodes = Ui.Keys(new StackPanel { Spacing = 2 });
 
         // A few seasons stand side by side; when they do not fit they make
         // way for a list to pick from, with an arrow to the one before and
@@ -260,8 +261,8 @@ internal sealed class DetailsView : Grid
         var picker = new ComboBox { MinWidth = 200 };
         var before = new Button { Content = Ui.Icon("\uE76B", 12), VerticalAlignment = VerticalAlignment.Stretch };
         var after = new Button { Content = Ui.Icon("\uE76C", 12), VerticalAlignment = VerticalAlignment.Stretch };
-        ToolTipService.SetToolTip(before, Texts.Get("previous_season"));
-        ToolTipService.SetToolTip(after, Texts.Get("next_season"));
+        Ui.Name(before, Texts.Get("previous_season"));
+        Ui.Name(after, Texts.Get("next_season"));
         var list = Ui.Row(4, before, picker, after);
         list.Visibility = Visibility.Collapsed;
         var holder = new Grid { Children = { chips, list } };
@@ -336,7 +337,7 @@ internal sealed class DetailsView : Grid
 
     private void Episodes(Item[] episodes)
     {
-        var lines = new StackPanel { Spacing = 2 };
+        var lines = Ui.Keys(new StackPanel { Spacing = 2 });
         foreach (var episode in episodes) lines.Children.Add(new ItemLine(model, episode, numbered: false, () => Open(episode)));
         column.Children.Add(lines);
     }

@@ -52,7 +52,20 @@ internal sealed class MainWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "girens.ico"));
         Restore();
         Shortcuts();
-        root.ActualThemeChanged += (_, _) => ColourButtons();
+        root.ActualThemeChanged += (_, _) =>
+        {
+            ColourButtons();
+            Rethemed();
+        };
+        // The colours of high contrast are other ones again.
+        var contrasted = Ui.HighContrast;
+        colours.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (contrasted == Ui.HighContrast) return;
+            contrasted = Ui.HighContrast;
+            ColourButtons();
+            Rebuild();
+        });
         model.Watch(ShowDownloading, nameof(AppModel.Downloading), nameof(AppModel.DownloadProgress));
 
         titleBar = new TitleBar
@@ -153,6 +166,7 @@ internal sealed class MainWindow : Window
         };
         if (reader == null) return;
         reader.Tag = over;
+        reader.Transitions = [Ui.Entrance()];
         Grid.SetRow(reader, 1);
         root.Children.Add(reader);
     }
@@ -166,6 +180,7 @@ internal sealed class MainWindow : Window
             player = new PlayerView(model, this);
             Grid.SetRowSpan(player, 2);
             root.Children.Add(player);
+            Ui.FadeIn(player);
             // The title bar keeps its buttons; the rest of it is the player's.
             titleBar.Opacity = 0;
             titleBar.IsHitTestVisible = false;
@@ -188,6 +203,7 @@ internal sealed class MainWindow : Window
         asking = true;
         var dialog = new ContentDialog
         {
+            RequestedTheme = Ui.Theme,
             XamlRoot = root.XamlRoot,
             Title = Texts.Get("resume_title"),
             Content = item.Title,
@@ -306,6 +322,26 @@ internal sealed class MainWindow : Window
         bar.ButtonInactiveForegroundColor = Microsoft.UI.ColorHelper.FromArgb(140, ink.R, ink.G, ink.B);
     }
 
+    private readonly Windows.UI.ViewManagement.UISettings colours = new();
+
+    /// <summary>The theme that shows is another one: what was built in the colours of the old one is built again.</summary>
+    private void Rethemed()
+    {
+        if (Ui.Theme == root.ActualTheme) return;
+        var first = Ui.Theme == ElementTheme.Default;
+        Ui.Theme = root.ActualTheme;
+        // At the start everything is in the theme of the app already.
+        var started = Application.Current.RequestedTheme == ApplicationTheme.Dark ? ElementTheme.Dark : ElementTheme.Light;
+        if (first && Ui.Theme == started) return;
+        Rebuild();
+    }
+
+    private void Rebuild()
+    {
+        shell = null;
+        ShowStage();
+    }
+
     /// <summary>Shows the app light, dark, or with <c>auto</c> as Windows is set.</summary>
     public void ApplyTheme(string scheme)
     {
@@ -316,6 +352,7 @@ internal sealed class MainWindow : Window
             _ => ElementTheme.Default,
         };
         ColourButtons();
+        Rethemed();
     }
 
     /// <summary>Opens a page in the browser of the user.</summary>
