@@ -466,8 +466,24 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                                 ),
                             ));
                         }
-                        let waiting: u32 = found.queue_stats.iter().map(|queue| queue.depth).sum();
-                        made.push(line(crate::messages::waiting(), waiting.to_string()));
+                        // The queues something waits in, each by its name.
+                        let waiting: Vec<_> = found
+                            .queue_stats
+                            .iter()
+                            .filter(|queue| queue.depth > 0)
+                            .collect();
+                        if waiting.is_empty() {
+                            made.push(line(crate::messages::waiting(), "0".to_owned()));
+                        }
+                        for queue in waiting {
+                            made.push(line(
+                                crate::messages::waiting(),
+                                girens_core::util::detail_line([
+                                    Some(queue.queue.clone()),
+                                    Some(queue.depth.to_string()),
+                                ]),
+                            ));
+                        }
                         for transcode in &found.transcodes {
                             made.push(line(
                                 crate::messages::converting(),
@@ -478,10 +494,11 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
                                 ]),
                             ));
                         }
-                        for failure in found.recent_failures.iter().take(5) {
+                        for failure in found.recent_failures.iter().take(10) {
                             made.push(line(
                                 crate::messages::failed(),
                                 girens_core::util::detail_line([
+                                    Some(failure.node_name.clone()),
                                     failure.event_type.clone(),
                                     failure.error_message.clone(),
                                 ]),
@@ -510,6 +527,25 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
     ));
     activity.set_header_suffix(Some(&again));
     look();
+    // What the server is doing changes by the second: it is asked again
+    // now and then for as long as the page is on show.
+    glib::timeout_add_seconds_local(
+        5,
+        glib::clone!(
+            #[weak]
+            activity,
+            #[strong]
+            look,
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move || {
+                if activity.is_mapped() {
+                    look();
+                }
+                glib::ControlFlow::Continue
+            }
+        ),
+    );
 
     glib::spawn_future_local(glib::clone!(
         #[weak]
