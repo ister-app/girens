@@ -239,6 +239,23 @@ internal sealed class DetailsView : Grid
             menu.Items.Add(rename);
             menu.Items.Add(delete);
         }
+        if (item.Kind == Kind.Playlist && item.Smart && model.CanSmartPlaylists)
+        {
+            var edit = new MenuFlyoutItem { Text = Texts.Get("smart_edit") };
+            edit.Click += (_, _) => SmartPlaylistDialog.Edit(model, this, item);
+            var delete = new MenuFlyoutItem { Text = Texts.Get("delete_playlist"), Icon = Ui.Icon(Glyph.Delete) };
+            delete.Click += async (_, _) =>
+            {
+                var sure = await NameDialog.Confirm(this, Texts.Get("delete_playlist"),
+                    Texts.Get("delete_playlist_confirm", item.Title), Texts.Get("delete"));
+                if (!sure) return;
+                model.Change(() => bridge.DeletePlaylist(item.Id));
+                model.Back();
+            };
+            if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(edit);
+            menu.Items.Add(delete);
+        }
         if (menu.Items.Count > 0)
         {
             var more = new Button { Content = Ui.Icon(Glyph.More), Flyout = menu, VerticalAlignment = VerticalAlignment.Stretch };

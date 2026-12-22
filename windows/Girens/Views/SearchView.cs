@@ -122,12 +122,20 @@ internal sealed class PlaylistsView : Grid
         var title = Ui.Text(Texts.Get("playlists"), "Title");
         var nothing = Ui.Text(Texts.Get("empty"), dim: true);
         nothing.Visibility = Visibility.Collapsed;
-        var column = Ui.Column(16, title, nothing, grid);
+        // A server that keeps playlists made by rules gets a button to make one.
+        var make = new Button
+        {
+            Content = Ui.Row(8, Ui.Icon(Glyph.Add, 14), Ui.Text(Texts.Get("smart_new"), wrap: false)),
+            Visibility = Visibility.Collapsed,
+        };
+        make.Click += (_, _) => SmartPlaylistDialog.Make(model, this);
+        var column = Ui.Column(16, Ui.Across(0, 12, title, make), nothing, grid);
         column.Padding = new Thickness(36, 8, 24, 24);
         Children.Add(new ScrollViewer { Content = column });
         IDisposable? watching = null;
         Loaded += (_, _) => watching ??= model.Watch(async () =>
         {
+            make.Visibility = model.CanSmartPlaylists ? Visibility.Visible : Visibility.Collapsed;
             var playlists = await AppModel.Or(() => Hub.Bridge.Playlists(), []);
             grid.ItemsSource = Repeated.Places(playlists);
             nothing.Visibility = playlists.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

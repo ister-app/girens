@@ -451,6 +451,9 @@ internal sealed class AppModel : Observable
     /// <summary>Whether the server lets the user keep copies on this computer.</summary>
     public bool CanDownload => connectedTo?.Server.CanDownload == true;
 
+    /// <summary>Whether the server keeps playlists that hold whatever fits their rules.</summary>
+    public bool CanSmartPlaylists => connectedTo?.Server.CanSmartPlaylists == true;
+
     /// <summary>The account whose server is connected.</summary>
     public Account? Account => Accounts.FirstOrDefault(account => account.Active);
 
