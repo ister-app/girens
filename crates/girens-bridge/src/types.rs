@@ -381,6 +381,79 @@ pub struct ServerInfo {
     pub can_remote: bool,
     /// Whether the resolution to convert a video to can be chosen.
     pub can_choose_resolution: bool,
+    /// Whether playlists can be made that hold whatever fits their rules.
+    pub can_smart_playlists: bool,
+}
+
+/// One thing a dynamic playlist asks of what is in it.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SmartRule {
+    /// What is looked at, as the server names it: `TITLE`, `GENRE`, …
+    pub field: String,
+    /// How it is compared: `CONTAINS`, `GREATER_THAN`, …
+    pub operator: String,
+    /// What it is compared with.
+    pub value: Option<String>,
+}
+
+/// A playlist that holds whatever fits its rules when it is looked at.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SmartPlaylist {
+    pub name: String,
+    /// The id of the library it is of: one of films, shows or music.
+    pub section: String,
+    /// Whether one rule that fits is enough, rather than all of them.
+    pub any: bool,
+    pub rules: Vec<SmartRule>,
+    /// How many items it holds at most.
+    pub limit: Option<u32>,
+    /// The order: `titleSort:asc`, `addedAt:desc`, `addedAt:asc`,
+    /// `year:desc` or `year:asc`.
+    pub sort: Option<String>,
+}
+
+impl From<SmartPlaylist> for girens_model::model::SmartPlaylist {
+    fn from(wanted: SmartPlaylist) -> Self {
+        Self {
+            name: wanted.name,
+            section: girens_model::ItemId::new(&wanted.section),
+            any: wanted.any,
+            rules: wanted
+                .rules
+                .into_iter()
+                .map(|rule| girens_model::model::SmartRule {
+                    field: rule.field,
+                    operator: rule.operator,
+                    value: rule.value,
+                })
+                .collect(),
+            limit: wanted.limit,
+            sort: wanted.sort,
+        }
+    }
+}
+
+impl From<girens_model::model::SmartPlaylist> for SmartPlaylist {
+    fn from(known: girens_model::model::SmartPlaylist) -> Self {
+        Self {
+            name: known.name,
+            section: known.section.to_string(),
+            any: known.any,
+            rules: known
+                .rules
+                .into_iter()
+                .map(|rule| SmartRule {
+                    field: rule.field,
+                    operator: rule.operator,
+                    value: rule.value,
+                })
+                .collect(),
+            limit: known.limit,
+            sort: known.sort,
+        }
+    }
 }
 
 /// A sign-in that waits for the user in the browser.

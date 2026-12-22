@@ -390,7 +390,11 @@ pub fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
     let play = new_section();
     if !photo && !only_read(item) {
         add(&play, &gettext("Play"), "win.play-item", item.rating_key);
-        if many {
+        // A book or a podcast is followed in its order.
+        let followed = ["book-", "podcast-"]
+            .iter()
+            .any(|prefix| item.rating_key.as_str().starts_with(prefix));
+        if many && !followed {
             add(&play, &gettext("Shuffle"), "win.shuffle-by-id", item.rating_key);
         }
         if matches!(item.kind, ItemKind::Episode | ItemKind::Movie) && item.view_offset != 0 {

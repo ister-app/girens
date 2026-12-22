@@ -248,6 +248,48 @@ impl Bridge {
         .await
     }
 
+    /// Makes a playlist that holds whatever fits its rules, where
+    /// `can_smart_playlists` of the server says so; gives its id.
+    pub async fn create_smart_playlist(&self, wanted: crate::types::SmartPlaylist) -> Result<String, BridgeError> {
+        self.ask(move |server| async move {
+            Ok(server.create_smart_playlist(&wanted.into()).await?.to_string())
+        })
+        .await
+    }
+
+    /// The rules of a playlist that fills itself, to change them; nothing
+    /// for one the user fills or one whose rules cannot be changed here.
+    pub async fn smart_playlist(&self, playlist: String) -> Result<Option<crate::types::SmartPlaylist>, BridgeError> {
+        self.ask(move |server| async move {
+            Ok(server
+                .smart_playlist(ItemId::new(&playlist))
+                .await?
+                .map(Into::into))
+        })
+        .await
+    }
+
+    /// Gives a playlist that fills itself another name, other rules or
+    /// another order; the library stays what it was.
+    pub async fn update_smart_playlist(
+        &self,
+        playlist: String,
+        wanted: crate::types::SmartPlaylist,
+    ) -> Result<(), BridgeError> {
+        self.ask(move |server| async move {
+            server
+                .update_smart_playlist(ItemId::new(&playlist), &wanted.into())
+                .await
+        })
+        .await
+    }
+
+    /// What in a library fits rules, without a playlist being made.
+    pub async fn filtered_items(&self, wanted: crate::types::SmartPlaylist) -> Result<Vec<Item>, BridgeError> {
+        self.ask(move |server| async move { Ok(items(&server.filtered_items(&wanted.into()).await?)) })
+            .await
+    }
+
     pub async fn delete_playlist(&self, playlist: String) -> Result<(), BridgeError> {
         self.ask(move |server| async move { server.delete_playlist(ItemId::new(&playlist)).await })
             .await

@@ -987,10 +987,11 @@ impl PlexWindow {
                         glib::timeout_future_seconds(wait).await;
                         for shown in window.all_pages() {
                             if let navigation::PageView::Album(view) = &shown.view {
-                                if let Some(shown) = view.rating_key() {
-                                    if shown.as_str().starts_with("podcast-") {
-                                        view.show(shown);
-                                    }
+                                let podcast = view
+                                    .rating_key()
+                                    .is_some_and(|key| key.as_str().starts_with("podcast-"));
+                                if podcast {
+                                    view.reload();
                                 }
                             }
                         }
@@ -1051,6 +1052,15 @@ impl PlexWindow {
             ));
             self.add_action(&action);
         }
+        add("playlist-changed-by-id", |window, key| {
+            for shown in window.all_pages() {
+                if let navigation::PageView::Album(view) = &shown.view {
+                    if view.rating_key() == Some(key) {
+                        view.show_playlist(key);
+                    }
+                }
+            }
+        });
         add("edit-dynamic-playlist-by-id", |window, key| {
             views::smart_playlist::present_existing(
                 window,

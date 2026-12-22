@@ -76,6 +76,7 @@ fn operators(sort: Sort) -> Vec<(&'static str, String, Option<&'static str>)> {
 fn orders() -> Vec<(&'static str, String)> {
     vec![
         ("titleSort:asc", gettext("By name")),
+        ("titleSort:desc", gettext("By name, last first")),
         ("addedAt:desc", gettext("Newest first")),
         ("addedAt:asc", gettext("Oldest first")),
         ("year:desc", gettext("By year, newest first")),
@@ -326,10 +327,15 @@ impl Form {
                     dialog.close();
                     if let Some(parent) = parent {
                         let _ = parent.activate_action("win.playlists-changed", None);
-                        let _ = parent.activate_action(
-                            "win.show-playlist-by-id",
-                            Some(&playlist.as_str().to_variant()),
-                        );
+                        // One that was changed is on its page already,
+                        // which shows it anew.
+                        let action = if editing.is_some() {
+                            "win.playlist-changed-by-id"
+                        } else {
+                            "win.show-playlist-by-id"
+                        };
+                        let _ = parent
+                            .activate_action(action, Some(&playlist.as_str().to_variant()));
                     }
                 }
                 Err(err) => {
@@ -557,7 +563,12 @@ fn present_for(
             form.library.set_selected(library.unwrap_or(0) as u32);
             form.library.set_sensitive(false);
             form.any.set_selected(u32::from(known.any));
-            form.limit.set_value(f64::from(known.limit.unwrap_or(0)));
+            // One made elsewhere may hold more than can be asked for here.
+            let limit = f64::from(known.limit.unwrap_or(0));
+            if limit > form.limit.adjustment().upper() {
+                form.limit.adjustment().set_upper(limit);
+            }
+            form.limit.set_value(limit);
             let order = orders()
                 .iter()
                 .position(|(sort, _)| Some(*sort) == known.sort.as_deref());

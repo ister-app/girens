@@ -535,7 +535,9 @@ pub const PLAYLIST: &str = document!(
     "query Playlist($id: ID!) { playlistById(id: $id) { id name type libraryType itemCount \
      libraryId filterKind sorting sortingOrder \
      filter { match limit conditions { field operator value } \
-     groups { match conditions { field operator value } } } \
+     groups { match conditions { field operator value } \
+     groups { match conditions { field operator value } \
+     groups { match conditions { field operator value } } } } } \
      coverImages { ...Img } \
      items { id type movie { ...MovieF } episode { ...EpisodeF } track { ...TrackF } } } }",
     movie,

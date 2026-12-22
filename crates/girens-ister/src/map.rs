@@ -1074,7 +1074,7 @@ fn first_of(list: &Option<String>) -> Option<String> {
 /// `text` without the marks of a web page in it, such as `<p>`; a break or
 /// the end of a paragraph becomes a new line.
 fn without_marks(text: &str) -> String {
-    if !text.contains('<') {
+    if !text.contains(['<', '&']) {
         return text.trim().to_owned();
     }
     let mut plain = String::with_capacity(text.len());
@@ -1096,11 +1096,12 @@ fn without_marks(text: &str) -> String {
     plain.push_str(rest);
     let plain = plain
         .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
-        .replace("&#39;", "'");
+        .replace("&#39;", "'")
+        // Last, so that what it leaves is not read as another one.
+        .replace("&amp;", "&");
     let lines: Vec<&str> = plain.lines().map(str::trim).collect();
     let mut joined = String::new();
     for line in lines {
@@ -1119,6 +1120,15 @@ mod marks {
     use super::without_marks;
 
     #[test]
+    fn a_podcast_tells_the_order_of_its_episodes() {
+        let podcast: crate::wire::Podcast = serde_json::from_value(serde_json::json!({
+            "id": "p", "title": "Feed", "episodeOrder": "ASCENDING",
+        }))
+        .unwrap();
+        assert_eq!(podcast.episode_order.as_deref(), Some("ASCENDING"));
+    }
+
+    #[test]
     fn marks_of_a_web_page_are_left_out() {
         assert_eq!(without_marks("Plain & simple"), "Plain & simple");
         assert_eq!(
@@ -1126,5 +1136,7 @@ mod marks {
             "One & two\nThree\nFour"
         );
         assert_eq!(without_marks("a < b"), "a < b");
+        assert_eq!(without_marks("Tom &amp; Jerry"), "Tom & Jerry");
+        assert_eq!(without_marks("&amp;lt;"), "&lt;");
     }
 }

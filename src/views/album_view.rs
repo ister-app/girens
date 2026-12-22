@@ -164,7 +164,13 @@ pub fn update_track(store: &gio::ListStore, track: &Item) {
         };
         let changed = match &*object.borrow::<MusicRow>() {
             MusicRow::Track(shown) if shown.rating_key == track.rating_key => {
-                Some(MusicRow::Track(Box::new(track.clone())))
+                let mut track = track.clone();
+                // An episode of a podcast is numbered by its place in the
+                // list, which only the list knows.
+                if track.rating_key.as_str().starts_with("podcast") {
+                    track.index = shown.index;
+                }
+                Some(MusicRow::Track(Box::new(track)))
             }
             // The row of a playlist shows its own title and number.
             MusicRow::Entry { playlist, item } if item.rating_key == track.rating_key => {
@@ -486,7 +492,8 @@ impl AlbumHeader {
         };
         let imp = self.imp();
         imp._play_button.set_visible(listens);
-        imp._shuffle_button.set_visible(listens);
+        // A book is never shuffled.
+        imp._shuffle_button.set_visible(false);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = header)]
             self,
@@ -1005,11 +1012,25 @@ impl AlbumView {
 
     /// Loads and shows the album with this rating key.
     pub fn show(&self, rating_key: ItemId) {
+        self.load(rating_key, false);
+    }
+
+    /// Asks again for what is shown and lists it anew, keeping what is
+    /// there until the answer has come, and when none comes.
+    pub fn reload(&self) {
+        if let Some(rating_key) = self.imp().rating_key.get() {
+            self.load(rating_key, true);
+        }
+    }
+
+    fn load(&self, rating_key: ItemId, quiet: bool) {
         let imp = self.imp();
         imp.rating_key.set(Some(rating_key));
-        imp.title.set_label("");
         let store = imp.store.get().expect("set in constructed").clone();
-        row_list::replace_from(&store, 0, vec![MusicRow::Loading]);
+        if !quiet {
+            imp.title.set_label("");
+            row_list::replace_from(&store, 0, vec![MusicRow::Loading]);
+        }
         let Some(server) = Session::current().server() else {
             return;
         };
@@ -1028,6 +1049,9 @@ impl AlbumView {
                         rows.push(MusicRow::Widget(view.imp()._footer.get().upcast()));
                         row_list::replace_from(&store, 0, rows);
                         view.load_extras(&album, true);
+                    }
+                    Err(err) if quiet => {
+                        log::debug!("Could not list anew what is shown: {err}");
                     }
                     Err(err) => {
                         row_list::replace_from(&store, 0, Vec::<MusicRow>::new());

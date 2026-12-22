@@ -386,6 +386,7 @@ pub struct Chapter {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Podcast {
     pub id: String,
     pub title: String,
