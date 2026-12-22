@@ -42,6 +42,14 @@
           <li>Girens itself can be controlled from other Plex and Ister apps while its window is open</li>
           <li>With an Ister server: watch together in step with someone else, and preferences for your devices and for who may see and control what you play</li>
           <li>Surround sound can go to a receiver as it is in the file, switched on in the preferences: Dolby Digital (Plus), Dolby TrueHD, DTS and DTS-HD, with their Dolby Atmos and DTS:X. A converted stream keeps that sound too</li>
+          <li>A new look: what plays fills the window with its cover, controls and queue, the bar of the music player is one row, and the controls of a video float over it</li>
+          <li>Everything stays within reach in a narrow window, such as on a phone</li>
+          <li>Search within one library, with results by kind</li>
+          <li>With an Ister server: make and change dynamic playlists, which hold whatever fits their rules</li>
+          <li>With an Ister server: every episode of a podcast is listed with whether it was played, also those the server has yet to fetch, newest or oldest first</li>
+          <li>With an Ister server: a book shows how far you are in all of it and goes on at the chapter you were in</li>
+          <li>The page of a film or a show tells for whom it is fit, what people think of it and who made it, and albums, books and podcasts show their description</li>
+          <li>The accounts tell where they are and whether they can be reached</li>
           <li>The page of a video opens at once, shows that it is loading, and asks there whether to resume or start over</li>
           <li>The video is as large as the page allows and follows the size of the window</li>
           <li>When the video cannot be drawn, the page says why instead of staying black</li>
