@@ -15,7 +15,8 @@ const KEEPALIVE: Duration = Duration::from_secs(30);
 
 /// What every HTTP client of Girens starts from: without these limits a
 /// server that accepts a connection and then says nothing is waited for
-/// forever.
+/// forever. Answers may come compressed, which makes the lists of a server
+/// many times smaller.
 pub fn client_builder() -> reqwest::ClientBuilder {
     let builder = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
@@ -54,7 +55,9 @@ fn android_roots() -> &'static [reqwest::Certificate] {
 
 fn client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    CLIENT.get_or_init(|| client_builder().build().unwrap_or_default())
+    // Files as they are: a compressed answer has no length to tell the
+    // progress by, and cannot be continued halfway.
+    CLIENT.get_or_init(|| client_builder().gzip(false).build().unwrap_or_default())
 }
 
 /// Downloads `url` (an image or an avatar).

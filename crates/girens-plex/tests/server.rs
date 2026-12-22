@@ -40,6 +40,8 @@ async fn connect() -> (MockServer, PlexServer) {
         .and(header("x-plex-token", TOKEN))
         .and(header("x-plex-client-identifier", "test-client"))
         .and(header("accept", "application/json"))
+        // Lists are many times smaller compressed.
+        .and(header("accept-encoding", "gzip"))
         .respond_with(fixture("server_root"))
         .mount(&mock)
         .await;
