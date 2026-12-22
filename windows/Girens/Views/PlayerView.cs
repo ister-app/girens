@@ -99,6 +99,7 @@ internal sealed class PlayerView : Grid
         {
             changed.Stop();
             window.DarkenButtons(false);
+            window.KeepsSize = false;
         };
         PointerMoved += (_, _) => Wake();
         PointerPressed += (_, _) => Wake();
@@ -254,6 +255,7 @@ internal sealed class PlayerView : Grid
     private void Changing()
     {
         window.DarkenButtons(true);
+        window.KeepsSize = true;
         changed.Stop();
         changed.Start();
     }

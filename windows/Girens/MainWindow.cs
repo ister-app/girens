@@ -265,6 +265,8 @@ internal sealed class MainWindow : Window
         }
         AppWindow.Changed += (_, changed) =>
         {
+            // On the way to or from full screen the window has sizes that are not the user's.
+            if (KeepsSize) return;
             if (!changed.DidSizeChange || AppWindow.Presenter is not Microsoft.UI.Windowing.OverlappedPresenter now) return;
             var maximized = now.State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized;
             settings.Write("window-maximized", maximized ? "true" : "false");
@@ -327,6 +329,9 @@ internal sealed class MainWindow : Window
         bar.ForegroundColor = bar.InactiveForegroundColor = black;
         DarkenButtons(false);
     }
+
+    /// <summary>Whether the size of the window is not written down, as it is changing to or from full screen.</summary>
+    public bool KeepsSize { get; set; }
 
     /// <summary>The buttons of the window on black, for the moment the window changes to or from full screen; otherwise they lie over what the window shows.</summary>
     public void DarkenButtons(bool dark)
