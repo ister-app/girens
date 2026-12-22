@@ -55,6 +55,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.g4d.girens.Core
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import nl.g4d.girens.R
 import nl.g4d.girens.core.RemoteControl
 import nl.g4d.girens.core.RemoteDevice
@@ -62,6 +75,44 @@ import nl.g4d.girens.core.RemoteSession
 
 /** Who plays what where, in a line. */
 private fun RemoteSession.about() = listOfNotNull(userName, deviceName).joinToString(" · ")
+
+/** What a session plays, with its cover: the entry of the queue of its player that plays. */
+@Composable
+private fun playingOf(session: RemoteSession): Item? {
+    val item by produceState<Item?>(null, session.id, session.title) {
+        value = try {
+            val queue = Core.bridge.sessionQueue(session.id)
+            queue.playing?.let { queue.items.getOrNull(it.toInt()) }
+        } catch (err: BridgeException) {
+            null
+        }
+    }
+    return item
+}
+
+/** The cover of what a session plays, or a note where its player tells none. */
+@Composable
+private fun SessionCover(item: Item?, modifier: Modifier) {
+    if (item != null) {
+        Cover(item, modifier)
+    } else {
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_play), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A small round mark with a word behind it: green for what is on, grey for what is not. */
+@Composable
+private fun Status(on: Boolean, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(8.dp).clip(CircleShape).background(if (on) Color(0xFF3FA34D) else MaterialTheme.colorScheme.outlineVariant),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 /**
  * What plays on the server now, to take over the controls of, and the
@@ -71,57 +122,117 @@ private fun RemoteSession.about() = listOfNotNull(userName, deviceName).joinToSt
 fun NowPlayingScreen(model: AppModel, padding: PaddingValues) {
     val state = model.remote
     if (state == null || !state.available) {
-        Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.no_remote), textAlign = TextAlign.Center)
-        }
+        Nothing(stringResource(R.string.no_remote), Modifier.fillMaxSize().padding(padding))
         return
     }
     val sessions = state.sessions.filter { !it.own }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
         if (sessions.isEmpty()) {
-            item(key = "none") {
-                Text(
-                    stringResource(R.string.nothing_playing),
-                    Modifier.fillMaxWidth().padding(32.dp),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            item(key = "none") { Nothing(stringResource(R.string.nothing_playing), Modifier.fillMaxWidth().padding(vertical = 32.dp)) }
         }
         items(sessions, key = { it.id }) { session ->
-            Column(Modifier.fillMaxWidth().clickable { model.open(Page.Remote(session.id)) }) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painterResource(if (session.paused) R.drawable.ic_pause else R.drawable.ic_play),
-                        null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(session.title.orEmpty(), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            session.about(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            SessionCard(model, session, following = state.following == session.id)
+        }
+        // This device first, then the others that are on.
+        val devices = state.devices.sortedWith(compareByDescending<RemoteDevice> { it.own }.thenByDescending { it.online })
+        if (devices.isNotEmpty()) {
+            item(key = "devices") { Heading(stringResource(R.string.devices)) }
+            item(key = "device-list") {
+                OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    for ((index, device) in devices.withIndex()) {
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        DeviceLine(device)
                     }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                val duration = session.durationMs?.toLong() ?: 0L
-                if (duration > 0) {
-                    LinearProgressIndicator(
-                        progress = { (session.positionMs.toFloat() / duration).coerceIn(0f, 1f) },
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(2.dp),
-                    )
                 }
             }
         }
-        val devices = state.devices
-        if (devices.isNotEmpty()) {
-            item(key = "devices") { Heading(stringResource(R.string.devices)) }
-            items(devices, key = { "device-" + it.id }) { device -> DeviceLine(device) }
+        item(key = "end") { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/** That there is nothing to show, under a picture of what would be. */
+@Composable
+private fun Nothing(text: String, modifier: Modifier) {
+    Column(
+        modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_devices),
+            null,
+            Modifier.size(48.dp),
+            tint = MaterialTheme.colorScheme.outline,
+        )
+        Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Something that plays elsewhere: its cover, what and where it is, how
+ * far it is, and a button to pause it without opening it.
+ */
+@Composable
+private fun SessionCard(model: AppModel, session: RemoteSession, following: Boolean) {
+    val item = playingOf(session)
+    OutlinedCard(
+        onClick = { model.open(Page.Remote(session.id)) },
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            SessionCover(item, Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    session.title.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                item?.subtitle()?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    session.about(),
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (following) {
+                    Text(
+                        stringResource(R.string.watching_along_here),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            if (session.controllable) {
+                FilledTonalIconButton(
+                    onClick = {
+                        model.act {
+                            Core.bridge.remoteControl(session.id, if (session.paused) RemoteControl.Play else RemoteControl.Pause)
+                        }
+                    },
+                ) {
+                    Icon(
+                        painterResource(if (session.paused) R.drawable.ic_play else R.drawable.ic_pause),
+                        stringResource(if (session.paused) R.string.play else R.string.pause),
+                    )
+                }
+            } else if (session.paused) {
+                Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.pause), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val duration = session.durationMs?.toLong() ?: 0L
+        if (duration > 0) {
+            LinearProgressIndicator(
+                progress = { (session.positionMs.toFloat() / duration).coerceIn(0f, 1f) },
+                Modifier.fillMaxWidth().height(3.dp),
+                drawStopIndicator = {},
+            )
         }
     }
 }
@@ -132,19 +243,41 @@ private fun DeviceLine(device: RemoteDevice, onClick: (() -> Unit)? = null) {
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_server), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(16.dp))
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_devices), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(device.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val about = listOfNotNull(
-                device.platform.takeIf { it.isNotBlank() },
-                stringResource(if (device.online) R.string.online else R.string.offline),
-                stringResource(R.string.this_device).takeIf { device.own },
-            ).joinToString(" · ")
-            Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Status(device.online, stringResource(if (device.online) R.string.online else R.string.offline))
+                if (device.platform.isNotBlank()) {
+                    Text(
+                        " · " + device.platform.lowercase().replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (device.own) {
+            Text(
+                stringResource(R.string.this_device),
+                Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
         }
     }
 }
@@ -191,36 +324,91 @@ private fun dragSlider(value: Float, max: Float, enabled: Boolean, onDone: (Floa
 
 /**
  * The controls of what plays elsewhere: the sound stays where it plays,
- * what is pressed here is done there.
+ * what is pressed here is done there. Laid out like the player of this
+ * device: the cover, what it is, how far, the buttons, then the queue.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RemoteScreen(model: AppModel, id: String, padding: PaddingValues) {
     val state = model.remote
     val session = state?.sessions?.firstOrNull { it.id == id }
     if (session == null) {
-        Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.nothing_playing), textAlign = TextAlign.Center)
-        }
+        Nothing(stringResource(R.string.nothing_playing), Modifier.fillMaxSize().padding(padding))
         return
     }
     fun send(control: RemoteControl) = model.act { Core.bridge.remoteControl(id, control) }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(session.title.orEmpty(), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-        Text(session.about(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        if (session.followers > 0u) {
-            Text(
-                stringResource(R.string.watching_along, session.followers.toInt()),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    // What its player has in its queue: the one that plays gives the cover.
+    val queue by produceState<SessionQueue?>(null, id, session.title) {
+        value = try {
+            Core.bridge.sessionQueue(id)
+        } catch (err: BridgeException) {
+            null
         }
-        val duration = session.durationMs?.toLong() ?: 0L
-        if (duration > 0) {
-            Column(Modifier.widthIn(max = 560.dp)) {
+    }
+    val items = queue?.items.orEmpty()
+    val playing = queue?.playing?.toInt()
+    val item = playing?.let(items::getOrNull)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(Modifier.widthIn(max = 560.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            SessionCover(item, Modifier.fillMaxWidth(0.72f).widthIn(max = 320.dp).aspectRatio(1f).clip(RoundedCornerShape(20.dp)))
+            Spacer(Modifier.height(20.dp))
+            Text(
+                session.title.orEmpty(),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            item?.subtitle()?.let {
+                Text(
+                    it,
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // Where it plays and for whom, set apart as what this page is about.
+            Row(
+                Modifier
+                    .padding(top = 12.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_devices),
+                    null,
+                    Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    session.about(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (session.followers > 0u) {
+                Text(
+                    stringResource(R.string.watching_along, session.followers.toInt()),
+                    Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            val duration = session.durationMs?.toLong() ?: 0L
+            if (duration > 0) {
                 val at = dragSlider(session.positionMs.toFloat(), duration.toFloat(), session.controllable) {
                     send(RemoteControl.Seek(it.toLong().toULong()))
                 }
@@ -229,89 +417,124 @@ fun RemoteScreen(model: AppModel, id: String, padding: PaddingValues) {
                     Text(clock(duration), style = MaterialTheme.typography.labelMedium)
                 }
             }
-        }
-        if (session.controllable) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { send(RemoteControl.Previous) }) {
-                    Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.previous), Modifier.size(34.dp))
+            if (session.controllable) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { send(RemoteControl.Previous) }, Modifier.size(56.dp)) {
+                        Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.previous), Modifier.size(40.dp))
+                    }
+                    Box(
+                        Modifier
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .clickable { send(if (session.paused) RemoteControl.Play else RemoteControl.Pause) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(if (session.paused) R.drawable.ic_play else R.drawable.ic_pause),
+                            stringResource(if (session.paused) R.string.play else R.string.pause),
+                            Modifier.size(48.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    IconButton(onClick = { send(RemoteControl.Next) }, Modifier.size(56.dp)) {
+                        Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.next), Modifier.size(40.dp))
+                    }
                 }
-                IconButton(onClick = { send(if (session.paused) RemoteControl.Play else RemoteControl.Pause) }, Modifier.size(72.dp)) {
-                    Icon(
-                        painterResource(if (session.paused) R.drawable.ic_play else R.drawable.ic_pause),
-                        stringResource(if (session.paused) R.string.play else R.string.pause),
-                        Modifier.size(56.dp),
-                    )
-                }
-                IconButton(onClick = { send(RemoteControl.Next) }) {
-                    Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.next), Modifier.size(34.dp))
-                }
-                IconButton(onClick = { send(RemoteControl.Stop) }) {
-                    Icon(Icons.Default.Close, stringResource(R.string.stop))
+                session.volume?.let { volume ->
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painterResource(R.drawable.ic_volume),
+                            stringResource(R.string.volume),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Box(Modifier.weight(1f)) {
+                            dragSlider(volume.toFloat(), 100f, enabled = true) { send(RemoteControl.Volume(it.toInt())) }
+                        }
+                    }
                 }
             }
-            session.volume?.let { volume ->
-                Column(Modifier.widthIn(max = 560.dp)) {
-                    Text(stringResource(R.string.volume), style = MaterialTheme.typography.labelMedium)
-                    dragSlider(volume.toFloat(), 100f, enabled = true) { send(RemoteControl.Volume(it.toInt())) }
+            // What else can be done with it, side by side as far as they fit.
+            var shares by remember { mutableStateOf(false) }
+            FlowRow(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                if (state.canFollow) {
+                    val following = state.following == id
+                    FilledTonalButton(
+                        onClick = { model.act { if (following) Core.bridge.stopFollowing() else Core.bridge.follow(id) } },
+                    ) { Text(stringResource(if (following) R.string.stop_watching_along else R.string.watch_along)) }
+                }
+                if (session.canFetch) {
+                    FilledTonalButton(onClick = { model.act { Core.bridge.fetch(id) } }) { Text(stringResource(R.string.bring_here)) }
+                }
+                // Who may control this session of the user, whatever goes for the others.
+                if (session.ownUser && model.account?.kind == AccountKind.ISTER) {
+                    OutlinedButton(onClick = { shares = true }) { Text(stringResource(R.string.session_sharing)) }
+                }
+                if (session.controllable) {
+                    OutlinedButton(onClick = { send(RemoteControl.Stop) }) {
+                        Icon(painterResource(R.drawable.ic_stop), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.stop))
+                    }
                 }
             }
-        }
-        Spacer(Modifier.height(4.dp))
-        if (state.canFollow) {
-            val following = state.following == id
-            FilledTonalButton(
-                onClick = { model.act { if (following) Core.bridge.stopFollowing() else Core.bridge.follow(id) } },
-            ) { Text(stringResource(if (following) R.string.stop_watching_along else R.string.watch_along)) }
-        }
-        if (session.canFetch) {
-            TextButton(onClick = { model.act { Core.bridge.fetch(id) } }) { Text(stringResource(R.string.bring_here)) }
-        }
-        // Who may control this session of the user, whatever goes for the others.
-        var shares by remember { mutableStateOf(false) }
-        if (session.ownUser && model.account?.kind == AccountKind.ISTER) {
-            TextButton(onClick = { shares = true }) { Text(stringResource(R.string.session_sharing)) }
-        }
-        if (shares) SessionSharingDialog(model, id) { shares = false }
-        // What its player has in its queue: a tap goes there.
-        val queue by produceState<SessionQueue?>(null, id, session.title) {
-            value = try {
-                Core.bridge.sessionQueue(id)
-            } catch (err: BridgeException) {
-                null
-            }
-        }
-        val items = queue?.items.orEmpty()
-        if (items.size > 1) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+            if (shares) SessionSharingDialog(model, id) { shares = false }
+            // The queue of its player: a tap goes there.
+            if (items.size > 1) {
                 Text(
                     stringResource(R.string.queue),
-                    Modifier.padding(top = 8.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.titleSmall,
+                    Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
                 )
-                for ((index, item) in items.withIndex()) {
-                    val plays = queue?.playing?.toInt() == index
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = session.controllable && !plays) {
-                                model.act { Core.bridge.sessionSkipTo(id, index.toUInt()) }
+                OutlinedCard(Modifier.fillMaxWidth()) {
+                    for ((index, entry) in items.withIndex()) {
+                        val plays = playing == index
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(if (plays) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                                .clickable(enabled = session.controllable && !plays) {
+                                    model.act { Core.bridge.sessionSkipTo(id, index.toUInt()) }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Cover(entry, Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    entry.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (plays) FontWeight.Bold else null,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                entry.subtitle()?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
-                            .padding(vertical = 6.dp),
-                    ) {
-                        Text(
-                            item.title,
-                            color = if (plays) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        item.subtitle()?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            entry.durationMs?.let {
+                                Text(
+                                    clock(it.toLong()),
+                                    Modifier.padding(start = 12.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
