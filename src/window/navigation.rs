@@ -29,6 +29,10 @@ pub enum Location {
     Series(String),
     /// The reader of a book or a comic.
     Read(ItemId),
+    /// The photos of an Ister server.
+    Photos,
+    /// Some of those photos, or one of them.
+    PhotoSet(Box<views::photos::Open>),
     Player,
 }
 
@@ -41,6 +45,7 @@ impl Location {
             Location::Downloads => Destination::Downloads,
             Location::Section(section) => Destination::Section(section.clone()),
             Location::Comics(id, title) => Destination::Comics(id.clone(), title.clone()),
+            Location::Photos => Destination::Photos,
             Location::Player => Destination::Player,
             _ => return None,
         })
@@ -51,6 +56,7 @@ impl Location {
         match (self, other) {
             (Location::Home, Location::Home)
             | (Location::Playlists, Location::Playlists)
+            | (Location::Photos, Location::Photos)
             | (Location::Downloads, Location::Downloads) => true,
             (Location::Section(one), Location::Section(other)) => one.uuid == other.uuid,
             (Location::Comics(one, _), Location::Comics(other, _)) => one == other,
@@ -67,6 +73,7 @@ impl From<Destination> for Location {
             Destination::Downloads => Location::Downloads,
             Destination::Section(section) => Location::Section(section),
             Destination::Comics(id, title) => Location::Comics(id, title),
+            Destination::Photos => Location::Photos,
             Destination::Player => Location::Player,
         }
     }
@@ -472,6 +479,40 @@ impl PlexWindow {
                 let (page, ..) = self.wrap(&view, Ok(gettext("Photo")), Vec::new(), false);
                 (page, PageView::Photo(view))
             }
+            Location::Photos => {
+                let (view, switcher, tools) = views::photos::overview();
+                let (page, _, header) = self.wrap(&view, Ok(gettext("Photos")), tools, false);
+                header.set_title_widget(Some(&switcher));
+                (page, PageView::Plain)
+            }
+            Location::PhotoSet(what) => match what.as_ref() {
+                views::photos::Open::Set {
+                    title,
+                    filter,
+                    album,
+                } => {
+                    let (view, tools) = views::photos::set_page(filter, album.as_ref());
+                    let (page, ..) = self.wrap(&view, Ok(title.clone()), tools, false);
+                    (page, PageView::Plain)
+                }
+                views::photos::Open::One {
+                    photos,
+                    index,
+                    context,
+                } => {
+                    let title = gtk::Label::new(None);
+                    let tools = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+                    let view = views::photos::viewer(
+                        photos.clone(),
+                        *index,
+                        context.clone(),
+                        &title,
+                        &tools,
+                    );
+                    let (page, ..) = self.wrap(&view, Err(title), vec![tools.upcast()], false);
+                    (page, PageView::Plain)
+                }
+            },
             Location::Comics(id, title) => {
                 let view = views::reading::comics_page(id);
                 let (page, ..) = self.wrap(&view, Ok(title.clone()), Vec::new(), true);

@@ -495,6 +495,8 @@ impl PlexWindow {
         if let Some(link) = crate::remote::Link::current() {
             link.attach();
         }
+        // Whether the server has photos of its own kind, as Ister does.
+        let photos = views::photos::config().await.is_some();
         let (sections, comics) = {
             let server = server.clone();
             runtime::run(async move {
@@ -512,10 +514,11 @@ impl PlexWindow {
         match sections {
             Ok(sections) => imp
                 ._sidebar_box
-                .set_sections(&sections, &comics, downloads),
+                .set_sections(&sections, &comics, photos, downloads),
             Err(err) => {
                 crate::notify::failure(&crate::i18n::gettext("Could not load the libraries"), &err);
-                imp._sidebar_box.set_sections(&[], &comics, downloads);
+                imp._sidebar_box
+                    .set_sections(&[], &comics, photos, downloads);
             }
         }
         // Until plex.tv has answered, this server is the only one known.

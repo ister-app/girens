@@ -966,7 +966,13 @@ impl PlexWindow {
             window.open(Location::Search(typed));
         });
         plain("back", |window| window.go_back());
-        plain("follow-podcast", |window| views::podcasts::present_find(window));
+        plain("follow-podcast", views::podcasts::present_find);
+        // A tile of the photos left word of what to open.
+        plain("open-photos", |window| {
+            if let Some(what) = views::photos::take_open() {
+                window.open(Location::PhotoSet(Box::new(what)));
+            }
+        });
         // Something was added to a library or taken from it: the pages
         // that list one ask again.
         plain("library-changed", |window| {

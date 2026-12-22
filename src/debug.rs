@@ -86,6 +86,20 @@ pub fn take_login_url(url: &str) -> bool {
     true
 }
 
+/// Collects the widgets under `widget` that have the style class `class`,
+/// in the order they are in.
+fn with_class(widget: &gtk::Widget, class: &str, found: &mut Vec<gtk::Widget>) {
+    use gtk::prelude::WidgetExt;
+    if widget.has_css_class(class) {
+        found.push(widget.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        with_class(&next, class, found);
+        child = next.next_sibling();
+    }
+}
+
 /// Seconds between the actions of `GIRENS_DEBUG_ACTIVATE`.
 const ACTIVATE_INTERVAL: u64 = 3;
 
@@ -108,14 +122,31 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                 continue;
             };
             // A second word makes a pair of the two, as `show-person` takes.
-            let parameter = match parts.next() {
-                Some(second) => (key.as_str(), second).to_variant(),
+            let parts_after = parts.next().map(str::to_owned);
+            let parameter = match &parts_after {
+                Some(second) => (key.as_str(), second.as_str()).to_variant(),
                 None => key.to_variant(),
             };
             let window = window.downgrade();
             let delay = Duration::from_secs(ACTIVATE_INTERVAL * index as u64);
             glib::timeout_add_local_once(delay, move || {
                 if let Some(window) = window.upgrade() {
+                    // `press <class> <n>` presses the n-th widget with
+                    // that style class on the page in view.
+                    if action == "press" {
+                        let index = parts_after.as_deref().and_then(|n| n.parse().ok()).unwrap_or(0);
+                        let mut found = Vec::new();
+                        if let Some(content) = window.page_content() {
+                            with_class(&content, &key, &mut found);
+                        }
+                        match found.get(index) {
+                            Some(widget) => {
+                                widget.activate();
+                            }
+                            None => eprintln!("press: no {key} number {index} ({} found)", found.len()),
+                        }
+                        return;
+                    }
                     // `-` stands for no parameter; an action of the page
                     // itself, as `playlist.rename`, is told to what it shows.
                     let parameter = (key != "-").then_some(&parameter);

@@ -181,3 +181,33 @@ button.row-heading > box > label {
 .tile-empty {
   background-color: alpha(currentColor, 0.08);
 }
+
+/* The grid of photos: tiles close together, slightly rounded. */
+.photo-grid {
+  background: none;
+}
+
+.photo-grid > row {
+  padding: 2px 0;
+  background: none;
+}
+
+button.photo-button {
+  padding: 0;
+  border-radius: 6px;
+}
+
+.photo-tile {
+  border-radius: 6px;
+}
+
+.photo-badge {
+  border-radius: 9999px;
+  padding: 2px 7px;
+}
+
+/* The arrows over a photo. */
+button.photo-turn {
+  min-width: 40px;
+  min-height: 40px;
+}

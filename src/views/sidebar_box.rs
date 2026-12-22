@@ -21,6 +21,8 @@ pub enum Destination {
     Section(LibrarySection),
     /// The comics of a library of an Ister server, by its id and name.
     Comics(String, String),
+    /// The photos of an Ister server.
+    Photos,
 }
 
 const PLAYER_ROW: i32 = 0;
@@ -147,6 +149,7 @@ impl SidebarBox {
         &self,
         sections: &[LibrarySection],
         comics: &[(String, String)],
+        photos: bool,
         downloads: bool,
     ) {
         let imp = self.imp();
@@ -185,6 +188,13 @@ impl SidebarBox {
                 title,
                 "girens-comic-symbolic",
                 Destination::Comics(id.clone(), title.clone()),
+            );
+        }
+        if photos {
+            add(
+                &gettext("Photos"),
+                "image-x-generic-symbolic",
+                Destination::Photos,
             );
         }
         let first_own = destinations.borrow().len();
@@ -288,6 +298,7 @@ impl SidebarBox {
                     (Destination::Home, Destination::Home)
                     | (Destination::Playlists, Destination::Playlists)
                     | (Destination::Downloads, Destination::Downloads)
+                    | (Destination::Photos, Destination::Photos)
                     | (Destination::Player, Destination::Player) => true,
                     (Destination::Section(a), Destination::Section(b)) => a.uuid == b.uuid,
                     (Destination::Comics(a, _), Destination::Comics(b, _)) => a == b,

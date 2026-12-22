@@ -14,6 +14,7 @@ mod cover_box;
 mod discover_view;
 pub mod extras;
 pub mod ister;
+pub mod photos;
 pub mod podcasts;
 pub mod epub;
 pub mod reading;
