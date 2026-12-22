@@ -696,6 +696,9 @@ final class AppModel: ObservableObject {
     /// Whether the server lets the user keep copies on this device.
     var canDownload: Bool { connectedTo?.canDownload == true }
 
+    /// Whether the server keeps playlists that hold whatever fits their rules.
+    var canSmartPlaylists: Bool { connectedTo?.canSmartPlaylists == true }
+
     /// The account whose server is connected.
     var account: Account? { accounts.first(where: \.active) }
 

@@ -190,6 +190,8 @@ private struct ItemMenu: ViewModifier {
     @State private var deletes = false
     @State private var renames = false
     @State private var name = ""
+    /// The rules of the dynamic playlist that is shown, while they are being changed.
+    @State private var rules: SmartEdit?
     @State private var unfollows = false
     @State private var elsewhere = false
     /// Whether the user runs the server: then its artwork and podcasts are theirs to change.
@@ -242,6 +244,15 @@ private struct ItemMenu: ViewModifier {
                     Button(L("rename")) { rename() }
                     Button(L("cancel"), role: .cancel) {}
                 }
+                Color.clear.sizedSheet(item: $rules) { edit in
+                    SmartPlaylistSheet(
+                        id: edit.id, known: edit.known, libraries: SmartPlaylistSheet.libraries(of: model.sections)
+                    ) { _ in
+                        rules = nil
+                        saved(edit.id)
+                    }
+                    .environmentObject(model)
+                }
                 Color.clear.alert(L("unfollow_podcast"), isPresented: $unfollows) {
                     Button(L("unfollow_podcast"), role: .destructive) {
                         let id = item.id
@@ -276,6 +287,30 @@ private struct ItemMenu: ViewModifier {
         model.change {
             try await bridge.renamePlaylist(playlist: item.id, name: name)
             model.renamed(item, name: name)
+        }
+    }
+
+    /// Asks for the rules of the playlist and shows them to be changed.
+    private func editRules() {
+        let id = item.id
+        model.act {
+            if let known = try await bridge.smartPlaylist(playlist: id) {
+                rules = SmartEdit(id: id, known: known)
+            } else {
+                model.say(L("smart_rules_elsewhere"))
+            }
+        }
+    }
+
+    /// Has the page show the playlist as it is now: what it holds, and its
+    /// name, which the list of playlists knows.
+    private func saved(_ id: String) {
+        let item = item
+        model.act {
+            if let fresh = try await bridge.playlists().first(where: { $0.id == id }) {
+                model.renamed(item, name: fresh.title)
+            }
+            model.changed()
         }
     }
 
@@ -365,6 +400,13 @@ private struct ItemMenu: ViewModifier {
                 unfollows = true
             } label: {
                 Label(L("unfollow_podcast"), systemImage: "minus.circle")
+            }
+        }
+        if item.kind == .playlist && item.smart && model.canSmartPlaylists {
+            Button {
+                editRules()
+            } label: {
+                Label(L("smart_edit"), systemImage: "slider.horizontal.3")
             }
         }
         if item.kind == .playlist {

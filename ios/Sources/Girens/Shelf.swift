@@ -78,6 +78,9 @@ struct ShelfScroll<Content: View>: View {
 struct PlaylistsScreen: View {
     @EnvironmentObject private var model: AppModel
 
+    /// Whether a dynamic playlist is being made.
+    @State private var makes = false
+
     var body: some View {
         Answered("playlists", again: model.homeVersion) {
             try await bridge.playlists()
@@ -102,5 +105,31 @@ struct PlaylistsScreen: View {
             }
         }
         .navigationTitle(L("playlists"))
+        .toolbar {
+            // A server that keeps playlists made by rules gets a button to make one.
+            if model.canSmartPlaylists {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        makes = true
+                    } label: {
+                        Label(L("smart_new"), systemImage: "plus")
+                    }
+                }
+            }
+        }
+        .sizedSheet(isPresented: $makes) {
+            SmartPlaylistSheet(libraries: SmartPlaylistSheet.libraries(of: model.sections)) { id in
+                makes = false
+                model.changed()
+                // The page of a playlist is opened with what the list
+                // tells of it.
+                Task {
+                    if let made = try? await bridge.playlists().first(where: { $0.id == id }) {
+                        model.open(.details(item: made))
+                    }
+                }
+            }
+            .environmentObject(model)
+        }
     }
 }
