@@ -350,3 +350,19 @@ pub fn filtered(library: &str) -> String {
 pub fn nothing_fits() -> String {
     gettext("Nothing in the library fits these rules")
 }
+
+pub fn looking_for_episodes() -> String {
+    gettext("The server looks for new episodes")
+}
+
+pub fn could_not_add_picture() -> String {
+    gettext("Could not add the picture")
+}
+
+pub fn could_not_remove_picture() -> String {
+    gettext("Could not remove the picture")
+}
+
+pub fn remove_this_picture() -> String {
+    gettext("Remove this picture")
+}

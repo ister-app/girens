@@ -19,6 +19,8 @@ pub mod photos;
 pub mod podcasts;
 pub mod queue_end;
 pub mod section_discover;
+pub mod saved_views;
+pub mod server_manage;
 pub mod server_prefs;
 pub mod sleep;
 pub mod smart_playlist;

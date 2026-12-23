@@ -139,6 +139,12 @@ struct Form {
     editing: Option<ItemId>,
     /// Only shows what fits, without making a playlist of it.
     filter: bool,
+    /// What a view shows, of the kinds in [`Form::view`].
+    holds: adw::ComboRow,
+    /// Set when a view is made or changed rather than a playlist: what
+    /// the server knows it by, empty for a new one, and the kinds a view
+    /// of its library can show.
+    view: Option<(String, Vec<ItemKind>)>,
 }
 
 impl Form {
@@ -171,6 +177,59 @@ impl Form {
                 .get(self.order.selected() as usize)
                 .map(|(sort, _)| (*sort).to_owned()),
         })
+    }
+
+    /// The view the user asks for, or `None` while something is missing.
+    fn wanted_view(&self) -> Option<girens_ister::views::View> {
+        let (id, kinds) = self.view.as_ref()?;
+        let wanted = self.wanted()?;
+        Some(girens_ister::views::View {
+            id: id.clone(),
+            name: wanted.name,
+            holds: *kinds.get(self.holds.selected() as usize)?,
+            section: Some(wanted.section),
+            any: wanted.any,
+            rules: wanted.rules,
+            limit: wanted.limit,
+            sort: wanted.sort,
+            plain: true,
+        })
+    }
+
+    /// Keeps the view on the server and shows it.
+    fn keep_view(self: &Rc<Self>) {
+        let (Some(wanted), Some(server)) = (self.wanted_view(), super::ister::server()) else {
+            return;
+        };
+        self.create.set_sensitive(false);
+        let form = self.clone();
+        let failed = gettext("Could not keep the view");
+        glib::spawn_future_local(async move {
+            let kept = runtime::run(async move {
+                if wanted.id.is_empty() {
+                    server.create_view(&wanted).await
+                } else {
+                    server.update_view(&wanted).await
+                }
+            })
+            .await;
+            match kept {
+                Ok(view) => {
+                    let Some(dialog) = form.dialog.upgrade() else {
+                        return;
+                    };
+                    let parent = dialog.parent();
+                    dialog.close();
+                    if let (Some(parent), Ok(told)) = (parent, serde_json::to_string(&(&view.id, &view.name))) {
+                        let _ = parent.activate_action("win.view-kept", Some(&told.to_variant()));
+                    }
+                }
+                Err(err) => {
+                    crate::notify::failure(&failed, &err);
+                    form.check();
+                }
+            }
+        });
     }
 
     fn check(&self) {
@@ -290,6 +349,9 @@ impl Form {
     }
 
     fn make(self: &Rc<Self>) {
+        if self.view.is_some() {
+            return self.keep_view();
+        }
         let (Some(wanted), Some(server)) = (self.wanted(), Session::current().server()) else {
             return;
         };
@@ -386,6 +448,26 @@ enum Mode {
     Filter(ItemId),
     /// Making a playlist of rules that are there already.
     Save(SmartPlaylist),
+    /// Making a view, or with an id changing the one that has it.
+    View(girens_ister::views::View),
+}
+
+/// Asks for the rules of a view of a library, to make it or to change
+/// it. `view` says the library; its id is empty for a new one.
+pub fn present_view(parent: &impl IsA<gtk::Widget>, sections: &[LibrarySection], view: girens_ister::views::View) {
+    present_for(parent, sections, Mode::View(view));
+}
+
+/// What the items of a kind are called together.
+fn kind_label(kind: ItemKind) -> String {
+    match kind {
+        ItemKind::Artist => gettext("Artists"),
+        ItemKind::Album => gettext("Albums"),
+        ItemKind::Track => gettext("Tracks"),
+        ItemKind::Episode => gettext("Episodes"),
+        ItemKind::Movie => gettext("Movies"),
+        _ => gettext("Shows"),
+    }
 }
 
 /// Shows the rules of the playlist `playlist` to change them, or tells
@@ -416,7 +498,31 @@ fn present_for(
     mode: Mode,
 ) {
     let filter = matches!(mode, Mode::Filter(_));
+    // A view shows one of the kinds its library has.
+    let kept = match &mode {
+        Mode::View(view) => view.section.map(|section| {
+            let kinds = girens_ister::views::kinds_of(section);
+            let shown = kinds.iter().position(|kind| *kind == view.holds).unwrap_or(0);
+            (view.id.clone(), kinds, shown)
+        }),
+        _ => None,
+    };
+    if matches!(mode, Mode::View(_)) && kept.is_none() {
+        return;
+    }
     let (editing, existing) = match mode {
+        Mode::View(view) => (
+            None,
+            view.section.map(|section| SmartPlaylist {
+                name: view.name,
+                section,
+                any: view.any,
+                rules: view.rules,
+                limit: view.limit,
+                // A library names its orders a little differently.
+                sort: view.sort.map(|sort| sort.replace("originallyAvailableAt", "year")),
+            }),
+        ),
         Mode::New => (None, None),
         Mode::Edit(playlist, rules) => (Some(playlist), Some(rules)),
         Mode::Save(rules) => (None, Some(rules)),
@@ -454,9 +560,20 @@ fn present_for(
         .title(gettext("Library"))
         .model(&names(&sections, |section| section.title.as_str()))
         .build();
+    let holds = adw::ComboRow::builder()
+        .title(gettext("What It Shows"))
+        .visible(kept.is_some())
+        .build();
+    if let Some((_, kinds, shown)) = &kept {
+        let labels: Vec<String> = kinds.iter().map(|kind| kind_label(*kind)).collect();
+        holds.set_model(Some(&names(&labels, |label| label.as_str())));
+        holds.set_selected(*shown as u32);
+    }
+    let changing = kept.as_ref().is_some_and(|(id, ..)| !id.is_empty());
     let general = adw::PreferencesGroup::new();
     general.add(&name);
     general.add(&library);
+    general.add(&holds);
 
     let any = adw::ComboRow::builder()
         .title(gettext("Holds what fits"))
@@ -508,7 +625,7 @@ fn present_for(
     let create = gtk::Button::builder()
         .label(if filter {
             gettext("Show")
-        } else if editing.is_some() {
+        } else if editing.is_some() || kept.is_some() {
             gettext("Save")
         } else {
             gettext("Create")
@@ -525,7 +642,11 @@ fn present_for(
     view.add_top_bar(&header);
     view.set_content(Some(&page));
     let dialog = adw::Dialog::builder()
-        .title(if filter {
+        .title(if changing {
+            gettext("Edit View")
+        } else if kept.is_some() {
+            gettext("New View")
+        } else if filter {
             gettext("Filter")
         } else if editing.is_some() {
             gettext("Edit Dynamic Playlist")
@@ -550,6 +671,8 @@ fn present_for(
         sections,
         editing,
         filter,
+        holds,
+        view: kept.map(|(id, kinds, _)| (id, kinds)),
     });
     form.name.set_visible(!filter);
     match &existing {
@@ -632,8 +755,26 @@ fn present_for(
             }
         }
     });
+    #[cfg(debug_assertions)]
+    let debug_form = Rc::downgrade(&form);
     // The dialog keeps the form for as long as it is there.
     dialog.connect_closed(move |_| form.rows.borrow_mut().clear());
+    // `GIRENS_DEBUG_FORM="<name>|<what the first rule compares with>|save"`
+    // fills the form in, and with `save` keeps what it asks for.
+    #[cfg(debug_assertions)]
+    if let Ok(wanted) = std::env::var("GIRENS_DEBUG_FORM") {
+        if let (Some(form), Some(dialog)) = (debug_form.upgrade(), debug_form.upgrade().and_then(|form| form.dialog.upgrade())) {
+            let _ = dialog;
+            let mut parts = wanted.split('|');
+            form.name.set_text(parts.next().unwrap_or_default());
+            if let Some(row) = form.rows.borrow().first() {
+                row.value.set_text(parts.next().unwrap_or_default());
+            }
+            if parts.next() == Some("save") {
+                glib::idle_add_local_once(move || form.make());
+            }
+        }
+    }
     dialog.present(Some(parent));
 }
 

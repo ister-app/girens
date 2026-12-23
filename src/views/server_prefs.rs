@@ -273,9 +273,35 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
     let about = adw::PreferencesGroup::builder()
         .title(gettext("About This Server"))
         .build();
-    for group in [&libraries, &people, &upkeep, &activity, &about] {
+    let files = adw::PreferencesGroup::builder()
+        .title(gettext("Files"))
+        .build();
+    for group in [&libraries, &people, &files, &upkeep, &activity, &about] {
         page.add(group);
     }
+
+    let upload = adw::ActionRow::builder()
+        .title(gettext("Upload Into a Library"))
+        .subtitle(gettext("Send a show, an album or a folder full of them to the server."))
+        .activatable(true)
+        .build();
+    upload.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    upload.connect_activated({
+        let server = server.clone();
+        move |row| super::diagnostics::push(row, &super::server_manage::upload_page(&server))
+    });
+    files.add(&upload);
+    let folders = adw::ActionRow::builder()
+        .title(gettext("Photo Folders"))
+        .subtitle(gettext("Who the folders of the photo libraries belong to."))
+        .activatable(true)
+        .build();
+    folders.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    folders.connect_activated({
+        let server = server.clone();
+        move |row| super::diagnostics::push(row, &super::server_manage::photo_folders_page(&server))
+    });
+    files.add(&folders);
 
     upkeep.add(&button_row(
         gettext("Scan All Libraries"),
@@ -307,6 +333,18 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
             server,
             move || start(&server, crate::messages::rebuilding_was_started(), |server| async move {
                 server.rebuild_search_index().await
+            })
+        ),
+    ));
+
+    upkeep.add(&button_row(
+        gettext("Look for New Podcast Episodes"),
+        gettext("Ask the feed of every podcast what is new, without waiting for the next round."),
+        glib::clone!(
+            #[strong]
+            server,
+            move || start(&server, crate::messages::looking_for_episodes(), |server| async move {
+                server.refresh_podcasts().await
             })
         ),
     ));

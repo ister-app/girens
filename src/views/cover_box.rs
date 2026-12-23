@@ -513,6 +513,9 @@ pub fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
     if super::ister::has_artwork(item.rating_key) {
         add(&more, &gettext("Choose artwork…"), "win.artwork-by-id", item.rating_key);
     }
+    if super::ister::has_refresh(item.rating_key) {
+        add(&more, &gettext("Fetch details again"), "win.fetch-details-by-id", item.rating_key);
+    }
     if super::ister::has_file_diagnostics(item.rating_key) {
         add(&more, &gettext("File on the server…"), "win.diagnose-by-id", item.rating_key);
     }

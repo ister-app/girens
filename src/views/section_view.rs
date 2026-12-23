@@ -511,23 +511,31 @@ impl SectionView {
         let of = imp.of.get();
         imp._section_flow.set_stills(of == Some(ItemKind::Episode));
         let user = Session::current().user_key().unwrap_or_default();
-        let (sort, direction) = match store::section_sort(&user, &store::sort_name(&section.uuid, of)) {
-            Some((sort, direction)) => (Some(sort), direction),
-            None => (None, "desc".to_owned()),
-        };
-        imp.sort.replace(sort);
-        imp.descending.set(direction != "asc");
-        self.update_order_image();
+        let name = store::sort_name(&section.uuid, of);
+        self.use_sort(store::section_sort(&user, &name));
 
         let Some(server) = Session::current().server() else {
             return;
         };
         let key = section.key;
+        let uuid = section.uuid.clone();
         imp._load_box.set_visible(true);
         let task = glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
             async move {
+                // What a library holds itself is in the order the server
+                // keeps, which another device may have changed.
+                if of.is_none() {
+                    let kept = {
+                        let server = server.clone();
+                        runtime::run(async move { server.kept_section_sort(&uuid).await }).await
+                    };
+                    if let Some((sort, direction)) = kept.as_deref().and_then(|kept| kept.split_once(':')) {
+                        store::set_section_sort(&user, &name, sort, direction);
+                        view.use_sort(Some((sort.to_owned(), direction.to_owned())));
+                    }
+                }
                 let sorts = runtime::run(async move { server.section_sorts(key, of).await }).await;
                 match sorts {
                     Ok(sorts) => view.set_sorts(sorts),
@@ -537,6 +545,18 @@ impl SectionView {
             }
         ));
         imp.task.replace(Some(task));
+    }
+
+    /// Takes the order the user had the library in, when there is one.
+    fn use_sort(&self, kept: Option<(String, String)>) {
+        let imp = self.imp();
+        let (sort, direction) = match kept {
+            Some((sort, direction)) => (Some(sort), direction),
+            None => (None, "desc".to_owned()),
+        };
+        imp.sort.replace(sort);
+        imp.descending.set(direction != "asc");
+        self.update_order_image();
     }
 
     fn set_sorts(&self, sorts: Vec<SortOption>) {
@@ -593,6 +613,13 @@ impl SectionView {
             if let Some(user) = Session::current().user_key() {
                 let name = store::sort_name(&section.uuid, imp.of.get());
                 store::set_section_sort(&user, &name, sort, direction);
+            }
+            // The server keeps it for the other devices of the user.
+            if let (None, Some(server)) = (imp.of.get(), Session::current().server()) {
+                let (uuid, sort) = (section.uuid.clone(), format!("{sort}:{direction}"));
+                glib::spawn_future_local(async move {
+                    runtime::run(async move { server.keep_section_sort(&uuid, &sort).await }).await;
+                });
             }
         }
         self.reset(&section.title);

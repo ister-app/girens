@@ -25,6 +25,8 @@ pub enum Location {
     Person(String, String),
     /// What in a library fits rules.
     Filtered(Box<girens_model::model::SmartPlaylist>),
+    /// A view the user keeps on an Ister server, by its id and name.
+    View(String, String),
     /// The series of a library of comics, by its id and name.
     Comics(String, String),
     /// A series of comics with its volumes.
@@ -510,6 +512,10 @@ impl PlexWindow {
                         .build();
                     tools.push(filter.upcast());
                 }
+                // And what fits rules can be kept as a view.
+                if views::saved_views::offered(section) {
+                    tools.push(views::saved_views::menu_button(section).upcast());
+                }
                 // What there is to discover in the library comes first, with
                 // all of it next to that; a library that has nothing to
                 // discover yet opens on all of it. One row of buttons above
@@ -654,6 +660,93 @@ impl PlexWindow {
                     ));
                 }
                 let (page, ..) = self.wrap(&view, Ok(name.clone()), Vec::new(), true);
+                (page, PageView::Tiles(view))
+            }
+            Location::View(id, name) => {
+                let view = views::List::default();
+                view.set_grid_mode();
+                view.set_cover_width(self.cover_width(30));
+                view.set_placeholders(12, views::Shape::Poster);
+                let edit = gtk::Button::builder()
+                    .icon_name("document-edit-symbolic")
+                    .tooltip_text(gettext("Change the View"))
+                    .sensitive(false)
+                    .build();
+                let delete = gtk::Button::builder()
+                    .icon_name("user-trash-symbolic")
+                    .tooltip_text(gettext("Delete the View"))
+                    .build();
+                if let Some(server) = views::ister::server() {
+                    let (id, kept) = (id.clone(), std::rc::Rc::new(RefCell::new(None)));
+                    edit.connect_clicked(glib::clone!(
+                        #[weak(rename_to = window)]
+                        self,
+                        #[strong]
+                        kept,
+                        move |_| {
+                            let known: Option<girens_ister::views::View> = kept.borrow().clone();
+                            if let Some(known) = known {
+                                views::smart_playlist::present_view(
+                                    &window,
+                                    &window.imp()._sidebar_box.sections(),
+                                    known,
+                                );
+                            }
+                        }
+                    ));
+                    glib::spawn_future_local(glib::clone!(
+                        #[weak]
+                        view,
+                        #[weak]
+                        edit,
+                        async move {
+                            let asked = runtime::run(async move {
+                                let known = server.views(None).await?.into_iter().find(|view| view.id == id);
+                                Ok::<_, girens_model::Error>((server.view_items(&id).await?, known))
+                            });
+                            match asked.await {
+                                Ok((items, known)) => {
+                                    if items.is_empty() {
+                                        crate::notify::message(&crate::messages::nothing_fits());
+                                    }
+                                    view.set_stills(
+                                        known.as_ref().is_some_and(|known| {
+                                            known.holds == girens_model::model::ItemKind::Episode
+                                        }),
+                                    );
+                                    view.set_items(items);
+                                    edit.set_sensitive(known.as_ref().is_some_and(views::saved_views::changeable));
+                                    kept.replace(known);
+                                }
+                                Err(err) => {
+                                    view.clear();
+                                    crate::notify::failure(&crate::messages::load_item(), &err);
+                                }
+                            }
+                        }
+                    ));
+                }
+                delete.connect_clicked(glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    #[strong]
+                    id,
+                    #[strong]
+                    name,
+                    move |button| {
+                        views::saved_views::ask_delete(
+                            button,
+                            id.clone(),
+                            &name,
+                            glib::clone!(
+                                #[weak]
+                                window,
+                                move || window.go_back()
+                            ),
+                        )
+                    }
+                ));
+                let (page, ..) = self.wrap(&view, Ok(name.clone()), vec![edit.upcast(), delete.upcast()], true);
                 (page, PageView::Tiles(view))
             }
             Location::Filtered(rules) => {

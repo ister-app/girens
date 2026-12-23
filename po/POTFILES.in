@@ -49,8 +49,10 @@ src/views/playlist_dialog.rs
 src/views/preferences.rs
 src/views/remote.rs
 src/views/profile_dialog.rs
+src/views/saved_views.rs
 src/views/search_view.rs
 src/views/section_view.rs
+src/views/server_manage.rs
 src/views/show_view.rs
 src/views/sidebar_box.rs
 src/window/connection.rs

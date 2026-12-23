@@ -1299,7 +1299,11 @@ pub fn set_page(filter: &Filter, album: Option<&Album>) -> (gtk::Widget, Vec<gtk
         if album.can_manage {
             let menu = gio::Menu::new();
             menu.append(Some(&gettext("Rename…")), Some("album.rename"));
+            menu.append(Some(&gettext("Members…")), Some("album.members"));
             menu.append(Some(&gettext("Delete…")), Some("album.delete"));
+            if !album.is_owner {
+                menu.append(Some(&gettext("Leave Album…")), Some("album.leave"));
+            }
             let more = gtk::MenuButton::builder()
                 .icon_name("view-more-symbolic")
                 .tooltip_text(gettext("More"))
@@ -1380,6 +1384,36 @@ pub fn set_page(filter: &Filter, album: Option<&Album>) -> (gtk::Widget, Vec<gtk
                 }
             ));
             actions.add_action(&delete);
+            let members = gio::SimpleAction::new("members", None);
+            members.connect_activate(glib::clone!(
+                #[weak]
+                more,
+                #[strong]
+                album,
+                move |_, _| present_members(&more, &album)
+            ));
+            actions.add_action(&members);
+            #[cfg(debug_assertions)]
+            if std::env::var("GIRENS_DEBUG_MEMBERS").is_ok() {
+                let (more, album) = (more.clone(), album.clone());
+                glib::timeout_add_seconds_local_once(2, move || present_members(&more, &album));
+            }
+            if !album.is_owner {
+                actions.add_action(&leave_action(&more, album));
+            }
+            more.insert_action_group("album", Some(&actions));
+            tools.push(more.upcast());
+        } else if !album.is_owner {
+            // Somebody else's album can be left.
+            let menu = gio::Menu::new();
+            menu.append(Some(&gettext("Leave Album…")), Some("album.leave"));
+            let more = gtk::MenuButton::builder()
+                .icon_name("view-more-symbolic")
+                .tooltip_text(gettext("More"))
+                .menu_model(&menu)
+                .build();
+            let actions = gio::SimpleActionGroup::new();
+            actions.add_action(&leave_action(&more, album));
             more.insert_action_group("album", Some(&actions));
             tools.push(more.upcast());
         }
@@ -1394,6 +1428,184 @@ pub fn set_page(filter: &Filter, album: Option<&Album>) -> (gtk::Widget, Vec<gtk
         }
     }
     (view, tools)
+}
+
+/// Takes the user out of an album of somebody else, after asking.
+fn leave_action(from: &gtk::MenuButton, album: &Album) -> gio::SimpleAction {
+    let leave = gio::SimpleAction::new("leave", None);
+    let (from, album) = (from.downgrade(), album.clone());
+    leave.connect_activate(move |_, _| {
+        let Some(parent) = from.upgrade().map(|from| from.upcast::<gtk::Widget>()) else {
+            return;
+        };
+        let album = album.clone();
+        glib::spawn_future_local(async move {
+            let sure = confirm(
+                &parent,
+                &gettext_f("Leave “{}”?", &[&album.name]),
+                &gettext_f(
+                    "The album and its photos stay with {}, who can let you in again.",
+                    &[&album.owner.name],
+                ),
+                &gettext("_Leave"),
+            )
+            .await;
+            let (true, Some(server)) = (sure, super::ister::server()) else {
+                return;
+            };
+            match runtime::run(async move { server.leave_photo_album(&album.id).await }).await {
+                Ok(()) => {
+                    let _ = parent.activate_action("win.back", None);
+                    changed();
+                }
+                Err(err) => crate::notify::failure(&gettext("Could not leave the album"), &err),
+            }
+        });
+    });
+    leave
+}
+
+/// What somebody an album is shared with may do in it, as the server
+/// calls it and as we do.
+fn roles() -> [(&'static str, String); 3] {
+    [
+        ("VIEWER", gettext("Can look")),
+        ("CONTRIBUTOR", gettext("Can add photos")),
+        ("MANAGER", gettext("Can manage")),
+    ]
+}
+
+/// Lists who the album is shared with, to change what each may do, to
+/// take somebody out and to let others in.
+fn present_members(parent: &impl IsA<gtk::Widget>, album: &Album) {
+    let Some(server) = super::ister::server() else {
+        return;
+    };
+    let page = adw::PreferencesPage::new();
+    let stack = gtk::Stack::new();
+    stack.add_named(&spinner(), Some("wait"));
+    stack.add_named(&page, Some("page"));
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::new());
+    view.set_content(Some(&stack));
+    let dialog = adw::Dialog::builder()
+        .title(gettext_f("Members of “{}”", &[&album.name]))
+        .content_width(460)
+        .content_height(520)
+        .child(&view)
+        .build();
+    fill_members(&server, &album.id, &page, &stack, Vec::new());
+    dialog.present(Some(parent));
+}
+
+/// Asks the server who is in the album and shows it; `shown` are the
+/// groups that are there from last time.
+fn fill_members(
+    server: &IsterServer,
+    album: &str,
+    page: &adw::PreferencesPage,
+    stack: &gtk::Stack,
+    shown: Vec<adw::PreferencesGroup>,
+) {
+    let (server, album) = (server.clone(), album.to_owned());
+    let (page, stack) = (page.clone(), stack.clone());
+    glib::spawn_future_local(async move {
+        let asked = {
+            let (server, album) = (server.clone(), album.clone());
+            runtime::run(async move { server.photo_album_members(&album).await }).await
+        };
+        for group in shown {
+            page.remove(&group);
+        }
+        let (members, others) = match asked {
+            Ok(found) => found,
+            Err(err) => {
+                crate::notify::failure(&gettext("Could not load the members"), &err);
+                return;
+            }
+        };
+        let names: Vec<String> = roles().into_iter().map(|(_, name)| name).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let groups = Rc::new(RefCell::new(Vec::new()));
+        // Does `work` and shows who is in the album after it.
+        let change = {
+            let (server, album, page, stack, groups) =
+                (server.clone(), album.clone(), page.clone(), stack.clone(), groups.clone());
+            let failed = gettext("Could not change the members");
+            Rc::new(move |user: String, role: Option<&'static str>| {
+                let (server, album, page, stack) = (server.clone(), album.clone(), page.clone(), stack.clone());
+                let (shown, failed) = (groups.take(), failed.clone());
+                glib::spawn_future_local(async move {
+                    let changed = {
+                        let (server, album) = (server.clone(), album.clone());
+                        runtime::run(async move { server.set_photo_album_member(&album, &user, role).await }).await
+                    };
+                    if let Err(err) = changed {
+                        crate::notify::failure(&failed, &err);
+                    }
+                    fill_members(&server, &album, &page, &stack, shown);
+                });
+            })
+        };
+
+        let with = adw::PreferencesGroup::builder().title(gettext("Shared With")).build();
+        if members.is_empty() {
+            with.set_description(Some(&gettext("Nobody yet. Only you see this album.")));
+        }
+        for member in &members {
+            let row = adw::ComboRow::builder()
+                .title(glib::markup_escape_text(&member.user.name))
+                .model(&gtk::StringList::new(&names))
+                .selected(
+                    roles()
+                        .iter()
+                        .position(|(role, _)| *role == member.role)
+                        .unwrap_or(0) as u32,
+                )
+                .build();
+            row.connect_selected_notify({
+                let (change, user) = (change.clone(), member.user.id.clone());
+                move |row| {
+                    if let Some((role, _)) = roles().get(row.selected() as usize) {
+                        change(user.clone(), Some(role));
+                    }
+                }
+            });
+            let remove = gtk::Button::builder()
+                .icon_name("list-remove-symbolic")
+                .tooltip_text(gettext("Take out of the album"))
+                .valign(gtk::Align::Center)
+                .css_classes(["flat"])
+                .build();
+            remove.connect_clicked({
+                let (change, user) = (change.clone(), member.user.id.clone());
+                move |_| change(user.clone(), None)
+            });
+            row.add_suffix(&remove);
+            with.add(&row);
+        }
+        page.add(&with);
+        let mut made = vec![with];
+        if !others.is_empty() {
+            let add = adw::PreferencesGroup::builder().title(gettext("Let In")).build();
+            for other in &others {
+                let row = adw::ActionRow::builder()
+                    .title(glib::markup_escape_text(&other.name))
+                    .activatable(true)
+                    .build();
+                row.add_suffix(&gtk::Image::from_icon_name("list-add-symbolic"));
+                row.connect_activated({
+                    let (change, user) = (change.clone(), other.id.clone());
+                    move |_| change(user.clone(), Some("VIEWER"))
+                });
+                add.add(&row);
+            }
+            page.add(&add);
+            made.push(add);
+        }
+        groups.replace(made);
+        stack.set_visible_child_name("page");
+    });
 }
 
 /// What the viewer of a photo works with.

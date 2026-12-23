@@ -69,6 +69,24 @@ pub fn has_artwork(item: ItemId) -> bool {
     is_admin() && IsterServer::has_artwork(item)
 }
 
+/// Whether the user may have the server fetch this item anew.
+pub fn has_refresh(item: ItemId) -> bool {
+    is_admin() && IsterServer::has_refresh(item)
+}
+
+/// Has the server throw away and fetch anew what it tells of an item.
+pub fn fetch_details(item: ItemId) {
+    let Some(server) = server() else {
+        return;
+    };
+    glib::spawn_future_local(async move {
+        match runtime::run(async move { server.refresh_item(item).await }).await {
+            Ok(()) => crate::notify::message(&gettext("The server fetches the details again")),
+            Err(err) => crate::notify::failure(&gettext("The server could not start that"), &err),
+        }
+    });
+}
+
 /// A dialog with a header bar over `content`.
 fn dialog(title: &str, content: &impl IsA<gtk::Widget>, header: &adw::HeaderBar) -> adw::Dialog {
     let page = adw::ToolbarView::new();
@@ -255,6 +273,122 @@ impl Artwork {
         );
     }
 
+    /// Does something to the pictures of the item, and shows what there
+    /// is after it.
+    fn change<Fut>(self: &Rc<Self>, failed: String, work: impl FnOnce(IsterServer, ItemId, bool) -> Fut)
+    where
+        Fut: std::future::Future<Output = girens_model::Result<()>> + Send + 'static,
+    {
+        self.stack.set_visible_child(&self.waiting);
+        let doing = work(self.server.clone(), self.item, self.background.get());
+        let state = self.clone();
+        glib::spawn_future_local(async move {
+            match runtime::run(doing).await {
+                Ok(()) => state.changed(),
+                Err(err) => crate::notify::failure(&failed, &err),
+            }
+            state.load();
+        });
+    }
+
+    /// Asks whether a picture that was added may go, and removes it.
+    fn ask_remove(self: &Rc<Self>, from: &impl IsA<gtk::Widget>, key: String) {
+        let dialog = adw::AlertDialog::builder()
+            .heading(gettext("Remove This Picture?"))
+            .body(gettext("The server throws it away. When it was the one that shows, the server chooses another."))
+            .close_response("cancel")
+            .default_response("cancel")
+            .build();
+        dialog.add_responses(&[("cancel", &gettext("_Cancel")), ("remove", &gettext("_Remove"))]);
+        dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+        let state = self.clone();
+        dialog.connect_response(Some("remove"), move |_, _| {
+            let key = key.clone();
+            state.change(crate::messages::could_not_remove_picture(), move |server, _, _| async move {
+                server.delete_artwork(&key).await
+            });
+        });
+        dialog.present(Some(from));
+    }
+
+    /// Lets the user pick a picture of this device and sends it.
+    fn ask_upload(self: &Rc<Self>, from: &impl IsA<gtk::Widget>) {
+        let pictures = gtk::FileFilter::new();
+        pictures.set_name(Some(&gettext("Pictures")));
+        for mime in ["image/jpeg", "image/png", "image/webp"] {
+            pictures.add_mime_type(mime);
+        }
+        let filters = gtk::gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&pictures);
+        let chooser = gtk::FileDialog::builder()
+            .title(gettext("Upload a Picture"))
+            .filters(&filters)
+            .modal(true)
+            .build();
+        let window = from.root().and_downcast::<gtk::Window>();
+        let state = self.clone();
+        chooser.open(window.as_ref(), gtk::gio::Cancellable::NONE, move |chosen| {
+            let Some(path) = chosen.ok().and_then(|file| file.path()) else {
+                return;
+            };
+            /// The most the server takes.
+            const MOST: u64 = 20 * 1024 * 1024;
+            let mime = match path
+                .extension()
+                .map(|extension| extension.to_string_lossy().to_lowercase())
+                .as_deref()
+            {
+                Some("png") => "image/png",
+                Some("webp") => "image/webp",
+                _ => "image/jpeg",
+            };
+            if std::fs::metadata(&path).is_ok_and(|about| about.len() > MOST) {
+                crate::notify::message(&gettext("The picture is larger than 20 MB, which is the most the server takes"));
+                return;
+            }
+            state.change(crate::messages::could_not_add_picture(), move |server, item, background| async move {
+                let bytes = tokio::fs::read(&path).await.map_err(|source| girens_model::Error::Io {
+                    path: path.display().to_string(),
+                    source,
+                })?;
+                server.upload_artwork(item, background, mime, bytes).await
+            });
+        });
+    }
+
+    /// Asks where in the video the picture is, and has the server take it.
+    fn ask_frame(self: &Rc<Self>, from: &impl IsA<gtk::Widget>) {
+        let position = adw::EntryRow::builder()
+            .title(gettext("Position, as 1:23:45"))
+            .activates_default(true)
+            .build();
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["boxed-list"])
+            .build();
+        list.append(&position);
+        let dialog = adw::AlertDialog::builder()
+            .heading(gettext("Take From the Video"))
+            .body(gettext("What the video shows at this moment becomes the picture."))
+            .extra_child(&list)
+            .close_response("cancel")
+            .default_response("take")
+            .build();
+        dialog.add_responses(&[("cancel", &gettext("_Cancel")), ("take", &gettext("_Take"))]);
+        dialog.set_response_appearance("take", adw::ResponseAppearance::Suggested);
+        let state = self.clone();
+        dialog.connect_response(Some("take"), move |_, _| {
+            let Some(at) = position_ms(&position.text()) else {
+                crate::notify::message(&gettext("That is not a position in the video"));
+                return;
+            };
+            state.change(crate::messages::could_not_add_picture(), move |server, item, background| async move {
+                server.frame_artwork(item, background, None, at).await
+            });
+        });
+        dialog.present(Some(from));
+    }
+
     /// Asks for the pictures there are and shows them.
     fn load(self: &Rc<Self>) {
         let asked = self.asked.get() + 1;
@@ -326,7 +460,9 @@ impl Artwork {
                 let caption = gtk::Label::builder()
                     .label(girens_core::util::detail_line([
                         candidate.selected.then(|| gettext("Chosen")),
-                        (candidate.stored && !candidate.selected).then(|| gettext("On the server")),
+                        (candidate.added && !candidate.selected).then(|| gettext("Added")),
+                        (candidate.stored && !candidate.added && !candidate.selected)
+                            .then(|| gettext("On the server")),
                         size,
                         candidate.language.clone(),
                     ]))
@@ -374,7 +510,27 @@ impl Artwork {
                         });
                     }
                 ));
-                state.pictures.insert(&button, -1);
+                // What who runs the server added can be taken away again.
+                let tile = gtk::Overlay::builder().child(&button).build();
+                if candidate.added {
+                    let remove = gtk::Button::builder()
+                        .icon_name("user-trash-symbolic")
+                        .tooltip_text(crate::messages::remove_this_picture())
+                        .halign(gtk::Align::Start)
+                        .valign(gtk::Align::Start)
+                        .margin_top(10)
+                        .margin_start(10)
+                        .css_classes(["osd", "circular"])
+                        .build();
+                    let key = candidate.key.clone();
+                    remove.connect_clicked(glib::clone!(
+                        #[strong]
+                        state,
+                        move |button| state.ask_remove(button, key.clone())
+                    ));
+                    tile.add_overlay(&remove);
+                }
+                state.pictures.insert(&tile, -1);
                 // The picture comes when it is there; the tile stands already.
                 let general = Session::current().server();
                 glib::spawn_future_local(glib::clone!(
@@ -397,6 +553,28 @@ impl Artwork {
             state.stack.set_visible_child(&state.scrolled);
         });
     }
+}
+
+/// `1:23:45`, `23:45` or `45` in milliseconds.
+fn position_ms(text: &str) -> Option<u64> {
+    let parts: Vec<&str> = text.trim().split(':').collect();
+    if parts.is_empty() || parts.len() > 3 {
+        return None;
+    }
+    let mut seconds = 0.0;
+    for (index, part) in parts.iter().enumerate() {
+        // Only the seconds may have a part after the point.
+        let value: f64 = if index + 1 == parts.len() {
+            part.trim().replace(',', ".").parse().ok()?
+        } else {
+            part.trim().parse::<u32>().ok()?.into()
+        };
+        if value < 0.0 || (index > 0 && value >= 60.0) {
+            return None;
+        }
+        seconds = seconds * 60.0 + value;
+    }
+    Some((seconds * 1000.0).round() as u64)
 }
 
 /// Lets who runs the server choose the cover or the background of an item.
@@ -488,10 +666,95 @@ pub fn present_artwork(parent: &impl IsA<gtk::Widget>, item: ItemId) {
     let header = adw::HeaderBar::new();
     header.set_title_widget(Some(&which));
     header.pack_start(&reset);
+    // Pictures the server does not have and is not offered.
+    let add = gtk::MenuButton::builder()
+        .icon_name("list-add-symbolic")
+        .tooltip_text(gettext("Add a Picture"))
+        .build();
+    let choices = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let popover = gtk::Popover::builder().child(&choices).css_classes(["menu"]).build();
+    let choice = |label: String| {
+        let button = gtk::Button::builder().css_classes(["flat"]).build();
+        button.set_child(Some(&gtk::Label::builder().label(label).xalign(0.0).build()));
+        choices.append(&button);
+        button
+    };
+    choice(gettext("Upload a Picture…")).connect_clicked(glib::clone!(
+        #[strong]
+        state,
+        #[weak]
+        popover,
+        #[weak]
+        add,
+        move |_| {
+            popover.popdown();
+            state.ask_upload(&add);
+        }
+    ));
+    if IsterServer::has_frame_artwork(item) {
+        choice(gettext("Take From the Video…")).connect_clicked(glib::clone!(
+            #[strong]
+            state,
+            #[weak]
+            popover,
+            #[weak]
+            add,
+            move |_| {
+                popover.popdown();
+                state.ask_frame(&add);
+            }
+        ));
+    }
+    add.set_popover(Some(&popover));
+    header.pack_end(&add);
 
     let dialog = dialog(&gettext("Artwork"), &stack, &header);
     dialog.set_content_width(760);
     dialog.set_content_height(620);
     state.load();
     dialog.present(Some(parent));
+    // `GIRENS_DEBUG_ARTWORK="frame <ms>"` takes a picture from the video,
+    // `ask-frame` asks where from, `remove` asks about the first one
+    // that was added.
+    #[cfg(debug_assertions)]
+    if let Ok(wanted) = std::env::var("GIRENS_DEBUG_ARTWORK") {
+        glib::spawn_future_local(async move {
+            glib::timeout_future_seconds(2).await;
+            match wanted.split_once(' ').unwrap_or((&wanted, "")) {
+                ("frame", at) => {
+                    let at = at.parse().unwrap_or(1000);
+                    state.change(crate::messages::could_not_add_picture(), move |server, item, background| async move {
+                        server.frame_artwork(item, background, None, at).await
+                    });
+                }
+                ("ask-frame", _) => state.ask_frame(&add),
+                ("remove", _) => {
+                    let asked = {
+                        let (server, item) = (state.server.clone(), state.item);
+                        runtime::run(async move { server.artwork(item, false).await }).await
+                    };
+                    let added = asked.ok().and_then(|all| all.into_iter().find(|one| one.added));
+                    if let Some(candidate) = added {
+                        state.ask_remove(&add, candidate.key);
+                    }
+                }
+                _ => {}
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_position_is_read_as_it_is_written() {
+        assert_eq!(position_ms("1:23:45"), Some(5_025_000));
+        assert_eq!(position_ms("2:05"), Some(125_000));
+        assert_eq!(position_ms(" 7,5 "), Some(7_500));
+        assert_eq!(position_ms("1:75"), None);
+        assert_eq!(position_ms("soon"), None);
+        assert_eq!(position_ms(""), None);
+    }
 }

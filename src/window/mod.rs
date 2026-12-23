@@ -1102,6 +1102,38 @@ impl PlexWindow {
                 }
             }
         });
+        add("new-view-by-id", |window, key| {
+            let sections = window.imp()._sidebar_box.sections();
+            if let Some(section) = sections.iter().find(|section| section.key == key) {
+                views::smart_playlist::present_view(window, &sections, views::saved_views::new_of(section));
+            }
+        });
+        // A view comes as its id and its name, as a page is told what to
+        // show. One that was kept is shown anew instead of what was there.
+        for (name, kept) in [("show-view", false), ("view-kept", true)] {
+            let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, told| {
+                    let told: Option<(String, String)> = told
+                        .and_then(|told| told.str())
+                        .and_then(|told| serde_json::from_str(told).ok());
+                    let Some((id, name)) = told else {
+                        return;
+                    };
+                    let on_it = matches!(
+                        window.visible().map(|shown| shown.location),
+                        Some(Location::View(shown, _)) if shown == id
+                    );
+                    if kept && on_it {
+                        window.go_back();
+                    }
+                    window.open(Location::View(id, name));
+                }
+            ));
+            self.add_action(&action);
+        }
         add("edit-dynamic-playlist-by-id", |window, key| {
             views::smart_playlist::present_existing(
                 window,
@@ -1129,6 +1161,7 @@ impl PlexWindow {
         add("artwork-by-id", |window, key| {
             views::ister::present_artwork(window, key)
         });
+        add("fetch-details-by-id", |_, key| views::ister::fetch_details(key));
         add("diagnose-by-id", |window, key| {
             views::diagnostics::present_for_item(window, key)
         });

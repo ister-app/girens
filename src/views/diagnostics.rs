@@ -29,7 +29,7 @@ pub fn mark(row: &adw::ActionRow, tone: Tone) {
     row.add_suffix(&image);
 }
 
-fn line_row(line: &Line, opening: bool) -> adw::ActionRow {
+pub(super) fn line_row(line: &Line, opening: bool) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(glib::markup_escape_text(&line.title))
         .subtitle(glib::markup_escape_text(&line.text))
@@ -62,16 +62,16 @@ fn groups(sections: &[Section]) -> Vec<adw::PreferencesGroup> {
 /// A page behind a row: a header bar over groups that are filled once
 /// the server answered.
 #[derive(Clone)]
-struct Sheet {
-    page: adw::NavigationPage,
+pub(super) struct Sheet {
+    pub(super) page: adw::NavigationPage,
     stack: gtk::Stack,
-    body: adw::PreferencesPage,
+    pub(super) body: adw::PreferencesPage,
     failed: adw::StatusPage,
     shown: Rc<RefCell<Vec<adw::PreferencesGroup>>>,
 }
 
 impl Sheet {
-    fn new(title: &str) -> Self {
+    pub(super) fn new(title: &str) -> Self {
         let body = adw::PreferencesPage::new();
         let failed = adw::StatusPage::builder()
             .icon_name("dialog-error-symbolic")
@@ -102,7 +102,7 @@ impl Sheet {
     }
 
     /// Shows these groups instead of what was there.
-    fn fill(&self, groups: Vec<adw::PreferencesGroup>) {
+    pub(super) fn fill(&self, groups: Vec<adw::PreferencesGroup>) {
         for group in self.shown.take() {
             self.body.remove(&group);
         }
@@ -113,17 +113,17 @@ impl Sheet {
         self.stack.set_visible_child_name("body");
     }
 
-    fn wait(&self) {
+    pub(super) fn wait(&self) {
         self.stack.set_visible_child_name("waiting");
     }
 
-    fn fail(&self, err: &girens_model::Error) {
+    pub(super) fn fail(&self, err: &girens_model::Error) {
         self.failed.set_description(Some(&glib::markup_escape_text(&err.to_string())));
         self.stack.set_visible_child_name("failed");
     }
 
     /// Asks the server and shows what `show` makes of the answer.
-    fn load<T, Fut>(&self, ask: impl FnOnce(IsterServer) -> Fut, server: &IsterServer, show: impl FnOnce(&Sheet, T) + 'static)
+    pub(super) fn load<T, Fut>(&self, ask: impl FnOnce(IsterServer) -> Fut, server: &IsterServer, show: impl FnOnce(&Sheet, T) + 'static)
     where
         T: Send + 'static,
         Fut: Future<Output = girens_model::Result<T>> + Send + 'static,
@@ -141,7 +141,7 @@ impl Sheet {
 }
 
 /// Goes on to `page`, in the preferences or in a dialog of its own.
-fn push(from: &impl IsA<gtk::Widget>, page: &adw::NavigationPage) {
+pub(super) fn push(from: &impl IsA<gtk::Widget>, page: &adw::NavigationPage) {
     let view = from
         .ancestor(adw::NavigationView::static_type())
         .and_downcast::<adw::NavigationView>();
@@ -151,7 +151,7 @@ fn push(from: &impl IsA<gtk::Widget>, page: &adw::NavigationPage) {
 }
 
 /// A row that goes on to another page.
-fn onward_row(title: &str, subtitle: &str, go: impl Fn(&adw::ActionRow) + 'static) -> adw::ActionRow {
+pub(super) fn onward_row(title: &str, subtitle: &str, go: impl Fn(&adw::ActionRow) + 'static) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(glib::markup_escape_text(title))
         .subtitle(glib::markup_escape_text(subtitle))
@@ -162,14 +162,14 @@ fn onward_row(title: &str, subtitle: &str, go: impl Fn(&adw::ActionRow) + 'stati
     row
 }
 
-fn button_row(title: &str, run: impl Fn(&adw::ButtonRow) + 'static) -> adw::ButtonRow {
+pub(super) fn button_row(title: &str, run: impl Fn(&adw::ButtonRow) + 'static) -> adw::ButtonRow {
     let row = adw::ButtonRow::builder().title(title).build();
     row.connect_activated(run);
     row
 }
 
 /// Asks whether to go on with something that cannot be taken back.
-fn confirm(from: &impl IsA<gtk::Widget>, heading: &str, body: &str, go_on: &str, run: impl Fn() + 'static) {
+pub(super) fn confirm(from: &impl IsA<gtk::Widget>, heading: &str, body: &str, go_on: &str, run: impl Fn() + 'static) {
     let dialog = adw::AlertDialog::builder()
         .heading(heading)
         .body(body)
@@ -626,12 +626,37 @@ pub fn page(server: IsterServer) -> adw::PreferencesPage {
         },
     );
     work.add(&failed);
+    // How much waits there, as soon as the server told.
+    {
+        let (server, failed) = (server.clone(), failed.clone());
+        glib::spawn_future_local(async move {
+            let Ok(count) = runtime::run(async move { server.dead_letter_count().await }).await else {
+                return;
+            };
+            if count > 0 {
+                let badge = gtk::Label::builder()
+                    .label(count.to_string())
+                    .valign(gtk::Align::Center)
+                    .css_classes(["numeric", "error", "heading"])
+                    .build();
+                failed.add_suffix(&badge);
+            }
+        });
+    }
     work.add(&onward_row(
         &gettext("What the Upkeep Found"),
         &gettext("Files nothing refers to, files that are gone, and when the nightly jobs ran."),
         {
             let server = server.clone();
             move |row| push(row, &maintenance_page(&server))
+        },
+    ));
+    work.add(&onward_row(
+        &gettext("Check a Directory for Files That Are Gone"),
+        &gettext("Without waiting for the nightly job; what is found comes under what the upkeep found."),
+        {
+            let server = server.clone();
+            move |row| push(row, &super::server_manage::check_page(&server))
         },
     ));
     page.add(&work);
@@ -743,7 +768,8 @@ pub fn present_for_item(parent: &impl IsA<gtk::Widget>, item: ItemId) {
 }
 
 /// Shows one of the pages on its own, to look at it: `failed`, `upkeep`,
-/// `check <n>`, `config`, `path <path>` or `file <id of a media file>`.
+/// `check <n>`, `config`, `path <path>`, `file <id of a media file>`,
+/// `upload`, `folders` or `directories`.
 #[cfg(debug_assertions)]
 pub fn debug_present(parent: &impl IsA<gtk::Widget>, what: &str) {
     let Some(server) = super::ister::server() else {
@@ -758,6 +784,9 @@ pub fn debug_present(parent: &impl IsA<gtk::Widget>, what: &str) {
         "path" => path_page(&server, Diagnose::Path(about.to_owned())),
         "file" => path_page(&server, Diagnose::MediaFile(about.to_owned())),
         "transcode" => transcode_page(&server, about.to_owned()),
+        "upload" => super::server_manage::upload_page(&server),
+        "folders" => super::server_manage::photo_folders_page(&server),
+        "directories" => super::server_manage::check_page(&server),
         _ => return,
     };
     let view = adw::NavigationView::new();

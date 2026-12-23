@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: girens\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 17:26+0100\n"
+"POT-Creation-Date: 2026-12-23 18:36+0100\n"
 "PO-Revision-Date: 2024-05-11 15:00+0000\n"
 "Last-Translator: Philip Goto <philip.goto@gmail.com>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/girens/girens/nl/"
@@ -86,7 +86,7 @@ msgstr "Shufflen"
 #: data/ui/cover_box.blp:82 data/ui/show_view.blp:197 data/ui/show_view.blp:227
 #: src/views/search_view.rs:31 src/views/show_view.rs:552
 #: data/ui/show_view_item.blp:102 src/views/photos.rs:1182
-#: src/views/photos.rs:1305 src/views/photos.rs:2097
+#: src/views/photos.rs:1309 src/views/photos.rs:1412 src/views/photos.rs:2309
 msgid "More"
 msgstr "Meer"
 
@@ -105,13 +105,13 @@ msgstr "Offline beschikbaar"
 
 #: data/ui/list.blp:32 data/ui/media_box_music.blp:93
 #: data/ui/media_box_video_bottom.blp:120 src/views/now_playing.rs:308
-#: src/views/remote.rs:428 src/views/show_view.rs:685 src/views/photos.rs:1873
+#: src/views/remote.rs:428 src/views/show_view.rs:685 src/views/photos.rs:2085
 msgid "Previous"
 msgstr "Vorige"
 
 #: data/ui/list.blp:47 data/ui/media_box_music.blp:119
 #: data/ui/media_box_video_bottom.blp:169 src/views/now_playing.rs:321
-#: src/views/remote.rs:433 src/views/show_view.rs:689 src/views/photos.rs:1874
+#: src/views/remote.rs:433 src/views/show_view.rs:689 src/views/photos.rs:2086
 msgid "Next"
 msgstr "Volgende"
 
@@ -125,7 +125,7 @@ msgstr "Link kopiëren"
 
 #: data/ui/loading_view.blp:74 data/ui/login_view.blp:10
 #: src/views/downloads_view.rs:155 src/window/connection.rs:838
-#: src/window/connection.rs:922 src/views/smart_playlist.rs:507
+#: src/window/connection.rs:922 src/views/smart_playlist.rs:624
 msgid "Cancel"
 msgstr "Annuleren"
 
@@ -241,8 +241,8 @@ msgstr "Account"
 msgid "Main menu"
 msgstr "Hoofdmenu"
 
-#: data/ui/main_window.blp:65 src/window/navigation.rs:364
-#: src/window/navigation.rs:755 src/window/navigation.rs:775
+#: data/ui/main_window.blp:65 src/window/navigation.rs:366
+#: src/window/navigation.rs:848 src/window/navigation.rs:868
 msgid "Search"
 msgstr "Zoeken"
 
@@ -253,7 +253,7 @@ msgid "Sync"
 msgstr "Synchroniseren"
 
 #: data/ui/main_window.blp:98 src/views/sidebar_box.rs:208
-#: src/views/sidebar_box.rs:258 src/window/navigation.rs:471
+#: src/views/sidebar_box.rs:258 src/window/navigation.rs:473
 msgid "Downloads"
 msgstr "Downloads"
 
@@ -323,6 +323,7 @@ msgstr "Venster vullen"
 
 #: data/ui/media_box_video_top.blp:79 data/ui/music_popover_menu.blp:75
 #: src/views/now_playing.rs:343 src/views/remote.rs:187 src/views/remote.rs:434
+#: src/views/server_manage.rs:554
 msgid "Stop"
 msgstr "Stoppen"
 
@@ -377,7 +378,7 @@ msgstr "Genre"
 msgid "Duration"
 msgstr "Duur"
 
-#: data/ui/player_view.blp:278
+#: data/ui/player_view.blp:278 crates/girens-core/src/upload.rs:16
 msgid "Description"
 msgstr "Beschrĳving"
 
@@ -431,7 +432,7 @@ msgstr "Geen resultaten gevonden"
 msgid "Try a different search"
 msgstr "Probeer een andere zoekopdracht"
 
-#: data/ui/section_view.blp:82 src/views/smart_playlist.rs:495
+#: data/ui/section_view.blp:82 src/views/smart_playlist.rs:612
 msgid "Order"
 msgstr "Sorteren"
 
@@ -590,7 +591,7 @@ msgstr "Seizoenen"
 
 #: data/ui/show_view.blp:263 src/views/search_view.rs:26
 #: src/views/section_view.rs:40 src/views/photos.rs:1165
-#: src/views/photos.rs:1690
+#: src/views/photos.rs:1902 src/views/smart_playlist.rs:465
 msgid "Albums"
 msgstr "Albums"
 
@@ -749,7 +750,7 @@ msgstr "Geen afspeellijsten"
 msgid "Read on · {}%"
 msgstr "Verder lezen · {}%"
 
-#: src/messages.rs:82 src/views/smart_playlist.rs:343
+#: src/messages.rs:82 src/views/smart_playlist.rs:405
 msgid "Could not change the playlist"
 msgstr "De afspeellijst kon niet worden gewijzigd"
 
@@ -881,7 +882,7 @@ msgstr "{} · zichtbaar voor iedereen"
 msgid "Scan this library"
 msgstr "Deze bibliotheek scannen"
 
-#: src/messages.rs:210
+#: src/messages.rs:210 src/views/server_manage.rs:73
 msgid "Could not save that"
 msgstr "Dat kon niet worden opgeslagen"
 
@@ -1024,6 +1025,22 @@ msgstr "{}, gefilterd"
 #: src/messages.rs:351
 msgid "Nothing in the library fits these rules"
 msgstr "Niets in de bibliotheek past bij deze regels"
+
+#: src/messages.rs:355
+msgid "The server looks for new episodes"
+msgstr "De server zoekt naar nieuwe afleveringen"
+
+#: src/messages.rs:359
+msgid "Could not add the picture"
+msgstr "De afbeelding kon niet worden toegevoegd"
+
+#: src/messages.rs:363
+msgid "Could not remove the picture"
+msgstr "De afbeelding kon niet worden verwijderd"
+
+#: src/messages.rs:367
+msgid "Remove this picture"
+msgstr "Deze afbeelding verwijderen"
 
 #: src/notify.rs:32
 msgid "Retry"
@@ -1185,7 +1202,9 @@ msgstr "Van dit bestand is hier niets omgezet"
 msgid ""
 "It was not asked for on this node, or what was made is cleaned up. Nothing "
 "is wrong yet."
-msgstr "Er is op deze node niet om gevraagd, of wat er gemaakt was is opgeruimd. Er is nog niets mis."
+msgstr ""
+"Er is op deze node niet om gevraagd, of wat er gemaakt was is opgeruimd. Er "
+"is nog niets mis."
 
 #: crates/girens-core/src/diagnostics.rs:306
 msgid "A conversion failed and left a gap"
@@ -1214,7 +1233,9 @@ msgstr "Wordt omgezet naarmate erom gevraagd wordt"
 
 #: crates/girens-core/src/diagnostics.rs:330
 msgid "The pieces that are not there are made when a player needs them."
-msgstr "De stukken die er niet zijn, worden gemaakt wanneer een speler ze nodig heeft."
+msgstr ""
+"De stukken die er niet zijn, worden gemaakt wanneer een speler ze nodig "
+"heeft."
 
 #: crates/girens-core/src/diagnostics.rs:337
 #: crates/girens-core/src/diagnostics.rs:510
@@ -1275,7 +1296,8 @@ msgstr "Het bestand is weg, maar de server kent het nog"
 
 #: crates/girens-core/src/diagnostics.rs:403
 msgid "It was removed or renamed; what the server knows of it is left over."
-msgstr "Het is verwijderd of hernoemd; wat de server ervan weet is een overblijfsel."
+msgstr ""
+"Het is verwijderd of hernoemd; wat de server ervan weet is een overblijfsel."
 
 #: crates/girens-core/src/diagnostics.rs:408
 msgid "There is no such file"
@@ -1290,7 +1312,9 @@ msgstr "Een scan stopt bij de map ‘{}’"
 msgid ""
 "Its name does not fit the layout the server expects, so nothing below it is "
 "looked at."
-msgstr "De naam past niet in de indeling die de server verwacht, dus er wordt niets daaronder bekeken."
+msgstr ""
+"De naam past niet in de indeling die de server verwacht, dus er wordt niets "
+"daaronder bekeken."
 
 #: crates/girens-core/src/diagnostics.rs:425
 msgid "No scanner of this library takes this kind of file here"
@@ -1348,7 +1372,9 @@ msgstr "De node die dit bestand heeft kon niet worden gevraagd"
 msgid ""
 "What follows is what the server wrote down; whether the file is there is not "
 "known."
-msgstr "Wat volgt is wat de server heeft vastgelegd; of het bestand er is, is niet bekend."
+msgstr ""
+"Wat volgt is wat de server heeft vastgelegd; of het bestand er is, is niet "
+"bekend."
 
 #: crates/girens-core/src/diagnostics.rs:477
 msgid "Nothing is wrong with this file as far as the server knows"
@@ -1418,6 +1444,7 @@ msgid "found {}"
 msgstr "gevonden {}"
 
 #: crates/girens-core/src/diagnostics.rs:571
+#: crates/girens-core/src/upload.rs:14
 msgid "Picture"
 msgstr "Afbeelding"
 
@@ -1425,11 +1452,12 @@ msgstr "Afbeelding"
 msgid "Other file"
 msgstr "Ander bestand"
 
-#: crates/girens-core/src/diagnostics.rs:579 src/window/navigation.rs:579
+#: crates/girens-core/src/diagnostics.rs:579 src/window/navigation.rs:585
 msgid "Photo"
 msgstr "Foto"
 
 #: crates/girens-core/src/diagnostics.rs:582
+#: crates/girens-core/src/upload.rs:19
 msgid "Game"
 msgstr "Spel"
 
@@ -1445,8 +1473,8 @@ msgstr "Niets: geen scan heeft dit pad gezien"
 msgid "Belongs to"
 msgstr "Hoort bij"
 
-#: crates/girens-core/src/diagnostics.rs:590 src/views/photos.rs:1620
-#: src/views/photos.rs:2068
+#: crates/girens-core/src/diagnostics.rs:590 src/views/photos.rs:1832
+#: src/views/photos.rs:2280
 msgid "Details"
 msgstr "Details"
 
@@ -1465,7 +1493,7 @@ msgid "no description"
 msgstr "geen beschrijving"
 
 #: crates/girens-core/src/diagnostics.rs:608
-#: crates/girens-core/src/diagnostics.rs:610
+#: crates/girens-core/src/diagnostics.rs:610 src/views/ister.rs:317
 msgid "Pictures"
 msgstr "Afbeeldingen"
 
@@ -1557,7 +1585,9 @@ msgstr "Zonder gegevens"
 
 #: crates/girens-core/src/diagnostics.rs:724
 msgid "Films, shows, episodes, albums and books nothing was ever fetched for."
-msgstr "Films, series, afleveringen, albums en boeken waarvoor nooit iets is opgehaald."
+msgstr ""
+"Films, series, afleveringen, albums en boeken waarvoor nooit iets is "
+"opgehaald."
 
 #: crates/girens-core/src/diagnostics.rs:727
 msgid "Without Pictures"
@@ -1574,7 +1604,9 @@ msgstr "Nooit bekeken bestanden"
 #: crates/girens-core/src/diagnostics.rs:732
 msgid ""
 "Files of films and episodes the server could not read; they do not play."
-msgstr "Bestanden van films en afleveringen die de server niet kon lezen; ze spelen niet af."
+msgstr ""
+"Bestanden van films en afleveringen die de server niet kon lezen; ze spelen "
+"niet af."
 
 #: crates/girens-core/src/diagnostics.rs:735
 msgid "Twice in a Library"
@@ -1583,13 +1615,14 @@ msgstr "Dubbel in een bibliotheek"
 #: crates/girens-core/src/diagnostics.rs:736
 msgid ""
 "Films or shows that were taken for the same one: two folders for one title."
-msgstr "Films of series die voor dezelfde zijn aangezien: twee mappen voor één titel."
+msgstr ""
+"Films of series die voor dezelfde zijn aangezien: twee mappen voor één titel."
 
 #: crates/girens-core/src/diagnostics.rs:744
 msgid "Film"
 msgstr "Film"
 
-#: crates/girens-core/src/diagnostics.rs:745 src/views/smart_playlist.rs:510
+#: crates/girens-core/src/diagnostics.rs:745 src/views/smart_playlist.rs:627
 msgid "Show"
 msgstr "Tonen"
 
@@ -1602,8 +1635,187 @@ msgid "Album"
 msgstr "Album"
 
 #: crates/girens-core/src/diagnostics.rs:748
+#: crates/girens-core/src/upload.rs:17
 msgid "Book"
 msgstr "Boek"
+
+#: crates/girens-core/src/upload.rs:12
+msgid "Video"
+msgstr "Video"
+
+#: crates/girens-core/src/upload.rs:13 src/views/server_prefs.rs:41
+msgid "Sound"
+msgstr "Geluid"
+
+#: crates/girens-core/src/upload.rs:15 src/views/server_prefs.rs:52
+msgid "Subtitles"
+msgstr "Ondertiteling"
+
+#: crates/girens-core/src/upload.rs:18
+msgid "Comic"
+msgstr "Strip"
+
+#: crates/girens-core/src/upload.rs:35
+#, rust-format
+msgid "disc {}"
+msgstr "schijf {}"
+
+#: crates/girens-core/src/upload.rs:38
+#, rust-format
+msgid "track {}"
+msgstr "nummer {}"
+
+#: crates/girens-core/src/upload.rs:47
+#, rust-format
+msgid "chapter {}"
+msgstr "hoofdstuk {}"
+
+#: crates/girens-core/src/upload.rs:55
+#, rust-format
+msgid "volume {}"
+msgstr "deel {}"
+
+#: crates/girens-core/src/upload.rs:66
+#, rust-format
+msgid "season {}"
+msgstr "seizoen {}"
+
+#: crates/girens-core/src/upload.rs:70
+#, rust-format
+msgid "episode {}"
+msgstr "aflevering {}"
+
+#: crates/girens-core/src/upload.rs:94
+#, rust-format
+msgid "Left out: the server does not look inside {}"
+msgstr "Weggelaten: de server kijkt niet in {}"
+
+#: crates/girens-core/src/upload.rs:96
+msgid "Left out: the server does not look in this folder"
+msgstr "Weggelaten: de server kijkt niet in deze map"
+
+#: crates/girens-core/src/upload.rs:98
+msgid ""
+"Left out: the file that tells which game this is, is not among the files"
+msgstr "Weggelaten: het bestand dat zegt welk spel dit is, zit niet tussen de bestanden"
+
+#: crates/girens-core/src/upload.rs:100
+msgid "Left out: the server takes no such file here"
+msgstr "Weggelaten: de server neemt zo'n bestand hier niet aan"
+
+#: crates/girens-core/src/upload.rs:104
+msgid "Is there already"
+msgstr "Is er al"
+
+#: crates/girens-core/src/upload.rs:105
+msgid "Another upload is writing this file"
+msgstr "Een andere upload schrijft dit bestand"
+
+#: crates/girens-core/src/upload.rs:106
+msgid "Two files would land in the same place"
+msgstr "Twee bestanden zouden op dezelfde plek terechtkomen"
+
+#: crates/girens-core/src/upload.rs:109
+#, rust-format
+msgid "Cannot be stored: {}"
+msgstr "Kan niet worden opgeslagen: {}"
+
+#: crates/girens-core/src/upload.rs:110
+msgid "Cannot be stored under this name"
+msgstr "Kan niet onder deze naam worden opgeslagen"
+
+#: crates/girens-core/src/upload.rs:126
+msgid "a film"
+msgstr "een film"
+
+#: crates/girens-core/src/upload.rs:127
+msgid "a show"
+msgstr "een serie"
+
+#: crates/girens-core/src/upload.rs:128
+msgid "a season"
+msgstr "een seizoen"
+
+#: crates/girens-core/src/upload.rs:129
+msgid "an episode"
+msgstr "een aflevering"
+
+#: crates/girens-core/src/upload.rs:130
+msgid "an artist"
+msgstr "een artiest"
+
+#: crates/girens-core/src/upload.rs:131
+msgid "an album"
+msgstr "een album"
+
+#: crates/girens-core/src/upload.rs:132
+msgid "a series"
+msgstr "een reeks"
+
+#: crates/girens-core/src/upload.rs:133
+msgid "a platform of games"
+msgstr "een spelplatform"
+
+#: crates/girens-core/src/upload.rs:134
+msgid "a game"
+msgstr "een spel"
+
+#: crates/girens-core/src/upload.rs:144
+#, rust-format
+msgid "Is there already and gets more in it; the server sees it as {}"
+msgstr "Is er al en krijgt er meer in; de server ziet het als {}"
+
+#: crates/girens-core/src/upload.rs:145
+msgid "Is there already and gets more in it"
+msgstr "Is er al en krijgt er meer in"
+
+#: crates/girens-core/src/upload.rs:146
+#, rust-format
+msgid "A new folder; the server sees it as {}"
+msgstr "Een nieuwe map; de server ziet het als {}"
+
+#: crates/girens-core/src/upload.rs:147
+msgid "A new folder; the server does not know what it is"
+msgstr "Een nieuwe map; de server weet niet wat het is"
+
+#. / How much of a preview would be sent, and how much is left out.
+#: crates/girens-core/src/upload.rs:159 src/views/server_manage.rs:407
+#, rust-format
+msgid "{} file"
+msgid_plural "{} files"
+msgstr[0] "{} bestand"
+msgstr[1] "{} bestanden"
+
+#: crates/girens-core/src/upload.rs:163
+#, rust-format
+msgid "To send: {}"
+msgstr "Te versturen: {}"
+
+#: crates/girens-core/src/upload.rs:165
+#, rust-format
+msgid "{} is left out"
+msgid_plural "{} are left out"
+msgstr[0] "{} wordt weggelaten"
+msgstr[1] "{} worden weggelaten"
+
+#: crates/girens-core/src/upload.rs:166
+#, rust-format
+msgid "To send: {0}; {1}"
+msgstr "Te versturen: {0}; {1}"
+
+#: crates/girens-core/src/upload.rs:176
+msgid "the server cannot write here"
+msgstr "de server kan hier niet schrijven"
+
+#: crates/girens-core/src/upload.rs:178
+#, rust-format
+msgid "{} free"
+msgstr "{} vrij"
+
+#: crates/girens-core/src/upload.rs:186
+#, rust-format
+msgid "{0} of {1} files · {2} of {3}"
+msgstr "{0} van {1} bestanden · {2} van {3}"
 
 #: crates/girens-core/src/player/mod.rs:559
 #: crates/girens-core/src/player/mod.rs:707
@@ -1780,7 +1992,7 @@ msgstr "Aan wachtrij toevoegen"
 msgid "Add to playlist…"
 msgstr "Aan afspeellijst toevoegen…"
 
-#: src/views/album_item.rs:251 src/views/cover_box.rs:533
+#: src/views/album_item.rs:251 src/views/cover_box.rs:536
 msgid "Play on another device…"
 msgstr "Afspelen op ander apparaat…"
 
@@ -1818,6 +2030,7 @@ msgstr "De server gaf daar geen antwoord op"
 
 #: src/views/diagnostics.rs:179 src/views/album_view.rs:835
 #: src/views/album_view.rs:868 src/views/playlist_dialog.rs:163
+#: src/views/saved_views.rs:176 src/views/ister.rs:302 src/views/ister.rs:377
 #: src/views/photos.rs:316 src/views/photos.rs:1044 src/views/photos.rs:1059
 #: src/views/podcasts.rs:275
 msgid "_Cancel"
@@ -1880,7 +2093,8 @@ msgstr "Dit werk weggooien?"
 
 #: src/views/diagnostics.rs:284
 msgid "The server will not try it again. This cannot be undone."
-msgstr "De server probeert het niet opnieuw. Dit kan niet ongedaan worden gemaakt."
+msgstr ""
+"De server probeert het niet opnieuw. Dit kan niet ongedaan worden gemaakt."
 
 #: src/views/diagnostics.rs:285 src/views/diagnostics.rs:342
 msgid "_Throw Away"
@@ -1897,7 +2111,9 @@ msgstr[1] "{} stukken werk mislukt"
 msgid ""
 "Work the server gave up on after trying a few times, the oldest first. Try "
 "it again when what made it fail is solved."
-msgstr "Werk dat de server na een paar pogingen heeft opgegeven, het oudste eerst. Probeer het opnieuw wanneer de oorzaak is opgelost."
+msgstr ""
+"Werk dat de server na een paar pogingen heeft opgegeven, het oudste eerst. "
+"Probeer het opnieuw wanneer de oorzaak is opgelost."
 
 #: src/views/diagnostics.rs:313
 msgid "Nothing Failed"
@@ -1915,7 +2131,9 @@ msgstr "Alles opnieuw proberen?"
 msgid ""
 "All the work that failed goes back to where it failed. What fails again "
 "comes back here."
-msgstr "Al het mislukte werk gaat terug naar waar het misging. Wat opnieuw mislukt komt hier terug."
+msgstr ""
+"Al het mislukte werk gaat terug naar waar het misging. Wat opnieuw mislukt "
+"komt hier terug."
 
 #: src/views/diagnostics.rs:329
 msgid "_Try Again"
@@ -1931,9 +2149,12 @@ msgstr "Alles weggooien?"
 
 #: src/views/diagnostics.rs:341
 msgid "The server will not try any of this work again. This cannot be undone."
-msgstr "De server probeert niets van dit werk opnieuw. Dit kan niet ongedaan worden gemaakt."
+msgstr ""
+"De server probeert niets van dit werk opnieuw. Dit kan niet ongedaan worden "
+"gemaakt."
 
 #: src/views/diagnostics.rs:366 src/views/diagnostics.rs:586
+#: src/views/server_manage.rs:149 src/views/ister.rs:85
 #: src/views/server_prefs.rs:188
 msgid "The server could not start that"
 msgstr "De server kon dat niet starten"
@@ -1966,7 +2187,7 @@ msgid "Have the Server Try All of These Again"
 msgstr "Laat de server deze allemaal opnieuw proberen"
 
 #: src/views/diagnostics.rs:455 src/views/sidebar_box.rs:216
-#: src/views/smart_playlist.rs:454
+#: src/views/smart_playlist.rs:560
 msgid "Library"
 msgstr "Bibliotheek"
 
@@ -1974,7 +2195,7 @@ msgstr "Bibliotheek"
 msgid "All Libraries"
 msgstr "Alle bibliotheken"
 
-#: src/views/diagnostics.rs:491 src/views/diagnostics.rs:630
+#: src/views/diagnostics.rs:491 src/views/diagnostics.rs:647
 msgid "What the Upkeep Found"
 msgstr "Wat het onderhoud vond"
 
@@ -1995,14 +2216,16 @@ msgstr "Instellingen zoeken"
 msgid ""
 "What the node really runs with, and where each value comes from. Secrets are "
 "hidden."
-msgstr "Waar de node werkelijk mee draait, en waar elke waarde vandaan komt. Geheimen zijn verborgen."
+msgstr ""
+"Waar de node werkelijk mee draait, en waar elke waarde vandaan komt. "
+"Geheimen zijn verborgen."
 
 #: src/views/diagnostics.rs:544
 msgid "Conversion of the File"
 msgstr "Omzetting van het bestand"
 
-#: src/views/diagnostics.rs:554 src/views/diagnostics.rs:703
-#: src/views/diagnostics.rs:708
+#: src/views/diagnostics.rs:554 src/views/diagnostics.rs:728
+#: src/views/diagnostics.rs:733
 msgid "File on the Server"
 msgstr "Bestand op de server"
 
@@ -2018,11 +2241,12 @@ msgstr "Voor als het bestand niet of traag afspeelt."
 msgid "Have the Server Look Into the File Again"
 msgstr "Laat de server het bestand opnieuw bekijken"
 
-#: src/views/diagnostics.rs:584
+#: src/views/diagnostics.rs:584 src/views/server_manage.rs:147
 msgid "Checking; what is found comes under what the upkeep found"
-msgstr "Bezig met controleren; wat gevonden wordt komt bij wat het onderhoud vond"
+msgstr ""
+"Bezig met controleren; wat gevonden wordt komt bij wat het onderhoud vond"
 
-#: src/views/diagnostics.rs:585
+#: src/views/diagnostics.rs:585 src/views/server_manage.rs:148
 msgid "The directory is being checked already"
 msgstr "De map wordt al gecontroleerd"
 
@@ -2040,45 +2264,62 @@ msgstr "Werk"
 
 #: src/views/diagnostics.rs:622
 msgid "What the server gave up on, to try again or throw away."
-msgstr "Wat de server heeft opgegeven, om opnieuw te proberen of weg te gooien."
+msgstr ""
+"Wat de server heeft opgegeven, om opnieuw te proberen of weg te gooien."
 
-#: src/views/diagnostics.rs:631
+#: src/views/diagnostics.rs:648
 msgid ""
 "Files nothing refers to, files that are gone, and when the nightly jobs ran."
-msgstr "Bestanden waar niets naar verwijst, verdwenen bestanden, en wanneer de nachtelijke taken draaiden."
+msgstr ""
+"Bestanden waar niets naar verwijst, verdwenen bestanden, en wanneer de "
+"nachtelijke taken draaiden."
 
-#: src/views/diagnostics.rs:640
+#: src/views/diagnostics.rs:655
+msgid "Check a Directory for Files That Are Gone"
+msgstr "Een map controleren op verdwenen bestanden"
+
+#: src/views/diagnostics.rs:656
+msgid ""
+"Without waiting for the nightly job; what is found comes under what the "
+"upkeep found."
+msgstr "Zonder op de nachtelijke taak te wachten; wat er gevonden wordt komt bij wat het onderhoud vond."
+
+#: src/views/diagnostics.rs:665
 msgid "Incomplete in the Libraries"
 msgstr "Onvolledig in de bibliotheken"
 
-#: src/views/diagnostics.rs:652
+#: src/views/diagnostics.rs:677
 msgid "A File"
 msgstr "Een bestand"
 
-#: src/views/diagnostics.rs:654
+#: src/views/diagnostics.rs:679
 msgid ""
 "Why a file is or is not in a library: type its path as the server sees it. "
 "For a file that is in a library, the menu of its film or episode has the "
 "same."
-msgstr "Waarom een bestand wel of niet in een bibliotheek staat: typ het pad zoals de server het ziet. Voor een bestand dat in een bibliotheek staat, heeft het menu van de film of aflevering hetzelfde."
+msgstr ""
+"Waarom een bestand wel of niet in een bibliotheek staat: typ het pad zoals "
+"de server het ziet. Voor een bestand dat in een bibliotheek staat, heeft het "
+"menu van de film of aflevering hetzelfde."
 
-#: src/views/diagnostics.rs:658
+#: src/views/diagnostics.rs:683
 msgid "Path on the server"
 msgstr "Pad op de server"
 
-#: src/views/diagnostics.rs:674
+#: src/views/diagnostics.rs:699
 msgid "Settings of the Nodes"
 msgstr "Instellingen van de nodes"
 
-#: src/views/diagnostics.rs:677
+#: src/views/diagnostics.rs:702
 msgid "The settings it runs with, and where they come from."
 msgstr "De instellingen waarmee hij draait, en waar ze vandaan komen."
 
-#: src/views/diagnostics.rs:718
+#: src/views/diagnostics.rs:743
 msgid "The Server Has No File for This"
 msgstr "De server heeft hier geen bestand voor"
 
-#: src/views/diagnostics.rs:729
+#: src/views/diagnostics.rs:754 src/views/server_manage.rs:468
+#: src/views/server_prefs.rs:277
 msgid "Files"
 msgstr "Bestanden"
 
@@ -2167,7 +2408,7 @@ msgstr "Naam wijzigen…"
 msgid "Edit…"
 msgstr "Bewerken…"
 
-#: src/views/album_view.rs:472 src/views/photos.rs:1302
+#: src/views/album_view.rs:472 src/views/photos.rs:1303
 msgid "Delete…"
 msgstr "Verwijderen…"
 
@@ -2195,7 +2436,8 @@ msgstr ""
 "De afspeellijst wordt van de server verwijderd. Wat erop staat blijft in de "
 "bibliotheek."
 
-#: src/views/album_view.rs:868 src/views/photos.rs:317 src/views/photos.rs:2015
+#: src/views/album_view.rs:868 src/views/saved_views.rs:176
+#: src/views/photos.rs:317 src/views/photos.rs:2227
 msgid "_Delete"
 msgstr "_Verwijderen"
 
@@ -2228,6 +2470,10 @@ msgid "Choose artwork…"
 msgstr "Afbeelding kiezen…"
 
 #: src/views/cover_box.rs:517
+msgid "Fetch details again"
+msgstr "Details opnieuw ophalen"
+
+#: src/views/cover_box.rs:520
 msgid "File on the server…"
 msgstr "Bestand op de server…"
 
@@ -2384,7 +2630,7 @@ msgid "Could not add to the playlist"
 msgstr "Kon niet aan de afspeellijst toevoegen"
 
 #: src/views/playlist_dialog.rs:151 src/views/remote.rs:1268
-#: src/views/photos.rs:1641 src/views/smart_playlist.rs:452
+#: src/views/photos.rs:1853 src/views/smart_playlist.rs:558
 msgid "Name"
 msgstr "Naam"
 
@@ -2396,7 +2642,7 @@ msgstr "Nieuwe afspeellijst"
 msgid "C_reate"
 msgstr "_Aanmaken"
 
-#: src/views/playlist_dialog.rs:192 src/views/smart_playlist.rs:345
+#: src/views/playlist_dialog.rs:192 src/views/smart_playlist.rs:407
 msgid "Could not make the playlist"
 msgstr "De afspeellijst kon niet worden gemaakt"
 
@@ -2632,7 +2878,7 @@ msgstr "Delen"
 msgid "Who sees what I play"
 msgstr "Wie ziet wat ik afspeel"
 
-#: src/views/remote.rs:1345
+#: src/views/remote.rs:1345 src/views/server_manage.rs:55
 msgid "Nobody"
 msgstr "Niemand"
 
@@ -2725,29 +2971,62 @@ msgstr "Jellyfin-account"
 msgid "Sign out {}"
 msgstr "{} afmelden"
 
+#: src/views/saved_views.rs:56
+msgid "Views"
+msgstr "Weergaven"
+
+#: src/views/saved_views.rs:63
+msgid "New View…"
+msgstr "Nieuwe weergave…"
+
+#: src/views/saved_views.rs:64
+msgid "No views yet"
+msgstr "Nog geen weergaven"
+
+#: src/views/saved_views.rs:65
+msgid "Could not load the views"
+msgstr "De weergaven konden niet worden geladen"
+
+#: src/views/saved_views.rs:171
+#, rust-format
+msgid "Delete the View “{}”?"
+msgstr "De weergave ‘{}’ verwijderen?"
+
+#: src/views/saved_views.rs:172
+msgid "What it shows stays in the library. Other devices lose the view too."
+msgstr "Wat ze toont blijft in de bibliotheek. Andere apparaten raken de weergave ook kwijt."
+
+#: src/views/saved_views.rs:178
+msgid "Could not delete the view"
+msgstr "De weergave kon niet worden verwijderd"
+
 #: src/views/search_view.rs:22 src/views/server_prefs.rs:196
+#: src/views/smart_playlist.rs:468
 msgid "Movies"
 msgstr "Films"
 
 #: src/views/search_view.rs:23 src/views/section_view.rs:43
-#: src/views/server_prefs.rs:197
+#: src/views/server_prefs.rs:197 src/views/smart_playlist.rs:469
 msgid "Shows"
 msgstr "Series"
 
 #: src/views/search_view.rs:24 src/views/section_view.rs:42
+#: src/views/smart_playlist.rs:467
 msgid "Episodes"
 msgstr "Afleveringen"
 
 #: src/views/search_view.rs:25 src/views/section_view.rs:39
+#: src/views/smart_playlist.rs:464
 msgid "Artists"
 msgstr "Artiesten"
 
 #: src/views/search_view.rs:27 src/views/section_view.rs:41
+#: src/views/smart_playlist.rs:466
 msgid "Tracks"
 msgstr "Nummers"
 
-#: src/views/search_view.rs:28 src/views/section_view.rs:686
-#: src/views/sidebar_box.rs:202 src/window/navigation.rs:454
+#: src/views/search_view.rs:28 src/views/section_view.rs:713
+#: src/views/sidebar_box.rs:202 src/window/navigation.rs:456
 msgid "Playlists"
 msgstr "Afspeel­lĳsten"
 
@@ -2812,6 +3091,180 @@ msgstr "Ontdekken"
 msgid "Browse"
 msgstr "Bladeren"
 
+#: src/views/server_manage.rs:35
+msgid "Photos in No Folder"
+msgstr "Foto's zonder map"
+
+#: src/views/server_manage.rs:42 src/views/photos.rs:796
+#, rust-format
+msgid "{} photo"
+msgid_plural "{} photos"
+msgstr[0] "{} foto"
+msgstr[1] "{} foto’s"
+
+#: src/views/server_manage.rs:49
+#, rust-format
+msgid "The folder of the album {}"
+msgstr "De map van het album {}"
+
+#: src/views/server_manage.rs:55
+msgid "Everybody"
+msgstr "Iedereen"
+
+#: src/views/server_manage.rs:109
+msgid ""
+"A folder belongs to one person, who then sees its photos as their own, to "
+"everybody, or to nobody: then only who runs the server sees it."
+msgstr "Een map is van één persoon, die de foto's dan als eigen foto's ziet, van iedereen, of van niemand: dan ziet alleen de beheerder van de server haar."
+
+#: src/views/server_manage.rs:113
+msgid "The Server Has No Photo Folders"
+msgstr "De server heeft geen fotomappen"
+
+#. / Who each folder at the top of a library of photos is for.
+#: src/views/server_manage.rs:125 src/views/server_prefs.rs:295
+msgid "Photo Folders"
+msgstr "Fotomappen"
+
+#. ---- Checking a directory ----
+#. / The directories of the libraries, each to have checked for files that
+#. / are on record but no longer there.
+#: src/views/server_manage.rs:135
+msgid "Check a Directory"
+msgstr "Een map controleren"
+
+#: src/views/server_manage.rs:144
+msgid ""
+"The server looks in the directory for files it has on record that are gone. "
+"What it finds comes under what the upkeep found."
+msgstr "De server zoekt in de map naar bestanden die hij kent maar die verdwenen zijn. Wat hij vindt komt bij wat het onderhoud vond."
+
+#: src/views/server_manage.rs:249
+msgid "The upload is done; the server looks at the files now"
+msgstr "De upload is klaar; de server bekijkt de bestanden nu"
+
+#: src/views/server_manage.rs:250
+msgid "The upload was stopped"
+msgstr "De upload is gestopt"
+
+#: src/views/server_manage.rs:251
+msgid "The upload failed"
+msgstr "De upload is mislukt"
+
+#: src/views/server_manage.rs:376
+msgid "Could not read what was chosen"
+msgstr "Wat gekozen is kon niet worden gelezen"
+
+#: src/views/server_manage.rs:429
+msgid "The server could not tell what it would do"
+msgstr "De server kon niet zeggen wat hij zou doen"
+
+#: src/views/server_manage.rs:454
+msgid "What the Server Would Do"
+msgstr "Wat de server zou doen"
+
+#: src/views/server_manage.rs:471
+#, rust-format
+msgid "The first {0} of {1}; what is left out comes first."
+msgstr "De eerste {0} van {1}; wat wordt weggelaten staat vooraan."
+
+#: src/views/server_manage.rs:529
+msgid "Done; the server looks at the files now"
+msgstr "Klaar; de server bekijkt de bestanden nu"
+
+#: src/views/server_manage.rs:530
+msgid "Stopped"
+msgstr "Gestopt"
+
+#: src/views/server_manage.rs:531
+#, rust-format
+msgid "Failed: {}"
+msgstr "Mislukt: {}"
+
+#. / The page that sends a folder or files into a library.
+#: src/views/server_manage.rs:545 src/views/server_prefs.rs:284
+msgid "Upload Into a Library"
+msgstr "Naar een bibliotheek uploaden"
+
+#: src/views/server_manage.rs:547 src/views/server_manage.rs:604
+msgid "Upload"
+msgstr "Uploaden"
+
+#: src/views/server_manage.rs:563
+msgid "Where It Goes"
+msgstr "Waar het heen gaat"
+
+#: src/views/server_manage.rs:566
+msgid "What to Send"
+msgstr "Wat er verstuurd wordt"
+
+#: src/views/server_manage.rs:569
+msgid "Nothing chosen yet"
+msgstr "Nog niets gekozen"
+
+#: src/views/server_manage.rs:573
+msgid "Folder…"
+msgstr "Map…"
+
+#: src/views/server_manage.rs:577
+msgid "Files…"
+msgstr "Bestanden…"
+
+#: src/views/server_manage.rs:582
+msgid "Name of the folder on the server"
+msgstr "Naam van de map op de server"
+
+#: src/views/server_manage.rs:584
+msgid "Under this folder of the directory (optional)"
+msgstr "Onder deze submap van de map (optioneel)"
+
+#: src/views/server_manage.rs:587
+msgid "Without the folder itself"
+msgstr "Zonder de map zelf"
+
+#: src/views/server_manage.rs:588
+msgid ""
+"What is in it lands right under the folder above: for a folder full of "
+"artists or shows."
+msgstr "Wat erin zit komt direct onder de map hierboven: voor een map vol artiesten of series."
+
+#: src/views/server_manage.rs:591
+msgid "Replace files that are there"
+msgstr "Bestaande bestanden vervangen"
+
+#: src/views/server_manage.rs:592
+msgid "Who is playing such a file at that moment sees it stop."
+msgstr "Wie zo'n bestand op dat moment afspeelt, ziet het stoppen."
+
+#: src/views/server_manage.rs:602
+msgid "Show What the Server Would Do"
+msgstr "Tonen wat de server zou doen"
+
+#: src/views/server_manage.rs:661
+msgid "Folder to Send"
+msgstr "Map om te versturen"
+
+#: src/views/server_manage.rs:674
+msgid "Files to Send"
+msgstr "Bestanden om te versturen"
+
+#: src/views/server_manage.rs:710
+msgid "Stop the Upload?"
+msgstr "De upload stoppen?"
+
+#: src/views/server_manage.rs:711
+msgid ""
+"The files that are complete stay. What was sent of the others is thrown away."
+msgstr "De bestanden die compleet zijn blijven. Wat van de andere verstuurd was, wordt weggegooid."
+
+#: src/views/server_manage.rs:712
+msgid "_Stop"
+msgstr "_Stoppen"
+
+#: src/views/server_manage.rs:788
+msgid "The server has no directory to send files to."
+msgstr "De server heeft geen map om bestanden naartoe te sturen."
+
 #: src/views/show_view.rs:458
 #, rust-format
 msgid "{} season"
@@ -2833,11 +3286,11 @@ msgstr "Hervatten vanaf {}"
 msgid "Player"
 msgstr "Speler"
 
-#: src/views/sidebar_box.rs:168 src/window/navigation.rs:437
+#: src/views/sidebar_box.rs:168 src/window/navigation.rs:439
 msgid "Home"
 msgstr "Thuis"
 
-#: src/views/sidebar_box.rs:195 src/window/navigation.rs:585
+#: src/views/sidebar_box.rs:195 src/window/navigation.rs:591
 #: src/views/server_prefs.rs:202
 msgid "Photos"
 msgstr "Foto’s"
@@ -3021,36 +3474,44 @@ msgstr "Help mee vertalen"
 msgid "Waiting for you to sign in in the browser…"
 msgstr "Wachten tot je bent aangemeld in de browser…"
 
-#: src/window/navigation.rs:348
+#: src/window/navigation.rs:350
 msgid "Toggle Sidebar"
 msgstr "Zijbalk tonen/verbergen"
 
-#: src/window/navigation.rs:449 src/views/smart_playlist.rs:533
+#: src/window/navigation.rs:451 src/views/smart_playlist.rs:654
 msgid "New Dynamic Playlist"
 msgstr "Nieuwe dynamische afspeellijst"
 
-#: src/window/navigation.rs:463
+#: src/window/navigation.rs:465
 msgid "Remove All Downloads"
 msgstr "Alle downloads verwijderen"
 
-#: src/window/navigation.rs:493 src/views/podcasts.rs:82
+#: src/window/navigation.rs:495 src/views/podcasts.rs:82
 #: src/views/podcasts.rs:115
 msgid "Follow a Podcast"
 msgstr "Een podcast volgen"
 
-#: src/window/navigation.rs:507 src/views/smart_playlist.rs:529
+#: src/window/navigation.rs:509 src/views/smart_playlist.rs:650
 msgid "Filter"
 msgstr "Filteren"
 
-#: src/window/navigation.rs:690
+#: src/window/navigation.rs:672
+msgid "Change the View"
+msgstr "De weergave wijzigen"
+
+#: src/window/navigation.rs:677
+msgid "Delete the View"
+msgstr "De weergave verwijderen"
+
+#: src/window/navigation.rs:783
 msgid "Save as Dynamic Playlist"
 msgstr "Opslaan als dynamische afspeellijst"
 
-#: src/window/navigation.rs:731
+#: src/window/navigation.rs:824
 msgid "Everywhere"
 msgstr "Overal"
 
-#: src/window/navigation.rs:785
+#: src/window/navigation.rs:878
 msgid "Where to search"
 msgstr "Waar er gezocht wordt"
 
@@ -3107,55 +3568,117 @@ msgstr "Kleinere tekst"
 msgid "Larger text"
 msgstr "Grotere tekst"
 
-#: src/views/ister.rs:123
+#: src/views/ister.rs:84
+msgid "The server fetches the details again"
+msgstr "De server haalt de details opnieuw op"
+
+#: src/views/ister.rs:141
 msgid "Not Played Yet"
 msgstr "Nog niet afgespeeld"
 
-#: src/views/ister.rs:124
+#: src/views/ister.rs:142
 msgid "Every time this is played is listed here."
 msgstr "Elke keer dat dit wordt afgespeeld komt hier te staan."
 
-#: src/views/ister.rs:132
+#: src/views/ister.rs:150
 msgid "Play History"
 msgstr "Afspeelgeschiedenis"
 
-#: src/views/ister.rs:274
+#: src/views/ister.rs:297
+msgid "Remove This Picture?"
+msgstr "Deze afbeelding verwijderen?"
+
+#: src/views/ister.rs:298
+msgid ""
+"The server throws it away. When it was the one that shows, the server "
+"chooses another."
+msgstr "De server gooit haar weg. Was het de afbeelding die getoond wordt, dan kiest de server een andere."
+
+#: src/views/ister.rs:302
+msgid "_Remove"
+msgstr "_Verwijderen"
+
+#: src/views/ister.rs:324
+msgid "Upload a Picture"
+msgstr "Een afbeelding uploaden"
+
+#: src/views/ister.rs:346
+msgid "The picture is larger than 20 MB, which is the most the server takes"
+msgstr "De afbeelding is groter dan 20 MB, het meeste dat de server aanneemt"
+
+#: src/views/ister.rs:362
+msgid "Position, as 1:23:45"
+msgstr "Positie, als 1:23:45"
+
+#: src/views/ister.rs:371
+msgid "Take From the Video"
+msgstr "Uit de video nemen"
+
+#: src/views/ister.rs:372
+msgid "What the video shows at this moment becomes the picture."
+msgstr "Wat de video op dat moment toont, wordt de afbeelding."
+
+#: src/views/ister.rs:377
+msgid "_Take"
+msgstr "_Nemen"
+
+#: src/views/ister.rs:382
+msgid "That is not a position in the video"
+msgstr "Dat is geen positie in de video"
+
+#: src/views/ister.rs:408
 msgid "Could not load the pictures"
 msgstr "De afbeeldingen konden niet worden geladen"
 
-#: src/views/ister.rs:328
+#: src/views/ister.rs:462
 msgid "Chosen"
 msgstr "Gekozen"
 
-#: src/views/ister.rs:329
+#: src/views/ister.rs:463 src/views/smart_playlist.rs:44
+msgid "Added"
+msgstr "Toegevoegd"
+
+#: src/views/ister.rs:465
 msgid "On the server"
 msgstr "Op de server"
 
-#: src/views/ister.rs:423
+#: src/views/ister.rs:601
 msgid "No Pictures"
 msgstr "Geen afbeeldingen"
 
-#: src/views/ister.rs:424
+#: src/views/ister.rs:602
 msgid "Nothing was found to choose from."
 msgstr "Er is niets gevonden om uit te kiezen."
 
-#: src/views/ister.rs:447
+#: src/views/ister.rs:625
 msgid "Cover"
 msgstr "Omslag"
 
-#: src/views/ister.rs:451
+#: src/views/ister.rs:629
 msgid "Background"
 msgstr "Achtergrond"
 
-#: src/views/ister.rs:466
+#: src/views/ister.rs:644
 msgid "Reset"
 msgstr "Herstellen"
 
-#: src/views/ister.rs:467
+#: src/views/ister.rs:645
 msgid "Leave the choice to the server again"
 msgstr "De keuze weer aan de server laten"
 
-#: src/views/ister.rs:492
+#: src/views/ister.rs:672
+msgid "Add a Picture"
+msgstr "Een afbeelding toevoegen"
+
+#: src/views/ister.rs:682
+msgid "Upload a Picture…"
+msgstr "Een afbeelding uploaden…"
+
+#: src/views/ister.rs:695
+msgid "Take From the Video…"
+msgstr "Uit de video nemen…"
+
+#: src/views/ister.rs:711
 msgid "Artwork"
 msgstr "Afbeeldingen"
 
@@ -3171,27 +3694,27 @@ msgstr "Ze kunnen niet worden teruggehaald."
 msgid "Cancel the selection"
 msgstr "Selectie opheffen"
 
-#: src/views/photos.rs:614 src/views/photos.rs:2073
+#: src/views/photos.rs:614 src/views/photos.rs:2285
 msgid "Delete for Good…"
 msgstr "Voorgoed verwijderen…"
 
-#: src/views/photos.rs:615 src/views/photos.rs:2072
+#: src/views/photos.rs:615 src/views/photos.rs:2284
 msgid "Put Back"
 msgstr "Terugzetten"
 
-#: src/views/photos.rs:617 src/views/photos.rs:2092
+#: src/views/photos.rs:617 src/views/photos.rs:2304
 msgid "Move to Trash"
 msgstr "Naar prullenbak verplaatsen"
 
-#: src/views/photos.rs:619 src/views/photos.rs:2081
+#: src/views/photos.rs:619 src/views/photos.rs:2293
 msgid "Remove from This Album"
 msgstr "Uit dit album verwijderen"
 
-#: src/views/photos.rs:621 src/views/photos.rs:2077
+#: src/views/photos.rs:621 src/views/photos.rs:2289
 msgid "Add to Album…"
 msgstr "Aan album toevoegen…"
 
-#: src/views/photos.rs:622 src/views/photos.rs:1884
+#: src/views/photos.rs:622 src/views/photos.rs:2096
 msgid "Favorite"
 msgstr "Favoriet"
 
@@ -3202,13 +3725,6 @@ msgstr "De prullenbak is leeg"
 #: src/views/photos.rs:633
 msgid "No Photos"
 msgstr "Geen foto’s"
-
-#: src/views/photos.rs:796
-#, rust-format
-msgid "{} photo"
-msgid_plural "{} photos"
-msgstr[0] "{} foto"
-msgstr[1] "{} foto’s"
 
 #. / The albums of the user and the ones shared with them.
 #: src/views/photos.rs:864
@@ -3257,7 +3773,7 @@ msgstr "Het album kon niet worden aangemaakt"
 msgid "Photos and videos"
 msgstr "Foto’s en video’s"
 
-#: src/views/photos.rs:1096 src/views/photos.rs:1250 src/views/photos.rs:1389
+#: src/views/photos.rs:1096 src/views/photos.rs:1250 src/views/photos.rs:1423
 msgid "Add Photos"
 msgstr "Foto’s toevoegen"
 
@@ -3337,103 +3853,170 @@ msgstr "_Prullenbak legen"
 msgid "Could not empty the trash"
 msgstr "De prullenbak kon niet worden geleegd"
 
-#: src/views/photos.rs:1642
+#: src/views/photos.rs:1302
+msgid "Members…"
+msgstr "Leden…"
+
+#: src/views/photos.rs:1305 src/views/photos.rs:1409
+msgid "Leave Album…"
+msgstr "Album verlaten…"
+
+#: src/views/photos.rs:1445
+#, rust-format
+msgid "Leave “{}”?"
+msgstr "‘{}’ verlaten?"
+
+#: src/views/photos.rs:1447
+#, rust-format
+msgid "The album and its photos stay with {}, who can let you in again."
+msgstr "Het album en de foto's blijven bij {}, die je er weer in kan laten."
+
+#: src/views/photos.rs:1450
+msgid "_Leave"
+msgstr "_Verlaten"
+
+#: src/views/photos.rs:1461
+msgid "Could not leave the album"
+msgstr "Het album kon niet worden verlaten"
+
+#: src/views/photos.rs:1472
+msgid "Can look"
+msgstr "Mag kijken"
+
+#: src/views/photos.rs:1473
+msgid "Can add photos"
+msgstr "Mag foto's toevoegen"
+
+#: src/views/photos.rs:1474
+msgid "Can manage"
+msgstr "Mag beheren"
+
+#: src/views/photos.rs:1492
+#, rust-format
+msgid "Members of “{}”"
+msgstr "Leden van ‘{}’"
+
+#: src/views/photos.rs:1523
+msgid "Could not load the members"
+msgstr "De leden konden niet worden geladen"
+
+#: src/views/photos.rs:1534
+msgid "Could not change the members"
+msgstr "De leden konden niet worden gewijzigd"
+
+#: src/views/photos.rs:1551
+msgid "Shared With"
+msgstr "Gedeeld met"
+
+#: src/views/photos.rs:1553
+msgid "Nobody yet. Only you see this album."
+msgstr "Nog niemand. Alleen jij ziet dit album."
+
+#: src/views/photos.rs:1576
+msgid "Take out of the album"
+msgstr "Uit het album halen"
+
+#: src/views/photos.rs:1590
+msgid "Let In"
+msgstr "Toelaten"
+
+#: src/views/photos.rs:1854
 msgid "Taken"
 msgstr "Gemaakt"
 
-#: src/views/photos.rs:1651
+#: src/views/photos.rs:1863
 msgid "Size"
 msgstr "Grootte"
 
-#: src/views/photos.rs:1661
+#: src/views/photos.rs:1873
 msgid "Camera"
 msgstr "Camera"
 
-#: src/views/photos.rs:1664
+#: src/views/photos.rs:1876
 msgid "Lens"
 msgstr "Lens"
 
-#: src/views/photos.rs:1666
+#: src/views/photos.rs:1878
 msgid "Exposure"
 msgstr "Belichting"
 
-#: src/views/photos.rs:1675
+#: src/views/photos.rs:1887
 msgid "Place"
 msgstr "Plaats"
 
-#: src/views/photos.rs:1684
+#: src/views/photos.rs:1896
 msgid "Folder"
 msgstr "Map"
 
-#: src/views/photos.rs:1686
+#: src/views/photos.rs:1898
 msgid "Sent by"
 msgstr "Verstuurd door"
 
-#: src/views/photos.rs:1727
+#: src/views/photos.rs:1939
 msgid "Add to Album"
 msgstr "Aan album toevoegen"
 
-#: src/views/photos.rs:1828
+#: src/views/photos.rs:2040
 msgid "Save Photo"
 msgstr "Foto opslaan"
 
-#: src/views/photos.rs:1842
+#: src/views/photos.rs:2054
 msgid "Photo saved"
 msgstr "Foto opgeslagen"
 
-#: src/views/photos.rs:1843
+#: src/views/photos.rs:2055
 msgid "Could not save the photo"
 msgstr "De foto kon niet worden opgeslagen"
 
-#: src/views/photos.rs:1987
+#: src/views/photos.rs:2199
 msgid "Could not move the photo to the trash"
 msgstr "De foto kon niet naar de prullenbak worden verplaatst"
 
-#: src/views/photos.rs:1988
+#: src/views/photos.rs:2200
 msgid "Moved to the trash"
 msgstr "Naar de prullenbak verplaatst"
 
-#: src/views/photos.rs:1998
+#: src/views/photos.rs:2210
 msgid "Could not put the photo back"
 msgstr "De foto kon niet worden teruggezet"
 
-#: src/views/photos.rs:1999
+#: src/views/photos.rs:2211
 msgid "Photo put back"
 msgstr "Foto teruggezet"
 
-#: src/views/photos.rs:2013
+#: src/views/photos.rs:2225
 msgid "Delete This Photo for Good?"
 msgstr "Deze foto voorgoed verwijderen?"
 
-#: src/views/photos.rs:2014
+#: src/views/photos.rs:2226
 msgid "It cannot be brought back."
 msgstr "Hij kan niet worden teruggehaald."
 
-#: src/views/photos.rs:2020
+#: src/views/photos.rs:2232
 msgid "Could not delete the photo"
 msgstr "De foto kon niet worden verwijderd"
 
-#: src/views/photos.rs:2039
+#: src/views/photos.rs:2251
 msgid "Could not take the photo out of the album"
 msgstr "De foto kon niet uit het album worden gehaald"
 
-#: src/views/photos.rs:2054
+#: src/views/photos.rs:2266
 msgid "Could not set the cover of the album"
 msgstr "De omslag van het album kon niet worden ingesteld"
 
-#: src/views/photos.rs:2055
+#: src/views/photos.rs:2267
 msgid "This is the cover of the album now"
 msgstr "Dit is nu de omslag van het album"
 
-#: src/views/photos.rs:2086
+#: src/views/photos.rs:2298
 msgid "Use as Album Cover"
 msgstr "Als albumomslag gebruiken"
 
-#: src/views/photos.rs:2089
+#: src/views/photos.rs:2301
 msgid "Save a Copy…"
 msgstr "Kopie opslaan…"
 
-#: src/views/photos.rs:2105
+#: src/views/photos.rs:2317
 msgid "Slideshow"
 msgstr "Diavoorstelling"
 
@@ -3558,17 +4141,9 @@ msgstr "Wat je uit deze bibliotheek afspeelt en beoordeelt komt hier te staan."
 msgid "Languages"
 msgstr "Talen"
 
-#: src/views/server_prefs.rs:41
-msgid "Sound"
-msgstr "Geluid"
-
 #: src/views/server_prefs.rs:43
 msgid "The languages to hear, the most wanted first, as codes: “en, nl”."
 msgstr "De talen om te horen, de liefste eerst, als codes: ‘en, nl’."
-
-#: src/views/server_prefs.rs:52
-msgid "Subtitles"
-msgstr "Ondertiteling"
 
 #: src/views/server_prefs.rs:54
 msgid ""
@@ -3640,29 +4215,47 @@ msgstr "Activiteit"
 msgid "About This Server"
 msgstr "Over deze server"
 
-#: src/views/server_prefs.rs:281
+#: src/views/server_prefs.rs:285
+msgid "Send a show, an album or a folder full of them to the server."
+msgstr "Stuur een serie, een album of een map vol daarvan naar de server."
+
+#: src/views/server_prefs.rs:296
+msgid "Who the folders of the photo libraries belong to."
+msgstr "Van wie de mappen van de fotobibliotheken zijn."
+
+#: src/views/server_prefs.rs:307
 msgid "Scan All Libraries"
 msgstr "Alle bibliotheken scannen"
 
-#: src/views/server_prefs.rs:282
+#: src/views/server_prefs.rs:308
 msgid "Look for files that were added, changed or removed."
 msgstr "Zoeken naar bestanden die zijn toegevoegd, gewijzigd of verwijderd."
 
-#: src/views/server_prefs.rs:292
+#: src/views/server_prefs.rs:318
 msgid "Fetch Missing Details"
 msgstr "Ontbrekende gegevens ophalen"
 
-#: src/views/server_prefs.rs:293
+#: src/views/server_prefs.rs:319
 msgid "Ask again for descriptions and pictures that are not there."
 msgstr "Opnieuw vragen om beschrijvingen en afbeeldingen die er niet zijn."
 
-#: src/views/server_prefs.rs:303
+#: src/views/server_prefs.rs:329
 msgid "Rebuild the Search Index"
 msgstr "Zoekindex opnieuw opbouwen"
 
-#: src/views/server_prefs.rs:304
+#: src/views/server_prefs.rs:330
 msgid "For when searching does not find what is there."
 msgstr "Voor als zoeken niet vindt wat er wel is."
+
+#: src/views/server_prefs.rs:341
+msgid "Look for New Podcast Episodes"
+msgstr "Naar nieuwe podcastafleveringen zoeken"
+
+#: src/views/server_prefs.rs:342
+msgid ""
+"Ask the feed of every podcast what is new, without waiting for the next "
+"round."
+msgstr "Vraag de feed van elke podcast wat er nieuw is, zonder op de volgende ronde te wachten."
 
 #: src/views/sleep.rs:63
 msgid "The sleep timer paused playback"
@@ -3787,10 +4380,6 @@ msgstr "Laatst afgespeeld"
 msgid "Watched"
 msgstr "Bekeken"
 
-#: src/views/smart_playlist.rs:44
-msgid "Added"
-msgstr "Toegevoegd"
-
 #: src/views/smart_playlist.rs:53
 msgid "contains"
 msgstr "bevat"
@@ -3859,62 +4448,78 @@ msgstr "Op jaar, nieuwste eerst"
 msgid "By year, oldest first"
 msgstr "Op jaar, oudste eerst"
 
-#: src/views/smart_playlist.rs:221
+#: src/views/smart_playlist.rs:206
+msgid "Could not keep the view"
+msgstr "De weergave kon niet worden bewaard"
+
+#: src/views/smart_playlist.rs:280
 msgid "Remove this rule"
 msgstr "Deze regel verwijderen"
 
-#: src/views/smart_playlist.rs:406 src/views/smart_playlist.rs:587
+#: src/views/smart_playlist.rs:488 src/views/smart_playlist.rs:710
 msgid ""
 "The rules of this playlist can only be changed on the page of the server"
 msgstr ""
 "De regels van deze afspeellijst kunnen alleen op de pagina van de server "
 "worden gewijzigd"
 
-#: src/views/smart_playlist.rs:408
+#: src/views/smart_playlist.rs:490
 msgid "Could not read the playlist"
 msgstr "De afspeellijst kon niet worden gelezen"
 
-#: src/views/smart_playlist.rs:448
+#: src/views/smart_playlist.rs:554
 msgid "There is no library to make a playlist of"
 msgstr "Er is geen bibliotheek om een afspeellijst van te maken"
 
-#: src/views/smart_playlist.rs:462
+#: src/views/smart_playlist.rs:564
+msgid "What It Shows"
+msgstr "Wat ze toont"
+
+#: src/views/smart_playlist.rs:579
 msgid "Holds what fits"
 msgstr "Bevat wat past bij"
 
-#: src/views/smart_playlist.rs:464
+#: src/views/smart_playlist.rs:581
 msgid "All of the rules"
 msgstr "Alle regels"
 
-#: src/views/smart_playlist.rs:465
+#: src/views/smart_playlist.rs:582
 msgid "Any of the rules"
 msgstr "Eén van de regels"
 
-#: src/views/smart_playlist.rs:481
+#: src/views/smart_playlist.rs:598
 msgid "Add a Rule"
 msgstr "Regel toevoegen"
 
-#: src/views/smart_playlist.rs:484
+#: src/views/smart_playlist.rs:601
 msgid "Rules"
 msgstr "Regels"
 
-#: src/views/smart_playlist.rs:490
+#: src/views/smart_playlist.rs:607
 msgid "At most"
 msgstr "Hoogstens"
 
-#: src/views/smart_playlist.rs:491
+#: src/views/smart_playlist.rs:608
 msgid "How many it holds; 0 for all that fits"
 msgstr "Hoeveel erin staan; 0 voor alles wat past"
 
-#: src/views/smart_playlist.rs:512
+#: src/views/smart_playlist.rs:629
 msgid "Save"
 msgstr "Opslaan"
 
-#: src/views/smart_playlist.rs:514
+#: src/views/smart_playlist.rs:631
 msgid "Create"
 msgstr "Aanmaken"
 
-#: src/views/smart_playlist.rs:531
+#: src/views/smart_playlist.rs:646
+msgid "Edit View"
+msgstr "Weergave bewerken"
+
+#: src/views/smart_playlist.rs:648
+msgid "New View"
+msgstr "Nieuwe weergave"
+
+#: src/views/smart_playlist.rs:652
 msgid "Edit Dynamic Playlist"
 msgstr "Dynamische afspeellijst bewerken"
 
@@ -3936,10 +4541,6 @@ msgstr "Dynamische afspeellijst bewerken"
 #~ msgid "There is no playlist for music that can be added to."
 #~ msgstr ""
 #~ "Er is geen afspeellijst voor muziek waaraan iets kan worden toegevoegd."
-
-#, fuzzy
-#~ msgid "Not yet"
-#~ msgstr "Staat uit"
 
 #~ msgid "Recently added Shows"
 #~ msgstr "Onlangs toegevoegde series"
