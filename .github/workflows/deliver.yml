@@ -1,0 +1,588 @@
+name: Deliver
+
+# Brings a build to where people get it: the stores, and for a release also
+# the files on GitHub, the image and the site.
+#
+# Two kinds of run:
+#
+#   - for a release (`tag` given): what the tag names is built, added to the
+#     release on GitHub and handed to the stores for review, to come out by
+#     itself once approved. The page goes to girens.ister.app and into the
+#     image `ghcr.io/ister-app/girens`.
+#   - for testing (no tag; testing.yml every night): what is on main is built
+#     and goes to TestFlight and the internal track of Google Play, under the
+#     version the next release will have.
+#
+# Each job stands on its own and can be run again: by hand, with the tag and
+# the names of what to do again.
+#
+# A store whose secrets are not there is skipped, with a notice saying which
+# are missing; the files on GitHub are made all the same.
+#
+#   Apple      APP_STORE_CONNECT_KEY_P8, APP_STORE_CONNECT_KEY_ID,
+#              APP_STORE_CONNECT_ISSUER_ID
+#   Mac, dmg   DEVELOPER_ID_P12, DEVELOPER_ID_P12_PASSWORD (without them: a
+#              zip that is not signed)
+#   Microsoft  MSSTORE_TENANT_ID, MSSTORE_CLIENT_ID, MSSTORE_CLIENT_SECRET,
+#              MSSTORE_SELLER_ID, and the variable MSSTORE_PRODUCT_ID
+#   Google     PLAY_SERVICE_ACCOUNT, and the key of the Android app
+#              (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#              ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The release to deliver (vX.Y.Z); empty = a build of main for testing
+        type: string
+        default: ''
+      version:
+        description: For testing, the version the build carries (that of the next release)
+        type: string
+        default: ''
+      only:
+        description: What to do, as words in a row (windows macos-dmg macos-store ios play web); empty = all
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to deliver (vX.Y.Z); empty = a build of main for testing
+        type: string
+        default: ''
+      version:
+        description: For testing, the version the build carries (that of the next release)
+        type: string
+        default: ''
+      only:
+        description: What to do, as words in a row (windows macos-dmg macos-store ios play web); empty = all
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Apple's team the applications are signed for.
+  APPLE_TEAM: 68TXJMQZH4
+
+jobs:
+  # What to build, under which version, and which stores can be reached.
+  plan:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      ref: ${{ steps.what.outputs.ref }}
+      release: ${{ steps.what.outputs.release }}
+      version: ${{ steps.what.outputs.version }}
+      build: ${{ steps.what.outputs.build }}
+      apple: ${{ steps.secrets.outputs.apple }}
+      developer_id: ${{ steps.secrets.outputs.developer_id }}
+      msstore: ${{ steps.secrets.outputs.msstore }}
+      play: ${{ steps.secrets.outputs.play }}
+      apple_matrix: ${{ steps.apple.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+
+      - name: What is built
+        id: what
+        env:
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$TAG" ]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG is not a tag of a release (vX.Y.Z)"; exit 1; }
+            version=${TAG#v}
+            written=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+            [ "$written" = "$version" ] || { echo "::error::$TAG names $written in Cargo.toml"; exit 1; }
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            version=${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)}
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "ref=$(git rev-parse HEAD)"
+            echo "version=$version"
+            # What tells two builds of one version apart for a store: the
+            # number of commits, and the run, for a build that is made twice.
+            echo "build=$(git rev-list --count HEAD).${GITHUB_RUN_NUMBER}"
+          } >> "$GITHUB_OUTPUT"
+
+      # The two applications for Apple's stores are one job, run for each
+      # that was asked for.
+      - name: Which applications for Apple's stores
+        id: apple
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          matrix=$(jq -c --arg only " $ONLY " '{include: [.[] | select($only == "  " or ($only | contains(" " + .word + " ")))]}' <<'JSON'
+          [
+            {"name": "iPhone and iPad", "word": "ios", "scheme": "Girens-iOS",
+             "destination": "generic/platform=iOS", "core": "", "target": "aarch64-apple-ios",
+             "entitlements": "ios/Girens.entitlements", "app": "Girens.app",
+             "platform": "ios", "fastlane_platform": "ios"},
+            {"name": "Mac, for the App Store", "word": "macos-store", "scheme": "Girens-macOS",
+             "destination": "generic/platform=macOS", "core": "--macos", "target": "aarch64-apple-darwin",
+             "entitlements": "ios/Girens-macos-store.entitlements", "app": "Girens.app",
+             "platform": "macos", "fastlane_platform": "osx"}
+          ]
+          JSON
+          )
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+      - name: Which stores can be reached
+        id: secrets
+        env:
+          APPLE: ${{ secrets.APP_STORE_CONNECT_KEY_P8 != '' && secrets.APP_STORE_CONNECT_KEY_ID != '' && secrets.APP_STORE_CONNECT_ISSUER_ID != '' }}
+          DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' && secrets.APP_STORE_CONNECT_KEY_P8 != '' }}
+          MSSTORE: ${{ secrets.MSSTORE_TENANT_ID != '' && secrets.MSSTORE_CLIENT_ID != '' && secrets.MSSTORE_CLIENT_SECRET != '' && secrets.MSSTORE_SELLER_ID != '' && vars.MSSTORE_PRODUCT_ID != '' }}
+          PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT != '' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          {
+            echo "apple=$APPLE"
+            echo "developer_id=$DEVELOPER_ID"
+            echo "msstore=$MSSTORE"
+            echo "play=$PLAY"
+          } >> "$GITHUB_OUTPUT"
+          [ "$APPLE" = true ] || echo "::warning::No key for App Store Connect: nothing goes to TestFlight or the App Store."
+          [ "$DEVELOPER_ID" = true ] || echo "::warning::No Developer ID certificate: the Mac gets a zip that is not signed."
+          [ "$MSSTORE" = true ] || echo "::warning::Nothing to reach the Microsoft Store with: upload the .msixupload of the release in Partner Center."
+          [ "$PLAY" = true ] || echo "::notice::Nothing to reach Google Play with: skipped."
+
+  # The zip to run without installing anything and the package for the
+  # Microsoft Store; the package is handed in when the Store can be reached.
+  windows:
+    name: Windows
+    needs: plan
+    if: ${{ needs.plan.outputs.release == 'true' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' windows ')) }}
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: windows/.core
+          key: windows-core-${{ hashFiles('windows/build-core.ps1') }}
+      - name: Build
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File windows\package.ps1
+
+      - name: Add the zip and the package to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" --clobber windows/dist/Girens-*-windows-x64.zip windows/dist/store/*.msixupload
+
+      # Handed in for certification; it comes out by itself once it passed,
+      # as the submission in Partner Center is set to.
+      - uses: microsoft/setup-msstore-cli@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+        if: needs.plan.outputs.msstore == 'true'
+      - name: Hand the package to the Microsoft Store
+        if: needs.plan.outputs.msstore == 'true'
+        shell: pwsh
+        env:
+          TENANT: ${{ secrets.MSSTORE_TENANT_ID }}
+          CLIENT: ${{ secrets.MSSTORE_CLIENT_ID }}
+          SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+          SELLER: ${{ secrets.MSSTORE_SELLER_ID }}
+          PRODUCT: ${{ vars.MSSTORE_PRODUCT_ID }}
+        run: |
+          msstore reconfigure --tenantId $env:TENANT --sellerId $env:SELLER --clientId $env:CLIENT --clientSecret $env:SECRET
+          if ($LASTEXITCODE -ne 0) { throw "The Microsoft Store did not take the credentials." }
+          $package = (Get-ChildItem windows\dist\store -Filter *.msixupload | Select-Object -First 1).FullName
+          msstore publish windows\Girens --inputFile $package --appId $env:PRODUCT
+          if ($LASTEXITCODE -ne 0) { throw "The Microsoft Store did not take the package." }
+
+  # The application for a Mac to download: a disk image, signed with the
+  # Developer ID and checked by Apple, so that it opens without a warning.
+  macos-dmg:
+    name: Mac, to download
+    needs: plan
+    if: ${{ needs.plan.outputs.release == 'true' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' macos-dmg ')) }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install Pillow, for the icon
+        run: python3 -m pip install --user --break-system-packages pillow
+      - name: Build
+        run: |
+          ios/build-core.sh --macos
+          ios/build-macos.sh
+
+      - name: Pack without a signature
+        if: needs.plan.outputs.developer_id != 'true'
+        run: ditto -c -k --sequesterRsrc --keepParent ios/macos/Girens.app "Girens-${VERSION}-macos.zip"
+
+      - name: Sign, pack and have Apple check it
+        if: needs.plan.outputs.developer_id == 'true'
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          # The certificate, in a keychain that only lives for this job.
+          keychain="$RUNNER_TEMP/girens.keychain-db"
+          password=$(uuidgen)
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/developer-id.p12"
+          identity=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)
+          [ -n "$identity" ] || { echo "::error::DEVELOPER_ID_P12 holds no Developer ID Application certificate"; exit 1; }
+
+          # With the hardened runtime, which Apple asks of what it checks.
+          codesign --force --options runtime --timestamp --sign "$identity" ios/macos/Girens.app
+          codesign --verify --strict --verbose=2 ios/macos/Girens.app
+
+          # The disk image: the application beside the folder to drag it to.
+          folder="$RUNNER_TEMP/dmg"
+          mkdir -p "$folder"
+          cp -R ios/macos/Girens.app "$folder/"
+          ln -s /Applications "$folder/Applications"
+          dmg="Girens-${VERSION}-macos.dmg"
+          hdiutil create -volname Girens -srcfolder "$folder" -ov -format UDZO "$dmg"
+          codesign --force --timestamp --sign "$identity" "$dmg"
+
+          key="$RUNNER_TEMP/AuthKey_${KEY_ID}.p8"
+          printf '%s\n' "$KEY_P8" > "$key"
+          xcrun notarytool submit "$dmg" --key "$key" --key-id "$KEY_ID" --issuer "$ISSUER_ID" --wait
+          xcrun stapler staple "$dmg"
+          rm "$key"
+
+      - name: Add it to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" --clobber Girens-"${VERSION}"-macos.*
+
+  # The applications for Apple's stores: the iPhone and iPad, and the Mac.
+  # Built by Xcode from the project `ios/make-store-project.py` puts around
+  # the package, and signed by Apple's own certificates, which the key of App
+  # Store Connect gets: no certificate is kept here.
+  apple:
+    name: ${{ matrix.name }}
+    needs: plan
+    if: ${{ needs.plan.outputs.apple_matrix != '{"include":[]}' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.apple_matrix) }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      BUILD: ${{ needs.plan.outputs.build }}
+      ARCHIVE: ${{ github.workspace }}/build/Girens.xcarchive
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      - run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.word }}
+      - name: Install Pillow and XcodeGen
+        run: |
+          python3 -m pip install --user --break-system-packages pillow
+          command -v xcodegen >/dev/null || brew install xcodegen
+
+      - name: Set the version and the number of the build
+        run: ci/set-version.py "$VERSION" "$BUILD"
+
+      - name: Build the core and write the project
+        run: |
+          ios/build-core.sh ${{ matrix.core }}
+          ios/make-store-project.py
+          cd ios/store
+          xcodegen generate
+
+      # Not signed here: that would take a certificate in a keychain. The
+      # export below signs, with what the key of App Store Connect gets from
+      # Apple. It keeps the entitlements the archive has and adds none, so
+      # the application is signed by hand first, with no name, to carry them.
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/store/Girens.xcodeproj -scheme "${{ matrix.scheme }}" \
+            -configuration Release -destination '${{ matrix.destination }}' \
+            -archivePath "$ARCHIVE" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tee "$RUNNER_TEMP/archive.log" | grep -E '^(error|warning: unre|\*\*|Archive|/.*error:)' || true
+          [ -d "$ARCHIVE/Products/Applications/${{ matrix.app }}" ] || { tail -n 80 "$RUNNER_TEMP/archive.log"; exit 1; }
+          app="$ARCHIVE/Products/Applications/${{ matrix.app }}"
+          codesign --force --sign - --generate-entitlement-der --entitlements "${{ matrix.entitlements }}" "$app"
+          codesign -d --entitlements - "$app"
+          find "$app" -maxdepth 3 | head -n 40
+
+      # For the iPhone also as a file: not signed, for a tool that installs
+      # applications from a computer and signs them for whoever installs.
+      - name: Add the application to the release, not signed
+        if: needs.plan.outputs.release == 'true' && matrix.platform == 'ios'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/unsigned/Payload"
+          cp -R "$ARCHIVE/Products/Applications/Girens.app" "$RUNNER_TEMP/unsigned/Payload/"
+          (cd "$RUNNER_TEMP/unsigned" && zip -qry "$GITHUB_WORKSPACE/Girens-${VERSION}-ios-unsigned.ipa" Payload)
+          gh release upload "$TAG" --clobber "Girens-${VERSION}-ios-unsigned.ipa"
+
+      - name: Install the key of App Store Connect
+        if: needs.plan.outputs.apple == 'true'
+        env:
+          KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$KEY_P8" > ~/.appstoreconnect/private_keys/"AuthKey_${KEY_ID}.p8"
+          # The same, as fastlane reads it.
+          python3 - > "$RUNNER_TEMP/app-store-key.json" <<'PY'
+          import json, os
+          print(json.dumps({
+              "key_id": os.environ["KEY_ID"],
+              "issuer_id": os.environ["ISSUER_ID"],
+              "key": os.environ["KEY_P8"],
+              "in_house": False,
+          }))
+          PY
+
+      - name: Sign for the store
+        if: needs.plan.outputs.apple == 'true'
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${APPLE_TEAM}</string>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath build/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+          ls -la build/export
+
+      # A build of main: to TestFlight, for whoever tests.
+      - name: Upload to TestFlight
+        if: needs.plan.outputs.apple == 'true' && needs.plan.outputs.release != 'true'
+        run: |
+          command -v fastlane >/dev/null || brew install fastlane
+          file=$(ls build/export/*.ipa build/export/*.pkg 2>/dev/null | head -n 1)
+          case "$file" in
+            *.ipa) what=(--ipa "$file") ;;
+            *)     what=(--pkg "$file") ;;
+          esac
+          fastlane pilot upload "${what[@]}" \
+            --api_key_path "$RUNNER_TEMP/app-store-key.json" \
+            --app_identifier nl.g4d.Girens \
+            --app_platform "${{ matrix.fastlane_platform }}" \
+            --skip_waiting_for_build_processing true
+
+      # A release: uploaded, handed in for review, and out by itself once
+      # Apple approves. What is new is told with the words of the metainfo.
+      - name: Upload to the App Store and hand in for review
+        if: needs.plan.outputs.apple == 'true' && needs.plan.outputs.release == 'true'
+        run: |
+          command -v fastlane >/dev/null || brew install fastlane
+          file=$(ls build/export/*.ipa build/export/*.pkg 2>/dev/null | head -n 1)
+          case "$file" in
+            *.ipa) what=(--ipa "$file") ;;
+            *)     what=(--pkg "$file") ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/metadata/default"
+          ci/release-notes.py --told "$VERSION" > "$RUNNER_TEMP/metadata/default/release_notes.txt"
+          fastlane deliver "${what[@]}" \
+            --api_key_path "$RUNNER_TEMP/app-store-key.json" \
+            --app_identifier nl.g4d.Girens \
+            --platform "${{ matrix.fastlane_platform }}" \
+            --app_version "$VERSION" \
+            --metadata_path "$RUNNER_TEMP/metadata" \
+            --skip_screenshots true \
+            --submit_for_review true \
+            --automatic_release true \
+            --run_precheck_before_submit false \
+            --force true
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf ~/.appstoreconnect "$RUNNER_TEMP/app-store-key.json"
+
+  # Google Play: the internal track for a build of main, production for a
+  # release. Skipped until there is a service account that may upload.
+  play:
+    name: Google Play
+    needs: plan
+    if: ${{ needs.plan.outputs.play == 'true' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' play ')) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: 21
+          distribution: zulu
+      - name: Install libmpv
+        timeout-minutes: 15
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y libmpv-dev
+      - run: rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the bundle
+        working-directory: android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GIRENS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GIRENS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GIRENS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/girens.jks"
+          ../ci/set-version.py "$VERSION"
+          GIRENS_KEYSTORE="$RUNNER_TEMP/girens.jks" GIRENS_VERSION_CODE=$(git rev-list --count HEAD) \
+            ./gradlew --no-daemon bundleRelease
+      - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+          packageName: nl.g4d.girens
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          track: ${{ needs.plan.outputs.release == 'true' && 'production' || 'internal' }}
+          status: completed
+
+  # The page of a release as an image, for whoever runs it beside a server.
+  image:
+    name: Image
+    needs: plan
+    if: ${{ needs.plan.outputs.release == 'true' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' web ')) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      # The page the release has, not one built again.
+      - name: Fetch the page of the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" --pattern "girens-web-${VERSION}.tar.gz"
+          mkdir -p web/dist
+          tar -xzf "girens-web-${VERSION}.tar.gz" -C web/dist
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/ister-app/girens
+          tags: |
+            type=semver,pattern={{version}},value=${{ inputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.tag }}
+            type=semver,pattern={{major}},value=${{ inputs.tag }}
+          flavor: latest=true
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: web
+          file: web/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  # The page of a release on https://girens.ister.app (GitHub Pages).
+  site:
+    name: Site
+    needs: plan
+    if: ${{ needs.plan.outputs.release == 'true' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' web ')) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.redeployment.outputs.page_url }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      # Makes the site the first time, so nothing has to be switched on by hand.
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        with:
+          enablement: true
+      - name: Fetch the page of the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" --pattern "girens-web-${VERSION}.tar.gz"
+          mkdir site
+          tar -xzf "girens-web-${VERSION}.tar.gz" -C site
+          # The page reads the address by itself: GitHub serves 404.html for
+          # an address it has no file for, so that is the page too.
+          cp site/index.html site/404.html
+          echo girens.ister.app > site/CNAME
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      # Pages now and then never says a deployment is done; asking again
+      # for the same files goes through.
+      - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - id: redeployment
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

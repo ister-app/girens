@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The Mac App Store only takes an application that is kept apart
+	     from the rest of the Mac. What it may do all the same: -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- Talk to the media servers. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Be found and controlled by other players on the network. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<!-- Read and write the files someone chooses: a picture as artwork,
+	     where a copy is saved. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+</dict>
+</plist>

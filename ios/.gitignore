@@ -9,3 +9,4 @@
 .build-macos
 macos
 .build-macos-app
+/store/

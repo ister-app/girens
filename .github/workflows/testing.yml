@@ -1,0 +1,88 @@
+name: Testing
+
+# Every night, if main moved and built green: a build for whoever tests, to
+# TestFlight (iPhone, iPad and Mac) and, once it can be reached, the internal
+# track of Google Play. It carries the version the next release will have,
+# as a store only takes a build that is newer than what it has out.
+#
+# Nothing is released here: no tag, nothing on GitHub. For Linux, Windows and
+# Android the build of every push is an artifact of its run (ci.yml).
+on:
+  schedule:
+    # Not on the hour, when everybody's schedule starts.
+    - cron: '41 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: testing
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Is there something new that built green, and what will it be called?
+  gate:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read     # gh run list
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          sha=$(git rev-parse HEAD)
+
+          # The commit the last build for testing was made from: that of the
+          # last run that got as far as building, not of one that found
+          # nothing to do.
+          last=""
+          for run in $(gh run list --workflow testing.yml --status success --limit 15 --json databaseId --jq '.[].databaseId'); do
+            if gh run view "$run" --json jobs --jq '.jobs[].name' | grep -q '^deliver'; then
+              last=$(gh run view "$run" --json headSha --jq .headSha)
+              break
+            fi
+          done
+          if [ "$MANUAL" != true ] && [ "$last" = "$sha" ]; then
+            echo "::notice::main did not move since the last build for testing."
+            exit 0
+          fi
+
+          # The version of the next release; none when nothing changed that
+          # someone who uses Girens would notice.
+          version=$(ci/next-version.sh)
+          if [ -z "$version" ]; then
+            echo "::notice::nothing new to test."
+            exit 0
+          fi
+
+          green=$(gh run list --branch main --commit "$sha" --workflow ci.yml \
+                    --json conclusion --jq '[.[] | select(.conclusion == "success")] | length')
+          if [ "$green" -eq 0 ]; then
+            echo "::notice::Build and test has no green run for $sha — no build for testing tonight."
+            exit 0
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "::notice::building $sha for testing as $version"
+
+  deliver:
+    needs: gate
+    if: needs.gate.outputs.version != ''
+    permissions:
+      contents: write
+      packages: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deliver.yml
+    with:
+      version: ${{ needs.gate.outputs.version }}
+    secrets: inherit

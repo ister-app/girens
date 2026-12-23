@@ -11,7 +11,17 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # release.yml builds what a release is cut from with the same jobs.
   workflow_call:
+    inputs:
+      ref:
+        description: What to build (a branch, tag or commit); empty = what started the run
+        type: string
+        default: ''
+      release:
+        description: Only build what a release is cut from (Flatpak, Android, web), without the checks
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -53,11 +63,13 @@ jobs:
   # Flatpak below first builds FFmpeg and mpv.
   checks:
     name: Tests and Clippy
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    if: ${{ !inputs.release && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - name: Install what the desktop application is built with
         timeout-minutes: 15
         env:
@@ -66,7 +78,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update
           sudo -E apt-get -o Acquire::Retries=3 install -y \
             pkg-config gettext libgtk-4-dev libadwaita-1-dev libsecret-1-dev \
-            libmpv-dev libssl-dev libglib2.0-dev
+            libmpv-dev libssl-dev libglib2.0-dev libsoup-3.0-dev libwebkitgtk-6.0-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -77,12 +89,14 @@ jobs:
   # is no fault of the change under test, so it warns rather than fails.
   audit:
     name: Advisories
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    if: ${{ !inputs.release && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cargo-audit
@@ -94,7 +108,7 @@ jobs:
   # network, from the crates in cargo-sources.json.
   flatpak:
     name: Flatpak
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    if: ${{ inputs.release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     container:
@@ -102,6 +116,8 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       # What comes with the image sits in a layer that cannot be written to;
       # installing a runtime renames directories, which overlayfs refuses
@@ -140,15 +156,25 @@ jobs:
 
   android:
     name: Android
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    if: ${{ inputs.release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0   # the number of commits is the version code
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: 21
           distribution: zulu
+      # The file to call the core with is written by a program built for
+      # this machine, which links to libmpv as the desktop application does.
+      - name: Install libmpv
+        timeout-minutes: 15
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y libmpv-dev
       - run: rustup target add aarch64-linux-android
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -177,7 +203,9 @@ jobs:
           GIRENS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           GIRENS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           GIRENS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon assembleRelease
+        # A build that reaches a device has to count on from the one before;
+        # the number of commits does that by itself.
+        run: GIRENS_VERSION_CODE=$(git rev-list --count HEAD) ./gradlew --no-daemon assembleRelease
 
       - name: Name the apk
         run: |
@@ -193,11 +221,13 @@ jobs:
   # The page for a browser: dist/ as an archive, to put on any static host.
   web:
     name: Web
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    if: ${{ inputs.release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -234,11 +264,13 @@ jobs:
   # Microsoft Store (not signed: the Store does that).
   windows:
     name: Windows
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    if: ${{ !inputs.release && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')) }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
@@ -266,11 +298,13 @@ jobs:
   # linker only: release.yml makes the one that is signed and notarised.
   macos:
     name: macOS
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    if: ${{ !inputs.release && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')) }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Install Pillow, for the icon
         run: python3 -m pip install --user --break-system-packages pillow
@@ -297,13 +331,15 @@ jobs:
   # the account of whoever installs it.
   ios:
     name: iOS
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    if: ${{ !inputs.release && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')) }}
     runs-on: macos-26
     timeout-minutes: 60
     env:
       XTOOL_VERSION: 1.26.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - run: rustup target add aarch64-apple-ios
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Install xtool
