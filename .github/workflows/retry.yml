@@ -4,7 +4,7 @@ name: Retry infrastructure failures
 # failed did so before it got to the project's own work: no runner picked
 # the job up, or an action or a package could not be fetched.
 #
-# On 23 December 2026 eighteen of the thirty-three jobs for a Mac were given
+# On 23 December 2026 fourteen of the twenty-six jobs for a Mac were given
 # up by GitHub after a quarter of an hour without a runner, and the same job
 # got one within seconds on a later attempt. A failing test or build is never
 # tried again: the step has to be on the list below. A run is tried again
