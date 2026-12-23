@@ -88,4 +88,69 @@
     <string name="smart_save">Opslaan</string>
     <string name="smart_edit">Bewerken</string>
     <string name="smart_only_on_server">De regels van deze afspeellijst kunnen alleen op de pagina van de server worden gewijzigd</string>
+    <string name="diagnostics">Diagnose</string>
+    <string name="diag_failed">Mislukt werk</string>
+    <string name="diag_incomplete">Onvolledig in de bibliotheken</string>
+    <string name="diag_upkeep">Wat het onderhoud vond</string>
+    <string name="diag_file">Een bestand</string>
+    <string name="diag_settings">Instellingen van de nodes</string>
+    <string name="diag_failed_about">Werk dat de server na een paar pogingen heeft opgegeven, het oudste eerst. Probeer het opnieuw wanneer de oorzaak is opgelost.</string>
+    <string name="diag_nothing_failed">Niets mislukt</string>
+    <plurals name="diag_failed_count">
+        <item quantity="one">%d stuk werk mislukt</item>
+        <item quantity="other">%d stukken werk mislukt</item>
+    </plurals>
+    <string name="diag_unknown_work">Onbekend werk</string>
+    <string name="diag_failed_in">Mislukt in</string>
+    <string name="diag_about">Waar het over ging</string>
+    <string name="diag_where">Waar het misging</string>
+    <string name="copy">Kopiëren</string>
+    <string name="diag_try_again">Opnieuw proberen</string>
+    <string name="diag_try_kind_again">Alles van %1$s opnieuw proberen</string>
+    <string name="diag_throw_away">Weggooien…</string>
+    <string name="diag_throw_away_done">Weggooien</string>
+    <string name="diag_throw_away_title">Dit werk weggooien?</string>
+    <string name="diag_throw_away_about">De server probeert het niet opnieuw. Dit kan niet ongedaan worden gemaakt.</string>
+    <string name="diag_try_all_again">Alles opnieuw proberen</string>
+    <string name="diag_try_all_title">Alles opnieuw proberen?</string>
+    <string name="diag_try_all_about">Al het mislukte werk gaat terug naar waar het misging. Wat opnieuw mislukt komt hier terug.</string>
+    <string name="diag_throw_all_away">Alles weggooien…</string>
+    <string name="diag_throw_all_title">Alles weggooien?</string>
+    <string name="diag_throw_all_about">De server probeert niets van dit werk opnieuw. Dit kan niet ongedaan worden gemaakt.</string>
+    <plurals name="diag_tried_again">
+        <item quantity="one">%d wordt opnieuw geprobeerd</item>
+        <item quantity="other">%d worden opnieuw geprobeerd</item>
+    </plurals>
+    <plurals name="diag_thrown_away">
+        <item quantity="one">%d is weggegooid</item>
+        <item quantity="other">%d zijn weggegooid</item>
+    </plurals>
+    <string name="diag_look_for">Zoeken naar</string>
+    <string name="diag_library">Bibliotheek</string>
+    <string name="diag_all_libraries">Alle bibliotheken</string>
+    <plurals name="diag_found">
+        <item quantity="one">%d gevonden</item>
+        <item quantity="other">%d gevonden</item>
+    </plurals>
+    <string name="diag_found_first">%1$s gevonden, de eerste %2$s getoond</string>
+    <string name="diag_try_this_again">Laat de server deze opnieuw proberen</string>
+    <string name="diag_try_these_again">Laat de server deze allemaal opnieuw proberen</string>
+    <plurals name="diag_started_again">
+        <item quantity="one">Opnieuw gestart voor %d item</item>
+        <item quantity="other">Opnieuw gestart voor %d items</item>
+    </plurals>
+    <string name="diag_no_upkeep">Er heeft nog geen onderhoudstaak gedraaid</string>
+    <string name="diag_file_about">Waarom een bestand wel of niet in een bibliotheek staat: typ het pad zoals de server het ziet. Voor een bestand dat in een bibliotheek staat, heeft het menu van de film of aflevering hetzelfde.</string>
+    <string name="diag_path">Pad op de server</string>
+    <string name="diag_look">Bekijken</string>
+    <string name="diag_conversion">Hoe de omzetting ervoor staat</string>
+    <string name="diag_conversion_title">Omzetting van het bestand</string>
+    <string name="diag_look_again">Laat de server het bestand opnieuw bekijken</string>
+    <string name="diag_check_directory">Controleer de map op verdwenen bestanden</string>
+    <string name="diag_checking">Bezig met controleren; wat gevonden wordt komt bij wat het onderhoud vond</string>
+    <string name="diag_checking_already">De map wordt al gecontroleerd</string>
+    <string name="diag_no_file">De server heeft hier geen bestand voor</string>
+    <string name="diag_file_of_item">Bestand op de server…</string>
+    <string name="diag_settings_about">Waar de node werkelijk mee draait, en waar elke waarde vandaan komt. Geheimen zijn verborgen.</string>
+    <string name="diag_search_settings">Instellingen zoeken</string>
 </resources>

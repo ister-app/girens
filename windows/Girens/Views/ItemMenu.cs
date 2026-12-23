@@ -95,6 +95,17 @@ internal static class ItemMenu
                 if (await AppModel.Or(() => bridge.IsAdmin(), false)) artwork.Visibility = unfollow.Visibility = Visibility.Visible;
             };
         }
+        if (model.Account?.Kind == AccountKind.Ister && bridge.HasServerFiles(item.Id))
+        {
+            // Only for who runs a server that tells; asked when the menu opens.
+            var file = Entry(Texts.Get("diag_file_of_item"), "\uE9D9", () => model.Open(new Page.Diagnostics(item.Id)));
+            file.Visibility = Visibility.Collapsed;
+            menu.Items.Add(file);
+            menu.Opening += async (_, _) =>
+            {
+                if (await AppModel.Or(async () => await bridge.IsAdmin() && await bridge.HasDiagnostics(), false)) file.Visibility = Visibility.Visible;
+            };
+        }
         if (item.NewestFirst is { } newest)
         {
             // Only the page of a podcast knows the order; the server keeps the other one for the user.

@@ -12,7 +12,9 @@ internal sealed class AdminView : Grid
 {
     private readonly AppModel model;
     private readonly StackPanel column = new() { Padding = new Thickness(36, 0, 36, 36), Spacing = 6 };
-    private readonly DispatcherTimer again = new() { Interval = TimeSpan.FromSeconds(3) };
+    /// <summary>What the server is busy with, as it told last.</summary>
+    private ServerActivity? activity;
+    private bool watching;
     private string part = "admin_server";
     private int asked;
 
@@ -34,20 +36,47 @@ internal sealed class AdminView : Grid
             Fill();
         };
         Children.Add(tabs);
+        // Only a server that tells what went wrong on it has this.
+        var diagnostics = Ui.Button(Texts.Get("diagnostics"), () => model.Open(new Page.Diagnostics()));
+        diagnostics.HorizontalAlignment = HorizontalAlignment.Right;
+        diagnostics.VerticalAlignment = VerticalAlignment.Center;
+        diagnostics.Margin = new Thickness(0, 0, 36, 0);
+        diagnostics.Visibility = Visibility.Collapsed;
+        Children.Add(diagnostics);
         var scroll = new ScrollViewer { Content = column };
         SetRow(scroll, 1);
         Children.Add(scroll);
-        // What the server works on changes by the second.
-        again.Tick += (_, _) =>
+        Loaded += async (_, _) =>
         {
-            if (part == "admin_activity") Fill();
-        };
-        Loaded += (_, _) =>
-        {
-            again.Start();
             Fill();
+            Watch();
+            if (await AppModel.Or(() => Hub.Bridge.HasDiagnostics(), false)) diagnostics.Visibility = Visibility.Visible;
         };
-        Unloaded += (_, _) => again.Stop();
+        Unloaded += async (_, _) =>
+        {
+            watching = false;
+            await AppModel.Or(async () =>
+            {
+                await Hub.Bridge.UnwatchServerActivity();
+                return true;
+            }, false);
+        };
+    }
+
+    /// <summary>Keeps what the server is busy with up to date, for as long as the view is there.</summary>
+    private async void Watch()
+    {
+        if (watching) return;
+        watching = true;
+        while (watching)
+        {
+            var told = await AppModel.Or<ServerActivity?>(async () => await Hub.Bridge.WatchServerActivity(), null);
+            // The server stopped telling, or the view went away.
+            if (told == null || !watching) break;
+            activity = told;
+            if (part == "admin_activity") Fill();
+        }
+        watching = false;
     }
 
     private static TextBlock Heading(string text)
@@ -156,14 +185,23 @@ internal sealed class AdminView : Grid
         return parts;
     }
 
-    private static async Task<List<UIElement>?> Activity()
+    private async Task<List<UIElement>?> Activity()
     {
-        var known = await AppModel.Or<ServerActivity?>(async () => await Hub.Bridge.ServerActivity(), null);
+        // Until the server told of a change: what it is busy with now.
+        var known = activity ?? await AppModel.Or<ServerActivity?>(async () => await Hub.Bridge.ServerActivity(), null);
         if (known == null) return null;
         var parts = new List<UIElement>();
         foreach (var node in known.Nodes)
         {
             parts.Add(Heading(node.Node));
+            if (node.About is { } about)
+            {
+                // The build, FFmpeg and the database connections of the node.
+                var told = Ui.Text(about.Text, "Caption", dim: true);
+                if (ReportList.Mark(about.Tone) is { } mark) told.Foreground = Ui.Brush(mark.Brush);
+                told.Margin = new Thickness(2, 0, 0, 4);
+                parts.Add(told);
+            }
             parts.Add(Line(Texts.Get("work_done", (int)(node.Done ?? 0)),
                 node.Failed is > 0 ? Texts.Get("work_failed", (int)node.Failed) : null));
             foreach (var work in node.WorkingOn)
@@ -176,7 +214,8 @@ internal sealed class AdminView : Grid
         if (known.Transcodes.Length > 0)
         {
             parts.Add(Heading(Texts.Get("transcodes")));
-            foreach (var transcode in known.Transcodes) parts.Add(Line(transcode.Title ?? transcode.Quality, $"{transcode.Quality} • {transcode.Node}"));
+            foreach (var transcode in known.Transcodes) parts.Add(Line(transcode.Title ?? transcode.Quality,
+                string.Join(" • ", new[] { transcode.Quality, transcode.Progress, transcode.Node }.Where(one => !string.IsNullOrWhiteSpace(one)))));
         }
         if (known.Queues.Length > 0)
         {
@@ -192,6 +231,8 @@ internal sealed class AdminView : Grid
                 parts.Add(Line(failure.Kind ?? failure.Node, string.Join("\n", new[] { failure.Message, at }.Where(one => one != null))));
             }
         }
+        // How full the converters are and how the last conversions ended.
+        if (known.More.Length > 0) parts.Add(new ReportList(known.More));
         return parts;
     }
 }

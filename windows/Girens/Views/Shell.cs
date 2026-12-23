@@ -218,6 +218,7 @@ internal sealed class Shell : Grid
         Place.Search => new SearchView(model),
         Place.NowPlaying => new NowPlayingView(model),
         Place.Admin => new AdminView(model),
+        Page.Diagnostics diagnostics => new DiagnosticsView(model, diagnostics.Item, diagnostics.Part),
         Page.Remote remote => new RemoteView(model, remote.Session),
         Place.Photos => new PhotosView(model),
         Page.Photos photos => new PhotosView(model, photos),

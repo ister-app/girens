@@ -89,6 +89,11 @@ internal static class Debugging
                     _ => new Place.Home(),
                 });
                 break;
+            // `diagnose failed|incomplete|upkeep|file|settings`, or `diagnose item <id>` for the file of an item.
+            case "diagnose":
+                model.Go(new Place.Admin());
+                model.Open(with.StartsWith("item ") ? new Page.Diagnostics(with[5..]) : new Page.Diagnostics(null, with));
+                break;
             case "search":
                 model.Query = with;
                 model.Go(new Place.Search());

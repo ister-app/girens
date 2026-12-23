@@ -51,6 +51,8 @@ internal abstract record Page
     /// <summary>A series of comics with its volumes.</summary>
     public sealed record Series(ComicSeries Comic) : Page;
     public sealed record Settings(string Part) : Page;
+    /// <summary>What went wrong on the server; on the file of an item, or on one of its parts.</summary>
+    public sealed record Diagnostics(string? Item = null, string? Part = null) : Page;
 }
 
 /// <summary>What plays, as the pages show it.</summary>
