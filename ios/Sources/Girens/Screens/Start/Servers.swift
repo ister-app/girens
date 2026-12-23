@@ -19,6 +19,7 @@ extension Account {
         case .plex: return L("kind_plex")
         case .server: return L("kind_server")
         case .ister: return L("kind_ister")
+        case .jellyfin: return L("kind_jellyfin")
         }
     }
 }

@@ -5,6 +5,7 @@
 //! leave it out.
 
 use girens_ister::IsterServer;
+use girens_jellyfin::JellyfinServer;
 use girens_model::model::{
     CastMember, Item, ItemKind, LibrarySection, Part, SmartPlaylist, SortOption,
 };
@@ -65,6 +66,7 @@ pub struct Download {
 pub enum Server {
     Plex(PlexServer),
     Ister(IsterServer),
+    Jellyfin(JellyfinServer),
 }
 
 /// Calls the same method on whichever server this is.
@@ -73,6 +75,7 @@ macro_rules! each {
         match $self {
             Server::Plex($server) => $call,
             Server::Ister($server) => $call,
+            Server::Jellyfin($server) => $call,
         }
     };
 }
@@ -89,6 +92,12 @@ impl From<IsterServer> for Server {
     }
 }
 
+impl From<JellyfinServer> for Server {
+    fn from(server: JellyfinServer) -> Self {
+        Server::Jellyfin(server)
+    }
+}
+
 impl Server {
     /// Directory with everything cached for this server.
     pub fn cache_dir(&self) -> std::path::PathBuf {
@@ -99,14 +108,21 @@ impl Server {
     pub fn as_plex(&self) -> Option<&PlexServer> {
         match self {
             Server::Plex(server) => Some(server),
-            Server::Ister(_) => None,
+            _ => None,
         }
     }
 
     pub fn as_ister(&self) -> Option<&IsterServer> {
         match self {
             Server::Ister(server) => Some(server),
-            Server::Plex(_) => None,
+            _ => None,
+        }
+    }
+
+    pub fn as_jellyfin(&self) -> Option<&JellyfinServer> {
+        match self {
+            Server::Jellyfin(server) => Some(server),
+            _ => None,
         }
     }
 
@@ -122,6 +138,10 @@ impl Server {
             (Server::Ister(_), Feature::Downloads) => true,
             // Only a player the server can tell from others.
             (Server::Ister(server), Feature::Remote) => server.device_id().is_some(),
+            // The file as it is, or converted to a size; the queue is kept
+            // here, so there is nothing for another player to follow.
+            (Server::Jellyfin(_), Feature::Downloads | Feature::TranscodeResolution) => true,
+            (Server::Jellyfin(_), Feature::Remote | Feature::SmartPlaylists) => false,
         }
     }
 
@@ -140,7 +160,7 @@ impl Server {
     /// Whether the user wants intros skipped without being asked.
     pub fn skips_intros(&self) -> bool {
         match self {
-            Server::Plex(_) => false,
+            Server::Plex(_) | Server::Jellyfin(_) => false,
             Server::Ister(server) => server.skips_intros(),
         }
     }
@@ -160,6 +180,10 @@ impl Server {
         match self {
             Server::Plex(server) => server.base_url().host_str().unwrap_or_default().to_owned(),
             Server::Ister(server) => reqwest::Url::parse(server.api_url())
+                .ok()
+                .and_then(|url| url.host_str().map(str::to_owned))
+                .unwrap_or_default(),
+            Server::Jellyfin(server) => reqwest::Url::parse(server.base_url())
                 .ok()
                 .and_then(|url| url.host_str().map(str::to_owned))
                 .unwrap_or_default(),
@@ -222,6 +246,7 @@ impl Server {
                     .await
             }
             Server::Ister(server) => server.section_newest(section, size).await,
+            Server::Jellyfin(server) => server.section_newest(section, size).await,
         }
     }
 
@@ -235,6 +260,7 @@ impl Server {
         match self {
             Server::Plex(server) => server.person_credits(id).await,
             Server::Ister(server) => server.person_credits(ItemId::new(id)).await,
+            Server::Jellyfin(server) => server.person_credits(id).await,
         }
     }
 
@@ -258,6 +284,7 @@ impl Server {
                     .await
             }
             Server::Ister(server) => server.section_discover(section, size).await,
+            Server::Jellyfin(server) => server.section_discover(section, size).await,
         }
     }
 
@@ -273,6 +300,7 @@ impl Server {
         match self {
             Server::Plex(server) => server.search_all(query, section, limit.div_ceil(4)).await,
             Server::Ister(server) => server.search_all(query, section, limit).await,
+            Server::Jellyfin(server) => server.search_all(query, section, limit).await,
         }
     }
 
@@ -363,7 +391,7 @@ impl Server {
     /// The pictures of a subtitle stream that is made of them.
     pub async fn picture_subtitles(&self, key: &str) -> Result<PictureSubtitles> {
         match self {
-            Server::Plex(_) => Err(girens_model::Error::Server(
+            Server::Plex(_) | Server::Jellyfin(_) => Err(girens_model::Error::Server(
                 "this server has no subtitles as pictures".into(),
             )),
             Server::Ister(server) => server.picture_subtitles(key).await,
@@ -376,7 +404,7 @@ impl Server {
     /// all the same.
     pub fn plays_as_it_is(&self, media: &girens_model::model::Media) -> bool {
         match self {
-            Server::Plex(_) => true,
+            Server::Plex(_) | Server::Jellyfin(_) => true,
             Server::Ister(_) => media
                 .parts
                 .first()
@@ -426,6 +454,22 @@ impl Server {
                 subtitle_delay: girens_ister::SUBTITLE_DELAY,
                 segmented: true,
             }),
+            Server::Jellyfin(server) => {
+                let (url, session) = server
+                    .open_stream(
+                        item,
+                        options.direct,
+                        options.resolution.as_deref(),
+                        options.keep_surround,
+                    )
+                    .await?;
+                Ok(Opened {
+                    url,
+                    segmented: session.is_some(),
+                    session,
+                    subtitle_delay: 0.0,
+                })
+            }
         }
     }
 
@@ -461,6 +505,23 @@ impl Server {
             Server::Ister(_) => Err(girens_model::Error::Server(
                 "this server has no files to download".into(),
             )),
+            Server::Jellyfin(server) => {
+                let session = new_session();
+                let converted = match resolution {
+                    Some(resolution) => server.converted_source(item, resolution, &session)?,
+                    None => None,
+                };
+                Ok(match converted {
+                    Some(url) => Download {
+                        url,
+                        session: Some(session),
+                    },
+                    None => Download {
+                        url: server.download_source(item)?,
+                        session: None,
+                    },
+                })
+            }
         }
     }
 
@@ -488,6 +549,7 @@ impl Server {
         match self {
             Server::Plex(server) => server.ping_transcode_session(item, session).await,
             Server::Ister(_) => Ok(()),
+            Server::Jellyfin(server) => server.keep_stream(session).await,
         }
     }
 
@@ -496,6 +558,7 @@ impl Server {
         match self {
             Server::Plex(server) => server.stop_transcode_session(item, session).await,
             Server::Ister(_) => Ok(()),
+            Server::Jellyfin(server) => server.end_stream(session).await,
         }
     }
 
@@ -513,6 +576,11 @@ impl Server {
             Server::Ister(server) => {
                 server
                     .update_timeline(item, position, state, session, report)
+                    .await
+            }
+            Server::Jellyfin(server) => {
+                server
+                    .update_timeline(item, position, state, session, report.volume)
                     .await
             }
         }
@@ -558,6 +626,7 @@ impl Server {
         match self {
             Server::Plex(server) => server.add_to_play_queue(id, item, after.is_some()).await,
             Server::Ister(server) => server.add_to_play_queue(id, item, after).await,
+            Server::Jellyfin(server) => server.add_to_play_queue(id, item, after).await,
         }
     }
 
@@ -585,7 +654,7 @@ impl Server {
     /// [`Item::pending`].
     pub async fn fetch_pending(&self, id: ItemId) -> Result<()> {
         match self {
-            Server::Plex(_) => Err(Error::NotFound(id)),
+            Server::Plex(_) | Server::Jellyfin(_) => Err(Error::NotFound(id)),
             Server::Ister(server) => server.fetch_podcast_episode(id).await,
         }
     }
@@ -594,7 +663,7 @@ impl Server {
     /// [`Feature::SmartPlaylists`].
     pub async fn create_smart_playlist(&self, wanted: &SmartPlaylist) -> Result<ItemId> {
         match self {
-            Server::Plex(_) => Err(Error::NotFound(wanted.section)),
+            Server::Plex(_) | Server::Jellyfin(_) => Err(Error::NotFound(wanted.section)),
             Server::Ister(server) => server.create_smart_playlist(wanted).await,
         }
     }
@@ -603,7 +672,7 @@ impl Server {
     /// hold it.
     pub async fn filtered_items(&self, wanted: &SmartPlaylist) -> Result<Vec<Item>> {
         match self {
-            Server::Plex(_) => Err(Error::NotFound(wanted.section)),
+            Server::Plex(_) | Server::Jellyfin(_) => Err(Error::NotFound(wanted.section)),
             Server::Ister(server) => server.filtered_items(wanted).await,
         }
     }
@@ -612,7 +681,7 @@ impl Server {
     /// changed here.
     pub async fn smart_playlist(&self, playlist: ItemId) -> Result<Option<SmartPlaylist>> {
         match self {
-            Server::Plex(_) => Ok(None),
+            Server::Plex(_) | Server::Jellyfin(_) => Ok(None),
             Server::Ister(server) => server.smart_playlist(playlist).await,
         }
     }
@@ -621,7 +690,7 @@ impl Server {
     /// another order.
     pub async fn update_smart_playlist(&self, playlist: ItemId, wanted: &SmartPlaylist) -> Result<()> {
         match self {
-            Server::Plex(_) => Err(Error::NotFound(playlist)),
+            Server::Plex(_) | Server::Jellyfin(_) => Err(Error::NotFound(playlist)),
             Server::Ister(server) => server.update_smart_playlist(playlist, wanted).await,
         }
     }

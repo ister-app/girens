@@ -93,7 +93,7 @@ fn load_artwork(link: &Link, session: &Session, show: impl Fn(&gtk::gdk::Texture
     // An Ister session names a picture; a Plex one has the path of it.
     let url = match &server {
         crate::backend::Server::Ister(server) => server.session_artwork(session),
-        crate::backend::Server::Plex(_) => Some(id.clone()),
+        crate::backend::Server::Plex(_) | crate::backend::Server::Jellyfin(_) => Some(id.clone()),
     };
     let Some(url) = url else {
         return;

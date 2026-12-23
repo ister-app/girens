@@ -50,7 +50,7 @@ import nl.g4d.girens.core.SubtitlePictures
 
 /** Where the app is between starting and showing a server. */
 /** The steps of adding a server: its kind first, then the sign-in that kind has. */
-enum class SignInStep { Choose, Plex, Ister }
+enum class SignInStep { Choose, Plex, Ister, Jellyfin }
 
 sealed interface Stage {
     data object Starting : Stage
@@ -601,6 +601,13 @@ class AppModel : ViewModel() {
             if (stage == Stage.Servers && !unreachable && account.kind == AccountKind.ISTER && address != null) {
                 signInIster(address)
             }
+            // A Jellyfin server that no longer takes the session: its
+            // address and the name are filled in to sign in again.
+            if (stage == Stage.Servers && !unreachable && account.kind == AccountKind.JELLYFIN && address != null) {
+                jellyfinAgain = address to account.name
+                signInStep = SignInStep.Jellyfin
+                stage = Stage.SignIn
+            }
         }
     }
 
@@ -751,6 +758,67 @@ class AppModel : ViewModel() {
             busy = false
             if (stage is Stage.Waiting) stage = Stage.SignIn
         }
+    }
+
+    /** The address and the name of a Jellyfin account whose session ran out, to sign in again. */
+    var jellyfinAgain by mutableStateOf<Pair<String, String>?>(null)
+
+    /** The code of a Jellyfin server that waits to be approved on another device. */
+    var jellyfinCode by mutableStateOf<String?>(null)
+        private set
+
+    /** The Jellyfin server at `address`, or `null` when none answers there. */
+    suspend fun findJellyfin(address: String): nl.g4d.girens.core.JellyfinFound? = try {
+        bridge.findJellyfin(address.trim())
+    } catch (err: BridgeException) {
+        null
+    }
+
+    /** Signs in with a name and a password; `refused` is what to say when the server takes neither. */
+    fun signInJellyfin(address: String, name: String, password: String, refused: String) {
+        viewModelScope.launch {
+            busy = true
+            val done = try {
+                bridge.jellyfinLogin(address.trim(), name.trim(), password)
+                true
+            } catch (err: BridgeException.Unauthorized) {
+                messages.tryEmit(refused)
+                false
+            } catch (err: BridgeException) {
+                Log.w("girens", "${err.javaClass.simpleName}: ${err.message}")
+                messages.tryEmit(err.message ?: err.javaClass.simpleName)
+                false
+            }
+            busy = false
+            if (done) {
+                jellyfinAgain = null
+                connected()
+            }
+        }
+    }
+
+    /** Signs in with a code (Quick Connect), which is shown until it was approved elsewhere. */
+    fun signInJellyfinCode(address: String) {
+        login = viewModelScope.launch {
+            busy = true
+            guarded {
+                jellyfinCode = bridge.startJellyfinCode(address.trim())
+                busy = false
+                while (!bridge.finishJellyfinCode()) delay(2000)
+                jellyfinCode = null
+                jellyfinAgain = null
+                connected()
+            }
+            busy = false
+            jellyfinCode = null
+        }
+    }
+
+    fun cancelJellyfinCode() {
+        login?.cancel()
+        jellyfinCode = null
+        busy = false
+        act { bridge.cancelLogin() }
     }
 
     fun cancelSignIn() {

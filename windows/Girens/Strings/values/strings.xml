@@ -18,7 +18,7 @@
     <string name="passthrough">Pass surround sound through</string>
     <string name="passthrough_about">Hands Dolby and DTS sound to the output as it is, for a receiver or soundbar to decode.</string>
     <string name="servers_about">The servers that are signed in on this computer</string>
-    <string name="about_text">A media player for Plex and Ister servers.</string>
+    <string name="about_text">A media player for Plex, Ister and Jellyfin servers.</string>
     <string name="website">Website</string>
     <string name="kept_here">Kept on this computer</string>
     <string name="nothing_kept_here">Nothing is kept yet. Choose “Keep for offline” in the menu of a film, a series or an album.</string>

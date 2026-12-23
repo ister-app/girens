@@ -1,5 +1,6 @@
 //! The sign-in page: a plex.tv account in the browser or by password, a
-//! Plex server by address and token, or an Ister server by its address.
+//! Plex server by address and token, an Ister server by its address, or a
+//! Jellyfin server by its address with a password or a code.
 
 use std::cell::{Cell, RefCell};
 
@@ -30,6 +31,17 @@ pub enum LoginRequest {
     },
     /// Sign in to the Ister server at `address`, in the browser.
     Ister {
+        address: String,
+    },
+    /// Sign in to the Jellyfin server at `address` with a password.
+    Jellyfin {
+        address: String,
+        name: String,
+        password: String,
+    },
+    /// Sign in to the Jellyfin server at `address` with a code that is
+    /// approved on another device.
+    JellyfinCode {
         address: String,
     },
 }
@@ -64,6 +76,20 @@ mod imp {
         pub _connect_ister_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub _ister_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub _jellyfin_address_entry: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub _jellyfin_user_entry: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub _jellyfin_password_entry: TemplateChild<adw::PasswordEntryRow>,
+        #[template_child]
+        pub _jellyfin_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub _jellyfin_code_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub _connect_jellyfin_button: TemplateChild<gtk::Button>,
+        pub jellyfin_lookup: RefCell<Option<glib::SourceId>>,
+        pub on_jellyfin_address: RefCell<Option<Box<dyn Fn(String)>>>,
         /// Waits for the user to stop typing before the address is looked up.
         pub ister_lookup: RefCell<Option<glib::SourceId>>,
         pub on_ister_address: RefCell<Option<Box<dyn Fn(String)>>>,
@@ -219,6 +245,57 @@ mod imp {
             ));
             self._ister_address_entry
                 .connect_entry_activated(move |_| submit_ister());
+
+            let submit_jellyfin = glib::clone!(
+                #[weak]
+                view,
+                move || {
+                    let imp = view.imp();
+                    if !view.jellyfin_filled_in() {
+                        return;
+                    }
+                    view.request(LoginRequest::Jellyfin {
+                        address: view.jellyfin_address(),
+                        name: imp._jellyfin_user_entry.text().trim().into(),
+                        password: imp._jellyfin_password_entry.text().into(),
+                    });
+                }
+            );
+            let submit = submit_jellyfin.clone();
+            self._connect_jellyfin_button
+                .connect_clicked(move |_| submit());
+            self._jellyfin_code_button.connect_clicked(glib::clone!(
+                #[weak]
+                view,
+                move |_| {
+                    let address = view.jellyfin_address();
+                    if !address.is_empty() {
+                        view.request(LoginRequest::JellyfinCode { address });
+                    }
+                }
+            ));
+            self._jellyfin_address_entry.connect_changed(glib::clone!(
+                #[weak]
+                view,
+                move |_| view.look_up_jellyfin_soon()
+            ));
+            self._jellyfin_address_entry
+                .connect_entry_activated(glib::clone!(
+                    #[weak]
+                    view,
+                    move |_| {
+                        view.imp()._jellyfin_user_entry.grab_focus();
+                    }
+                ));
+            self._jellyfin_user_entry.connect_entry_activated(glib::clone!(
+                #[weak]
+                view,
+                move |_| {
+                    view.imp()._jellyfin_password_entry.grab_focus();
+                }
+            ));
+            self._jellyfin_password_entry
+                .connect_entry_activated(move |_| submit_jellyfin());
         }
     }
 
@@ -233,7 +310,7 @@ glib::wrapper! {
 }
 
 impl LoginView {
-    fn entries(&self) -> [adw::EntryRow; 6] {
+    fn entries(&self) -> [adw::EntryRow; 9] {
         let imp = self.imp();
         [
             imp._username_entry.get(),
@@ -242,6 +319,9 @@ impl LoginView {
             imp._server_url_entry.get(),
             imp._server_token_entry.get(),
             imp._ister_address_entry.get(),
+            imp._jellyfin_address_entry.get(),
+            imp._jellyfin_user_entry.get(),
+            imp._jellyfin_password_entry.get().upcast(),
         ]
     }
 
@@ -268,6 +348,12 @@ impl LoginView {
             && !imp._server_token_entry.text().trim().is_empty()
     }
 
+    fn jellyfin_filled_in(&self) -> bool {
+        let imp = self.imp();
+        !self.jellyfin_address().is_empty()
+            && !imp._jellyfin_user_entry.text().trim().is_empty()
+    }
+
     /// Each form can only be sent once it is filled in, and not while a
     /// login attempt runs.
     fn update_buttons(&self) {
@@ -280,6 +366,10 @@ impl LoginView {
             .set_sensitive(free && self.server_filled_in());
         imp._connect_ister_button
             .set_sensitive(free && !self.ister_address().is_empty());
+        imp._connect_jellyfin_button
+            .set_sensitive(free && self.jellyfin_filled_in());
+        imp._jellyfin_code_button
+            .set_sensitive(free && !self.jellyfin_address().is_empty());
     }
 
     /// Called when the user submits one of the two forms.
@@ -388,6 +478,85 @@ impl LoginView {
         self.imp()
             ._ister_row
             .set_subtitle(&glib::markup_escape_text(&gettext("Looking up the server…")));
+    }
+
+    /// Opens the form for a Jellyfin server with its address filled in,
+    /// to sign in again where the server no longer takes the session.
+    pub fn offer_jellyfin(&self, address: &str, name: &str) {
+        let imp = self.imp();
+        imp._jellyfin_address_entry.set_text(address);
+        imp._jellyfin_user_entry.set_text(name);
+        imp._jellyfin_password_entry.grab_focus();
+    }
+
+    /// Has the address of the Jellyfin server looked up once the user has
+    /// stopped typing for a moment.
+    fn look_up_jellyfin_soon(&self) {
+        let imp = self.imp();
+        if let Some(pending) = imp.jellyfin_lookup.take() {
+            pending.remove();
+        }
+        self.set_jellyfin_found(None);
+        let address = self.jellyfin_address();
+        if address.len() < 4 {
+            return;
+        }
+        let lookup = glib::timeout_add_local_once(
+            LOOKUP_DELAY,
+            glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move || {
+                    let imp = view.imp();
+                    imp.jellyfin_lookup.take();
+                    imp._jellyfin_row.set_subtitle(&glib::markup_escape_text(&gettext(
+                        "Looking up the server…",
+                    )));
+                    if let Some(callback) = imp.on_jellyfin_address.borrow().as_ref() {
+                        callback(address);
+                    }
+                }
+            ),
+        );
+        imp.jellyfin_lookup.replace(Some(lookup));
+    }
+
+    /// Called with the address of a Jellyfin server once it was typed, to
+    /// look it up and answer with [`Self::set_jellyfin_found`].
+    pub fn connect_jellyfin_address(&self, callback: impl Fn(String) + 'static) {
+        self.imp()
+            .on_jellyfin_address
+            .replace(Some(Box::new(callback)));
+    }
+
+    /// What is typed as the address of a Jellyfin server now.
+    pub fn jellyfin_address(&self) -> String {
+        self.imp()._jellyfin_address_entry.text().trim().to_owned()
+    }
+
+    /// Tells what was found at the address: `Some(Ok((name, code)))` for a
+    /// server, with whether it takes a code to sign in with,
+    /// `Some(Err(()))` for none, `None` while that is not known.
+    pub fn set_jellyfin_found(&self, found: Option<Result<(&str, bool), ()>>) {
+        let imp = self.imp();
+        let entry = &imp._jellyfin_address_entry;
+        entry.remove_css_class("success");
+        entry.remove_css_class("warning");
+        let subtitle = match found {
+            Some(Ok((name, _))) => {
+                entry.add_css_class("success");
+                gettext_f("Found {}", &[name])
+            }
+            Some(Err(())) => {
+                entry.add_css_class("warning");
+                gettext("No Jellyfin server answers at this address")
+            }
+            None => String::new(),
+        };
+        imp._jellyfin_row
+            .set_subtitle(&glib::markup_escape_text(&subtitle));
+        imp._jellyfin_code_button
+            .set_visible(matches!(found, Some(Ok((_, true)))));
     }
 
     /// Tells why signing in did not work, or takes that away again.

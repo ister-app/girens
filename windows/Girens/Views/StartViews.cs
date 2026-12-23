@@ -40,6 +40,7 @@ internal sealed class SignInView : Grid
         {
             SignInStep.Plex => "Plex",
             SignInStep.Ister => "Ister",
+            SignInStep.Jellyfin => "Jellyfin",
             _ => Texts.Get("add_server_title"),
         }, "Title"));
         switch (model.SignInStep)
@@ -48,12 +49,16 @@ internal sealed class SignInView : Grid
                 column.Children.Add(Ui.Text(Texts.Get("choose_kind"), dim: true));
                 column.Children.Add(KindCard("Plex", Texts.Get("kind_plex_about"), SignInStep.Plex));
                 column.Children.Add(KindCard("Ister", Texts.Get("kind_ister_about"), SignInStep.Ister));
+                column.Children.Add(KindCard("Jellyfin", Texts.Get("kind_jellyfin_about"), SignInStep.Jellyfin));
                 break;
             case SignInStep.Plex:
                 Plex(column);
                 break;
             case SignInStep.Ister:
                 Ister(column);
+                break;
+            case SignInStep.Jellyfin:
+                Jellyfin(column);
                 break;
         }
         Children.Add(Ui.Centered(column, middle: false));
@@ -63,8 +68,14 @@ internal sealed class SignInView : Grid
             busy.Visibility = model.Busy ? Visibility.Visible : Visibility.Collapsed;
             foreach (var control in pausing) control.IsEnabled = !model.Busy;
         }, nameof(AppModel.Busy));
-        Unloaded += (_, _) => watching.Dispose();
+        Unloaded += (_, _) =>
+        {
+            watching.Dispose();
+            watchingCode?.Dispose();
+        };
     }
+
+    private IDisposable? watchingCode;
 
     /// <summary>One of the kinds of server to choose between: its name behind its first letter, and what it takes.</summary>
     private Button KindCard(string name, string about, SignInStep step)
@@ -185,6 +196,102 @@ internal sealed class SignInView : Grid
         column.Children.Add(about);
         column.Children.Add(signIn);
         Loaded += (_, _) => address.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>
+    /// A Jellyfin server: its address, a name and a password, or a code
+    /// that is approved on a device that is signed in already.
+    /// </summary>
+    private void Jellyfin(StackPanel column)
+    {
+        var again = model.JellyfinAgain;
+        var address = Field(Texts.Get("sign_in_ister_address"));
+        var about = Ui.Text(Texts.Get("jellyfin_address_about"), "Caption", dim: true);
+        var name = Field(Texts.Get("jellyfin_username"));
+        // Not kept anywhere: a password belongs nowhere but here.
+        var password = new PasswordBox { Header = Texts.Get("password") };
+        bool Filled() => !string.IsNullOrWhiteSpace(address.Text) && !string.IsNullOrWhiteSpace(name.Text);
+        void Submit()
+        {
+            if (Filled() && !model.Busy) model.SignInJellyfin(address.Text, name.Text, password.Password);
+        }
+        var signIn = Ui.Button(Texts.Get("sign_in_jellyfin"), Submit, accent: true);
+        signIn.HorizontalAlignment = HorizontalAlignment.Stretch;
+        pausing.Add(signIn);
+
+        // Only where the server takes a code.
+        var useCode = Ui.Button(Texts.Get("jellyfin_code"), () =>
+        {
+            if (!string.IsNullOrWhiteSpace(address.Text) && !model.Busy) model.SignInJellyfinCode(address.Text);
+        });
+        useCode.HorizontalAlignment = HorizontalAlignment.Stretch;
+        pausing.Add(useCode);
+        var withCode = Ui.Card(Ui.Column(12,
+            Ui.Column(2,
+                Ui.Text(Texts.Get("jellyfin_code"), "BodyStrong"),
+                Ui.Text(Texts.Get("jellyfin_code_about"), "Caption", dim: true)),
+            useCode));
+        withCode.Visibility = Visibility.Collapsed;
+
+        // What answers at the address, looked up a moment after the typing stops.
+        var typed = 0;
+        address.TextChanged += async (_, _) =>
+        {
+            var mine = ++typed;
+            var text = address.Text;
+            withCode.Visibility = Visibility.Collapsed;
+            about.Text = Texts.Get("jellyfin_address_about");
+            if (string.IsNullOrWhiteSpace(text)) return;
+            await Task.Delay(600);
+            if (mine != typed) return;
+            about.Text = Texts.Get("ister_looking");
+            var found = await model.FindJellyfin(text);
+            if (mine != typed) return;
+            about.Text = found != null ? Texts.Get("jellyfin_found", found.Name) : Texts.Get("jellyfin_not_found");
+            withCode.Visibility = found?.QuickConnect == true ? Visibility.Visible : Visibility.Collapsed;
+        };
+        OnEnter(Submit, address, name, password);
+
+        var form = Ui.Column(12);
+        if (again is { } ended) form.Children.Add(Ui.Text(Texts.Get("session_ended", ended.Address), dim: true));
+        form.Children.Add(address);
+        form.Children.Add(about);
+        form.Children.Add(name);
+        form.Children.Add(password);
+        form.Children.Add(signIn);
+        form.Children.Add(withCode);
+
+        // A code that waits to be approved takes the place of the form.
+        var how = Ui.Text(Texts.Get("jellyfin_code_how"), "Caption", dim: true);
+        how.TextAlignment = TextAlignment.Center;
+        var waitingFor = Ui.Text(Texts.Get("jellyfin_code_waiting"), "BodyStrong");
+        waitingFor.HorizontalAlignment = HorizontalAlignment.Center;
+        var shown = Ui.Text("", "Title");
+        shown.CharacterSpacing = 200;
+        shown.IsTextSelectionEnabled = true;
+        shown.HorizontalAlignment = HorizontalAlignment.Center;
+        var cancel = Ui.Link(Texts.Get("cancel"), model.CancelJellyfinCode);
+        cancel.HorizontalAlignment = HorizontalAlignment.Center;
+        var code = Ui.Card(Ui.Column(12, waitingFor, how, shown, cancel));
+
+        column.Children.Add(form);
+        column.Children.Add(code);
+        watchingCode = model.Watch(() =>
+        {
+            shown.Text = model.JellyfinCode ?? "";
+            code.Visibility = model.JellyfinCode != null ? Visibility.Visible : Visibility.Collapsed;
+            form.Visibility = model.JellyfinCode != null ? Visibility.Collapsed : Visibility.Visible;
+        }, nameof(AppModel.JellyfinCode));
+        Loaded += (_, _) =>
+        {
+            if (again is { } account)
+            {
+                address.Text = account.Address;
+                name.Text = account.Name;
+                password.Focus(FocusState.Programmatic);
+            }
+            else address.Focus(FocusState.Programmatic);
+        };
     }
 }
 

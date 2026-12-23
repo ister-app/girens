@@ -150,6 +150,8 @@ impl LoadingView {
         let imp = self.imp();
         imp.waiting_for.replace(url.map(str::to_owned));
         imp._waiting_box.set_visible(url.is_some());
+        imp._open_button.set_visible(true);
+        imp._copy_button.set_visible(true);
         imp._logout_button.set_visible(url.is_none());
         self.set_link_code(None);
     }
@@ -170,6 +172,24 @@ impl LoadingView {
         }
         imp._code_hint_label.set_visible(code.is_some());
         imp._code_label.set_visible(code.is_some());
+    }
+
+    /// Waits for `code` to be approved elsewhere, as `hint` tells: shows
+    /// the code and offers to give up.
+    pub fn set_code(&self, hint: &str, code: &str) {
+        let imp = self.imp();
+        imp.waiting_for.replace(None);
+        imp._waiting_box.set_visible(true);
+        imp._open_button.set_visible(false);
+        imp._copy_button.set_visible(false);
+        imp._logout_button.set_visible(false);
+        imp._code_hint_label.set_text(hint);
+        imp._code_label.set_markup(&format!(
+            "<span letter_spacing=\"6144\" font_family=\"monospace\">{}</span>",
+            glib::markup_escape_text(code)
+        ));
+        imp._code_hint_label.set_visible(true);
+        imp._code_label.set_visible(true);
     }
 
     /// Instead of being busy, offers the one thing to do next, as a button

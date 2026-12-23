@@ -97,6 +97,7 @@ impl PlexWindow {
             AfterStart::SignIn => self.show_login(),
             AfterStart::Connected => self.load_account_details().await,
             AfterStart::SessionEnded if self.offer_ister_login() => {}
+            AfterStart::SessionEnded if self.offer_jellyfin_login() => {}
             AfterStart::Unreachable if self.show_offline() => self.reconnect_from_offline().await,
             AfterStart::SessionEnded | AfterStart::Unreachable | AfterStart::FindServer => {
                 if self.connect_to_account_server().await {
@@ -130,6 +131,31 @@ impl PlexWindow {
         true
     }
 
+    /// Offers to sign in again to the Jellyfin server of the account in
+    /// use, when that is what it is: the sign-in page with the address and
+    /// the name filled in.
+    fn offer_jellyfin_login(&self) -> bool {
+        let Some(stored) = self
+            .imp()
+            .session
+            .stored_account()
+            .filter(|stored| stored.kind == crate::store::AccountKind::Jellyfin)
+        else {
+            return false;
+        };
+        let Some(server) = stored.server else {
+            return false;
+        };
+        self.show_login();
+        let view = &self.imp()._login_view;
+        view.offer_jellyfin(&server.url, &stored.name);
+        view.set_error(Some(&gettext_f(
+            "Your session at {} has ended.",
+            &[&server.url],
+        )));
+        true
+    }
+
     pub(super) async fn login(&self, request: LoginRequest) {
         let imp = self.imp();
         let session = imp.session.clone();
@@ -149,6 +175,27 @@ impl PlexWindow {
                 Err(err) => Err(err),
             },
             LoginRequest::Ister { address } => self.ister_login(address).await,
+            LoginRequest::Jellyfin {
+                address,
+                name,
+                password,
+            } => {
+                self.show_loading(&gettext_f("Connecting to {}.", &[&address]));
+                session.sign_in_jellyfin(address, name, password).await
+            }
+            LoginRequest::JellyfinCode { address } => {
+                match self.jellyfin_code_login(address).await {
+                    Ok(true) => Ok(()),
+                    Ok(false) => {
+                        self.show_login();
+                        imp._login_view.set_error(Some(&gettext(
+                            "The code was not approved in time. Try again.",
+                        )));
+                        return;
+                    }
+                    Err(err) => Err(err),
+                }
+            }
             LoginRequest::Account {
                 login,
                 password,
@@ -242,6 +289,50 @@ impl PlexWindow {
         Ok(false)
     }
 
+    /// Signs in to a Jellyfin server with a code (Quick Connect): shows
+    /// the code and waits until it is approved on a device that is signed
+    /// in already. Leaving the waiting page cancels it. `Ok(false)` when
+    /// that took too long.
+    async fn jellyfin_code_login(&self, address: String) -> girens_model::Result<bool> {
+        let imp = self.imp();
+        let session = imp.session.clone();
+        self.show_loading(&gettext_f("Connecting to {}.", &[&address]));
+        let pending = session.start_jellyfin_code(address).await?;
+        self.show_loading(&gettext("Waiting for the code to be approved…"));
+        imp._loading_view.set_code(
+            &gettext(
+                "Open Quick Connect on a device that is signed in to the server and enter this code:",
+            ),
+            &pending.code,
+        );
+        imp._loading_view.set_accounts_visible(false);
+        #[cfg(debug_assertions)]
+        crate::debug::take_login_url(&pending.code);
+
+        let signed_in = session.account_id();
+        for _ in 0..BROWSER_LOGIN_ATTEMPTS {
+            glib::timeout_future_seconds(BROWSER_LOGIN_INTERVAL).await;
+            let waiting = imp
+                .frame_stack
+                .visible_child()
+                .is_some_and(|child| child == *imp._loading_view.upcast_ref::<gtk::Widget>());
+            // Cancelled from the waiting page, or another account was
+            // chosen meanwhile.
+            if !waiting || session.account_id() != signed_in {
+                return Err(Error::Unauthorized);
+            }
+            match session.check_jellyfin_code(&pending).await {
+                Ok(true) => return Ok(true),
+                Ok(false) => {}
+                Err(err) if err.is_network() => {
+                    log::warn!("Could not check the code: {err}");
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Ok(false)
+    }
+
     /// Signs in to an Ister server: opens the page of its provider in the
     /// browser and waits until the user is done there. Leaving the waiting
     /// page cancels it.
@@ -306,6 +397,7 @@ impl PlexWindow {
                 Ok(false) => {}
                 // The session at an Ister server ran out: sign in again.
                 Err(Error::Unauthorized) if self.offer_ister_login() => return false,
+                Err(Error::Unauthorized) if self.offer_jellyfin_login() => return false,
                 Err(err) => {
                     log::warn!("Could not connect to {url}: {err}");
                     self.show_loading(&gettext_f("Connecting to {} failed.", &[&url]));
@@ -926,7 +1018,24 @@ impl PlexWindow {
 /// could be wrong.
 fn explain_failed_login(request: &LoginRequest, err: &Error) -> Option<String> {
     match (request, err) {
-        (LoginRequest::Browser | LoginRequest::Ister { .. }, Error::Unauthorized) => None,
+        (
+            LoginRequest::Browser | LoginRequest::Ister { .. } | LoginRequest::JellyfinCode { .. },
+            Error::Unauthorized,
+        ) => None,
+        (LoginRequest::Jellyfin { .. }, Error::Unauthorized) => {
+            Some(gettext("The username or password is not right."))
+        }
+        (
+            LoginRequest::Jellyfin { address, .. } | LoginRequest::JellyfinCode { address },
+            err,
+        ) if err.is_network() => Some(gettext_f("Could not connect to {}.", &[address])),
+        (
+            LoginRequest::Jellyfin { address, .. } | LoginRequest::JellyfinCode { address },
+            Error::Server(_) | Error::Decode { .. },
+        ) => Some(gettext_f("No Jellyfin server was found at {}.", &[address])),
+        (LoginRequest::Jellyfin { .. } | LoginRequest::JellyfinCode { .. }, err) => {
+            Some(err.to_string())
+        }
         (
             LoginRequest::Account {
                 verification_code, ..

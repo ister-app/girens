@@ -102,6 +102,21 @@ enum MacProbe {
             )
         case "signin":
             model.signInIster(rest)
+        case "jellyfin":
+            // `jellyfin <address> <name>:<password>`; without the pair, with a code.
+            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            let pair = parts.count > 1 ? parts[1].split(separator: ":", maxSplits: 1).map(String.init) : []
+            if pair.count == 2 {
+                model.signInJellyfin(address: parts[0], name: pair[0], password: pair[1])
+            } else if let address = parts.first {
+                model.addServer()
+                model.signInStep = .jellyfin
+                model.signInJellyfinCode(address)
+            }
+        case "step":
+            // The page to add a server of a kind on: `step jellyfin`.
+            model.addServer()
+            model.signInStep = ["plex": .plex, "ister": .ister, "jellyfin": .jellyfin][rest] ?? .choose
         case "tab":
             let tabs: [String: Tab] = ["home": .home, "search": .search, "library": .library, "settings": .settings]
             if let tab = tabs[rest] {
@@ -116,8 +131,9 @@ enum MacProbe {
         case "play":
             model.play(try await bridge.item(id: rest), start: .resume)
         case "account":
-            // The first server of a kind: `account plex`, `account ister`.
-            guard let account = model.accounts.first(where: { rest == "plex" ? $0.kind == .plex : $0.kind == .ister }) else {
+            // The first server of a kind: `account plex`, `account ister`, `account jellyfin`.
+            let kinds: [String: AccountKind] = ["plex": .plex, "ister": .ister, "jellyfin": .jellyfin]
+            guard let account = model.accounts.first(where: { $0.kind == kinds[rest] }) else {
                 throw ProbeError.unknown
             }
             model.openAccount(account)

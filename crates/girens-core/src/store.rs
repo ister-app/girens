@@ -172,6 +172,8 @@ pub enum AccountKind {
     Server,
     /// Signed in to an Ister server, at the provider it names.
     Ister,
+    /// Signed in to a Jellyfin server, as one of its users.
+    Jellyfin,
 }
 
 /// A profile of a Plex Home, as far as needed to offer it without plex.tv.
@@ -196,8 +198,8 @@ pub struct StoredServer {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Account {
-    /// The uuid on plex.tv, `server:<machine id>` or
-    /// `ister:<machine id>:<user id>`.
+    /// The uuid on plex.tv, `server:<machine id>`,
+    /// `ister:<machine id>:<user id>` or `jellyfin:<server id>:<user id>`.
     #[serde(skip)]
     pub id: String,
     pub kind: AccountKind,
@@ -238,6 +240,11 @@ pub fn server_account_id(machine_identifier: &str) -> String {
 /// Id of the account of a user of an Ister server.
 pub fn ister_account_id(machine_identifier: &str, user: &str) -> String {
     format!("ister:{machine_identifier}:{user}")
+}
+
+/// Id of the account of a user of a Jellyfin server.
+pub fn jellyfin_account_id(server: &str, user: &str) -> String {
+    format!("jellyfin:{server}:{user}")
 }
 
 fn accounts_in(config: &Map<String, Value>) -> Vec<Account> {

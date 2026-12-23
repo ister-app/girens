@@ -457,4 +457,17 @@
     <string name="smart_no">nee</string>
     <string name="edit">Bewerken</string>
     <string name="smart_only_on_server">De regels van deze afspeellijst kunnen alleen op de pagina van de server worden gewijzigd</string>
+    <string name="kind_jellyfin">Jellyfin-server</string>
+    <string name="kind_jellyfin_about">Een Jellyfin-server, op adres</string>
+    <string name="sign_in_jellyfin">Aanmelden bij Jellyfin</string>
+    <string name="jellyfin_username">Gebruikersnaam</string>
+    <string name="jellyfin_address_about">Zoals jellyfin.example.org</string>
+    <string name="jellyfin_found">%1$s gevonden</string>
+    <string name="jellyfin_not_found">Op dit adres antwoordt geen Jellyfin-server</string>
+    <string name="jellyfin_code">Code gebruiken</string>
+    <string name="jellyfin_code_about">Aanmelden met Quick Connect: keur een code goed op een apparaat dat al is aangemeld</string>
+    <string name="jellyfin_code_waiting">Wachten tot de code is goedgekeurd…</string>
+    <string name="jellyfin_code_how">Open Quick Connect op een apparaat dat bij de server is aangemeld en vul deze code in:</string>
+    <string name="jellyfin_refused">De gebruikersnaam of het wachtwoord klopt niet.</string>
+    <string name="session_ended">Je sessie bij %1$s is beëindigd.</string>
 </resources>

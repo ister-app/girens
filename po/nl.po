@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: girens\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 11:25+0100\n"
+"POT-Creation-Date: 2026-12-23 14:11+0100\n"
 "PO-Revision-Date: 2024-05-11 15:00+0000\n"
 "Last-Translator: Philip Goto <philip.goto@gmail.com>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/girens/girens/nl/"
@@ -23,25 +23,23 @@ msgstr ""
 msgid "Girens"
 msgstr ""
 
-#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:853
-msgid "Play the movies, shows and music of your Plex or Ister server"
-msgstr "Speel de films, series en muziek van je Plex- of Ister-server af"
+#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:889
+msgid "Play the movies, shows and music of your Plex, Ister or Jellyfin server"
+msgstr "Speel de films, series en muziek van je Plex-, Ister- of Jellyfin-server af"
 
 #: data/nl.g4d.Girens.desktop.in:10
-msgid "girens;plex;ister;media;player;"
-msgstr "girens;plex;ister;media;speler;"
+msgid "girens;plex;ister;jellyfin;media;player;"
+msgstr "girens;plex;ister;jellyfin;media;speler;"
 
 #: data/nl.g4d.Girens.metainfo.xml.in:9
-msgid "Watch what is on your Plex or Ister server"
-msgstr "Bekijk wat er op je Plex- of Ister-server staat"
+msgid "Watch what is on your Plex, Ister or Jellyfin server"
+msgstr "Bekijk wat er op je Plex-, Ister- of Jellyfin-server staat"
 
 #: data/nl.g4d.Girens.metainfo.xml.in:13
 msgid ""
-"Girens is a media player for Plex and Ister servers. You can watch and "
-"listen to your music, shows and movies with this GTK app."
-msgstr ""
-"Girens is een mediaspeler voor Plex- en Ister-servers. Met deze GTK-app kun "
-"je je muziek, series en films bekijken en beluisteren."
+"Girens is a media player for Plex, Ister and Jellyfin servers. You can watch "
+"and listen to your music, shows and movies with this GTK app."
+msgstr "Girens is een mediaspeler voor Plex-, Ister- en Jellyfin-servers. Met deze GTK-app kun je je muziek, series en films bekijken en beluisteren."
 
 #: data/nl.g4d.Girens.metainfo.xml.in:14
 msgid ""
@@ -123,12 +121,12 @@ msgid "Copy the link"
 msgstr "Link kopiëren"
 
 #: data/ui/loading_view.blp:74 data/ui/login_view.blp:10
-#: src/views/downloads_view.rs:155 src/window/connection.rs:746
-#: src/window/connection.rs:830 src/views/smart_playlist.rs:507
+#: src/views/downloads_view.rs:155 src/window/connection.rs:838
+#: src/window/connection.rs:922 src/views/smart_playlist.rs:507
 msgid "Cancel"
 msgstr "Annuleren"
 
-#: data/ui/loading_view.blp:79 src/window/connection.rs:831
+#: data/ui/loading_view.blp:79 src/window/connection.rs:923
 msgid "Sign out"
 msgstr "Afmelden"
 
@@ -139,7 +137,7 @@ msgstr "Accounts"
 
 #: data/ui/login_view.blp:33 data/ui/login_view.blp:56
 #: data/ui/login_view.blp:87 data/ui/login_view.blp:141
-#: src/views/login_view.rs:303
+#: data/ui/login_view.blp:188 src/views/login_view.rs:393
 msgid "Sign in"
 msgstr "Aanmelden"
 
@@ -159,11 +157,12 @@ msgstr "Opent je browser; ook voor accounts met tweestapsverificatie"
 msgid "Username and password"
 msgstr "Gebruikersnaam en wachtwoord"
 
-#: data/ui/login_view.blp:68 data/ui/profile_dialog.blp:26
+#: data/ui/login_view.blp:68 data/ui/login_view.blp:167
+#: data/ui/profile_dialog.blp:26
 msgid "Username"
 msgstr "Gebruikersnaam"
 
-#: data/ui/login_view.blp:73
+#: data/ui/login_view.blp:73 data/ui/login_view.blp:172
 msgid "Password"
 msgstr "Wachtwoord"
 
@@ -203,9 +202,31 @@ msgstr "Het adres van de Ister-server"
 msgid "Sign in to an Ister server"
 msgstr "Aanmelden bij een Ister-server"
 
-#: data/ui/login_view.blp:136 src/views/login_view.rs:380
+#: data/ui/login_view.blp:136 src/views/login_view.rs:470
 msgid "Opens your browser to sign in"
 msgstr "Opent je browser om aan te melden"
+
+#: data/ui/login_view.blp:152
+msgid "Jellyfin"
+msgstr "Jellyfin"
+
+#: data/ui/login_view.blp:162
+msgid "The address of the Jellyfin server"
+msgstr "Het adres van de Jellyfin-server"
+
+#: data/ui/login_view.blp:176
+msgid "Sign in to a Jellyfin server"
+msgstr "Aanmelden bij een Jellyfin-server"
+
+#: data/ui/login_view.blp:181
+msgid "Use a Code"
+msgstr "Code gebruiken"
+
+#: data/ui/login_view.blp:182
+msgid ""
+"Sign in with Quick Connect: approve a code on a device that is signed in "
+"already"
+msgstr "Aanmelden met Quick Connect: keur een code goed op een apparaat dat al is aangemeld"
 
 #: data/ui/main_window.blp:49
 msgid "Account"
@@ -231,7 +252,7 @@ msgstr "Synchroniseren"
 msgid "Downloads"
 msgstr "Downloads"
 
-#: data/ui/main_window.blp:117 src/window/connection.rs:431
+#: data/ui/main_window.blp:117 src/window/connection.rs:523
 msgid "Try again"
 msgstr "Opnieuw proberen"
 
@@ -377,7 +398,7 @@ msgstr "Snelheid"
 msgid "Continue watching"
 msgstr "Verder kijken"
 
-#: data/ui/profile_dialog.blp:9 src/window/connection.rs:628
+#: data/ui/profile_dialog.blp:9 src/window/connection.rs:720
 msgid "Who is watching?"
 msgstr "Wie kijkt er?"
 
@@ -1109,43 +1130,43 @@ msgstr "Kon niet meekijken"
 msgid "Playing along with {}"
 msgstr "Kijkt mee met {}"
 
-#: crates/girens-core/src/session.rs:563
+#: crates/girens-core/src/session.rs:584
 msgid "You are signed in. You can close this page and return to Girens."
 msgstr ""
 "Je bent aangemeld. Je kunt deze pagina sluiten en teruggaan naar Girens."
 
-#: crates/girens-core/src/session.rs:564
+#: crates/girens-core/src/session.rs:585
 msgid "Signing in did not work. Return to Girens to try again."
 msgstr ""
 "Aanmelden is niet gelukt. Ga terug naar Girens om het opnieuw te proberen."
 
-#: crates/girens-core/src/session.rs:733 src/util.rs:28
+#: crates/girens-core/src/session.rs:754 src/util.rs:28
 #, rust-format
 msgid "Season {}"
 msgstr "Seizoen {}"
 
-#: crates/girens-core/src/session.rs:734
+#: crates/girens-core/src/session.rs:755
 #, rust-format
 msgid "Episode {}"
 msgstr "Aflevering {}"
 
-#: crates/girens-core/src/session.rs:735
+#: crates/girens-core/src/session.rs:756
 #, rust-format
 msgid "Track {}"
 msgstr "Nummer {}"
 
-#: crates/girens-core/src/session.rs:736 src/views/player_view.rs:773
+#: crates/girens-core/src/session.rs:757 src/views/player_view.rs:773
 #, rust-format
 msgid "Chapter {}"
 msgstr "Hoofdstuk {}"
 
-#: crates/girens-core/src/session.rs:737 src/views/remote.rs:85
+#: crates/girens-core/src/session.rs:758 src/views/remote.rs:85
 #: src/views/remote.rs:1024 src/views/remote.rs:1131 src/views/remote.rs:1438
 msgid "Unknown"
 msgstr "Onbekend"
 
 #. Subtitles that are pictures rather than text; {} is their name.
-#: crates/girens-core/src/session.rs:739
+#: crates/girens-core/src/session.rs:760
 #, rust-format
 msgid "{} (pictures)"
 msgstr "{} (plaatjes)"
@@ -1389,27 +1410,36 @@ msgstr ""
 msgid "Remove All"
 msgstr "Alles verwijderen"
 
-#: src/views/loading_view.rs:163
+#: src/views/loading_view.rs:165
 #, rust-format
 msgid "Or go to {} on another device and enter this code:"
 msgstr "Of ga op een ander apparaat naar {} en voer deze code in:"
 
-#: src/views/login_view.rs:301
+#: src/views/login_view.rs:391
 msgid "Add an account"
 msgstr "Account toevoegen"
 
-#: src/views/login_view.rs:374
+#: src/views/login_view.rs:464
 #, rust-format
 msgid "Found {}. Opens your browser to sign in"
 msgstr "{} gevonden. Opent je browser om aan te melden"
 
-#: src/views/login_view.rs:378
+#: src/views/login_view.rs:468
 msgid "No Ister server answers at this address"
 msgstr "Op dit adres antwoordt geen Ister-server"
 
-#: src/views/login_view.rs:390
+#: src/views/login_view.rs:480
 msgid "Looking up the server…"
 msgstr "Server opzoeken…"
+
+#: src/views/login_view.rs:548
+#, rust-format
+msgid "Found {}"
+msgstr "{} gevonden"
+
+#: src/views/login_view.rs:552
+msgid "No Jellyfin server answers at this address"
+msgstr "Op dit adres antwoordt geen Jellyfin-server"
 
 #: src/views/media_box.rs:544
 msgid "The receiver sets the volume while the sound is passed through"
@@ -1841,7 +1871,11 @@ msgstr "Server"
 msgid "Ister account"
 msgstr "Ister-account"
 
-#: src/views/profile_dialog.rs:281
+#: src/views/profile_dialog.rs:249
+msgid "Jellyfin account"
+msgstr "Jellyfin-account"
+
+#: src/views/profile_dialog.rs:282
 #, rust-format
 msgid "Sign out {}"
 msgstr "{} afmelden"
@@ -1975,40 +2009,55 @@ msgstr "Verzameling"
 msgid "Starting Girens"
 msgstr "Girens wordt opgestart"
 
-#: src/window/connection.rs:73 src/window/connection.rs:161
-#: src/window/connection.rs:251 src/window/connection.rs:303
+#: src/window/connection.rs:73 src/window/connection.rs:183
+#: src/window/connection.rs:208 src/window/connection.rs:299
+#: src/window/connection.rs:342 src/window/connection.rs:394
 #, rust-format
 msgid "Connecting to {}."
 msgstr "Verbinden met {}."
 
-#: src/window/connection.rs:122
+#: src/window/connection.rs:123 src/window/connection.rs:153
 #, rust-format
 msgid "Your session at {} has ended."
 msgstr "Je sessie bij {} is verlopen."
 
-#: src/window/connection.rs:127
+#: src/window/connection.rs:128
 msgid "Sign in again"
 msgstr "Opnieuw aanmelden"
 
-#: src/window/connection.rs:145
+#: src/window/connection.rs:171
 msgid "The sign-in on plex.tv took too long. Try again."
 msgstr "Het aanmelden op plex.tv duurde te lang. Probeer het opnieuw."
 
-#: src/window/connection.rs:157
+#: src/window/connection.rs:192
+msgid "The code was not approved in time. Try again."
+msgstr "De code is niet op tijd goedgekeurd. Probeer het opnieuw."
+
+#: src/window/connection.rs:204
 msgid "Signing in to plex.tv…"
 msgstr "Aanmelden op plex.tv…"
 
-#: src/window/connection.rs:311 src/window/connection.rs:359
-#: src/window/connection.rs:899
+#: src/window/connection.rs:301
+msgid "Waiting for the code to be approved…"
+msgstr "Wachten tot de code is goedgekeurd…"
+
+#: src/window/connection.rs:304
+msgid ""
+"Open Quick Connect on a device that is signed in to the server and enter "
+"this code:"
+msgstr "Open Quick Connect op een apparaat dat bij de server is aangemeld en vul deze code in:"
+
+#: src/window/connection.rs:403 src/window/connection.rs:451
+#: src/window/connection.rs:991
 #, rust-format
 msgid "Connecting to {} failed."
 msgstr "Verbinden met {} mislukt."
 
-#: src/window/connection.rs:338
+#: src/window/connection.rs:430
 msgid "No servers found for this account."
 msgstr "Er zĳn geen servers gevonden voor dit account."
 
-#: src/window/connection.rs:352
+#: src/window/connection.rs:444
 #, rust-format
 msgid ""
 "Connecting to {0}.\n"
@@ -2019,55 +2068,70 @@ msgstr ""
 "Er zĳn {1} verbindings-URL's.\n"
 "Dit kan even duren."
 
-#: src/window/connection.rs:429
+#: src/window/connection.rs:521
 msgid "The server cannot be reached. Showing your downloads until it is back."
 msgstr ""
 "De server is niet bereikbaar. Je downloads worden getoond tot hij terug "
 "is.De server is niet bereikbaar. Je downloads worden getoond tot hij terug "
 "is."
 
-#: src/window/connection.rs:460
+#: src/window/connection.rs:552
 #, rust-format
 msgid "Connecting to {}…"
 msgstr "Verbinden met {}…"
 
-#: src/window/connection.rs:520
+#: src/window/connection.rs:612
 msgid "Could not load the libraries"
 msgstr "De bibliotheken konden niet worden geladen"
 
-#: src/window/connection.rs:727
+#: src/window/connection.rs:819
 msgid "That PIN is not correct. Try again."
 msgstr "Die pincode klopt niet. Probeer het opnieuw."
 
-#: src/window/connection.rs:729
+#: src/window/connection.rs:821
 msgid "Enter the PIN of this profile."
 msgstr "Voer de pincode van dit profiel in."
 
-#: src/window/connection.rs:741
+#: src/window/connection.rs:833
 msgid "PIN"
 msgstr "Pincode"
 
-#: src/window/connection.rs:747
+#: src/window/connection.rs:839
 msgid "Continue"
 msgstr "Doorgaan"
 
-#: src/window/connection.rs:778
+#: src/window/connection.rs:870
 msgid "Could not switch to this profile"
 msgstr "Kon niet naar dit profiel wisselen"
 
-#: src/window/connection.rs:825
+#: src/window/connection.rs:917
 #, rust-format
 msgid "Sign out {}?"
 msgstr "{} afmelden?"
 
-#: src/window/connection.rs:827
+#: src/window/connection.rs:919
 msgid ""
 "The downloads and preferences of this account are removed from this device."
 msgstr ""
 "De downloads en voorkeuren van dit account worden van dit apparaat "
 "verwijderd."
 
-#: src/window/connection.rs:936
+#: src/window/connection.rs:1026
+msgid "The username or password is not right."
+msgstr "De gebruikersnaam of het wachtwoord klopt niet."
+
+#: src/window/connection.rs:1031 src/window/connection.rs:1057
+#: src/window/connection.rs:1060
+#, rust-format
+msgid "Could not connect to {}."
+msgstr "Kan geen verbinding maken met {}."
+
+#: src/window/connection.rs:1035
+#, rust-format
+msgid "No Jellyfin server was found at {}."
+msgstr "Er is geen Jellyfin-server gevonden op {}."
+
+#: src/window/connection.rs:1045
 msgid ""
 "The username or password is not right. An account with two-factor "
 "authentication also needs its verification code."
@@ -2075,25 +2139,20 @@ msgstr ""
 "De gebruikersnaam of het wachtwoord klopt niet. Een account met "
 "tweestapsverificatie heeft ook zijn verificatiecode nodig."
 
-#: src/window/connection.rs:939
+#: src/window/connection.rs:1048
 msgid "The username, password or verification code is not right."
 msgstr "De gebruikersnaam, het wachtwoord of de verificatiecode klopt niet."
 
-#: src/window/connection.rs:942
+#: src/window/connection.rs:1051
 #, rust-format
 msgid "Could not reach plex.tv: {}"
 msgstr "Kan plex.tv niet bereiken: {}"
 
-#: src/window/connection.rs:945
+#: src/window/connection.rs:1054
 msgid "The server does not accept this token."
 msgstr "De server accepteert dit token niet."
 
-#: src/window/connection.rs:948 src/window/connection.rs:951
-#, rust-format
-msgid "Could not connect to {}."
-msgstr "Kan geen verbinding maken met {}."
-
-#: src/window/connection.rs:956
+#: src/window/connection.rs:1065
 #, rust-format
 msgid "No Ister server was found at {}."
 msgstr "Er is geen Ister-server gevonden op {}."
@@ -2103,11 +2162,11 @@ msgid "This item is on a server that is not in use"
 msgstr "Dit item staat op een server die niet in gebruik is"
 
 #. Translators put their names here.
-#: src/window/mod.rs:858
+#: src/window/mod.rs:894
 msgid "translator-credits"
 msgstr ""
 
-#: src/window/mod.rs:861
+#: src/window/mod.rs:897
 msgid "Help with translating"
 msgstr "Help mee vertalen"
 
@@ -2115,7 +2174,7 @@ msgstr "Help mee vertalen"
 #. / browser, with a way to get to that page again and to give up. With
 #. / a `code`, that can be typed at plex.tv/link on another device
 #. / instead.
-#: src/window/mod.rs:894
+#: src/window/mod.rs:930
 msgid "Waiting for you to sign in in the browser…"
 msgstr "Wachten tot je bent aangemeld in de browser…"
 

@@ -147,6 +147,53 @@ template $login_view : Box {
             }
           }
         }
+
+        Adw.PreferencesGroup {
+          title: _("Jellyfin");
+
+          [header-suffix]
+          LinkButton {
+            label: "jellyfin.org";
+            uri: "https://jellyfin.org";
+            valign: center;
+          }
+
+          Adw.EntryRow _jellyfin_address_entry {
+            title: _("The address of the Jellyfin server");
+            input-purpose: url;
+          }
+
+          Adw.EntryRow _jellyfin_user_entry {
+            title: _("Username");
+            input-purpose: name;
+          }
+
+          Adw.PasswordEntryRow _jellyfin_password_entry {
+            title: _("Password");
+          }
+
+          Adw.ActionRow _jellyfin_row {
+            title: _("Sign in to a Jellyfin server");
+            activatable-widget: _connect_jellyfin_button;
+
+            Button _jellyfin_code_button {
+              valign: center;
+              label: _("Use a Code");
+              tooltip-text: _("Sign in with Quick Connect: approve a code on a device that is signed in already");
+              visible: false;
+            }
+
+            Button _connect_jellyfin_button {
+              valign: center;
+              label: _("Sign in");
+              sensitive: false;
+
+              styles [
+                "suggested-action",
+              ]
+            }
+          }
+        }
       }
     }
   }

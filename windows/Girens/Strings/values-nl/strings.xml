@@ -16,7 +16,7 @@
     <string name="passthrough">Surroundgeluid doorgeven</string>
     <string name="passthrough_about">Geeft Dolby- en DTS-geluid ongewijzigd door aan de uitvoer, zodat een receiver of soundbar het decodeert.</string>
     <string name="servers_about">De servers waarbij op deze computer is aangemeld</string>
-    <string name="about_text">Een mediaspeler voor Plex- en Ister-servers.</string>
+    <string name="about_text">Een mediaspeler voor Plex-, Ister- en Jellyfin-servers.</string>
     <string name="website">Website</string>
     <string name="kept_here">Bewaard op deze computer</string>
     <string name="nothing_kept_here">Er is nog niets bewaard. Kies ‘Offline bewaren’ in het menu van een film, een serie of een album.</string>

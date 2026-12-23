@@ -17,7 +17,13 @@ const code = ref("");
 // to. A host is an Ister server; anything else is the id of a Plex one.
 const linked = session.asked && looksLikeHost(session.asked) ? session.asked : undefined;
 const address = ref(linked ?? "");
-const tab = ref(linked ? "ister" : "plex");
+// The address of a Jellyfin server whose session ran out comes with its
+// scheme, which no link to an Ister server has.
+const again = session.asked && /^https?:\/\//.test(session.asked) ? session.asked : undefined;
+const jellyfin = ref(again ?? "");
+const jellyfinName = ref("");
+const jellyfinPassword = ref("");
+const tab = ref(again ? "jellyfin" : linked ? "ister" : "plex");
 
 // The Ister server this page is served with, offered first, once.
 const offered = ref<{ name: string; host: string }>();
@@ -32,7 +38,7 @@ function pass(): void {
 <template>
     <StagePage
         :title="t('Sign in')"
-        :text="t('Play the movies, shows and music of your Plex or Ister server')"
+        :text="t('Play the movies, shows and music of your Plex, Ister or Jellyfin server')"
     >
         <section v-if="offered" class="way offered">
             <h2>{{ t("Sign in to {name}", { name: offered.name }) }}</h2>
@@ -42,11 +48,12 @@ function pass(): void {
             </button>
             <button class="later" @click="pass">{{ t("Another server") }}</button>
         </section>
-        <p v-if="linked" class="hint">{{ t("Sign in to {name} to open this link", { name: linked }) }}</p>
+        <p v-if="linked && !again" class="hint">{{ t("Sign in to {name} to open this link", { name: linked }) }}</p>
         <TabsRoot v-if="!offered" v-model="tab" class="tabs">
             <TabsList class="list" :aria-label="t('Sign in')">
                 <TabsTrigger class="tab" value="plex">Plex</TabsTrigger>
                 <TabsTrigger class="tab" value="ister">Ister</TabsTrigger>
+                <TabsTrigger class="tab" value="jellyfin">Jellyfin</TabsTrigger>
             </TabsList>
             <TabsContent value="plex" class="panel">
                 <!-- Every way to sign in is in view, each with what it is for. -->
@@ -113,6 +120,49 @@ function pass(): void {
                 </form>
                 <p class="hint">{{ t("You sign in at the server and come back here") }}</p>
             </TabsContent>
+            <TabsContent value="jellyfin" class="panel">
+                <!-- A code that waits to be approved takes the place of the form. -->
+                <section v-if="session.jellyfinCode" class="way code">
+                    <h2>{{ t("Waiting for the code to be approved…") }}</h2>
+                    <p>{{ t("Open Quick Connect on a device that is signed in to the server and enter this code:") }}</p>
+                    <output class="digits">{{ session.jellyfinCode }}</output>
+                    <button class="button" @click="session.cancelJellyfinCode()">{{ t("Cancel") }}</button>
+                </section>
+                <template v-else>
+                    <form class="form" @submit.prevent="session.signInJellyfin(jellyfin, jellyfinName, jellyfinPassword)">
+                        <label>
+                            <span>{{ t("The address of the Jellyfin server") }}</span>
+                            <input
+                                v-model="jellyfin"
+                                class="field"
+                                required
+                                inputmode="url"
+                                autocapitalize="off"
+                                spellcheck="false"
+                                placeholder="jellyfin.example.org"
+                            />
+                        </label>
+                        <label>
+                            <span>{{ t("Username") }}</span>
+                            <input v-model="jellyfinName" class="field" required autocomplete="username" autocapitalize="off" spellcheck="false" />
+                        </label>
+                        <label>
+                            <span>{{ t("Password") }}</span>
+                            <input v-model="jellyfinPassword" class="field" type="password" autocomplete="current-password" />
+                        </label>
+                        <button class="button primary" :disabled="session.busy">
+                            {{ t("Sign in to a Jellyfin server") }}
+                        </button>
+                    </form>
+                    <section class="way">
+                        <h2>{{ t("Use a Code") }}</h2>
+                        <p>{{ t("Sign in with Quick Connect: approve a code on a device that is signed in already") }}</p>
+                        <button class="button" :disabled="session.busy || !jellyfin.trim()" @click="session.signInJellyfinCode(jellyfin)">
+                            {{ t("Use a Code") }}
+                        </button>
+                    </section>
+                </template>
+            </TabsContent>
         </TabsRoot>
     </StagePage>
 </template>
@@ -169,6 +219,18 @@ label {
 
 .offered {
     box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.code {
+    justify-items: center;
+    text-align: center;
+}
+
+.digits {
+    font-family: ui-monospace, monospace;
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: 0.3em;
 }
 
 .later {

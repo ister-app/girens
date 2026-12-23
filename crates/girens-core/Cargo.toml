@@ -8,6 +8,7 @@ description = "What Girens does apart from its windows: accounts, playback, down
 
 [dependencies]
 girens-ister = { path = "../girens-ister" }
+girens-jellyfin = { path = "../girens-jellyfin" }
 girens-model = { path = "../girens-model" }
 girens-plex = { path = "../girens-plex" }
 getrandom = "0.4"

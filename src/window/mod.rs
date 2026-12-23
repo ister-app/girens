@@ -484,6 +484,24 @@ impl PlexWindow {
                 });
             }
         ));
+        imp._login_view.connect_jellyfin_address(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |address| {
+                glib::spawn_future_local(async move {
+                    let imp = window.imp();
+                    let found = imp.session.find_jellyfin(address.clone()).await;
+                    // Unless the user typed on in the meantime.
+                    if imp._login_view.jellyfin_address() == address {
+                        let found = found
+                            .as_ref()
+                            .map(|found| (found.name.as_str(), found.quick_connect))
+                            .map_err(|_| ());
+                        imp._login_view.set_jellyfin_found(Some(found));
+                    }
+                });
+            }
+        ));
         imp._login_view.connect_cancel(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -713,6 +731,24 @@ impl PlexWindow {
                     window.login(LoginRequest::Ister { address }).await;
                 });
             }
+            // `add-jellyfin <address> <name>:<password>`, or without the
+            // last for a sign-in with a code.
+            (Some("add-jellyfin"), _) => {
+                let Some(address) = first else {
+                    return;
+                };
+                let request = match second.as_deref().and_then(|pair| pair.split_once(':')) {
+                    Some((name, password)) => LoginRequest::Jellyfin {
+                        address,
+                        name: name.to_owned(),
+                        password: password.to_owned(),
+                    },
+                    None => LoginRequest::JellyfinCode { address },
+                };
+                glib::spawn_future_local(async move {
+                    window.login(request).await;
+                });
+            }
             (Some("switch"), Some(id)) => {
                 glib::spawn_future_local(async move { window.switch_account(&id).await });
             }
@@ -850,7 +886,7 @@ impl PlexWindow {
             // The same words as in the launcher, and so in the same
             // translation.
             .comments(gettext(
-                "Play the movies, shows and music of your Plex or Ister server",
+                "Play the movies, shows and music of your Plex, Ister or Jellyfin server",
             ))
             .website("https://gitlab.gnome.org/tijder/girens")
             .license_type(gtk::License::Gpl30)

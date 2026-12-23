@@ -6,11 +6,11 @@
   <developer id="nl.g4d">
     <name translate="no">Gerben Droogers</name>
   </developer>
-  <summary>Watch what is on your Plex or Ister server</summary>
+  <summary>Watch what is on your Plex, Ister or Jellyfin server</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <description>
-    <p>Girens is a media player for Plex and Ister servers. You can watch and listen to your music, shows and movies with this GTK app.</p>
+    <p>Girens is a media player for Plex, Ister and Jellyfin servers. You can watch and listen to your music, shows and movies with this GTK app.</p>
     <p>Several accounts can be signed in next to each other, what you download can be watched without a connection, and an Ister server also brings its audiobooks and podcasts.</p>
   </description>
   <launchable type="desktop-id">nl.g4d.Girens.desktop</launchable>

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 11:25+0100\n"
+"POT-Creation-Date: 2026-12-23 14:11+0100\n"
 "PO-Revision-Date: 2024-02-15 19:02+0000\n"
 "Last-Translator: Thiago Fernandes <thiago@avila-fernandes.com>\n"
 "Language-Team: Portuguese <https://hosted.weblate.org/projects/girens/girens/"
@@ -23,22 +23,22 @@ msgstr ""
 msgid "Girens"
 msgstr ""
 
-#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:853
-msgid "Play the movies, shows and music of your Plex or Ister server"
+#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:889
+msgid "Play the movies, shows and music of your Plex, Ister or Jellyfin server"
 msgstr ""
 
 #: data/nl.g4d.Girens.desktop.in:10
-msgid "girens;plex;ister;media;player;"
+msgid "girens;plex;ister;jellyfin;media;player;"
 msgstr ""
 
 #: data/nl.g4d.Girens.metainfo.xml.in:9
-msgid "Watch what is on your Plex or Ister server"
+msgid "Watch what is on your Plex, Ister or Jellyfin server"
 msgstr ""
 
 #: data/nl.g4d.Girens.metainfo.xml.in:13
 msgid ""
-"Girens is a media player for Plex and Ister servers. You can watch and "
-"listen to your music, shows and movies with this GTK app."
+"Girens is a media player for Plex, Ister and Jellyfin servers. You can watch "
+"and listen to your music, shows and movies with this GTK app."
 msgstr ""
 
 #: data/nl.g4d.Girens.metainfo.xml.in:14
@@ -118,12 +118,12 @@ msgid "Copy the link"
 msgstr ""
 
 #: data/ui/loading_view.blp:74 data/ui/login_view.blp:10
-#: src/views/downloads_view.rs:155 src/window/connection.rs:746
-#: src/window/connection.rs:830 src/views/smart_playlist.rs:507
+#: src/views/downloads_view.rs:155 src/window/connection.rs:838
+#: src/window/connection.rs:922 src/views/smart_playlist.rs:507
 msgid "Cancel"
 msgstr ""
 
-#: data/ui/loading_view.blp:79 src/window/connection.rs:831
+#: data/ui/loading_view.blp:79 src/window/connection.rs:923
 msgid "Sign out"
 msgstr ""
 
@@ -134,7 +134,7 @@ msgstr ""
 
 #: data/ui/login_view.blp:33 data/ui/login_view.blp:56
 #: data/ui/login_view.blp:87 data/ui/login_view.blp:141
-#: src/views/login_view.rs:303
+#: data/ui/login_view.blp:188 src/views/login_view.rs:393
 msgid "Sign in"
 msgstr ""
 
@@ -154,11 +154,12 @@ msgstr ""
 msgid "Username and password"
 msgstr ""
 
-#: data/ui/login_view.blp:68 data/ui/profile_dialog.blp:26
+#: data/ui/login_view.blp:68 data/ui/login_view.blp:167
+#: data/ui/profile_dialog.blp:26
 msgid "Username"
 msgstr ""
 
-#: data/ui/login_view.blp:73
+#: data/ui/login_view.blp:73 data/ui/login_view.blp:172
 msgid "Password"
 msgstr ""
 
@@ -198,8 +199,30 @@ msgstr ""
 msgid "Sign in to an Ister server"
 msgstr ""
 
-#: data/ui/login_view.blp:136 src/views/login_view.rs:380
+#: data/ui/login_view.blp:136 src/views/login_view.rs:470
 msgid "Opens your browser to sign in"
+msgstr ""
+
+#: data/ui/login_view.blp:152
+msgid "Jellyfin"
+msgstr ""
+
+#: data/ui/login_view.blp:162
+msgid "The address of the Jellyfin server"
+msgstr ""
+
+#: data/ui/login_view.blp:176
+msgid "Sign in to a Jellyfin server"
+msgstr ""
+
+#: data/ui/login_view.blp:181
+msgid "Use a Code"
+msgstr ""
+
+#: data/ui/login_view.blp:182
+msgid ""
+"Sign in with Quick Connect: approve a code on a device that is signed in "
+"already"
 msgstr ""
 
 #: data/ui/main_window.blp:49
@@ -226,7 +249,7 @@ msgstr ""
 msgid "Downloads"
 msgstr ""
 
-#: data/ui/main_window.blp:117 src/window/connection.rs:431
+#: data/ui/main_window.blp:117 src/window/connection.rs:523
 msgid "Try again"
 msgstr ""
 
@@ -369,7 +392,7 @@ msgstr ""
 msgid "Continue watching"
 msgstr ""
 
-#: data/ui/profile_dialog.blp:9 src/window/connection.rs:628
+#: data/ui/profile_dialog.blp:9 src/window/connection.rs:720
 msgid "Who is watching?"
 msgstr ""
 
@@ -1099,41 +1122,41 @@ msgstr ""
 msgid "Playing along with {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:563
+#: crates/girens-core/src/session.rs:584
 msgid "You are signed in. You can close this page and return to Girens."
 msgstr ""
 
-#: crates/girens-core/src/session.rs:564
+#: crates/girens-core/src/session.rs:585
 msgid "Signing in did not work. Return to Girens to try again."
 msgstr ""
 
-#: crates/girens-core/src/session.rs:733 src/util.rs:28
+#: crates/girens-core/src/session.rs:754 src/util.rs:28
 #, rust-format
 msgid "Season {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:734
+#: crates/girens-core/src/session.rs:755
 #, rust-format
 msgid "Episode {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:735
+#: crates/girens-core/src/session.rs:756
 #, rust-format
 msgid "Track {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:736 src/views/player_view.rs:773
+#: crates/girens-core/src/session.rs:757 src/views/player_view.rs:773
 #, rust-format
 msgid "Chapter {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:737 src/views/remote.rs:85
+#: crates/girens-core/src/session.rs:758 src/views/remote.rs:85
 #: src/views/remote.rs:1024 src/views/remote.rs:1131 src/views/remote.rs:1438
 msgid "Unknown"
 msgstr ""
 
 #. Subtitles that are pictures rather than text; {} is their name.
-#: crates/girens-core/src/session.rs:739
+#: crates/girens-core/src/session.rs:760
 #, rust-format
 msgid "{} (pictures)"
 msgstr ""
@@ -1374,26 +1397,35 @@ msgstr ""
 msgid "Remove All"
 msgstr ""
 
-#: src/views/loading_view.rs:163
+#: src/views/loading_view.rs:165
 #, rust-format
 msgid "Or go to {} on another device and enter this code:"
 msgstr ""
 
-#: src/views/login_view.rs:301
+#: src/views/login_view.rs:391
 msgid "Add an account"
 msgstr ""
 
-#: src/views/login_view.rs:374
+#: src/views/login_view.rs:464
 #, rust-format
 msgid "Found {}. Opens your browser to sign in"
 msgstr ""
 
-#: src/views/login_view.rs:378
+#: src/views/login_view.rs:468
 msgid "No Ister server answers at this address"
 msgstr ""
 
-#: src/views/login_view.rs:390
+#: src/views/login_view.rs:480
 msgid "Looking up the server…"
+msgstr ""
+
+#: src/views/login_view.rs:548
+#, rust-format
+msgid "Found {}"
+msgstr ""
+
+#: src/views/login_view.rs:552
+msgid "No Jellyfin server answers at this address"
 msgstr ""
 
 #: src/views/media_box.rs:544
@@ -1815,7 +1847,11 @@ msgstr ""
 msgid "Ister account"
 msgstr ""
 
-#: src/views/profile_dialog.rs:281
+#: src/views/profile_dialog.rs:249
+msgid "Jellyfin account"
+msgstr ""
+
+#: src/views/profile_dialog.rs:282
 #, rust-format
 msgid "Sign out {}"
 msgstr ""
@@ -1949,40 +1985,55 @@ msgstr ""
 msgid "Starting Girens"
 msgstr ""
 
-#: src/window/connection.rs:73 src/window/connection.rs:161
-#: src/window/connection.rs:251 src/window/connection.rs:303
+#: src/window/connection.rs:73 src/window/connection.rs:183
+#: src/window/connection.rs:208 src/window/connection.rs:299
+#: src/window/connection.rs:342 src/window/connection.rs:394
 #, rust-format
 msgid "Connecting to {}."
 msgstr ""
 
-#: src/window/connection.rs:122
+#: src/window/connection.rs:123 src/window/connection.rs:153
 #, rust-format
 msgid "Your session at {} has ended."
 msgstr ""
 
-#: src/window/connection.rs:127
+#: src/window/connection.rs:128
 msgid "Sign in again"
 msgstr ""
 
-#: src/window/connection.rs:145
+#: src/window/connection.rs:171
 msgid "The sign-in on plex.tv took too long. Try again."
 msgstr ""
 
-#: src/window/connection.rs:157
+#: src/window/connection.rs:192
+msgid "The code was not approved in time. Try again."
+msgstr ""
+
+#: src/window/connection.rs:204
 msgid "Signing in to plex.tv…"
 msgstr ""
 
-#: src/window/connection.rs:311 src/window/connection.rs:359
-#: src/window/connection.rs:899
+#: src/window/connection.rs:301
+msgid "Waiting for the code to be approved…"
+msgstr ""
+
+#: src/window/connection.rs:304
+msgid ""
+"Open Quick Connect on a device that is signed in to the server and enter "
+"this code:"
+msgstr ""
+
+#: src/window/connection.rs:403 src/window/connection.rs:451
+#: src/window/connection.rs:991
 #, rust-format
 msgid "Connecting to {} failed."
 msgstr ""
 
-#: src/window/connection.rs:338
+#: src/window/connection.rs:430
 msgid "No servers found for this account."
 msgstr ""
 
-#: src/window/connection.rs:352
+#: src/window/connection.rs:444
 #, rust-format
 msgid ""
 "Connecting to {0}.\n"
@@ -1990,74 +2041,84 @@ msgid ""
 "This may take a while."
 msgstr ""
 
-#: src/window/connection.rs:429
+#: src/window/connection.rs:521
 msgid "The server cannot be reached. Showing your downloads until it is back."
 msgstr ""
 
-#: src/window/connection.rs:460
+#: src/window/connection.rs:552
 #, rust-format
 msgid "Connecting to {}…"
 msgstr ""
 
-#: src/window/connection.rs:520
+#: src/window/connection.rs:612
 msgid "Could not load the libraries"
 msgstr ""
 
-#: src/window/connection.rs:727
+#: src/window/connection.rs:819
 msgid "That PIN is not correct. Try again."
 msgstr ""
 
-#: src/window/connection.rs:729
+#: src/window/connection.rs:821
 msgid "Enter the PIN of this profile."
 msgstr ""
 
-#: src/window/connection.rs:741
+#: src/window/connection.rs:833
 msgid "PIN"
 msgstr ""
 
-#: src/window/connection.rs:747
+#: src/window/connection.rs:839
 msgid "Continue"
 msgstr ""
 
-#: src/window/connection.rs:778
+#: src/window/connection.rs:870
 msgid "Could not switch to this profile"
 msgstr ""
 
-#: src/window/connection.rs:825
+#: src/window/connection.rs:917
 #, rust-format
 msgid "Sign out {}?"
 msgstr ""
 
-#: src/window/connection.rs:827
+#: src/window/connection.rs:919
 msgid ""
 "The downloads and preferences of this account are removed from this device."
 msgstr ""
 
-#: src/window/connection.rs:936
+#: src/window/connection.rs:1026
+msgid "The username or password is not right."
+msgstr ""
+
+#: src/window/connection.rs:1031 src/window/connection.rs:1057
+#: src/window/connection.rs:1060
+#, rust-format
+msgid "Could not connect to {}."
+msgstr ""
+
+#: src/window/connection.rs:1035
+#, rust-format
+msgid "No Jellyfin server was found at {}."
+msgstr ""
+
+#: src/window/connection.rs:1045
 msgid ""
 "The username or password is not right. An account with two-factor "
 "authentication also needs its verification code."
 msgstr ""
 
-#: src/window/connection.rs:939
+#: src/window/connection.rs:1048
 msgid "The username, password or verification code is not right."
 msgstr ""
 
-#: src/window/connection.rs:942
+#: src/window/connection.rs:1051
 #, rust-format
 msgid "Could not reach plex.tv: {}"
 msgstr ""
 
-#: src/window/connection.rs:945
+#: src/window/connection.rs:1054
 msgid "The server does not accept this token."
 msgstr ""
 
-#: src/window/connection.rs:948 src/window/connection.rs:951
-#, rust-format
-msgid "Could not connect to {}."
-msgstr ""
-
-#: src/window/connection.rs:956
+#: src/window/connection.rs:1065
 #, rust-format
 msgid "No Ister server was found at {}."
 msgstr ""
@@ -2067,11 +2128,11 @@ msgid "This item is on a server that is not in use"
 msgstr ""
 
 #. Translators put their names here.
-#: src/window/mod.rs:858
+#: src/window/mod.rs:894
 msgid "translator-credits"
 msgstr ""
 
-#: src/window/mod.rs:861
+#: src/window/mod.rs:897
 msgid "Help with translating"
 msgstr ""
 
@@ -2079,7 +2140,7 @@ msgstr ""
 #. / browser, with a way to get to that page again and to give up. With
 #. / a `code`, that can be typed at plex.tv/link on another device
 #. / instead.
-#: src/window/mod.rs:894
+#: src/window/mod.rs:930
 msgid "Waiting for you to sign in in the browser…"
 msgstr ""
 

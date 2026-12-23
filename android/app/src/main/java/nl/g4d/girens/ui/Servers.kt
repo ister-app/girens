@@ -67,6 +67,7 @@ private fun Account.kindName() = stringResource(
         AccountKind.PLEX -> R.string.kind_plex
         AccountKind.SERVER -> R.string.kind_server
         AccountKind.ISTER -> R.string.kind_ister
+        AccountKind.JELLYFIN -> R.string.kind_jellyfin
     },
 )
 

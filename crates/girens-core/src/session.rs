@@ -11,6 +11,7 @@ use std::rc::Rc;
 use girens_plex::myplex::{Account, MyPlex, Resource};
 use girens_ister::auth::{Provider, Tokens, WellKnown};
 use girens_ister::IsterServer;
+use girens_jellyfin::JellyfinServer;
 use girens_model::{Error, Result};
 use girens_plex::{ClientInfo, PlexServer};
 
@@ -61,6 +62,26 @@ impl IsterPageLogin {
     pub fn read(text: &str) -> Option<Self> {
         serde_json::from_str(text).ok()
     }
+}
+
+/// A Jellyfin server that was found at an address.
+#[derive(Debug, Clone)]
+pub struct JellyfinFound {
+    /// The address with its scheme, to sign in at.
+    pub url: String,
+    pub name: String,
+    /// Whether the server lets people sign in with a code that is approved
+    /// on a device that is signed in already.
+    pub quick_connect: bool,
+}
+
+/// A sign-in to a Jellyfin server with a code, which waits for the code
+/// to be approved elsewhere.
+pub struct JellyfinCode {
+    /// What the user types on the other device.
+    pub code: String,
+    url: String,
+    pending: girens_jellyfin::auth::QuickConnect,
 }
 
 /// A sign-in to an Ister server that waits for the browser.
@@ -827,6 +848,169 @@ impl Session {
         }
     }
 
+    // Jellyfin
+
+    fn jellyfin_http() -> reqwest::Client {
+        static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+        CLIENT
+            .get_or_init(|| girens_model::net::client_builder().build().unwrap_or_default())
+            .clone()
+    }
+
+    fn jellyfin_client(&self) -> girens_jellyfin::ClientInfo {
+        girens_jellyfin::ClientInfo {
+            identifier: self.client.identifier.clone(),
+            product: self.client.product.clone(),
+            version: self.client.version.clone(),
+            device_name: self.client.device_name.clone(),
+        }
+    }
+
+    /// The Jellyfin server at `address`, to tell the user what was found
+    /// there and how one signs in to it.
+    pub async fn find_jellyfin(&self, address: String) -> Result<JellyfinFound> {
+        let client = self.jellyfin_client();
+        runtime::run(async move {
+            let http = Self::jellyfin_http();
+            let found = girens_jellyfin::auth::discover(&http, &client, &address).await?;
+            let quick_connect =
+                girens_jellyfin::auth::quick_connect_enabled(&http, &client, &found.url).await;
+            Ok(JellyfinFound {
+                name: found.server_name.unwrap_or_default(),
+                url: found.url,
+                quick_connect,
+            })
+        })
+        .await
+    }
+
+    /// Signs in to the Jellyfin server at `address` with a name and a
+    /// password, and remembers the account. [`Error::Unauthorized`] means
+    /// the server does not know that pair.
+    pub async fn sign_in_jellyfin(
+        &self,
+        address: String,
+        name: String,
+        password: String,
+    ) -> Result<()> {
+        let client = self.jellyfin_client();
+        let (url, signed_in) = runtime::run(async move {
+            let http = Self::jellyfin_http();
+            let found = girens_jellyfin::auth::discover(&http, &client, &address).await?;
+            let signed_in =
+                girens_jellyfin::auth::sign_in(&http, &client, &found.url, &name, &password)
+                    .await?;
+            Ok::<_, Error>((found.url, signed_in))
+        })
+        .await?;
+        self.remember_jellyfin(url, signed_in.token).await
+    }
+
+    /// Asks the Jellyfin server at `address` for a code to sign in with.
+    /// Show [`JellyfinCode::code`] and ask [`Self::check_jellyfin_code`]
+    /// every few seconds whether it was approved.
+    pub async fn start_jellyfin_code(&self, address: String) -> Result<JellyfinCode> {
+        let client = self.jellyfin_client();
+        runtime::run(async move {
+            let http = Self::jellyfin_http();
+            let found = girens_jellyfin::auth::discover(&http, &client, &address).await?;
+            let pending =
+                girens_jellyfin::auth::QuickConnect::start(&http, &client, &found.url).await?;
+            Ok(JellyfinCode {
+                code: pending.code.clone(),
+                url: found.url,
+                pending,
+            })
+        })
+        .await
+    }
+
+    /// Whether the code was approved: then the account is signed in and
+    /// remembered. An error means the code is no longer good.
+    pub async fn check_jellyfin_code(&self, code: &JellyfinCode) -> Result<bool> {
+        let client = self.jellyfin_client();
+        let pending = code.pending.clone();
+        let signed_in = runtime::run(async move {
+            pending.check(&Self::jellyfin_http(), &client).await
+        })
+        .await?;
+        match signed_in {
+            Some(signed_in) => {
+                self.remember_jellyfin(code.url.clone(), signed_in.token).await?;
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+
+    async fn open_jellyfin(&self, url: String, token: String) -> Result<JellyfinServer> {
+        let client = self.jellyfin_client();
+        runtime::run(async move {
+            JellyfinServer::connect(Self::jellyfin_http(), client, &url, &token).await
+        })
+        .await
+    }
+
+    /// Connects to the Jellyfin server someone just signed in to, and
+    /// remembers the account.
+    async fn remember_jellyfin(&self, url: String, token: String) -> Result<()> {
+        let server = self.open_jellyfin(url.clone(), token.clone()).await?;
+        let user = server.user().clone();
+        let id = store::jellyfin_account_id(server.machine_identifier(), &user.id);
+        let mut stored = store::account(&id).unwrap_or_default();
+        stored.id.clone_from(&id);
+        stored.kind = AccountKind::Jellyfin;
+        stored.name = user.name;
+        stored.profile = None;
+        stored.server = Some(StoredServer {
+            uuid: server.machine_identifier().to_owned(),
+            url,
+        });
+        store::save_account(&stored);
+        self.use_account(&id);
+        self.state.borrow_mut().server = Some(server.into());
+        let attributes = vec![("kind", "jellyfin".to_owned())];
+        Self::keep_token(&id, "Girens Jellyfin token", attributes, id.clone(), token).await;
+        Ok(())
+    }
+
+    /// Continues the session of a Jellyfin account with the token kept
+    /// from last time. [`Error::Unauthorized`] means the server no longer
+    /// takes it: sign in again.
+    async fn connect_stored_jellyfin(&self, stored: store::Account) -> Result<bool> {
+        let Some(server) = stored.server.clone() else {
+            return Ok(false);
+        };
+        let Some(token) = self.token(&stored.id).await else {
+            return Err(Error::Unauthorized);
+        };
+        let connected = self.open_jellyfin(server.url, token).await?;
+        // Someone else may have become active while this was under way.
+        if self.account_id().as_deref() != Some(&stored.id) {
+            return Ok(false);
+        }
+        self.state.borrow_mut().server = Some(connected.into());
+        Ok(true)
+    }
+
+    /// Ends the session of `stored` on its Jellyfin server, as far as that
+    /// can be reached.
+    async fn end_jellyfin_session(&self, stored: &store::Account) {
+        let (Some(server), Some(token)) = (stored.server.clone(), self.token(&stored.id).await)
+        else {
+            return;
+        };
+        let client = self.jellyfin_client();
+        let ended = runtime::run(async move {
+            girens_jellyfin::auth::sign_out(&Self::jellyfin_http(), &client, &server.url, &token)
+                .await
+        })
+        .await;
+        if let Err(err) = ended {
+            log::warn!("Could not sign out at the server: {err}");
+        }
+    }
+
     /// Connects to the server the account in use used last. `Ok(false)`
     /// means there is none, or the active user has no token for it.
     pub async fn connect_stored_server(&self) -> Result<bool> {
@@ -835,6 +1019,12 @@ impl Session {
             .filter(|stored| stored.kind == AccountKind::Ister)
         {
             return self.connect_stored_ister(stored).await;
+        }
+        if let Some(stored) = self
+            .stored_account()
+            .filter(|stored| stored.kind == AccountKind::Jellyfin)
+        {
+            return self.connect_stored_jellyfin(stored).await;
         }
         let (Some(server), Some(user)) = (
             self.stored_account().and_then(|stored| stored.server),
@@ -1006,6 +1196,9 @@ impl Session {
         };
         if stored.kind == AccountKind::Ister {
             self.end_ister_session(&stored).await;
+        }
+        if stored.kind == AccountKind::Jellyfin {
+            self.end_jellyfin_session(&stored).await;
         }
         let mut keys = stored.secrets.clone();
         // Also when the list of tokens was never written.

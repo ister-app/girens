@@ -12,7 +12,9 @@ use girens_core::task;
 #[cfg(not(target_arch = "wasm32"))]
 use girens_model::ItemId;
 
-use crate::types::{Account, AccountKind, BrowserLogin, Profile, ServerChoice, ServerInfo};
+use crate::types::{
+    Account, AccountKind, BrowserLogin, JellyfinFound, Profile, ServerChoice, ServerInfo,
+};
 use crate::{reset_for_user_change, server, Bridge, BridgeError, STATE};
 
 fn account(stored: &store::Account, active: Option<&str>) -> Account {
@@ -22,6 +24,7 @@ fn account(stored: &store::Account, active: Option<&str>) -> Account {
             store::AccountKind::Plex => AccountKind::Plex,
             store::AccountKind::Server => AccountKind::Server,
             store::AccountKind::Ister => AccountKind::Ister,
+            store::AccountKind::Jellyfin => AccountKind::Jellyfin,
         },
         name: stored.name.clone(),
         thumb: stored.thumb.clone(),
@@ -318,11 +321,82 @@ impl Bridge {
         })
     }
 
+    /// The Jellyfin server at `address`, to tell the user what was found
+    /// there and whether it takes a code to sign in with.
+    pub async fn find_jellyfin(&self, address: String) -> Result<JellyfinFound, BridgeError> {
+        self.on_core(|| async {
+            let found = Session::current().find_jellyfin(address).await?;
+            Ok(JellyfinFound {
+                url: found.url,
+                name: found.name,
+                quick_connect: found.quick_connect,
+            })
+        })
+        .await
+    }
+
+    /// Signs in to the Jellyfin server at `address` with a name and a
+    /// password, and connects to it. `Unauthorized` means the server does
+    /// not know that pair.
+    pub async fn jellyfin_login(
+        &self,
+        address: String,
+        name: String,
+        password: String,
+    ) -> Result<(), BridgeError> {
+        self.on_core(|| async {
+            let session = Session::current();
+            // Before anything is stopped for it: is the pair any good?
+            session.sign_in_jellyfin(address, name, password).await?;
+            reset_for_user_change();
+            after_connect();
+            Ok(())
+        })
+        .await
+    }
+
+    /// Asks the Jellyfin server at `address` for a code to sign in with
+    /// (Quick Connect). Show it, and ask [`Self::finish_jellyfin_code`]
+    /// every few seconds whether it was approved on another device.
+    pub async fn start_jellyfin_code(&self, address: String) -> Result<String, BridgeError> {
+        self.on_core(|| async {
+            let pending = Session::current().start_jellyfin_code(address).await?;
+            let code = pending.code.clone();
+            STATE.with_borrow_mut(|state| state.jellyfin_code = Some(pending));
+            Ok(code)
+        })
+        .await
+    }
+
+    /// Whether the code of [`Self::start_jellyfin_code`] was approved by
+    /// now; if so, the account is signed in and connected. An error means
+    /// the code is no longer good: start again.
+    pub async fn finish_jellyfin_code(&self) -> Result<bool, BridgeError> {
+        self.on_core(|| async {
+            let Some(pending) = STATE.with_borrow_mut(|state| state.jellyfin_code.take()) else {
+                return Err(BridgeError::NotConnected {
+                    message: "no sign-in with a code was started".into(),
+                });
+            };
+            let signed_in = Session::current().check_jellyfin_code(&pending).await?;
+            if signed_in {
+                reset_for_user_change();
+                after_connect();
+            } else {
+                // Unless it was given up meanwhile.
+                STATE.with_borrow_mut(|state| state.jellyfin_code = Some(pending));
+            }
+            Ok(signed_in)
+        })
+        .await
+    }
+
     /// Gives up a sign-in that waits for the browser.
     pub async fn cancel_login(&self) -> Result<(), BridgeError> {
         self.on_core(|| async {
             let waiting = STATE.with_borrow_mut(|state| {
                 state.plex_login = None;
+                state.jellyfin_code = None;
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     state.ister_login = None;

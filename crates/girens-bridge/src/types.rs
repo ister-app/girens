@@ -312,6 +312,20 @@ pub enum AccountKind {
     Server,
     /// At an Ister server.
     Ister,
+    /// At a Jellyfin server.
+    Jellyfin,
+}
+
+/// A Jellyfin server that was found at an address.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct JellyfinFound {
+    /// The address with its scheme.
+    pub url: String,
+    pub name: String,
+    /// Whether the server lets people sign in with a code that is approved
+    /// on a device that is signed in already (Quick Connect).
+    pub quick_connect: bool,
 }
 
 /// A profile of a Plex Home.

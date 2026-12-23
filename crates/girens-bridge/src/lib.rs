@@ -106,6 +106,8 @@ struct State {
     plex_login: Option<girens_plex::myplex::BrowserSignIn>,
     #[cfg(not(target_arch = "wasm32"))]
     ister_login: Option<girens_core::session::IsterLogin>,
+    /// A code of a Jellyfin server that waits to be approved.
+    jellyfin_code: Option<girens_core::session::JellyfinCode>,
     /// What waits for the browser of an Ister sign-in.
     waiting: Option<task::JoinHandle>,
 }

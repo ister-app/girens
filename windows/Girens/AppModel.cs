@@ -21,7 +21,7 @@ internal abstract record Stage
 }
 
 /// <summary>The steps of adding a server: its kind first, then the sign-in that kind has.</summary>
-internal enum SignInStep { Choose, Plex, Ister }
+internal enum SignInStep { Choose, Plex, Ister, Jellyfin }
 
 /// <summary>What the side bar leads to; each has pages of its own above it.</summary>
 internal abstract record Place
@@ -205,6 +205,13 @@ internal sealed class AppModel : Observable
     /// <summary>How far adding a server is: choosing its kind, or signing in to one.</summary>
     public SignInStep SignInStep { get => signInStep; set => Set(ref signInStep, value); }
 
+    /// <summary>The address and the name of a Jellyfin account whose session ran out, to sign in again.</summary>
+    public (string Address, string Name)? JellyfinAgain { get; private set; }
+
+    private string? jellyfinCode;
+    /// <summary>The code of a Jellyfin server that waits to be approved on another device.</summary>
+    public string? JellyfinCode { get => jellyfinCode; private set => Set(ref jellyfinCode, value); }
+
     /// <summary>Sentences for the user.</summary>
     public event Action<string>? Message;
 
@@ -382,6 +389,14 @@ internal sealed class AppModel : Observable
         {
             SignInIster(address);
         }
+        // A Jellyfin server that no longer takes the session: its address
+        // and the name are filled in to sign in again.
+        if (Stage is Stage.Servers && !unreachable && account.Kind == AccountKind.Jellyfin && account.ServerUrl is { } jellyfin)
+        {
+            JellyfinAgain = (jellyfin, account.Name);
+            signInStep = SignInStep.Jellyfin;
+            Stage = new Stage.SignIn();
+        }
     }
 
     /// <summary>Forgets a server and its sign-in on this computer.</summary>
@@ -522,6 +537,67 @@ internal sealed class AppModel : Observable
         });
         Busy = false;
         if (Stage is Stage.Waiting && !waiting.IsCancellationRequested) Stage = new Stage.SignIn();
+    }
+
+    /// <summary>The Jellyfin server at <paramref name="address"/>, or null when none answers there.</summary>
+    public Task<JellyfinFound?> FindJellyfin(string address) =>
+        Or<JellyfinFound?>(async () => await Bridge.FindJellyfin(address.Trim()), null);
+
+    public async void SignInJellyfin(string address, string name, string password)
+    {
+        Busy = true;
+        var done = false;
+        try
+        {
+            await Bridge.JellyfinLogin(address.Trim(), name.Trim(), password);
+            done = true;
+        }
+        catch (BridgeException.Unauthorized)
+        {
+            Say(Texts.Get("jellyfin_refused"));
+        }
+        catch (BridgeException err)
+        {
+            Log.Write($"{err.GetType().Name}: {err.Message}");
+            Say(err.Message);
+        }
+        Busy = false;
+        if (!done) return;
+        JellyfinAgain = null;
+        await Connected();
+    }
+
+    /// <summary>Signs in with a code (Quick Connect), which is shown until it was approved elsewhere.</summary>
+    public async void SignInJellyfinCode(string address)
+    {
+        var waiting = new CancellationTokenSource();
+        login = waiting;
+        Busy = true;
+        await Guarded(async () =>
+        {
+            JellyfinCode = await Bridge.StartJellyfinCode(address.Trim());
+            Busy = false;
+            while (!await Bridge.FinishJellyfinCode())
+            {
+                await Task.Delay(2000, waiting.Token);
+            }
+            waiting.Token.ThrowIfCancellationRequested();
+            JellyfinCode = null;
+            JellyfinAgain = null;
+            await Connected();
+        });
+        if (login != waiting) return;
+        Busy = false;
+        JellyfinCode = null;
+    }
+
+    public void CancelJellyfinCode()
+    {
+        login?.Cancel();
+        login = null;
+        JellyfinCode = null;
+        Busy = false;
+        Act(() => Bridge.CancelLogin());
     }
 
     public void CancelSignIn()
@@ -1031,6 +1107,7 @@ internal static class Items
     {
         AccountKind.Plex => "kind_plex",
         AccountKind.Server => "kind_server",
+        AccountKind.Jellyfin => "kind_jellyfin",
         _ => "kind_ister",
     });
 }

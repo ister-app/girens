@@ -973,6 +973,7 @@ version = "3.1.0"
 dependencies = [
  "getrandom 0.4.4",
  "girens-ister",
+ "girens-jellyfin",
  "girens-model",
  "girens-plex",
  "libmpv2",
@@ -1008,6 +1009,21 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+ "wiremock",
+]
+
+[[package]]
+name = "girens-jellyfin"
+version = "3.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "girens-model",
+ "log",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
  "wiremock",
 ]
 

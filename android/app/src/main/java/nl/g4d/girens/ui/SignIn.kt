@@ -97,6 +97,7 @@ fun SignInScreen(model: AppModel) {
                             SignInStep.Choose -> stringResource(R.string.add_server_title)
                             SignInStep.Plex -> "Plex"
                             SignInStep.Ister -> "Ister"
+                            SignInStep.Jellyfin -> "Jellyfin"
                         },
                     )
                 },
@@ -124,6 +125,7 @@ fun SignInScreen(model: AppModel) {
                     SignInStep.Choose -> ChooseKind(model)
                     SignInStep.Plex -> PlexSignIn(model)
                     SignInStep.Ister -> IsterSignIn(model)
+                    SignInStep.Jellyfin -> JellyfinSignIn(model)
                 }
                 if (model.busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             }
@@ -141,6 +143,7 @@ private fun ChooseKind(model: AppModel) {
     )
     KindCard("Plex", stringResource(R.string.kind_plex_about)) { model.signInStep = SignInStep.Plex }
     KindCard("Ister", stringResource(R.string.kind_ister_about)) { model.signInStep = SignInStep.Ister }
+    KindCard("Jellyfin", stringResource(R.string.kind_jellyfin_about)) { model.signInStep = SignInStep.Jellyfin }
 }
 
 /** One of the kinds of server to choose between: its name behind its first letter, and what it takes. */
@@ -327,6 +330,136 @@ private fun IsterSignIn(model: AppModel) {
     )
     MainButton(onClick = submit, Modifier.fillMaxWidth(), enabled = address.isNotBlank() && !model.busy) {
         Text(stringResource(R.string.sign_in_ister))
+    }
+}
+
+@Composable
+private fun JellyfinSignIn(model: AppModel) {
+    val again = model.jellyfinAgain
+    var address by rememberSaveable { mutableStateOf(again?.first.orEmpty()) }
+    var name by rememberSaveable { mutableStateOf(again?.second.orEmpty()) }
+    // Not kept when the app is put away: a password belongs nowhere but here.
+    var password by remember { mutableStateOf("") }
+    // What answers at the address, looked up a moment after the typing stops.
+    var looking by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<nl.g4d.girens.core.JellyfinFound?>(null) }
+    var missing by remember { mutableStateOf(false) }
+    LaunchedEffect(address) {
+        looking = false
+        found = null
+        missing = false
+        if (address.isBlank()) return@LaunchedEffect
+        delay(600)
+        looking = true
+        val server = model.findJellyfin(address)
+        looking = false
+        found = server
+        missing = server == null
+    }
+
+    // A code that waits to be approved takes the place of the form.
+    val code = model.jellyfinCode
+    if (code != null) {
+        val context = LocalContext.current.applicationContext
+        // The other device is in hand now, and the core has to stay awake.
+        DisposableEffect(Unit) {
+            CoreService.waitForSignIn(context)
+            onDispose { CoreService.done(context) }
+        }
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.jellyfin_code_waiting), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.jellyfin_code_how),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    code.toList().joinToString(" "),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                )
+                CircularProgressIndicator()
+                TextButton(onClick = model::cancelJellyfinCode) { Text(stringResource(R.string.cancel)) }
+            }
+        }
+        return
+    }
+
+    val filled = address.isNotBlank() && name.isNotBlank()
+    val refused = stringResource(R.string.jellyfin_refused)
+    val submit = { if (filled && !model.busy) model.signInJellyfin(address, name, password, refused) }
+    if (again != null) {
+        Text(
+            stringResource(R.string.session_ended, again.first),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    OutlinedTextField(
+        address,
+        onValueChange = { address = it },
+        Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.sign_in_ister_address)) },
+        supportingText = {
+            Text(
+                when {
+                    looking -> stringResource(R.string.ister_looking)
+                    found != null -> stringResource(R.string.jellyfin_found, found?.name.orEmpty())
+                    missing -> stringResource(R.string.jellyfin_not_found)
+                    else -> stringResource(R.string.jellyfin_address_about)
+                },
+            )
+        },
+        isError = missing,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+    )
+    OutlinedTextField(
+        name,
+        onValueChange = { name = it },
+        Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.jellyfin_username)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+    )
+    OutlinedTextField(
+        password,
+        onValueChange = { password = it },
+        Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.password)) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { submit() }),
+    )
+    MainButton(onClick = submit, Modifier.fillMaxWidth(), enabled = filled && !model.busy) {
+        Text(stringResource(R.string.sign_in_jellyfin))
+    }
+    // Only where the server takes a code.
+    if (found?.quickConnect == true) {
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column {
+                    Text(stringResource(R.string.jellyfin_code), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.jellyfin_code_about),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { model.signInJellyfinCode(address) },
+                    Modifier.fillMaxWidth(),
+                    enabled = !model.busy,
+                ) { Text(stringResource(R.string.jellyfin_code)) }
+            }
+        }
     }
 }
 

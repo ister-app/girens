@@ -458,4 +458,17 @@
     <string name="smart_no">no</string>
     <string name="edit">Edit</string>
     <string name="smart_only_on_server">The rules of this playlist can only be changed on the page of the server</string>
+    <string name="kind_jellyfin">Jellyfin server</string>
+    <string name="kind_jellyfin_about">A Jellyfin server, by its address</string>
+    <string name="sign_in_jellyfin">Sign in to Jellyfin</string>
+    <string name="jellyfin_username">Username</string>
+    <string name="jellyfin_address_about">Like jellyfin.example.org</string>
+    <string name="jellyfin_found">Found %1$s</string>
+    <string name="jellyfin_not_found">No Jellyfin server answers at this address</string>
+    <string name="jellyfin_code">Use a code</string>
+    <string name="jellyfin_code_about">Sign in with Quick Connect: approve a code on a device that is signed in already</string>
+    <string name="jellyfin_code_waiting">Waiting for the code to be approved…</string>
+    <string name="jellyfin_code_how">Open Quick Connect on a device that is signed in to the server and enter this code:</string>
+    <string name="jellyfin_refused">The username or password is not right.</string>
+    <string name="session_ended">Your session at %1$s has ended.</string>
 </resources>

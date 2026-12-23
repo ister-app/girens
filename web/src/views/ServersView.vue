@@ -7,7 +7,7 @@ import StagePage from "@/components/StagePage.vue";
 const session = useSession();
 
 function kind(name: string): string {
-    return name === "ister" ? "Ister" : "Plex";
+    return name === "ister" ? "Ister" : name === "jellyfin" ? "Jellyfin" : "Plex";
 }
 </script>
 

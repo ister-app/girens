@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The steps of adding a server: its kind first, then the sign-in that kind has.
 enum SignInStep {
-    case choose, plex, ister
+    case choose, plex, ister, jellyfin
 }
 
 /// Where the app is between starting and showing a server.
@@ -312,6 +312,10 @@ final class AppModel: ObservableObject {
 
     /// How far adding a server is: choosing its kind, or signing in to one.
     @Published var signInStep: SignInStep = .choose
+    /// The address and the name of a Jellyfin account whose session ran out, to sign in again.
+    var jellyfinAgain: (String, String)?
+    /// The code of a Jellyfin server that waits to be approved on another device.
+    @Published private(set) var jellyfinCode: String?
 
     private var login: Task<Void, Never>?
 
@@ -656,6 +660,13 @@ final class AppModel: ObservableObject {
             if stage == .servers, !unreachable, account.kind == .ister, let address = account.serverUrl {
                 signInIster(address)
             }
+            // A Jellyfin server that no longer takes the session: its
+            // address and the name are filled in to sign in again.
+            if stage == .servers, !unreachable, account.kind == .jellyfin, let address = account.serverUrl {
+                jellyfinAgain = (address, account.name)
+                signInStep = .jellyfin
+                stage = .signIn
+            }
         }
     }
 
@@ -833,6 +844,65 @@ final class AppModel: ObservableObject {
                 stage = .signIn
             }
         }
+    }
+
+    /// The Jellyfin server at `address`, or `nil` when none answers there.
+    func findJellyfin(_ address: String) async -> JellyfinFound? {
+        try? await bridge.findJellyfin(address: address.trimmingCharacters(in: .whitespaces))
+    }
+
+    func signInJellyfin(address: String, name: String, password: String) {
+        Task {
+            busy = true
+            var done = false
+            do {
+                try await bridge.jellyfinLogin(
+                    address: address.trimmingCharacters(in: .whitespaces),
+                    name: name.trimmingCharacters(in: .whitespaces),
+                    password: password
+                )
+                done = true
+            } catch BridgeError.Unauthorized {
+                say(L("jellyfin_refused"))
+            } catch {
+                NSLog("girens: %@", String(describing: error))
+                say(said(error))
+            }
+            busy = false
+            if done {
+                jellyfinAgain = nil
+                await connected()
+            }
+        }
+    }
+
+    /// Signs in with a code (Quick Connect), which is shown until it was
+    /// approved elsewhere.
+    func signInJellyfinCode(_ address: String) {
+        login = Task {
+            busy = true
+            await guarded {
+                self.jellyfinCode = try await bridge.startJellyfinCode(
+                    address: address.trimmingCharacters(in: .whitespaces)
+                )
+                self.busy = false
+                while try await !bridge.finishJellyfinCode() {
+                    try await Task.sleep(nanoseconds: 2_000_000_000)
+                }
+                self.jellyfinCode = nil
+                self.jellyfinAgain = nil
+                await self.connected()
+            }
+            busy = false
+            jellyfinCode = nil
+        }
+    }
+
+    func cancelJellyfinCode() {
+        login?.cancel()
+        jellyfinCode = nil
+        busy = false
+        act { try await bridge.cancelLogin() }
     }
 
     func cancelSignIn() {

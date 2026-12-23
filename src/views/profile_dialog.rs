@@ -246,6 +246,7 @@ impl ProfileDialog {
                 AccountKind::Plex => gettext("Plex account"),
                 AccountKind::Server => gettext("Server"),
                 AccountKind::Ister => gettext("Ister account"),
+                AccountKind::Jellyfin => gettext("Jellyfin account"),
             };
             let row = adw::ActionRow::new();
             // Where the account is of, when it is of one server.

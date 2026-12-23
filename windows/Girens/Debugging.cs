@@ -45,6 +45,20 @@ internal static class Debugging
             case "add-ister":
                 model.SignInIster(with);
                 break;
+            case "add-jellyfin":
+            {
+                // `add-jellyfin <address> <name>:<password>`; without the pair, with a code.
+                var asked = with.Split(' ', 2);
+                var pair = asked.Length > 1 ? asked[1].Split(':', 2) : [];
+                if (pair.Length == 2) model.SignInJellyfin(asked[0], pair[0], pair[1]);
+                else
+                {
+                    model.AddServer();
+                    model.SignInStep = SignInStep.Jellyfin;
+                    model.SignInJellyfinCode(asked[0]);
+                }
+                break;
+            }
             case "add-plex":
                 model.SignInPlex();
                 break;

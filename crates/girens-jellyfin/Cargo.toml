@@ -1,0 +1,28 @@
+[package]
+name = "girens-jellyfin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Minimal Jellyfin client covering what Girens uses"
+
+[dependencies]
+girens-model = { path = "../girens-model" }
+getrandom = "0.4"
+log = "0.4"
+reqwest = { version = "0.13", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+reqwest = { version = "0.13", features = ["gzip"] }
+
+# In a browser the random numbers are the browser's.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+
+[dev-dependencies]
+reqwest = "0.13"
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+wiremock = "0.6"

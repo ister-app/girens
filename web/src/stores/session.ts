@@ -15,6 +15,7 @@ import type {
 } from "@/core/bridge";
 import { KEPT } from "@/core/host";
 import { LAST, addressOf, keyOf, serverInHash } from "@/core/server-key";
+import { t } from "@/i18n";
 import { router } from "@/router";
 import { useToasts } from "./toasts";
 
@@ -55,6 +56,8 @@ export const useSession = defineStore("session", () => {
     const asked = ref<string>();
     /** After another account was chosen: its start page, not the page of the one before. */
     let toStart = false;
+    /** The code of a Jellyfin server that waits to be approved on another device. */
+    const jellyfinCode = ref<string>();
 
     const account = computed(() => accounts.value.find((one) => one.active));
     const connected = computed(() => stage.value.is === "connected");
@@ -351,6 +354,12 @@ export const useSession = defineStore("session", () => {
         if (ended === "servers" && !unreachable && one.kind === "ister" && one.serverUrl) {
             await signInIster(one.serverUrl);
         }
+        // A Jellyfin server that no longer takes the session: its address
+        // is filled in on the page to sign in at.
+        if (ended === "servers" && !unreachable && one.kind === "jellyfin" && one.serverUrl) {
+            asked.value = one.serverUrl;
+            stage.value = { is: "signIn" };
+        }
     }
 
     async function removeAccount(one: Account): Promise<void> {
@@ -388,6 +397,55 @@ export const useSession = defineStore("session", () => {
             location.assign(url);
         });
         busy.value = false;
+    }
+
+    async function signInJellyfin(address: string, name: string, password: string): Promise<void> {
+        passProposal();
+        busy.value = true;
+        let done = false;
+        try {
+            await bridge().jellyfinLogin(address.trim(), name.trim(), password);
+            done = true;
+        } catch (error) {
+            console.warn(error);
+            const refused = failureKind(error) === "unauthorized";
+            toasts.show(refused ? t("The username or password is not right.") : failureText(error));
+        }
+        busy.value = false;
+        if (done) await nowConnected();
+    }
+
+    /**
+     * Signs in to a Jellyfin server with a code (Quick Connect): the code
+     * is shown until it was approved on a device that is signed in.
+     */
+    async function signInJellyfinCode(address: string): Promise<void> {
+        passProposal();
+        const mine = ++waiting;
+        busy.value = true;
+        await guarded(async () => {
+            const found = await bridge().findJellyfin(address.trim());
+            if (!found.quickConnect) {
+                toasts.show(t("This server does not let you sign in with a code"));
+                return;
+            }
+            jellyfinCode.value = await bridge().startJellyfinCode(found.url);
+            busy.value = false;
+            while (!(await bridge().finishJellyfinCode())) {
+                await new Promise((done) => setTimeout(done, 2000));
+                if (mine !== waiting) return;
+            }
+            jellyfinCode.value = undefined;
+            await nowConnected();
+        });
+        busy.value = false;
+        if (mine === waiting) jellyfinCode.value = undefined;
+    }
+
+    async function cancelJellyfinCode(): Promise<void> {
+        waiting++;
+        jellyfinCode.value = undefined;
+        await guarded(() => bridge().cancelLogin());
     }
 
     async function connectWithToken(url: string, token: string): Promise<void> {
@@ -489,6 +547,10 @@ export const useSession = defineStore("session", () => {
         removeAccount,
         signInPlex,
         signInIster,
+        signInJellyfin,
+        signInJellyfinCode,
+        cancelJellyfinCode,
+        jellyfinCode,
         connectWithToken,
         signInWithPassword,
         proposal,

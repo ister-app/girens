@@ -11,6 +11,7 @@ struct SignInScreen: View {
             case .choose: ChooseKind()
             case .plex: PlexSignIn()
             case .ister: IsterSignIn()
+            case .jellyfin: JellyfinSignIn()
             }
             if model.busy {
                 ProgressView()
@@ -28,6 +29,7 @@ struct SignInScreen: View {
         case .choose: return L("add_server_title")
         case .plex: return "Plex"
         case .ister: return "Ister"
+        case .jellyfin: return "Jellyfin"
         }
     }
 }
@@ -40,6 +42,7 @@ private struct ChooseKind: View {
         SwiftUI.Section {
             KindLine(name: "Plex", about: L("kind_plex_about")) { model.signInStep = .plex }
             KindLine(name: "Ister", about: L("kind_ister_about")) { model.signInStep = .ister }
+            KindLine(name: "Jellyfin", about: L("kind_jellyfin_about")) { model.signInStep = .jellyfin }
         } header: {
             Text(L("choose_kind")).textCase(nil)
         }
@@ -267,6 +270,147 @@ private struct IsterSignIn: View {
         looking = false
         found = name
         missing = name == nil
+    }
+}
+
+/// Signing in to a Jellyfin server: its address, a name and a password, or
+/// a code that is approved on a device that is signed in already.
+private struct JellyfinSignIn: View {
+    @EnvironmentObject private var model: AppModel
+
+    @State private var address = ""
+    @State private var name = ""
+    @State private var password = ""
+    /// What answers at the address, looked up a moment after the typing stops.
+    @State private var looking = false
+    @State private var found: JellyfinFound?
+    @State private var missing = false
+    @FocusState private var focus: Field?
+
+    private enum Field {
+        case address, name, password
+    }
+
+    private var hasAddress: Bool {
+        !address.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private var filled: Bool {
+        hasAddress && !name.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private func submit() {
+        if filled && !model.busy {
+            model.signInJellyfin(address: address, name: name, password: password)
+        }
+    }
+
+    private var about: String {
+        if looking { return L("ister_looking") }
+        if let found { return L("jellyfin_found", found.name) }
+        if missing { return L("jellyfin_not_found") }
+        return L("jellyfin_address_about")
+    }
+
+    var body: some View {
+        content
+            .onAppear {
+                if let again = model.jellyfinAgain, address.isEmpty {
+                    address = again.0
+                    name = again.1
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let code = model.jellyfinCode {
+            // A code that waits to be approved takes the place of the form.
+            SwiftUI.Section {
+                VStack(spacing: 14) {
+                    Text(L("jellyfin_code_waiting")).font(.headline)
+                    Text(L("jellyfin_code_how"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Text(code.map(String.init).joined(separator: " "))
+                        .font(.system(size: 34, weight: .bold, design: .monospaced))
+                        .textSelection(.enabled)
+                    ProgressView()
+                    Button(L("cancel"), role: .cancel) { model.cancelJellyfinCode() }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
+        } else {
+            form
+        }
+    }
+
+    @ViewBuilder private var form: some View {
+        if let again = model.jellyfinAgain {
+            SwiftUI.Section {
+                Text(L("session_ended", again.0)).foregroundStyle(Color.red)
+            }
+        }
+        SwiftUI.Section {
+            TextField(L("sign_in_ister_address"), text: $address)
+                .textContentType(.URL)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.next)
+                .focused($focus, equals: .address)
+                .onSubmit { focus = .name }
+                .task(id: address) { await look() }
+        } footer: {
+            Text(about).foregroundStyle(missing ? Color.red : Color.secondary)
+        }
+        SwiftUI.Section {
+            TextField(L("jellyfin_username"), text: $name)
+                .textContentType(.username)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.next)
+                .focused($focus, equals: .name)
+                .onSubmit { focus = .password }
+            SecureField(L("password"), text: $password)
+                .textContentType(.password)
+                .submitLabel(.go)
+                .focused($focus, equals: .password)
+                .onSubmit(submit)
+        }
+        SwiftUI.Section {
+            MainButton(onClick: submit, enabled: filled && !model.busy) {
+                Text(L("sign_in_jellyfin"))
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+        // Only where the server takes a code.
+        if found?.quickConnect == true {
+            SwiftUI.Section {
+                Button(L("jellyfin_code")) { model.signInJellyfinCode(address) }
+                    .frame(maxWidth: .infinity)
+                    .disabled(model.busy)
+            } footer: {
+                Text(L("jellyfin_code_about"))
+            }
+        }
+    }
+
+    private func look() async {
+        looking = false
+        found = nil
+        missing = false
+        guard hasAddress else { return }
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        if Task.isCancelled { return }
+        looking = true
+        let server = await model.findJellyfin(address)
+        if Task.isCancelled { return }
+        looking = false
+        found = server
+        missing = server == nil
     }
 }
 
