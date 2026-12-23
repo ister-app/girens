@@ -139,12 +139,124 @@ pub const REBUILD_SEARCH_INDEX: &str = "mutation RebuildSearchIndex { rebuildSea
 
 pub const SERVER_INFO: &str = "query ServerInfo { getServerInfo { name url nodes { id name url version } } }";
 
-pub const SERVER_ACTIVITY: &str = "query ServerActivity { serverActivitySnapshot { \
-     nodes { nodeName processedCount failedCount \
-     processing { queue eventType startedAt subject step context } } \
-     queueStats { queue depth consumers } \
+/// What every server tells of what it is busy with.
+macro_rules! activity_plain {
+    () => {
+        "nodeName processedCount failedCount \
+         processing { queue eventType startedAt subject step context }"
+    };
+}
+/// What a server that reports on itself (6.6 and later) adds for a node.
+macro_rules! node_info {
+    () => {
+        "nodeInfo { hostname startedAt version ffmpegMajorVersion \
+         dbPool { max active idle waiting peakActive peakWaiting } }"
+    };
+}
+macro_rules! transcode {
+    () => {
+        "nodeName mediaFileId title quality background context startSegment lastSegment segments"
+    };
+}
+macro_rules! ended_transcode {
+    () => {
+        "nodeName mediaFileId title quality background startSegment firstSegment lastSegment \
+         segments startedAt endedAt outcome reason"
+    };
+}
+macro_rules! capacity {
+    () => {
+        "nodeName fileSlots fileSlotsInUse passThreads passesWaiting"
+    };
+}
+
+pub const SERVER_ACTIVITY_PLAIN: &str = concat!(
+    "query ServerActivity { serverActivitySnapshot { nodes { ",
+    activity_plain!(),
+    " } queueStats { queue depth consumers } \
      recentFailures { nodeName queue eventType errorMessage occurredAt } \
-     transcodes { nodeName title quality background context } } }";
+     transcodes { nodeName title quality background context } } }",
+);
+
+pub const SERVER_ACTIVITY: &str = concat!(
+    "query ServerActivity { serverActivitySnapshot { nodes { ",
+    activity_plain!(),
+    " ",
+    node_info!(),
+    " } queueStats { queue depth consumers } \
+     recentFailures { nodeName queue eventType errorMessage occurredAt } \
+     transcodes { ",
+    transcode!(),
+    " } transcodeCapacity { ",
+    capacity!(),
+    " } endedTranscodes { ",
+    ended_transcode!(),
+    " } } }",
+);
+
+pub const SERVER_ACTIVITY_CHANGES_PLAIN: &str = concat!(
+    "subscription ServerActivityChanges { serverActivity { type ",
+    activity_plain!(),
+    " queueStats { queue depth consumers } \
+     failure { nodeName queue eventType errorMessage occurredAt } \
+     transcodes { nodeName title quality background context } } }",
+);
+
+pub const SERVER_ACTIVITY_CHANGES: &str = concat!(
+    "subscription ServerActivityChanges { serverActivity { type ",
+    activity_plain!(),
+    " ",
+    node_info!(),
+    " queueStats { queue depth consumers } \
+     failure { nodeName queue eventType errorMessage occurredAt } \
+     transcodes { ",
+    transcode!(),
+    " } transcodeCapacity { ",
+    capacity!(),
+    " } endedTranscodes { ",
+    ended_transcode!(),
+    " } } }",
+);
+
+/// Asked to find out whether the server has what came with its
+/// diagnostics; an older one refuses the question.
+pub const KNOWS_DIAGNOSTICS: &str = "query KnowsDiagnostics { scheduledJobRuns { name } }";
+
+pub const DEAD_LETTERS: &str = "query DeadLetters($limit: Int) { deadLetters(limit: $limit) { \
+     id eventType queue errorMessage stackTrace occurredAt payload } }";
+
+pub const REPLAY_DEAD_LETTERS: &str = "mutation ReplayDeadLetters($filter: DeadLetterFilter) { \
+     replayDeadLetters(filter: $filter) }";
+
+pub const DISCARD_DEAD_LETTERS: &str = "mutation DiscardDeadLetters($filter: DeadLetterFilter!) { \
+     discardDeadLetters(filter: $filter) }";
+
+pub const REPUBLISH_EVENT: &str = "mutation RepublishEvent($event: RepublishableEvent!, $ids: [ID!]!) { \
+     republishEvent(eventType: $event, ids: $ids) { published notFound unsupported } }";
+
+pub const CONSISTENCY_REPORT: &str = "query ConsistencyReport($check: ConsistencyCheck!, $library: ID, $limit: Int) { \
+     consistencyReport(check: $check, libraryId: $library, limit: $limit) { \
+     check total items { type id title detail } } }";
+
+pub const MAINTENANCE: &str = "query Maintenance { \
+     maintenanceRuns { job directoryName nodeName ranAt dryRun affected bytes kept examples error } \
+     scheduledJobRuns { name lastRunAt } }";
+
+pub const TRANSCODE_STATE: &str = concat!(
+    "query TranscodeState($file: ID!) { transcodeState(mediaFileId: $file) { \
+     mediaFileId nodeName localFiles sharedTmp masterPlaylist legacyTiming viewers \
+     renditions { rendition seekable done segmentsAdvertised segmentsPresent segmentsShared \
+     missing { from to } activeStarts } running { ",
+    transcode!(),
+    " } ended { ",
+    ended_transcode!(),
+    " } } }",
+);
+
+/// The files of an item, for asking the server about one of them.
+pub const MEDIA_FILES_OF_MOVIE: &str = "query MediaFilesOfMovie($id: ID!) { movieById(id: $id) { mediaFile { id path } } }";
+
+pub const MEDIA_FILES_OF_EPISODE: &str = "query MediaFilesOfEpisode($id: ID!) { episodeById(id: $id) { mediaFile { id path } } }";
 
 pub const LIBRARIES: &str = "query Libraries { libraries { id name type } }";
 
@@ -1054,6 +1166,19 @@ pub const ALL: &[&str] = &[
     REBUILD_SEARCH_INDEX,
     SERVER_INFO,
     SERVER_ACTIVITY,
+    SERVER_ACTIVITY_PLAIN,
+    SERVER_ACTIVITY_CHANGES,
+    SERVER_ACTIVITY_CHANGES_PLAIN,
+    KNOWS_DIAGNOSTICS,
+    DEAD_LETTERS,
+    REPLAY_DEAD_LETTERS,
+    DISCARD_DEAD_LETTERS,
+    REPUBLISH_EVENT,
+    CONSISTENCY_REPORT,
+    MAINTENANCE,
+    TRANSCODE_STATE,
+    MEDIA_FILES_OF_MOVIE,
+    MEDIA_FILES_OF_EPISODE,
     USER_SETTINGS,
     CREATE_STREAM_TOKEN,
     MOVIES,

@@ -359,7 +359,7 @@ fn entry_of(id: ItemId) -> &'static str {
 }
 
 impl IsterServer {
-    fn channel(&self) -> &Channel {
+    pub(crate) fn channel(&self) -> &Channel {
         self.remote().channel.get_or_init(|| {
             let weak = self.weak();
             let tokens: Tokens = std::sync::Arc::new(move |rejected: Option<String>| {

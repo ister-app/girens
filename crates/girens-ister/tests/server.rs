@@ -736,3 +736,106 @@ async fn a_book_to_listen_to_is_an_album_of_chapters() {
         .await;
     server.create_play_queue(&book, Some(chapter), false).await.unwrap();
 }
+
+#[tokio::test]
+async fn a_server_without_diagnostics_is_asked_what_it_knows() {
+    let mock = serve(300).await;
+    let (server, _) = connect(&mock).await;
+    Mock::given(method("POST"))
+        .and(path("/api/graphql"))
+        .and(body_string_contains("query KnowsDiagnostics"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": null,
+            "errors": [{"message": "Validation error (FieldUndefined@[scheduledJobRuns]) : Field 'scheduledJobRuns' in type 'Query' is undefined"}],
+        })))
+        .expect(1)
+        .mount(&mock)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/graphql"))
+        .and(body_string_contains("query ServerActivity"))
+        .respond_with(|request: &Request| {
+            let asked = String::from_utf8_lossy(&request.body).into_owned();
+            assert!(!asked.contains("transcodeCapacity") && !asked.contains("nodeInfo"));
+            ResponseTemplate::new(200).set_body_json(json!({ "data": { "serverActivitySnapshot": {
+                "nodes": [{ "nodeName": "one", "processedCount": 3, "failedCount": 0, "processing": [] }],
+                "queueStats": [], "recentFailures": [],
+                "transcodes": [{ "nodeName": "one", "title": "a.mkv", "quality": "video_720p", "background": false, "context": null }],
+            } } }))
+        })
+        .mount(&mock)
+        .await;
+    assert!(!server.knows_diagnostics().await);
+    let activity = server.activity().await.unwrap();
+    assert_eq!(activity.transcodes[0].quality, "video_720p");
+    assert!(activity.nodes[0].node_info.is_none());
+    // Asked once: the answer does not change while the app is connected.
+    assert!(!server.knows_diagnostics().await);
+}
+
+#[tokio::test]
+async fn a_path_is_asked_about_at_the_node_that_holds_it() {
+    use girens_ister::diagnostics::{DeadLetterFilter, Diagnose};
+    use wiremock::matchers::query_param;
+
+    let mock = serve(300).await;
+    let (server, _) = connect(&mock).await;
+    let node = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/admin/diagnostics/path"))
+        .and(query_param("path", "/films/A & B (2021).mkv"))
+        .and(header("authorization", "Bearer access-for-refresh-1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "path": "/films/A & B (2021).mkv", "answeredBy": "one", "servingNode": "two",
+            "servingNodeUrl": node.uri(), "storageChecked": false,
+            "rows": { "mediaFile": { "id": "f1", "size": 12, "durationInMilliseconds": 0, "streams": 0 } },
+        })))
+        .mount(&mock)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/admin/diagnostics/path"))
+        .and(query_param("path", "/films/A & B (2021).mkv"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "path": "/films/A & B (2021).mkv", "answeredBy": "two", "servingNode": "two",
+            "servingNodeUrl": node.uri(), "storageChecked": true,
+            "file": { "exists": false, "directory": false },
+            "scan": { "outcome": "FOLDER_NOT_SCANNED", "prunedAt": "films" },
+        })))
+        .mount(&node)
+        .await;
+    let diagnosis = server
+        .diagnose_path(&Diagnose::Path("/films/A & B (2021).mkv".into()))
+        .await
+        .unwrap();
+    assert_eq!(diagnosis.answered_by.as_deref(), Some("two"));
+    assert!(!diagnosis.file.unwrap().exists);
+    assert_eq!(diagnosis.scan.unwrap().pruned_at.as_deref(), Some("films"));
+
+    // What a node refuses is told in its own words.
+    Mock::given(method("POST"))
+        .and(path("/admin/diagnostics/missing-files"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({ "detail": "This node does not hold the directory" })))
+        .mount(&node)
+        .await;
+    assert!(matches!(
+        server.check_missing_files(Some(&node.uri()), "d1").await,
+        Err(Error::Server(said)) if said == "This node does not hold the directory"
+    ));
+
+    // Only the conditions that are set are sent.
+    Mock::given(method("POST"))
+        .and(path("/api/graphql"))
+        .and(body_partial_json(json!({ "variables": { "filter": { "eventType": "MovieFoundData" } } })))
+        .respond_with(|request: &Request| {
+            let body: Value = serde_json::from_slice(&request.body).unwrap();
+            assert_eq!(body["variables"]["filter"].as_object().unwrap().len(), 1);
+            ResponseTemplate::new(200).set_body_json(json!({ "data": { "discardDeadLetters": 4 } }))
+        })
+        .mount(&mock)
+        .await;
+    let filter = DeadLetterFilter {
+        event_type: Some("MovieFoundData".into()),
+        ..Default::default()
+    };
+    assert_eq!(server.discard_dead_letters(&filter).await.unwrap(), 4);
+}

@@ -6,6 +6,9 @@ use girens_model::Result;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use futures_util::FutureExt;
+
+use crate::live::{Subscription, Update};
 use crate::queries;
 use crate::server::IsterServer;
 
@@ -68,6 +71,33 @@ pub struct Processing {
     pub context: Option<String>,
 }
 
+/// The connections a node has to the database.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DbPool {
+    pub max: u32,
+    pub active: u32,
+    pub idle: u32,
+    /// Above zero when every connection was taken and something waited.
+    pub waiting: u32,
+    /// The most of each since the report before.
+    pub peak_active: u32,
+    pub peak_waiting: u32,
+}
+
+/// What a node tells of itself. A node from before 6.6 leaves out the
+/// build, FFmpeg and the pool.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeInfo {
+    pub hostname: Option<String>,
+    pub started_at: Option<String>,
+    pub version: Option<String>,
+    /// `-1` when the node could not tell.
+    pub ffmpeg_major_version: Option<i32>,
+    pub db_pool: Option<DbPool>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeActivity {
@@ -76,6 +106,7 @@ pub struct NodeActivity {
     /// How much the node did, and how much of it failed, since it started.
     pub processed_count: Option<u32>,
     pub failed_count: Option<u32>,
+    pub node_info: Option<NodeInfo>,
 }
 
 /// Work that waits its turn.
@@ -101,6 +132,7 @@ pub struct Failure {
 #[serde(rename_all = "camelCase")]
 pub struct Transcode {
     pub node_name: String,
+    pub media_file_id: Option<String>,
     pub title: Option<String>,
     /// What it is made into, such as `video_720p`.
     pub quality: String,
@@ -108,9 +140,48 @@ pub struct Transcode {
     #[serde(default)]
     pub background: bool,
     pub context: Option<String>,
+    /// The piece it began at, the last one it made and how many it made.
+    pub start_segment: Option<u32>,
+    pub last_segment: Option<u32>,
+    pub segments: Option<u32>,
 }
 
+/// How full the converter of a node is.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Capacity {
+    pub node_name: String,
+    /// How many files may be converted at once, and how many are.
+    pub file_slots: u32,
+    pub file_slots_in_use: u32,
+    pub pass_threads: u32,
+    /// Conversions that were asked for and wait for room.
+    pub passes_waiting: u32,
+}
+
+/// A conversion that is over.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EndedTranscode {
+    pub node_name: String,
+    pub media_file_id: String,
+    pub title: Option<String>,
+    pub quality: String,
+    #[serde(default)]
+    pub background: bool,
+    pub start_segment: Option<u32>,
+    pub first_segment: Option<u32>,
+    pub last_segment: Option<u32>,
+    pub segments: Option<u32>,
+    pub started_at: String,
+    pub ended_at: String,
+    /// `FINISHED`, `STOPPED`, `PREEMPTED` or `FAILED`.
+    pub outcome: String,
+    /// What stopped it; nothing when it ran to its end.
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
     #[serde(default)]
@@ -122,6 +193,113 @@ pub struct Activity {
     pub recent_failures: Vec<Failure>,
     #[serde(default)]
     pub transcodes: Vec<Transcode>,
+    #[serde(default)]
+    pub transcode_capacity: Vec<Capacity>,
+    /// The newest first.
+    #[serde(default)]
+    pub ended_transcodes: Vec<EndedTranscode>,
+}
+
+/// Something that changed in what the server is busy with.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityEvent {
+    /// `NODE_ACTIVITY`, `QUEUE_STATS`, `FAILURE` or `TRANSCODE_ACTIVITY`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(flatten)]
+    pub node: NodeActivity,
+    pub queue_stats: Option<Vec<Queue>>,
+    pub failure: Option<Failure>,
+    pub transcodes: Option<Vec<Transcode>>,
+    pub transcode_capacity: Option<Capacity>,
+    pub ended_transcodes: Option<Vec<EndedTranscode>>,
+}
+
+/// How many failures and ended conversions are kept, as the server does.
+const KEPT: usize = 100;
+
+impl Activity {
+    /// Brings what was known up to date with something that changed.
+    pub fn apply(&mut self, event: ActivityEvent) {
+        let name = event.node.node_name.clone();
+        match event.kind.as_str() {
+            "NODE_ACTIVITY" => match self.nodes.iter_mut().find(|node| node.node_name == name) {
+                Some(node) => *node = event.node,
+                None => {
+                    self.nodes.push(event.node);
+                    self.nodes.sort_by(|a, b| a.node_name.cmp(&b.node_name));
+                }
+            },
+            "QUEUE_STATS" => self.queue_stats = event.queue_stats.unwrap_or_default(),
+            "FAILURE" => {
+                if let Some(failure) = event.failure {
+                    self.recent_failures.insert(0, failure);
+                    self.recent_failures.truncate(KEPT);
+                }
+            }
+            "TRANSCODE_ACTIVITY" => {
+                // What a node tells replaces what it told before.
+                self.transcodes.retain(|one| one.node_name != name);
+                self.transcodes.extend(event.transcodes.unwrap_or_default());
+                if let Some(capacity) = event.transcode_capacity {
+                    self.transcode_capacity.retain(|one| one.node_name != name);
+                    self.transcode_capacity.push(capacity);
+                    self.transcode_capacity.sort_by(|a, b| a.node_name.cmp(&b.node_name));
+                }
+                if let Some(ended) = event.ended_transcodes {
+                    self.ended_transcodes.retain(|one| one.node_name != name);
+                    self.ended_transcodes.extend(ended);
+                    // The times are written alike, so they sort as text.
+                    self.ended_transcodes.sort_by(|a, b| b.ended_at.cmp(&a.ended_at));
+                    self.ended_transcodes.truncate(KEPT);
+                }
+            }
+            // Something a later server tells; not known here.
+            _ => {}
+        }
+    }
+}
+
+/// What the server is busy with, kept up to date for as long as this is
+/// held.
+pub struct ActivityWatch {
+    server: IsterServer,
+    changes: Subscription<ActivityEvent>,
+    known: Option<Activity>,
+}
+
+impl ActivityWatch {
+    /// What the server is busy with now: the first time as soon as it is
+    /// known, after that whenever something changed. What changes at the
+    /// same moment is told at once. `None` when the server stopped telling.
+    pub async fn next(&mut self) -> Option<Result<Activity>> {
+        loop {
+            let mut update = self.changes.next().await?;
+            loop {
+                match update {
+                    // Open, or open again: what was told meanwhile is missed.
+                    Update::Resumed => match self.server.activity().await {
+                        Ok(activity) => self.known = Some(activity),
+                        Err(err) => return Some(Err(err)),
+                    },
+                    Update::Item(event) => {
+                        if let Some(known) = self.known.as_mut() {
+                            known.apply(event);
+                        }
+                    }
+                }
+                match self.changes.next().now_or_never() {
+                    Some(Some(more)) => update = more,
+                    Some(None) => return self.known.clone().map(Ok),
+                    None => break,
+                }
+            }
+            if let Some(known) = &self.known {
+                return Some(Ok(known.clone()));
+            }
+        }
+    }
 }
 
 impl IsterServer {
@@ -218,8 +396,27 @@ impl IsterServer {
         struct Answer {
             server_activity_snapshot: Activity,
         }
-        let answer: Answer = self.query(queries::SERVER_ACTIVITY, json!({})).await?;
+        let document = if self.knows_diagnostics().await {
+            queries::SERVER_ACTIVITY
+        } else {
+            queries::SERVER_ACTIVITY_PLAIN
+        };
+        let answer: Answer = self.query(document, json!({})).await?;
         Ok(answer.server_activity_snapshot)
+    }
+
+    /// [`activity`](Self::activity), again with every change.
+    pub async fn watch_activity(&self) -> ActivityWatch {
+        let document = if self.knows_diagnostics().await {
+            queries::SERVER_ACTIVITY_CHANGES
+        } else {
+            queries::SERVER_ACTIVITY_CHANGES_PLAIN
+        };
+        ActivityWatch {
+            server: self.clone(),
+            changes: self.channel().subscribe(document, json!({})),
+            known: None,
+        }
     }
 
     /// Where the server got what it tells about films, music and books:
@@ -243,4 +440,58 @@ pub struct Attribution {
     pub notice: Option<String>,
     /// The licence of what it gave, where that matters.
     pub license: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(value: Value) -> ActivityEvent {
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn what_a_node_tells_replaces_what_it_told_before() {
+        let mut activity: Activity = serde_json::from_value(json!({
+            "nodes": [{ "nodeName": "a", "processedCount": 1 }],
+            "transcodes": [
+                { "nodeName": "a", "quality": "video_720p" },
+                { "nodeName": "b", "quality": "video_1080p" },
+            ],
+            "endedTranscodes": [{
+                "nodeName": "b", "mediaFileId": "1", "quality": "video_720p",
+                "startedAt": "2026-01-01T10:00:00Z", "endedAt": "2026-01-01T10:05:00Z", "outcome": "FINISHED",
+            }],
+        }))
+        .unwrap();
+        activity.apply(event(json!({ "type": "NODE_ACTIVITY", "nodeName": "a", "processedCount": 2 })));
+        activity.apply(event(json!({ "type": "NODE_ACTIVITY", "nodeName": "0", "processedCount": 7 })));
+        assert_eq!(
+            activity.nodes.iter().map(|node| (node.node_name.as_str(), node.processed_count)).collect::<Vec<_>>(),
+            [("0", Some(7)), ("a", Some(2))]
+        );
+        activity.apply(event(json!({
+            "type": "TRANSCODE_ACTIVITY", "nodeName": "a", "transcodes": [],
+            "transcodeCapacity": { "nodeName": "a", "fileSlots": 2, "fileSlotsInUse": 0, "passThreads": 4, "passesWaiting": 0 },
+            "endedTranscodes": [{
+                "nodeName": "a", "mediaFileId": "2", "quality": "video_720p",
+                "startedAt": "2026-01-01T10:00:00Z", "endedAt": "2026-01-01T10:06:00Z",
+                "outcome": "STOPPED", "reason": "the viewer left",
+            }],
+        })));
+        assert_eq!(activity.transcodes.len(), 1);
+        assert_eq!(activity.transcodes[0].node_name, "b");
+        assert_eq!(activity.transcode_capacity[0].file_slots, 2);
+        // The newest first, whichever node it ended on.
+        assert_eq!(
+            activity.ended_transcodes.iter().map(|one| one.media_file_id.as_str()).collect::<Vec<_>>(),
+            ["2", "1"]
+        );
+        activity.apply(event(json!({
+            "type": "FAILURE", "nodeName": "a",
+            "failure": { "nodeName": "a", "queue": "q", "occurredAt": "now" },
+        })));
+        activity.apply(event(json!({ "type": "SOMETHING_NEW", "nodeName": "a" })));
+        assert_eq!(activity.recent_failures.len(), 1);
+    }
 }

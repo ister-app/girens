@@ -734,3 +734,99 @@ async fn make_a_playlist_by_rules_on_a_real_server() {
         .iter()
         .all(|item| item.title.to_lowercase().contains('a')));
 }
+
+#[tokio::test]
+#[ignore = "needs ISTER_URL, ISTER_USER and ISTER_PASSWORD of an admin of a server from 6.6 on"]
+async fn diagnose_a_real_server() {
+    use girens_ister::diagnostics::{ConsistencyCheck, DeadLetterFilter, Diagnose};
+
+    let Some(server) = connect().await else {
+        return;
+    };
+    assert!(server.knows_diagnostics().await, "the server is older than 6.6");
+
+    let letters = server.dead_letters(50).await.unwrap();
+    println!("{} dead letters", letters.len());
+    for letter in letters.iter().take(3) {
+        println!("  {} {:?} on {:?}: {:?}", letter.id, letter.event_type, letter.queue, letter.error_message);
+    }
+    // Nothing has this id: neither call does anything.
+    let nothing = DeadLetterFilter {
+        ids: Some(vec!["no-such-letter".into()]),
+        ..Default::default()
+    };
+    assert_eq!(server.replay_dead_letters(&nothing).await.unwrap(), 0);
+    assert_eq!(server.discard_dead_letters(&nothing).await.unwrap(), 0);
+
+    for check in ConsistencyCheck::ALL {
+        let report = server.consistency_report(check, None, 5).await.unwrap();
+        println!("{check:?}: {} in all", report.total);
+        for item in &report.items {
+            println!("  {} {} {:?} {:?}", item.kind, item.id, item.title, item.detail);
+        }
+        assert!(report.items.len() <= 5);
+    }
+
+    let maintenance = server.maintenance().await.unwrap();
+    for run in &maintenance.maintenance_runs {
+        println!(
+            "  {} of {} on {} at {}: {} affected, {} kept, {:?}",
+            run.job, run.directory_name, run.node_name, run.ran_at, run.affected, run.kept, run.error
+        );
+    }
+    for job in &maintenance.scheduled_job_runs {
+        println!("  {} last ran {}", job.name, job.last_run_at);
+    }
+
+    let config = server.node_config(None).await.unwrap();
+    println!("{} ({:?}): {} settings", config.node_name, config.version, config.properties.len());
+    assert!(!config.properties.is_empty());
+
+    let activity = server.activity().await.unwrap();
+    for node in &activity.nodes {
+        println!("  {}: {:?}", node.node_name, node.node_info);
+    }
+    for capacity in &activity.transcode_capacity {
+        println!("  {}: {} of {} files", capacity.node_name, capacity.file_slots_in_use, capacity.file_slots);
+    }
+    println!("  {} conversions ended", activity.ended_transcodes.len());
+    let mut watch = server.watch_activity().await;
+    let first = tokio::time::timeout(std::time::Duration::from_secs(20), watch.next())
+        .await
+        .expect("the server tells what it is busy with")
+        .unwrap()
+        .unwrap();
+    assert_eq!(first.nodes.len(), activity.nodes.len());
+
+    let movies = server.search("a", ItemKind::Movie, 1).await.unwrap();
+    let Some(movie) = movies.first() else {
+        return;
+    };
+    let files = server.media_files(movie.rating_key).await.unwrap();
+    println!("{}: {files:?}", movie.title);
+    let file = files.first().expect("a film has a file");
+    let state = server.transcode_state(&file.id).await.unwrap();
+    println!(
+        "  on {}: {} renditions, {} running, {} ended, {} viewers",
+        state.node_name,
+        state.renditions.len(),
+        state.running.len(),
+        state.ended.len(),
+        state.viewers
+    );
+    for about in [Diagnose::MediaFile(file.id.clone()), Diagnose::Path(file.path.clone())] {
+        let diagnosis = server.diagnose_path(&about).await.unwrap();
+        println!("  {:?}: {:?}, {:?}", diagnosis.path, diagnosis.file, diagnosis.scan);
+        assert!(diagnosis.storage_checked);
+        assert_eq!(diagnosis.scan.as_ref().unwrap().outcome, "PICKED_UP");
+        assert_eq!(diagnosis.rows.unwrap().media_file.unwrap().id, file.id);
+        assert_eq!(diagnosis.item.unwrap().kind, "MOVIE");
+    }
+    let republished = server
+        .republish("MEDIA_FILE_FOUND", &[file.id.clone(), "00000000-0000-4000-8000-000000000000".into()])
+        .await
+        .unwrap();
+    println!("  {republished:?}");
+    assert_eq!(republished.published, 1);
+    assert_eq!(republished.not_found.len(), 1);
+}

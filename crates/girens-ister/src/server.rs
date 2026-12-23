@@ -147,6 +147,8 @@ struct Inner {
     record: Mutex<Option<std::path::PathBuf>>,
     /// What is kept for devices and for playing along.
     remote: crate::remote::State,
+    /// Whether the server has its diagnostics, once it was asked.
+    diagnostics: tokio::sync::OnceCell<bool>,
 }
 
 /// A server that is not kept in use by whoever holds this.
@@ -240,6 +242,7 @@ impl IsterServer {
                 own_entries: Mutex::new(HashMap::new()),
                 record: Mutex::new(None),
                 remote: Default::default(),
+                diagnostics: Default::default(),
             }),
         };
 
@@ -1827,6 +1830,10 @@ impl IsterServer {
                 },
             );
         }
+    }
+
+    pub(crate) fn diagnostics_known(&self) -> &tokio::sync::OnceCell<bool> {
+        &self.inner.diagnostics
     }
 
     pub(crate) fn http(&self) -> &reqwest::Client {

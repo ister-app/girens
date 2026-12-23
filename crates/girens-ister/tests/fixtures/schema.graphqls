@@ -31,6 +31,30 @@ type Query {
     "Admin only. Number of events whose handler kept failing and that wait in the dead-letter queue."
     deadLetterCount: Int!
     """
+    Admin only. The events waiting in the dead-letter queue, oldest first (limit defaults to 100,
+    at most 1000). Reading them changes nothing.
+    """
+    deadLetters(limit: Int): [DeadLetter!]!
+    """
+    Admin only. The HLS output of one media file: per rendition the segments that are there against
+    the ones its playlist lists, as the answering node (nodeName) and the shared tmp store have
+    them, plus the passes of every node that run for the file or ended recently.
+    """
+    transcodeState(mediaFileId: ID!): TranscodeState!
+    "Admin only. The cluster-wide scheduled jobs (those that run once for all nodes) with their last run, by name."
+    scheduledJobRuns: [ScheduledJobRun!]!
+    """
+    Admin only. What in the library is incomplete, optionally for one library. total counts every
+    finding, items holds the first limit of them (default 100, at most 1000). Photo libraries are
+    not covered.
+    """
+    consistencyReport(check: ConsistencyCheck!, libraryId: ID, limit: Int): ConsistencyReport!
+    """
+    Admin only. What the last run of each maintenance job made of each directory: the daily cache
+    cleanup (also in dry-run) and the missing-files check.
+    """
+    maintenanceRuns: [MaintenanceRun!]!
+    """
     Name, url and OIDC discovery url of this server, readable without a token (a player needs
     them to start the login). The node list is only filled for an authenticated user; anonymous
     callers get an empty list.
@@ -315,11 +339,23 @@ type Mutation {
     "Admin only. Rebuilds the search index into a fresh collection and swaps it in; search stays available while it runs."
     rebuildSearchIndex: Boolean!
     """
-    Admin only. Sends every dead-lettered event back to the queue it failed on, e.g. after the bug
-    that dead-lettered it has been deployed. Returns the number replayed; an event that fails again
-    simply dead-letters again.
+    Admin only. Sends dead-lettered events back to the queue they failed on, e.g. after the bug
+    that dead-lettered them has been deployed: all of them without a filter, otherwise only the
+    selected ones. Returns the number replayed; an event that fails again simply dead-letters again.
     """
-    replayDeadLetters: Int!
+    replayDeadLetters(filter: DeadLetterFilter): Int!
+    """
+    Admin only. Throws the selected dead-lettered events away for good, e.g. events for media that
+    no longer exists. An empty filter selects every event. Returns the number discarded.
+    """
+    discardDeadLetters(filter: DeadLetterFilter!): Int!
+    """
+    Admin only. Publishes one event again for the given items (at most 1000 ids), so its handler
+    runs as it does for a newly found item. Unlike the refresh mutations nothing is deleted first,
+    and unlike a scan it also reaches items that already have their row. An id without a row is
+    returned in notFound and not published.
+    """
+    republishEvent(eventType: RepublishableEvent!, ids: [ID!]!): RepublishResult!
     "Sets the calling user's rating (1-10) for a media item. Pass rating: null to clear it. Returns true."
     setRating(mediaType: RatingMediaType!, mediaId: ID!, rating: Int): Boolean!
     """
@@ -678,6 +714,10 @@ type ServerActivityEvent {
     transcodes: [TranscodePass!]
     "What the node reports about itself (NODE_ACTIVITY): host, uptime, directories with disk space, helper set-up. Null from nodes older than 3.5."
     nodeInfo: NodeInfo
+    "How full the node's transcoder is (TRANSCODE_ACTIVITY); null from a node that does not report it."
+    transcodeCapacity: TranscodeCapacity
+    "The node's most recently ended transcode passes (TRANSCODE_ACTIVITY), newest first; replaces the node's previous list."
+    endedTranscodes: [EndedTranscodePass!]
 }
 
 type ProcessingItem {
@@ -715,6 +755,78 @@ type NodeInfo {
     helperDisks: [HelperDisk!]!
     "Job families this node hands off to helper nodes for its own directories."
     offloadJobs: [String!]!
+    "The build the node runs, e.g. 6.2.0 or 6.2.1-SNAPSHOT. Null from an older node."
+    version: String
+    "Major version of the node's FFmpeg; -1 when it could not be told. Null from an older node."
+    ffmpegMajorVersion: Int
+    "The node's database connection pool. Null from an older node."
+    dbPool: DbPool
+}
+
+"A node's database connection pool when it last reported, with the highest values since the report before."
+type DbPool {
+    max: Int!
+    active: Int!
+    idle: Int!
+    "Threads waiting for a connection: above zero means the pool is exhausted."
+    waiting: Int!
+    peakActive: Int!
+    peakWaiting: Int!
+}
+
+enum ConsistencyCheck {
+    "Movies, shows, episodes, albums and books without a single metadata row: the metadata fetch never succeeded."
+    ITEMS_WITHOUT_METADATA
+    "Movies, shows, albums and books without a single image."
+    ITEMS_WITHOUT_ARTWORK
+    "Movie and episode files without stream information: the analysis of the file never completed."
+    MEDIA_FILES_WITHOUT_STREAMS
+    "Movies or shows that share their TMDB id with another one in the same library."
+    DUPLICATE_TMDB_IDS
+}
+
+type ConsistencyReport {
+    check: ConsistencyCheck!
+    "How many findings there are in all."
+    total: Int!
+    items: [ConsistencyItem!]!
+}
+
+type ConsistencyItem {
+    "MOVIE, SHOW, EPISODE, ALBUM, BOOK or MEDIA_FILE."
+    type: String!
+    id: ID!
+    title: String
+    "What makes it a finding beyond the check itself: the path of the file, the shared TMDB id."
+    detail: String
+}
+
+"The outcome of the last run of a maintenance job for one directory."
+type MaintenanceRun {
+    "CACHE_CLEANUP (files in a cache directory that no row references) or MISSING_FILES (rows of a library directory whose file is gone)."
+    job: String!
+    directoryName: String!
+    "The node that ran it."
+    nodeName: String!
+    ranAt: String!
+    "True when nothing was deleted: the cache cleanup in dry-run, and always for MISSING_FILES."
+    dryRun: Boolean!
+    "What the job is about: zombie files, or rows without a file."
+    affected: Int!
+    "Bytes of the affected files, where the job knows them; a Float because Int is 32-bit."
+    bytes: Float!
+    "What the job looked at and left alone."
+    kept: Int!
+    "Some of the affected paths (at most 50)."
+    examples: [String!]!
+    "Why the run failed; null when it completed."
+    error: String
+}
+
+"When a cluster-wide scheduled job last ran, on whichever node claimed it."
+type ScheduledJobRun {
+    name: String!
+    lastRunAt: String!
 }
 
 "One directory (disk) of a node with its file-system space; the byte counts are Float because Int is 32-bit."
@@ -751,12 +863,166 @@ type TranscodePass {
     context: String
     contextType: String
     contextId: ID
+    "The segment the pass was asked to begin at; 0 for a pass from the start of the file. Null from an older node."
+    startSegment: Int
+    "The highest segment the pass delivered so far; null before its first."
+    lastSegment: Int
+    "How many segments the pass delivered so far."
+    segments: Int
+}
+
+"How full one node's transcoder is."
+type TranscodeCapacity {
+    nodeName: String!
+    "Files that may be transcoded at the same time (max-concurrent-files)."
+    fileSlots: Int!
+    fileSlotsInUse: Int!
+    "FFmpeg passes that may run at the same time."
+    passThreads: Int!
+    "Passes that were asked for and wait for a file slot or a thread."
+    passesWaiting: Int!
+}
+
+enum TranscodeEndOutcome {
+    "It wrote what it was asked for: to the end of the file, of its range, or up to a segment that was already there."
+    FINISHED
+    "It was stopped because nobody needed its output any more; reason says why."
+    STOPPED
+    "It was interrupted to make room for other work."
+    PREEMPTED
+    "FFmpeg failed, stalled or ran out of time; reason has the message."
+    FAILED
+}
+
+"A transcode pass that is over. Each node remembers its last 20; passes that were dropped before they ran are not among them."
+type EndedTranscodePass {
+    nodeName: String!
+    mediaFileId: ID!
+    title: String
+    quality: String!
+    background: Boolean!
+    startSegment: Int
+    "The first and the highest segment it delivered; null when it delivered none."
+    firstSegment: Int
+    lastSegment: Int
+    segments: Int
+    startedAt: String!
+    endedAt: String!
+    outcome: TranscodeEndOutcome!
+    "What stopped it, in words; null when it simply ran to its end."
+    reason: String
+}
+
+type TranscodeState {
+    mediaFileId: ID!
+    "The node whose tmp directory the file counts below come from."
+    nodeName: String!
+    "This node has a tmp directory for the file."
+    localFiles: Boolean!
+    "A shared tmp store is configured."
+    sharedTmp: Boolean!
+    "The master playlist is on this node."
+    masterPlaylist: Boolean!
+    "Why range passes were switched off for this file (its passes run from zero only); null when they were not."
+    legacyTiming: String
+    "Playback sessions, on any node, that have the file open."
+    viewers: Int!
+    renditions: [TranscodeRendition!]!
+    "The passes of any node that run for this file now."
+    running: [TranscodePass!]!
+    "The passes of any node that ended for this file recently, newest first."
+    ended: [EndedTranscodePass!]!
+}
+
+type TranscodeRendition {
+    "E.g. video_720p or audio_1_192k."
+    rendition: String!
+    "A pass may begin at any segment of this rendition."
+    seekable: Boolean!
+    "The done marker is there: every segment the playlist lists exists."
+    done: Boolean!
+    "How many segments the playlist lists; null when this node has no playlist for it."
+    segmentsAdvertised: Int
+    "How many segments are in this node's tmp directory."
+    segmentsPresent: Int!
+    "How many segments are in the shared tmp store; null without one."
+    segmentsShared: Int
+    "The holes among the advertised segments on this node (the first 20)."
+    missing: [SegmentRange!]!
+    "The start segments of the passes that are queued or running on this node."
+    activeStarts: [Int!]!
+}
+
+"A stretch of segments, both ends included."
+type SegmentRange {
+    from: Int!
+    to: Int!
 }
 
 type QueueStat {
     queue: String!
     depth: Int!
     consumers: Int!
+}
+
+"The events republishEvent can publish again, with what their ids are the ids of."
+enum RepublishableEvent {
+    "Movie ids: fetch metadata, artwork and credits."
+    MOVIE_FOUND
+    "Show ids."
+    SHOW_FOUND
+    "Episode ids."
+    EPISODE_FOUND
+    "Person ids."
+    PERSON_FOUND
+    "Album ids."
+    ALBUM_FOUND
+    "Book ids."
+    BOOK_FOUND
+    "Comic series ids."
+    COMIC_SERIES_FOUND
+    "Game ids."
+    GAME_FOUND
+    """
+    Media file ids: analyse the file again (streams, duration, embedded subtitles; tags for audio,
+    the OPF for an epub). The event published is the one of the file's kind.
+    """
+    MEDIA_FILE_FOUND
+    "Season ids: intro/outro detection, published once per directory that holds files of the season."
+    DETECT_SEGMENTS
+}
+
+type RepublishResult {
+    "How many events were published."
+    published: Int!
+    "Ids without a row."
+    notFound: [ID!]!
+    "Ids whose row has no such event: a game's file, a downloaded podcast episode, a season without files."
+    unsupported: [ID!]!
+}
+
+"An event whose handler kept failing, as it waits in the dead-letter queue."
+type DeadLetter {
+    "Stamped when the event was dead-lettered; an event from before that stamp gets a hash of its payload."
+    id: ID!
+    "Simple name of the event's data class, e.g. MovieFoundData."
+    eventType: String
+    "The queue the handler failed on; a replay sends the event back there."
+    queue: String
+    errorMessage: String
+    "Cut off at 8000 characters."
+    stackTrace: String
+    "ISO-8601 instant of the dead-lettering; null for an event from before the stamp."
+    occurredAt: String
+    "The event's JSON body, cut off at 8000 characters."
+    payload: String
+}
+
+"Every condition that is set must hold; a filter with none set selects every dead letter."
+input DeadLetterFilter {
+    ids: [ID!]
+    eventType: String
+    queue: String
 }
 
 type EventFailure {
@@ -819,6 +1085,10 @@ type ServerActivitySnapshot {
     nowPlaying: [PlaybackSession!]!
     "Currently running FFmpeg transcode passes across all nodes."
     transcodes: [TranscodePass!]!
+    "Per node that reported it, how full its transcoder is."
+    transcodeCapacity: [TranscodeCapacity!]!
+    "The transcode passes that ended most recently on any node, newest first."
+    endedTranscodes: [EndedTranscodePass!]!
 }
 
 enum SortingEnum {
