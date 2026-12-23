@@ -1,0 +1,328 @@
+name: Build and test
+
+# Every push to main and every pull request: the checks, and a build of every
+# application as an artifact of the run, to install without a store.
+#
+# Nothing here needs a secret, so a pull request from a fork runs all of it.
+# With the key of the Android app (a push to main) the apk is signed with it;
+# without, with the debug key.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # release.yml derives the next version and the release notes from the commit
+  # subjects, so one that does not follow the convention costs a release its notes.
+  commit-lint:
+    name: Commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check the subjects against the convention
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bad=$(git log --no-merges --pretty='%s' "${BASE}..${HEAD}" |
+                grep -vP '^[a-z]+(\(.+\))?!?: .+' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::These commit subjects are not conventional commits:"
+            printf '  %s\n' "$bad"
+            echo "Expected: <type>[(scope)][!]: <description>  — see CONTRIBUTING.md"
+            exit 1
+          fi
+          echo "all commit subjects follow the convention"
+
+  # The tests and Clippy by themselves: an answer within minutes, where the
+  # Flatpak below first builds FFmpeg and mpv.
+  checks:
+    name: Tests and Clippy
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install what the desktop application is built with
+        timeout-minutes: 15
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo -E apt-get -o Acquire::Retries=3 install -y \
+            pkg-config gettext libgtk-4-dev libadwaita-1-dev libsecret-1-dev \
+            libmpv-dev libssl-dev libglib2.0-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --workspace --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # What other interfaces share stays free of GTK and GNOME.
+      - run: build-aux/check-core.sh --locked
+
+  # Known vulnerabilities in the crates Girens is built from. A new advisory
+  # is no fault of the change under test, so it warns rather than fails.
+  audit:
+    name: Advisories
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-${{ runner.os }}
+      - run: test -x ~/.cargo/bin/cargo-audit || cargo install --locked cargo-audit
+      - run: cargo audit
+
+  # The desktop application for Linux, as Flathub builds it: without the
+  # network, from the crates in cargo-sources.json.
+  flatpak:
+    name: Flatpak
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # What comes with the image sits in a layer that cannot be written to;
+      # installing a runtime renames directories, which overlayfs refuses
+      # across layers on some hosts. A copy is in the layer of the container.
+      - name: Move the flatpak installation into the writable layer
+        run: |
+          set -eu
+          dir=/var/lib/flatpak
+          [ -d "$dir" ] || exit 0
+          cp -a "$dir" "$dir.copy"
+          rm -rf "$dir"
+          mv "$dir.copy" "$dir"
+
+      # FFmpeg and mpv take most of an hour; they only change with the manifest.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-${{ hashFiles('nl.g4d.Girens.yaml') }}
+
+      - name: Build
+        run: |
+          set -eu
+          flatpak remote-add --if-not-exists gnome-nightly https://nightly.gnome.org/gnome-nightly.flatpakrepo
+          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --repo=flatpak-repo --disable-rofiles-fuse --force-clean --ccache \
+            --install-deps-from=gnome-nightly --install-deps-from=flathub \
+            --default-branch=main flatpak-app nl.g4d.Girens.yaml
+          flatpak build-bundle flatpak-repo nl.g4d.Girens.flatpak nl.g4d.Girens main \
+            --runtime-repo=https://nightly.gnome.org/gnome-nightly.flatpakrepo
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: girens-flatpak
+          path: nl.g4d.Girens.flatpak
+          if-no-files-found: error
+
+  android:
+    name: Android
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: 21
+          distribution: zulu
+      - run: rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+
+      # The key is only there on a push to this repository; a pull request
+      # from elsewhere gets the debug key.
+      - name: Take the key to sign with
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/girens.jks"
+            echo "GIRENS_KEYSTORE=$RUNNER_TEMP/girens.jks" >> "$GITHUB_ENV"
+          else
+            echo "no key: the apk is signed with the debug key"
+          fi
+
+      - name: Build
+        working-directory: android
+        env:
+          GIRENS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GIRENS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GIRENS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Name the apk
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          cp android/app/build/outputs/apk/release/app-release.apk "Girens-${version}-android.apk"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: girens-android
+          path: Girens-*-android.apk
+          if-no-files-found: error
+
+  # The page for a browser: dist/ as an archive, to put on any static host.
+  web:
+    name: Web
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The command has to be of the version of the crate in Cargo.lock.
+      - name: Install wasm-bindgen
+        run: |
+          version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/[^0-9.]/, ""); print; exit }' Cargo.lock)
+          curl -sSfL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" |
+            tar -xz -C "$RUNNER_TEMP"
+          install "$RUNNER_TEMP/wasm-bindgen-${version}-x86_64-unknown-linux-musl/wasm-bindgen" ~/.cargo/bin/
+          wasm-bindgen --version
+      - name: Build
+        working-directory: web
+        run: |
+          npm ci
+          npm run core
+          npm run texts
+          npm run build
+      - name: Pack
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          tar -czf "girens-web-${version}.tar.gz" -C web/dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: girens-web
+          path: girens-web-*.tar.gz
+          if-no-files-found: error
+
+  # The zip to run without installing anything, and the package for the
+  # Microsoft Store (not signed: the Store does that).
+  windows:
+    name: Windows
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # libmpv and the generator of the C# file, which build-core.ps1 fetches.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: windows/.core
+          key: windows-core-${{ hashFiles('windows/build-core.ps1') }}
+      - name: Build
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File windows\package.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: girens-windows
+          path: windows/dist/Girens-*-windows-x64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: girens-windows-store
+          path: windows/dist/store/*.msixupload
+          if-no-files-found: error
+
+  # The application for a Mac with Apple's own processor. Signed by the
+  # linker only: release.yml makes the one that is signed and notarised.
+  macos:
+    name: macOS
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install Pillow, for the icon
+        run: python3 -m pip install --user --break-system-packages pillow
+      # Whether Swift accepts the bindings of girens-bridge, and the example
+      # that shows how an application uses them.
+      - name: Check the Swift bindings
+        run: build-aux/swift-bindings.sh bindings/swift --locked
+      - name: Build
+        run: |
+          ios/build-core.sh --macos
+          ios/build-macos.sh
+      - name: Pack
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          ditto -c -k --sequesterRsrc --keepParent ios/macos/Girens.app "Girens-${version}-macos.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: girens-macos
+          path: Girens-*-macos.zip
+          if-no-files-found: error
+
+  # The application for an iPhone and iPad, not signed: a tool that installs
+  # applications from a computer (xtool, AltStore, Sideloadly) signs it with
+  # the account of whoever installs it.
+  ios:
+    name: iOS
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      XTOOL_VERSION: 1.26.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup target add aarch64-apple-ios
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install xtool
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/xtool.zip" \
+            "https://github.com/xtool-org/xtool/releases/download/${XTOOL_VERSION}/xtool.app.zip"
+          unzip -q "$RUNNER_TEMP/xtool.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xtool.app/Contents/MacOS" >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          ios/build-core.sh
+          cd ios
+          xtool dev build --configuration release --ipa
+      - name: Name the ipa
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          cp ios/xtool/Girens.ipa "Girens-${version}-ios-unsigned.ipa"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: girens-ios
+          path: Girens-*-ios-unsigned.ipa
+          if-no-files-found: error

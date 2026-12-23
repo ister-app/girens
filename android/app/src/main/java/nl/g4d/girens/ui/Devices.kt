@@ -42,7 +42,7 @@ import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.KnownDevice
 
 /** Where the project lives. */
-private const val PROJECT = "https://gitlab.gnome.org/tijder/girens"
+private const val PROJECT = "https://github.com/ister-app/girens"
 
 /**
  * The devices the user signed in on: which are on now, when the others

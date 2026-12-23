@@ -165,7 +165,7 @@ internal sealed class SettingsView : Grid
 
         column.Children.Add(Heading(Texts.Get("about")));
         column.Children.Add(Line("\uE946", "Girens", $"{Texts.Get("version", Hub.Version)} · {Texts.Get("about_text")}",
-            Ui.Link(Texts.Get("website"), () => MainWindow.OpenBrowser("https://gitlab.gnome.org/tijder/girens"))));
+            Ui.Link(Texts.Get("website"), () => MainWindow.OpenBrowser("https://github.com/ister-app/girens"))));
         // Only an Ister server tells where it got what it shows.
         var sources = await AppModel.Or(() => bridge.Attributions(), []);
         if (sources.Length > 0)

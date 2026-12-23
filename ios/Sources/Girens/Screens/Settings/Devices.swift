@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Where the project lives.
-private let project = "https://gitlab.gnome.org/tijder/girens"
+private let project = "https://github.com/ister-app/girens"
 
 /// How long ago a moment was, in words.
 private func ago(_ seconds: Int64) -> String {

@@ -19,9 +19,26 @@ android {
         // The same as `api` in `build-core.sh`.
         minSdk = 26
         targetSdk = 37
-        versionCode = girensVersion.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
+        // A build for a store counts on by itself (`GIRENS_VERSION_CODE`).
+        versionCode = System.getenv("GIRENS_VERSION_CODE")?.toInt()
+            ?: girensVersion.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
         versionName = girensVersion
         ndk { abiFilters += (System.getenv("GIRENS_ABIS") ?: "arm64-v8a").split(' ') }
+    }
+
+    // The key a release is signed with is not in the repository: the
+    // pipeline hands it over. Without it the build is installable, not
+    // publishable.
+    val keystore: String? = System.getenv("GIRENS_KEYSTORE")
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("GIRENS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("GIRENS_KEY_ALIAS")
+                keyPassword = System.getenv("GIRENS_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -30,8 +47,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Until there is a key of its own: installable, not publishable.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
         }
     }
 

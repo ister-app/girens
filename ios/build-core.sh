@@ -27,6 +27,10 @@ for option in "$@"; do
         ;;
     esac
 done
+if [ -z "${SDKROOT:-}" ] && [ "$(uname)" = Darwin ]; then
+    # On a Mac the SDK is that of Xcode.
+    SDKROOT="$(xcrun --sdk "$(echo "$platform" | tr 'A-Z' 'a-z')" --show-sdk-path)"
+fi
 export SDKROOT="${SDKROOT:-$HOME/.swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/$platform.platform/Developer/SDKs/$platform.sdk}"
 # The oldest iOS and macOS the app runs on; the same as in `Package.swift`.
 export IPHONEOS_DEPLOYMENT_TARGET=17.0

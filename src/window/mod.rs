@@ -888,7 +888,7 @@ impl PlexWindow {
             .comments(gettext(
                 "Play the movies, shows and music of your Plex, Ister or Jellyfin server",
             ))
-            .website("https://gitlab.gnome.org/tijder/girens")
+            .website("https://github.com/ister-app/girens")
             .license_type(gtk::License::Gpl30)
             // Translators put their names here.
             .translator_credits(gettext("translator-credits"))

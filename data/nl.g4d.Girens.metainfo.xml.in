@@ -21,15 +21,15 @@
   <screenshots>
     <screenshot type="default">
       <caption>The show screen</caption>
-      <image type="source" height="912" width="1125">https://gitlab.gnome.org/tijder/girens/-/raw/master/data/screenshots/Showscreen.jpg</image>
+      <image type="source" height="912" width="1125">https://raw.githubusercontent.com/ister-app/girens/main/data/screenshots/Showscreen.jpg</image>
     </screenshot>
     <screenshot>
       <caption>The album screen</caption>
-      <image type="source" height="912" width="1125">https://gitlab.gnome.org/tijder/girens/-/raw/master/data/screenshots/Albumscreen.jpg</image>
+      <image type="source" height="912" width="1125">https://raw.githubusercontent.com/ister-app/girens/main/data/screenshots/Albumscreen.jpg</image>
     </screenshot>
     <screenshot>
       <caption>The artist screen</caption>
-      <image type="source" height="912" width="1125">https://gitlab.gnome.org/tijder/girens/-/raw/master/data/screenshots/Artistscreen.jpg</image>
+      <image type="source" height="912" width="1125">https://raw.githubusercontent.com/ister-app/girens/main/data/screenshots/Artistscreen.jpg</image>
     </screenshot>
   </screenshots>
   <releases>
@@ -436,9 +436,9 @@
       </description>
     </release>
   </releases>
-  <url type="homepage">https://gitlab.gnome.org/tijder/girens</url>
-  <url type="bugtracker">https://gitlab.gnome.org/tijder/girens/issues</url>
-  <url type="vcs-browser">https://gitlab.gnome.org/tijder/girens</url>
+  <url type="homepage">https://github.com/ister-app/girens</url>
+  <url type="bugtracker">https://github.com/ister-app/girens/issues</url>
+  <url type="vcs-browser">https://github.com/ister-app/girens</url>
   <url type="translate">https://hosted.weblate.org/projects/girens/girens/</url>
   <update_contact>girens_at_g4d.nl</update_contact>
   <recommends>

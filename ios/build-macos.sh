@@ -13,7 +13,11 @@ cd "$(dirname "$0")"
 profile=release
 [ "${1:-}" = "--debug" ] && profile=debug
 
-GIRENS_MACOS=1 swift build --swift-sdk arm64-apple-macosx --build-system native \
+# On a Mac the SDK is that of Xcode, and Swift finds it by itself.
+sdk="--swift-sdk arm64-apple-macosx"
+[ "$(uname)" = Darwin ] && sdk="--arch arm64"
+# shellcheck disable=SC2086  # $sdk is two words on purpose
+GIRENS_MACOS=1 swift build $sdk --build-system native \
     --scratch-path .build-macos-app -c "$profile" --product Girens
 built=".build-macos-app/arm64-apple-macosx/$profile"
 

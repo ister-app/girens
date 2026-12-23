@@ -1,0 +1,18 @@
+# The workflows pin every action by commit and every runner image by version,
+# so that what a build runs on only changes in a commit of its own.
+# Dependabot keeps those pins moving: one pull request a week, which runs the
+# whole pipeline before anything is merged.
+#
+# The runner images (`runs-on:`) and the tag of the flatpak container are not
+# something Dependabot sees; those are changed by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
