@@ -21,6 +21,18 @@ mod native {
 
     pub(crate) struct Socket(WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>);
 
+    /// TLS whose certificates the system checks. An iPhone has no files with
+    /// its certificate authorities to read, so the list tokio-tungstenite
+    /// would check against is empty there and no connection is trusted.
+    #[cfg(target_os = "ios")]
+    fn checked_by_system() -> Result<tokio_tungstenite::Connector, String> {
+        use rustls_platform_verifier::ConfigVerifierExt;
+
+        let config = rustls::ClientConfig::with_platform_verifier()
+            .map_err(|err| format!("no check of certificates: {err}"))?;
+        Ok(tokio_tungstenite::Connector::Rustls(std::sync::Arc::new(config)))
+    }
+
     impl Socket {
         /// Connects to `url`, speaking `protocol`.
         pub(crate) async fn connect(url: &str, protocol: &'static str) -> Result<Self, String> {
@@ -30,7 +42,17 @@ mod native {
             request
                 .headers_mut()
                 .insert("Sec-WebSocket-Protocol", HeaderValue::from_static(protocol));
-            match tokio_tungstenite::connect_async(request).await {
+            #[cfg(target_os = "ios")]
+            let connected = tokio_tungstenite::connect_async_tls_with_config(
+                request,
+                None,
+                false,
+                Some(checked_by_system()?),
+            )
+            .await;
+            #[cfg(not(target_os = "ios"))]
+            let connected = tokio_tungstenite::connect_async(request).await;
+            match connected {
                 Ok((socket, _)) => Ok(Self(socket)),
                 Err(err) => Err(err.to_string()),
             }
