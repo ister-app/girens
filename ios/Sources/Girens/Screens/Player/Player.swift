@@ -259,7 +259,10 @@ private struct SoundPlayer: View {
     /// Follows the finger down; let go of, the player goes away when it is
     /// far or fast enough, and back up otherwise.
     private func pull(_ height: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12)
+        // Measured on the screen: the player moves along with the finger, and
+        // measured on the player itself the finger would seem to stand still
+        // and move by turns, which shakes.
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .onChanged { drag in
                 down = max(0, drag.translation.height)
             }
