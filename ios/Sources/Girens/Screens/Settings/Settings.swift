@@ -9,6 +9,8 @@ struct SettingsScreen: View {
     @State private var account: AccountSettings?
     /// Who runs the server gets the pages to do so.
     @State private var admin = false
+    /// Whether that server tells what went wrong on it.
+    @State private var diagnostics = false
     @State private var signsOut = false
 
     private var version: String? {
@@ -48,6 +50,9 @@ struct SettingsScreen: View {
                     line("server.rack", .server)
                     line("person.3", .users)
                     line("waveform.path.ecg", .activity)
+                    if diagnostics {
+                        line("stethoscope", .diagnostics)
+                    }
                 }
             }
             SwiftUI.Section {
@@ -80,9 +85,16 @@ struct SettingsScreen: View {
                 account = asked
                 Answers.put("settings/account", asked)
             }
+            diagnostics = Answers.get("settings/diagnostics") ?? false
             if let asked = try? await bridge.isAdmin() {
                 admin = asked
                 Answers.put("settings/admin", asked)
+                if asked, let has = try? await bridge.hasDiagnostics() {
+                    diagnostics = has
+                    Answers.put("settings/diagnostics", has)
+                } else if !asked {
+                    diagnostics = false
+                }
             }
         }
     }
@@ -111,6 +123,13 @@ extension SettingsPart {
         case .server: return L("admin_server")
         case .users: return L("admin_users")
         case .activity: return L("admin_activity")
+        case .diagnostics: return L("diag_title")
+        case .failedWork: return L("diag_failed")
+        case .incomplete: return L("diag_incomplete")
+        case .upkeep: return L("diag_upkeep")
+        case .nodeSettings: return L("diag_settings")
+        case .fileOnServer: return L("diag_file")
+        case .conversion: return L("diag_conversion_title")
         }
     }
 }

@@ -50,4 +50,69 @@
     <string name="smart_edit">Bewerken</string>
     <string name="smart_rules_elsewhere">De regels van deze afspeellijst kunnen alleen op de pagina van de server worden gewijzigd</string>
     <string name="clear_search">Zoekveld leegmaken</string>
+    <!-- Finding out what went wrong on an Ister server. -->
+    <string name="diag_title">Diagnose</string>
+    <string name="diag_failed">Mislukt werk</string>
+    <string name="diag_incomplete">Onvolledig in de bibliotheken</string>
+    <string name="diag_upkeep">Wat het onderhoud vond</string>
+    <string name="diag_file">Een bestand</string>
+    <string name="diag_settings">Instellingen van de nodes</string>
+    <string name="diag_failed_about">Werk dat de server na een paar pogingen heeft opgegeven, het oudste eerst. Probeer het opnieuw wanneer de oorzaak is opgelost.</string>
+    <string name="diag_nothing_failed">Niets mislukt</string>
+    <string name="diag_unknown_work">Onbekend werk</string>
+    <string name="diag_failed_in">Mislukt in</string>
+    <string name="diag_about_what">Waar het over ging</string>
+    <string name="diag_where_failed">Waar het misging</string>
+    <string name="diag_copy">Kopiëren</string>
+    <string name="diag_try_again">Opnieuw proberen</string>
+    <string name="diag_try_kind">Alles van %1$s opnieuw proberen</string>
+    <string name="diag_throw_away">Weggooien…</string>
+    <string name="diag_throw_away_do">Weggooien</string>
+    <string name="diag_throw_one_ask">Dit werk weggooien?</string>
+    <string name="diag_throw_one_about">De server probeert het niet opnieuw. Dit kan niet ongedaan worden gemaakt.</string>
+    <string name="diag_try_all">Alles opnieuw proberen</string>
+    <string name="diag_try_all_ask">Alles opnieuw proberen?</string>
+    <string name="diag_try_all_about">Al het mislukte werk gaat terug naar waar het misging. Wat opnieuw mislukt komt hier terug.</string>
+    <string name="diag_throw_all">Alles weggooien…</string>
+    <string name="diag_throw_all_ask">Alles weggooien?</string>
+    <string name="diag_throw_all_about">De server probeert niets van dit werk opnieuw. Dit kan niet ongedaan worden gemaakt.</string>
+    <string name="diag_check">Zoeken naar</string>
+    <string name="diag_all_libraries">Alle bibliotheken</string>
+    <string name="diag_found_first">%1$d gevonden, de eerste %2$d getoond</string>
+    <string name="diag_redo_one">Laat de server deze opnieuw proberen</string>
+    <string name="diag_redo_all">Laat de server deze allemaal opnieuw proberen</string>
+    <string name="diag_no_upkeep">Er heeft nog geen onderhoudstaak gedraaid</string>
+    <string name="diag_file_about">Waarom een bestand wel of niet in een bibliotheek staat: typ het pad zoals de server het ziet. Voor een bestand dat in een bibliotheek staat, heeft het menu van de film of aflevering hetzelfde.</string>
+    <string name="diag_path">Pad op de server</string>
+    <string name="diag_look">Bekijken</string>
+    <string name="diag_conversion">Hoe de omzetting ervoor staat</string>
+    <string name="diag_conversion_title">Omzetting van het bestand</string>
+    <string name="diag_look_again">Laat de server het bestand opnieuw bekijken</string>
+    <string name="diag_check_directory">Controleer de map op verdwenen bestanden</string>
+    <string name="diag_checking">Bezig met controleren; wat gevonden wordt komt bij wat het onderhoud vond</string>
+    <string name="diag_checking_already">De map wordt al gecontroleerd</string>
+    <string name="diag_settings_about">Waar de node werkelijk mee draait, en waar elke waarde vandaan komt. Geheimen zijn verborgen.</string>
+    <string name="diag_node">Node</string>
+    <string name="diag_search_settings">Instellingen zoeken</string>
+    <string name="diag_file_on_server">Bestand op de server…</string>
+    <string name="diag_file_title">Bestand op de server</string>
+    <string name="diag_no_file">De server heeft hier geen bestand voor</string>
+    <string name="diag_files">Bestanden</string>
+    <string name="diag_no_answer">De server gaf daar geen antwoord op</string>
+    <plurals name="diag_tried_again">
+        <item quantity="one">%1$d wordt opnieuw geprobeerd</item>
+        <item quantity="other">%1$d worden opnieuw geprobeerd</item>
+    </plurals>
+    <plurals name="diag_thrown_away">
+        <item quantity="one">%1$d is weggegooid</item>
+        <item quantity="other">%1$d zijn weggegooid</item>
+    </plurals>
+    <plurals name="diag_started_again">
+        <item quantity="one">Opnieuw gestart voor %1$d item</item>
+        <item quantity="other">Opnieuw gestart voor %1$d items</item>
+    </plurals>
+    <plurals name="diag_found">
+        <item quantity="one">%1$d gevonden</item>
+        <item quantity="other">%1$d gevonden</item>
+    </plurals>
 </resources>

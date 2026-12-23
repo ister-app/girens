@@ -77,6 +77,12 @@ struct PhotoViewer: Hashable {
 enum SettingsPart: Hashable {
     case playback, sleep, language, sharing, downloads, photoBackup, nowPlaying, devices, about, server,
          users, activity
+    /// Finding out what went wrong on the server, and the pages behind it.
+    case diagnostics, failedWork, incomplete, upkeep, nodeSettings
+    /// Why a file is or is not in a library: that of an item, or one whose path is typed.
+    case fileOnServer(item: String?)
+    /// How the conversion of a file of the server stands.
+    case conversion(file: String)
 }
 
 /// What plays, as the pages show it.

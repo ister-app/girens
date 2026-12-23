@@ -212,6 +212,8 @@ enum MacProbe {
                 "playback": .playback, "sleep": .sleep, "language": .language, "sharing": .sharing,
                 "downloads": .downloads, "nowPlaying": .nowPlaying, "devices": .devices, "about": .about,
                 "server": .server, "users": .users, "activity": .activity,
+                "diagnostics": .diagnostics, "failedWork": .failedWork, "incomplete": .incomplete,
+                "upkeep": .upkeep, "nodeSettings": .nodeSettings, "fileOnServer": .fileOnServer(item: nil),
             ]
             model.select(.settings)
             if let part = parts[rest] {

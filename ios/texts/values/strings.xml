@@ -51,4 +51,69 @@
     <string name="smart_edit">Edit</string>
     <string name="smart_rules_elsewhere">The rules of this playlist can only be changed on the page of the server</string>
     <string name="clear_search">Clear the search</string>
+    <!-- Finding out what went wrong on an Ister server. -->
+    <string name="diag_title">Diagnostics</string>
+    <string name="diag_failed">Failed work</string>
+    <string name="diag_incomplete">Incomplete in the libraries</string>
+    <string name="diag_upkeep">What the upkeep found</string>
+    <string name="diag_file">A file</string>
+    <string name="diag_settings">Settings of the nodes</string>
+    <string name="diag_failed_about">Work the server gave up on after trying a few times, the oldest first. Try it again when what made it fail is solved.</string>
+    <string name="diag_nothing_failed">Nothing failed</string>
+    <string name="diag_unknown_work">Unknown work</string>
+    <string name="diag_failed_in">Failed in</string>
+    <string name="diag_about_what">What it was about</string>
+    <string name="diag_where_failed">Where it failed</string>
+    <string name="diag_copy">Copy</string>
+    <string name="diag_try_again">Try again</string>
+    <string name="diag_try_kind">Try all of %1$s again</string>
+    <string name="diag_throw_away">Throw away…</string>
+    <string name="diag_throw_away_do">Throw away</string>
+    <string name="diag_throw_one_ask">Throw this work away?</string>
+    <string name="diag_throw_one_about">The server will not try it again. This cannot be undone.</string>
+    <string name="diag_try_all">Try everything again</string>
+    <string name="diag_try_all_ask">Try everything again?</string>
+    <string name="diag_try_all_about">All the work that failed goes back to where it failed. What fails again comes back here.</string>
+    <string name="diag_throw_all">Throw everything away…</string>
+    <string name="diag_throw_all_ask">Throw everything away?</string>
+    <string name="diag_throw_all_about">The server will not try any of this work again. This cannot be undone.</string>
+    <string name="diag_check">Look for</string>
+    <string name="diag_all_libraries">All libraries</string>
+    <string name="diag_found_first">%1$d found, the first %2$d shown</string>
+    <string name="diag_redo_one">Have the server try this one again</string>
+    <string name="diag_redo_all">Have the server try all of these again</string>
+    <string name="diag_no_upkeep">No upkeep job ran yet</string>
+    <string name="diag_file_about">Why a file is or is not in a library: type its path as the server sees it. For a file that is in a library, the menu of its film or episode has the same.</string>
+    <string name="diag_path">Path on the server</string>
+    <string name="diag_look">Look</string>
+    <string name="diag_conversion">How its conversion stands</string>
+    <string name="diag_conversion_title">Conversion of the file</string>
+    <string name="diag_look_again">Have the server look into the file again</string>
+    <string name="diag_check_directory">Check its directory for files that are gone</string>
+    <string name="diag_checking">Checking; what is found comes under what the upkeep found</string>
+    <string name="diag_checking_already">The directory is being checked already</string>
+    <string name="diag_settings_about">What the node really runs with, and where each value comes from. Secrets are hidden.</string>
+    <string name="diag_node">Node</string>
+    <string name="diag_search_settings">Search settings</string>
+    <string name="diag_file_on_server">File on the server…</string>
+    <string name="diag_file_title">File on the server</string>
+    <string name="diag_no_file">The server has no file for this</string>
+    <string name="diag_files">Files</string>
+    <string name="diag_no_answer">The server did not answer that</string>
+    <plurals name="diag_tried_again">
+        <item quantity="one">%1$d is tried again</item>
+        <item quantity="other">%1$d are tried again</item>
+    </plurals>
+    <plurals name="diag_thrown_away">
+        <item quantity="one">%1$d was thrown away</item>
+        <item quantity="other">%1$d were thrown away</item>
+    </plurals>
+    <plurals name="diag_started_again">
+        <item quantity="one">Started again for %1$d item</item>
+        <item quantity="other">Started again for %1$d items</item>
+    </plurals>
+    <plurals name="diag_found">
+        <item quantity="one">%1$d found</item>
+        <item quantity="other">%1$d found</item>
+    </plurals>
 </resources>

@@ -205,7 +205,7 @@ struct UsersAdminScreen: View {
     }
 }
 
-/// What the server is busy with, asked again every few seconds.
+/// What the server is busy with, as it tells of every change.
 struct ActivityAdminScreen: View {
     @State private var activity: ServerActivity?
 
@@ -221,12 +221,17 @@ struct ActivityAdminScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             while !Task.isCancelled {
-                // What was there stays until the server answers again.
-                if let asked = try? await bridge.serverActivity() {
-                    activity = asked
+                // What was there stays until the server tells again.
+                if let told = try? await bridge.watchServerActivity() {
+                    activity = told
+                } else {
+                    // The server stopped telling, or could not be reached.
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
                 }
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
+        }
+        .onDisappear {
+            Task { try? await bridge.unwatchServerActivity() }
         }
     }
 
@@ -238,6 +243,16 @@ struct ActivityAdminScreen: View {
                         L("work_done", Int(node.done ?? 0)),
                         (node.failed ?? 0) > 0 ? L("work_failed", Int(node.failed ?? 0)) : nil
                     )
+                    if let about = node.about {
+                        // The build, FFmpeg and database connections of the node.
+                        HStack {
+                            Text(about.text).font(.footnote).foregroundStyle(about.tone.color ?? .secondary)
+                            Spacer(minLength: 8)
+                            if let symbol = about.tone.symbol, let color = about.tone.color {
+                                Image(systemName: symbol).foregroundStyle(color)
+                            }
+                        }
+                    }
                     ForEach(Array(node.workingOn.enumerated()), id: \.offset) { _, work in
                         AdminLine(
                             work.subject ?? work.context ?? work.kind,
@@ -254,7 +269,12 @@ struct ActivityAdminScreen: View {
             if !known.transcodes.isEmpty {
                 SwiftUI.Section(L("transcodes")) {
                     ForEach(Array(known.transcodes.enumerated()), id: \.offset) { _, transcode in
-                        AdminLine(transcode.title ?? transcode.quality, transcode.quality + " • " + transcode.node)
+                        AdminLine(
+                            transcode.title ?? transcode.quality,
+                            [transcode.quality, transcode.progress, transcode.node]
+                                .compactMap { $0 }
+                                .joined(separator: " • ")
+                        )
                     }
                 }
             }
@@ -279,6 +299,8 @@ struct ActivityAdminScreen: View {
                     }
                 }
             }
+            // How full the converters are and how the last conversions ended.
+            ReportSections(sections: known.more)
         }
     }
 }

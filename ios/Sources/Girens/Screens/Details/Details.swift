@@ -202,6 +202,8 @@ private struct ItemMenu: ViewModifier {
     @State private var next: Int?
     /// Whether the user runs the server: then its artwork and podcasts are theirs to change.
     @State private var admin = false
+    /// Whether that server can be asked about the file of the item.
+    @State private var onServer = false
     /// Whether the user keeps this item on the device.
     @State private var kept: Bool?
 
@@ -227,6 +229,11 @@ private struct ItemMenu: ViewModifier {
                     admin = (try? await bridge.isAdmin()) ?? false
                 } else {
                     admin = false
+                }
+                if admin && bridge.hasServerFiles(item: item.id) {
+                    onServer = (try? await bridge.hasDiagnostics()) ?? false
+                } else {
+                    onServer = false
                 }
             }
             .task(id: "\(item.id)|\(model.downloadsVersion)") {
@@ -408,6 +415,13 @@ private struct ItemMenu: ViewModifier {
                 model.choosesArtwork = item
             } label: {
                 Label(L("choose_artwork"), systemImage: "photo")
+            }
+        }
+        if onServer {
+            Button {
+                model.open(.settings(part: .fileOnServer(item: item.id)))
+            } label: {
+                Label(L("diag_file_on_server"), systemImage: "stethoscope")
             }
         }
         if item.isVideo || item.kind == .show || item.kind == .season {

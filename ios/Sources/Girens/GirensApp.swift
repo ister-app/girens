@@ -391,6 +391,13 @@ private struct Shell: View {
             case .server: ServerAdminScreen()
             case .users: UsersAdminScreen()
             case .activity: ActivityAdminScreen()
+            case .diagnostics: DiagnosticsScreen()
+            case .failedWork: FailedWorkScreen()
+            case .incomplete: IncompleteScreen()
+            case .upkeep: UpkeepScreen()
+            case .nodeSettings: NodeSettingsScreen()
+            case .fileOnServer(let item): FileOnServerScreen(item: item)
+            case .conversion(let file): ConversionScreen(file: file)
             }
         case .remote(let session):
             RemoteScreen(id: session)
