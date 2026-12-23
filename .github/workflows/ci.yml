@@ -84,6 +84,15 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # What other interfaces share stays free of GTK and GNOME.
       - run: build-aux/check-core.sh --locked
+      # The Flatpak is built without the network, from the crates this file
+      # lists; it has to be written again whenever Cargo.lock changes.
+      - name: Is cargo-sources.json that of Cargo.lock?
+        run: |
+          python3 build-aux/cargo-sources.py
+          git diff --exit-code -- cargo-sources.json || {
+            echo "::error::cargo-sources.json is not that of Cargo.lock: run build-aux/cargo-sources.py and commit it"
+            exit 1
+          }
 
   # Known vulnerabilities in the crates Girens is built from. A new advisory
   # is no fault of the change under test, so it warns rather than fails.
