@@ -73,7 +73,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - name: Install what the desktop application is built with
-        timeout-minutes: 15
+        timeout-minutes: 45
         uses: ./.github/actions/apt-install
         with:
           packages: >-
@@ -180,7 +180,7 @@ jobs:
       # The file to call the core with is written by a program built for
       # this machine, which links to libmpv as the desktop application does.
       - name: Install libmpv
-        timeout-minutes: 15
+        timeout-minutes: 45
         uses: ./.github/actions/apt-install
         with:
           packages: libmpv-dev

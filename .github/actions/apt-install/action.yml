@@ -1,6 +1,7 @@
 name: Install packages from apt
 description: >-
-  Installs packages on a Linux runner, from a mirror that answers.
+  Installs packages on a Linux runner, and keeps what it downloaded for the
+  next run.
 inputs:
   packages:
     description: The packages, with spaces between them
@@ -8,16 +9,40 @@ inputs:
 runs:
   using: composite
   steps:
-    # The mirror a runner is set to crawls now and then, and a step then sits
-    # there for an hour. So the mirror of Azure goes first, the main archive
-    # is what is fallen back on, and a fetch that fails is tried again. Give
-    # the step that calls this a `timeout-minutes`.
+    # The mirrors a runner reaches crawl now and then: a hundred megabytes
+    # then take half an hour. So what was downloaded is kept between runs,
+    # and apt only fetches what is new. Give the step that calls this a
+    # `timeout-minutes` that leaves room for a run that has nothing kept.
+    - id: key
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        echo "key=apt-${ImageOS:-linux}-$(date -u +%G-%V)-$(printf '%s' "$PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        echo "rest=apt-${ImageOS:-linux}-" >> "$GITHUB_OUTPUT"
+        mkdir -p "$HOME/apt-archives"
+    - id: kept
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/apt-archives
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.rest }}
     - shell: bash
       env:
         DEBIAN_FRONTEND: noninteractive
         PACKAGES: ${{ inputs.packages }}
       run: |
         printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' | sudo tee /etc/apt/apt-mirrors.txt
+        # apt checks what is kept against the archive, and fetches again what differs.
+        sudo cp -n "$HOME"/apt-archives/*.deb /var/cache/apt/archives/ 2>/dev/null || true
         sudo apt-get -o Acquire::Retries=3 update
         # shellcheck disable=SC2086  # the packages are a list of words on purpose
-        sudo -E apt-get -o Acquire::Retries=3 install -y --no-install-recommends $PACKAGES
+        sudo -E apt-get -o Acquire::Retries=3 -o APT::Keep-Downloaded-Packages=true \
+          install -y --no-install-recommends $PACKAGES
+        rm -f "$HOME"/apt-archives/*.deb
+        cp /var/cache/apt/archives/*.deb "$HOME/apt-archives/" 2>/dev/null || true
+    - if: steps.kept.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/apt-archives
+        key: ${{ steps.key.outputs.key }}

@@ -468,7 +468,7 @@ jobs:
           java-version: 21
           distribution: zulu
       - name: Install libmpv
-        timeout-minutes: 15
+        timeout-minutes: 45
         uses: ./.github/actions/apt-install
         with:
           packages: libmpv-dev
