@@ -18,6 +18,7 @@ import {
     ListMusic,
     Play,
     Plus,
+    RefreshCw,
     Shuffle,
 } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
@@ -39,6 +40,14 @@ const many = computed(() =>
     ["show", "season", "artist", "album", "playlist"].includes(props.item.kind),
 );
 const queueable = computed(() => !!player.playing && props.item.kind !== "playlist");
+// Who runs an Ister server may have it fetch the details of one item anew.
+const refreshes = computed(() => {
+    try {
+        return session.admin && session.isIster && bridge().hasRefresh(props.item.id);
+    } catch {
+        return false;
+    }
+});
 const listable = computed(() => props.item.kind !== "playlist" && props.item.kind !== "photo");
 
 async function loadPlaylists(): Promise<void> {
@@ -54,6 +63,12 @@ async function mark(watched: boolean): Promise<void> {
     if (done) {
         session.changed();
         emit("changed");
+    }
+}
+
+async function refresh(): Promise<void> {
+    if (await session.guarded(() => bridge().refreshItem(props.item.id))) {
+        toasts.show(t("The server is fetching the details again"));
     }
 }
 
@@ -122,5 +137,8 @@ async function newPlaylist(): Promise<void> {
             </DropdownMenuSubContent>
         </DropdownMenuPortal>
     </DropdownMenuSub>
+    <DropdownMenuItem v-if="refreshes" class="menu-item" @select="refresh">
+        <RefreshCw :size="18" /> {{ t("Fetch details again") }}
+    </DropdownMenuItem>
     <slot />
 </template>

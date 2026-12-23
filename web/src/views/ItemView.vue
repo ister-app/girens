@@ -3,7 +3,7 @@
 // playlist with what is on it.
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
-import { ArrowUpDown, BookOpen, Check, CloudDownload, Ellipsis, History, MonitorSmartphone, Pause, Play, Shuffle, Star, Stethoscope, Trash2, X } from "@lucide/vue";
+import { ArrowUpDown, BookOpen, Check, CloudDownload, Ellipsis, History, Image as ImageIcon, MonitorSmartphone, Pause, Play, Shuffle, Star, Stethoscope, Trash2, X } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { DropdownMenuItem, DropdownMenuSeparator } from "reka-ui";
 import { bridge, failureText } from "@/core/bridge";
@@ -15,6 +15,7 @@ import { usePlayer } from "@/stores/player";
 import { useRemote } from "@/stores/remote";
 import { useSession } from "@/stores/session";
 import { useToasts } from "@/stores/toasts";
+import ArtworkDialog from "@/components/ArtworkDialog.vue";
 import HistoryDialog from "@/components/HistoryDialog.vue";
 import SmartPlaylistDialog from "@/components/SmartPlaylistDialog.vue";
 import CoverImage from "@/components/CoverImage.vue";
@@ -103,6 +104,15 @@ const remote = useRemote();
 const book = useLoaded(() => bridge().bookInfo(props.id).catch(() => undefined), sources);
 const readable = computed(() => book.value.value?.files.some((one) => one.format !== "other") ?? false);
 const showHistory = ref(false);
+// Who runs an Ister server chooses the pictures of what is on it.
+const showArtwork = ref(false);
+const hasArtwork = computed(() => {
+    try {
+        return session.admin && session.isIster && !!item.value && bridge().hasArtwork(item.value.id);
+    } catch {
+        return false;
+    }
+});
 // Whether the server can be asked about the file of this item.
 const onServer = computed(() => session.diagnostics && !!item.value && bridge().hasServerFiles(item.value.id));
 const hasHistory = computed(() => {
@@ -327,6 +337,9 @@ async function deleteList(): Promise<void> {
                                     <DropdownMenuItem v-if="hasHistory" class="menu-item" @select="showHistory = true">
                                         <History :size="18" /> {{ t("Play history") }}
                                     </DropdownMenuItem>
+                                    <DropdownMenuItem v-if="hasArtwork" class="menu-item" @select="showArtwork = true">
+                                        <ImageIcon :size="18" /> {{ t("Choose artwork…") }}
+                                    </DropdownMenuItem>
                                     <DropdownMenuItem v-if="onServer" class="menu-item" @select="router.push({ name: 'diagnostics', query: { item: item.id } })">
                                         <Stethoscope :size="18" /> {{ t("File on the server…") }}
                                     </DropdownMenuItem>
@@ -459,6 +472,7 @@ async function deleteList(): Promise<void> {
         </section>
 
         <HistoryDialog v-if="showHistory" :item="item" @close="showHistory = false" />
+        <ArtworkDialog v-if="showArtwork" :item="item" @close="showArtwork = false" @changed="loaded.reload" />
         <SmartPlaylistDialog v-if="rules" :id="props.id" :known="rules" @close="rules = undefined" @saved="rulesSaved" />
         <ItemShelf class="related" :title="t('More like this')" :items="related.value.value ?? []" />
     </article>

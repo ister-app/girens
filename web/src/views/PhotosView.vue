@@ -2,12 +2,13 @@
 // The photos of an Ister server: by the day they were taken, or by album.
 import { computed, reactive, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ArrowLeft } from "@lucide/vue";
+import { ArrowLeft, LogOut, Users } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
 import type { Photo, PhotoAlbum, PhotoFilter, PhotoMonth, PhotoScope } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
 import { n, t } from "@/i18n";
 import { useSession } from "@/stores/session";
+import AlbumMembersDialog from "@/components/AlbumMembersDialog.vue";
 import PageState from "@/components/PageState.vue";
 import PhotoThumb from "@/components/PhotoThumb.vue";
 import PhotoViewer from "@/components/PhotoViewer.vue";
@@ -112,6 +113,18 @@ function show(to: Tab): void {
     void router.replace({ name: "photos", query: to === "mine" ? {} : { show: to } });
 }
 
+const showMembers = ref(false);
+
+/** Takes the user out of an album somebody else let them into. */
+async function leave(): Promise<void> {
+    const here = album.value;
+    if (!here || !confirm(t("Leave the album {name}? Its photos are no longer shown to you.", { name: here.name }))) return;
+    if (await session.guarded(() => bridge().leavePhotoAlbum(here.id))) {
+        session.changed();
+        show("albums");
+    }
+}
+
 async function newAlbum(): Promise<void> {
     const name = prompt(t("Name of the new album"));
     if (name?.trim() && (await session.guarded(() => bridge().createPhotoAlbum(name.trim())))) session.changed();
@@ -124,6 +137,10 @@ async function newAlbum(): Promise<void> {
             <template v-if="albumId">
                 <button class="icon-button" :aria-label="t('Back')" @click="show('albums')"><ArrowLeft :size="20" /></button>
                 <h1>{{ album?.name ?? t("Album") }}</h1>
+                <button v-if="album && (album.isOwner || album.canManage)" class="button" @click="showMembers = true">
+                    <Users :size="18" /> {{ t("Members") }}
+                </button>
+                <button v-if="album && !album.isOwner" class="button" @click="leave"><LogOut :size="18" /> {{ t("Leave album") }}</button>
             </template>
             <h1 v-else>{{ t("Photos") }}</h1>
         </header>
@@ -166,6 +183,7 @@ async function newAlbum(): Promise<void> {
             />
         </template>
 
+        <AlbumMembersDialog v-if="showMembers && album" :album="album" @close="showMembers = false" />
         <PhotoViewer
             v-if="viewing !== undefined"
             v-model:index="viewing"
@@ -177,8 +195,13 @@ async function newAlbum(): Promise<void> {
 </template>
 
 <style scoped>
+.head h1 {
+    margin-inline-end: auto;
+}
+
 .head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-2);
     padding: var(--gap-4) var(--page-pad) var(--gap-4);

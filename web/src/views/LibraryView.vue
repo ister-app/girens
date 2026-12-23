@@ -8,9 +8,10 @@ import {
     DropdownMenuRoot,
     DropdownMenuTrigger,
 } from "reka-ui";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Funnel, Play, Plus, Shuffle, Sparkles, X } from "@lucide/vue";
+import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Check, Funnel, Pencil, Play, Plus, Shuffle, Sparkles, Trash2, X } from "@lucide/vue";
 import { bridge, failureText } from "@/core/bridge";
 import type { Discover, Item, Kind, SmartPlaylist, Sort } from "@/core/bridge";
+import type { SavedView } from "@/core/pkg/girens_bridge";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import ItemGrid from "@/components/ItemGrid.vue";
@@ -18,6 +19,7 @@ import ItemShelf from "@/components/ItemShelf.vue";
 import PageState from "@/components/PageState.vue";
 import PodcastDialog from "@/components/PodcastDialog.vue";
 import SmartPlaylistDialog from "@/components/SmartPlaylistDialog.vue";
+import ViewDialog from "@/components/ViewDialog.vue";
 
 const props = defineProps<{ id: string }>();
 const session = useSession();
@@ -60,6 +62,7 @@ let filtered = 0;
 
 async function filterBy(wanted: SmartPlaylist): Promise<void> {
     asksRules.value = false;
+    closeView();
     rules.value = wanted;
     fits.value = true;
     fitting.value = [];
@@ -81,6 +84,78 @@ function clearRules(): void {
 }
 
 watch(() => props.id, clearRules);
+
+// The views the user keeps of this library: rules under a name, on an
+// Ister server. One that is open is shown instead of the library itself.
+const canView = computed(() => {
+    try {
+        return session.isIster && bridge().viewKinds(props.id).length > 0;
+    } catch {
+        return false;
+    }
+});
+const views = shallowRef<SavedView[]>([]);
+const view = shallowRef<SavedView>();
+const viewed = shallowRef<Item[]>([]);
+const viewing = ref(false);
+/** The view that is made (`true`) or changed. */
+const editsView = shallowRef<SavedView | true>();
+let viewAsked = 0;
+
+async function loadViews(): Promise<void> {
+    const mine = props.id;
+    views.value = [];
+    if (!canView.value) return;
+    const found = await bridge()
+        .savedViews(mine)
+        .catch(() => []);
+    if (mine === props.id) views.value = found;
+}
+
+async function openView(chosen: SavedView): Promise<void> {
+    clearRules();
+    view.value = chosen;
+    viewed.value = [];
+    viewing.value = true;
+    const mine = ++viewAsked;
+    let found: Item[] = [];
+    await session.guarded(async () => void (found = await bridge().viewItems(chosen.id)));
+    if (mine === viewAsked) {
+        viewed.value = found;
+        viewing.value = false;
+    }
+}
+
+function closeView(): void {
+    viewAsked++;
+    view.value = undefined;
+    viewed.value = [];
+    viewing.value = false;
+}
+
+function viewSaved(kept: SavedView): void {
+    editsView.value = undefined;
+    void loadViews();
+    void openView(kept);
+}
+
+async function deleteView(): Promise<void> {
+    const gone = view.value;
+    if (!gone || !confirm(t("Delete the view {name}?", { name: gone.name }))) return;
+    if (await session.guarded(() => bridge().deleteView(gone.id))) {
+        closeView();
+        void loadViews();
+    }
+}
+
+watch(
+    () => props.id,
+    () => {
+        closeView();
+        void loadViews();
+    },
+    { immediate: true },
+);
 
 const kindNames: Partial<Record<Kind, () => string>> = {
     movie: () => t("Movies"),
@@ -180,10 +255,14 @@ async function loadSorts(): Promise<void> {
     const here = section.value;
     if (!here) return;
     const core = bridge();
-    [sorts.value, sort.value] = await Promise.all([
+    const [known, kept] = await Promise.all([
         core.sectionSorts(here.id, of.value).catch(() => []),
         core.sectionSort(here.uuid, of.value).catch(() => undefined),
     ]);
+    sorts.value = known;
+    // It is kept with its direction; ascending is how a list is asked for
+    // without one.
+    sort.value = kept?.replace(/:asc$/, "");
 }
 
 async function browseBy(to: Kind): Promise<void> {
@@ -210,7 +289,7 @@ function sortBy(chosen: Sort, flip: boolean): void {
     if (same && !flip) return;
     const down = same ? !descending.value : chosen.descendingByDefault;
     sort.value = down ? `${chosen.key}:desc` : chosen.key;
-    void bridge().setSectionSort(here.uuid, of.value, sort.value);
+    void bridge().setSectionSort(here.uuid, of.value, down ? sort.value : `${chosen.key}:asc`);
     restart();
 }
 
@@ -241,6 +320,18 @@ onBeforeUnmount(() => observer?.disconnect());
                 <button v-if="plays && !session.isIster" class="button primary" @click="play(false)"><Play :size="18" fill="currentColor" /> {{ t("Play") }}</button>
                 <button v-if="plays" class="button" @click="play(true)"><Shuffle :size="18" /> {{ t("Shuffle") }}</button>
                 <button v-if="canFilter" class="button" @click="asksRules = true"><Funnel :size="18" /> {{ t("Filter") }}</button>
+                <DropdownMenuRoot v-if="canView">
+                    <DropdownMenuTrigger class="button"><Bookmark :size="18" /> {{ t("Views") }}</DropdownMenuTrigger>
+                    <DropdownMenuPortal>
+                        <DropdownMenuContent class="menu" align="end" :side-offset="6">
+                            <DropdownMenuItem v-for="one in views" :key="one.id" class="menu-item" @select="openView(one)">
+                                {{ one.name }}
+                                <Check v-if="one.id === view?.id" class="way" :size="16" />
+                            </DropdownMenuItem>
+                            <DropdownMenuItem class="menu-item" @select="editsView = true"><Plus :size="18" /> {{ t("New view…") }}</DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenuPortal>
+                </DropdownMenuRoot>
                 <button v-if="canAddPodcast" class="button" @click="addsPodcast = true"><Plus :size="18" /> {{ t("Add a podcast") }}</button>
             </div>
         </header>
@@ -300,8 +391,20 @@ onBeforeUnmount(() => observer?.disconnect());
             </template>
         </div>
 
+        <!-- A view that is open comes instead of the library itself. -->
+        <div v-if="view" class="fitting">
+            <div class="fits">
+                <strong>{{ view.name }}</strong>
+                <span v-if="!viewing" class="count">{{ viewed.length }}</span>
+                <button v-if="view.plain" class="button quiet" @click="editsView = view"><Pencil :size="18" /> {{ t("Edit") }}</button>
+                <button class="button quiet" @click="deleteView"><Trash2 :size="18" /> {{ t("Delete") }}</button>
+                <button class="icon-button" :aria-label="t('Close')" :title="t('Close')" @click="closeView"><X :size="18" /></button>
+            </div>
+            <ItemGrid :items="viewed" :wide="view.holds === 'episode'" />
+            <PageState v-if="viewing || !viewed.length" :loading="viewing" :empty="t('Nothing fits this view')" />
+        </div>
         <!-- What fits the rules comes instead of the library itself. -->
-        <div v-if="rules" class="fitting">
+        <div v-else-if="rules" class="fitting">
             <div class="fits">
                 <strong>{{ t("What fits the rules") }}</strong>
                 <button class="button quiet" @click="asksRules = true">{{ t("Change the rules") }}</button>
@@ -338,6 +441,13 @@ onBeforeUnmount(() => observer?.disconnect());
             @close="asksRules = false"
             @chosen="filterBy"
         />
+        <ViewDialog
+            v-if="editsView"
+            :library="props.id"
+            :known="editsView === true ? undefined : editsView"
+            @close="editsView = undefined"
+            @saved="viewSaved"
+        />
         <SmartPlaylistDialog v-if="savesRules && rules" :known="rules" @close="savesRules = false" @saved="savesRules = false" />
     </div>
     <PageState v-else :empty="t('This library is not there any more')" />
@@ -363,6 +473,10 @@ onBeforeUnmount(() => observer?.disconnect());
 
 .fits strong {
     margin-right: auto;
+}
+
+.fits .count {
+    margin-right: var(--gap-2);
 }
 
 .actions {

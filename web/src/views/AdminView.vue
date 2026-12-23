@@ -2,13 +2,14 @@
 // For who runs an Ister server: its libraries, who may see them, and what
 // it is busy with.
 import { onBeforeUnmount, onMounted, shallowRef } from "vue";
-import { RefreshCw, Stethoscope } from "@lucide/vue";
+import { RefreshCw, Stethoscope, Upload } from "@lucide/vue";
 import type { ServerActivity } from "@/core/pkg/girens_bridge";
 import { bridge } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
 import { n, t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { useToasts } from "@/stores/toasts";
+import { useUpload } from "@/stores/upload";
 import PageState from "@/components/PageState.vue";
 import ReportSections from "@/components/ReportSections.vue";
 
@@ -17,6 +18,14 @@ const toasts = useToasts();
 const details = useLoaded(() => bridge().serverDetails());
 const libraries = useLoaded(() => bridge().adminLibraries());
 const users = useLoaded(() => bridge().adminUsers());
+const upload = useUpload();
+// The folders of the photos, with who each is for; none on a server
+// without photos, or one that does not tell.
+const folders = useLoaded(() =>
+    bridge()
+        .photoFolderOwners()
+        .catch(() => []),
+);
 // What the server is busy with, as it tells of every change.
 const activity = shallowRef<ServerActivity>();
 let watching = true;
@@ -44,6 +53,16 @@ async function run(work: () => Promise<unknown>, done: string): Promise<void> {
     if (await session.guarded(work)) toasts.show(done);
 }
 
+/** What the choice of who a folder is for is called: a user, everybody or nobody. */
+function ownerOf(folder: { ownerId?: string; forAll: boolean }): string {
+    return folder.forAll ? "*" : (folder.ownerId ?? "");
+}
+
+async function giveFolder(folder: string, to: string): Promise<void> {
+    await session.guarded(() => bridge().setPhotoFolderOwner(folder, to && to !== "*" ? to : undefined, to === "*"));
+    void folders.reload();
+}
+
 async function forAll(id: string, to: boolean): Promise<void> {
     await session.guarded(() => bridge().setLibraryForAll(id, to));
     void libraries.reload();
@@ -59,9 +78,14 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
     <div class="admin">
         <header class="top">
             <h1>{{ details.value.value?.name ?? t("Server") }}</h1>
-            <RouterLink v-if="session.diagnostics" class="button" :to="{ name: 'diagnostics' }">
-                <Stethoscope :size="18" /> {{ t("Diagnostics") }}
-            </RouterLink>
+            <div class="actions">
+                <RouterLink class="button" :to="{ name: 'upload' }">
+                    <Upload :size="18" /> {{ upload.running ? t("Uploading…") : t("Upload") }}
+                </RouterLink>
+                <RouterLink v-if="session.diagnostics" class="button" :to="{ name: 'diagnostics' }">
+                    <Stethoscope :size="18" /> {{ t("Diagnostics") }}
+                </RouterLink>
+            </div>
         </header>
         <PageState v-if="details.error.value" :error="details.error.value" @retry="details.reload" />
 
@@ -86,6 +110,9 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
                 </button>
                 <button class="button" @click="run(() => bridge().rebuildSearchIndex(), t('The search index is being rebuilt'))">
                     {{ t("Rebuild the search index") }}
+                </button>
+                <button class="button" @click="run(() => bridge().refreshPodcasts(), t('The server is looking for new episodes'))">
+                    {{ t("Look for new podcast episodes") }}
                 </button>
             </div>
             <ul class="list">
@@ -120,6 +147,33 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
                             {{ library.title }}
                         </label>
                     </div>
+                </li>
+            </ul>
+        </section>
+
+        <section v-if="folders.value.value?.length">
+            <h2>{{ t("Photo folders") }}</h2>
+            <ul class="list">
+                <li v-for="folder in folders.value.value" :key="folder.id">
+                    <div class="names">
+                        <strong>{{ folder.name || t("Photos in no folder") }}</strong>
+                        <span>{{ [folder.place, n("{count} photo", "{count} photos", folder.photos)].join(" · ") }}</span>
+                    </div>
+                    <!-- The folder of an album belongs to the album. -->
+                    <span v-if="folder.album" class="dim">{{ t("Of the album {name}", { name: folder.album }) }}</span>
+                    <select
+                        v-else
+                        class="field owner"
+                        :value="ownerOf(folder)"
+                        :aria-label="t('Who {name} is for', { name: folder.name || t('Photos in no folder') })"
+                        @change="giveFolder(folder.id, ($event.target as HTMLSelectElement).value)"
+                    >
+                        <option value="">{{ t("Nobody") }}</option>
+                        <option value="*">{{ t("Everybody") }}</option>
+                        <option v-for="user in users.value.value ?? []" :key="user.id" :value="user.id">
+                            {{ user.name ?? user.email ?? user.id }}
+                        </option>
+                    </select>
                 </li>
             </ul>
         </section>
@@ -239,6 +293,11 @@ section {
     gap: var(--gap-2) var(--gap-4);
     flex-basis: 100%;
     padding-bottom: var(--gap-2);
+}
+
+.owner {
+    width: auto;
+    max-width: 240px;
 }
 
 .failed strong {

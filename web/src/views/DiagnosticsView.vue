@@ -43,6 +43,12 @@ const part = ref<Part>(route.query.item || route.query.path ? "file" : "failed")
 // ---- Work that kept failing ----
 
 const failed = useLoaded(() => bridge().failedWork());
+// How much there is, told on the tab before it is opened.
+const failedCount = useLoaded(() =>
+    bridge()
+        .failedWorkCount()
+        .catch(() => undefined),
+);
 const open = ref<string>();
 
 async function settle(discard: boolean, ids: string[] | undefined, kind: string | undefined): Promise<void> {
@@ -58,6 +64,7 @@ async function settle(discard: boolean, ids: string[] | undefined, kind: string 
         );
     }
     void failed.reload();
+    void failedCount.reload();
 }
 
 function discardOne(work: FailedWork): void {
@@ -109,6 +116,23 @@ async function redo(items: Finding[]): Promise<void> {
 // ---- What the upkeep found ----
 
 const upkeep = useLoaded(() => bridge().maintenanceReport());
+
+// The directories of the libraries, to have one checked for files that
+// are gone. Asked for when the upkeep is looked at.
+const directories = useLoaded(async () => (part.value === "upkeep" ? bridge().serverDirectories(undefined) : undefined), [part]);
+const toCheck = ref("");
+
+async function checkChosen(): Promise<void> {
+    const chosen = directories.value.value?.find((one) => one.id === toCheck.value);
+    if (!chosen) return;
+    const started = await ask(() => bridge().checkMissingFiles(chosen.node, chosen.id));
+    if (started === undefined) return;
+    toasts.show(
+        started
+            ? t("Checking; what is found comes under what the upkeep found")
+            : t("The directory is being checked already"),
+    );
+}
 
 // ---- A file ----
 
@@ -195,6 +219,7 @@ const settings = useLoaded(() => bridge().nodeConfig(node.value), [node]);
                 @click="part = id"
             >
                 {{ t(title) }}
+                <span v-if="id === 'failed' && failedCount.value.value" class="badge">{{ failedCount.value.value }}</span>
             </button>
         </nav>
 
@@ -290,6 +315,13 @@ const settings = useLoaded(() => bridge().nodeConfig(node.value), [node]);
             <PageState v-if="!upkeep.value.value" :loading="upkeep.loading.value" :error="upkeep.error.value" @retry="upkeep.reload" />
             <PageState v-else-if="!upkeep.value.value.length" :empty="t('No Upkeep Job Ran Yet')" />
             <ReportSections v-else :sections="upkeep.value.value" />
+            <form v-if="directories.value.value?.length" class="choose" @submit.prevent="checkChosen">
+                <select v-model="toCheck" class="field" :aria-label="t('Directory to check')">
+                    <option value="" disabled>{{ t("Check a directory for files that are gone…") }}</option>
+                    <option v-for="one in directories.value.value" :key="one.id" :value="one.id">{{ one.name }} · {{ one.library }}</option>
+                </select>
+                <button class="button" type="submit" :disabled="!toCheck">{{ t("Check") }}</button>
+            </form>
         </section>
 
         <section v-else-if="part === 'file'">
@@ -349,6 +381,17 @@ section {
 
 .parts,
 .actions,
+.badge {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    background: var(--danger);
+    color: #fff;
+    font-size: var(--text-xs);
+    line-height: 20px;
+    text-align: center;
+}
+
 .choose {
     display: flex;
     flex-wrap: wrap;
