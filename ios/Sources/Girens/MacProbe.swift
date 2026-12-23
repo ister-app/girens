@@ -115,6 +115,12 @@ enum MacProbe {
             model.open(.details(item: try await bridge.item(id: rest)))
         case "play":
             model.play(try await bridge.item(id: rest), start: .resume)
+        case "account":
+            // The first server of a kind: `account plex`, `account ister`.
+            guard let account = model.accounts.first(where: { rest == "plex" ? $0.kind == .plex : $0.kind == .ister }) else {
+                throw ProbeError.unknown
+            }
+            model.openAccount(account)
         case "player":
             model.playerOpen = rest == "open"
         case "query":
@@ -303,13 +309,17 @@ enum MacProbe {
         #endif
         case "keep":
             // `keep <id> <number>`: the next so many; `keep <id> all`; `keep <id> off`.
+            // A third word is the height of a converted copy: `keep <id> all 480`.
             let both = rest.split(separator: " ").map(String.init)
-            guard both.count == 2 else { throw ProbeError.unknown }
+            guard both.count >= 2 else { throw ProbeError.unknown }
+            let height = both.count > 2 ? UInt32(both[2]) : nil
             if both[1] == "off" {
                 try await bridge.stopKeeping(id: both[0])
             } else {
                 let next = UInt32(both[1])
-                try await bridge.keep(kept: Kept(id: both[0], converted: false, onlyUnwatched: next != nil, maxItems: next))
+                try await bridge.keep(kept: Kept(
+                    id: both[0], converted: height != nil, onlyUnwatched: next != nil, maxItems: next, height: height
+                ))
             }
             try await bridge.runDownloads()
         case "cache":
@@ -335,6 +345,7 @@ enum MacProbe {
             // What is kept, and of `kept <show id>` which episodes have a copy.
             notes = try await bridge.kept().map { "kept \($0.id) unwatched \($0.onlyUnwatched) max \($0.maxItems.map(String.init) ?? "-")" }
             notes.append("busy \(try await bridge.downloadsBusy())")
+            notes.append("copies " + (try await bridge.offlineItems()).map { "\($0.id) \($0.title)" }.joined(separator: " | "))
             let cache = try await bridge.musicCache()
             let usage = try await bridge.musicCacheUsage()
             notes.append("cache on \(cache.enabled) tracks \(cache.maxTracks) bytes \(cache.maxBytes) holds \(usage.tracks) of \(usage.bytes) bytes: \(usage.ids.joined(separator: " "))")

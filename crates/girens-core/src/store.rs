@@ -446,6 +446,9 @@ pub struct SyncEntry {
     pub converted: bool,
     pub only_unwatched: bool,
     pub max_items: Option<u32>,
+    /// With `converted`, how high the video of the copy is: 720, 480. None
+    /// leaves it to the setting for converted playback.
+    pub height: Option<u32>,
 }
 
 /// Booleans and numbers were not always written with the same JSON type.
@@ -479,6 +482,10 @@ pub fn sync_entries(user: &str, machine_identifier: &str) -> Vec<SyncEntry> {
                     .get("max_items")
                     .and_then(loose_u64)
                     .map(|max| max as u32),
+                height: entry
+                    .get("height")
+                    .and_then(loose_u64)
+                    .map(|height| height as u32),
             })
         })
         .collect()
@@ -502,6 +509,9 @@ pub fn add_sync_entry(user: &str, machine_identifier: &str, entry: &SyncEntry) {
     });
     if let Some(max_items) = entry.max_items {
         value["max_items"] = json!(max_items);
+    }
+    if let Some(height) = entry.height {
+        value["height"] = json!(height);
     }
     entries.insert(key, value);
     write(&config);
@@ -628,6 +638,7 @@ mod tests {
             converted: false,
             only_unwatched: false,
             max_items: None,
+            height: None,
         }
     }
 
@@ -680,12 +691,14 @@ mod tests {
                         converted: false,
                         only_unwatched: true,
                         max_items: Some(5),
+                        height: None,
                     },
                     SyncEntry {
                         rating_key: 34.into(),
                         converted: true,
                         only_unwatched: false,
                         max_items: None,
+                        height: None,
                     },
                 ]
             );

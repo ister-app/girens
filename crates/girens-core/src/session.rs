@@ -1234,6 +1234,7 @@ mod tests {
                     converted: false,
                     only_unwatched: false,
                     max_items: None,
+                    height: None,
                 },
             );
             session.remove_account("server:first").await;

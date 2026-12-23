@@ -60,13 +60,37 @@ fn attribute<'a>(line: &'a str, name: &str) -> Option<&'a str> {
 
 /// A master playlist cut down to one video variant and its audio, with the
 /// lists it names: `(the local text, [(local name, address)])`.
-fn localise_master(text: &str, base: &Url) -> Result<(String, Vec<(String, Url)>)> {
+///
+/// With `height` the variant of that height is taken, or else the highest
+/// one under it; without, or when there is none, the first.
+pub fn localise_master(text: &str, base: &Url, height: Option<u32>) -> Result<(String, Vec<(String, Url)>)> {
     let lines: Vec<&str> = text.lines().collect();
     // The first variant is the best one the server offers.
-    let variant = lines
+    let variants: Vec<usize> = lines
         .iter()
-        .position(|line| line.starts_with("#EXT-X-STREAM-INF"))
+        .enumerate()
+        .filter(|(_, line)| line.starts_with("#EXT-X-STREAM-INF"))
+        .map(|(index, _)| index)
+        .collect();
+    let first = *variants
+        .first()
         .ok_or_else(|| Error::Server("the stream lists nothing to play".into()))?;
+    // `RESOLUTION=1280x720`, without quotes.
+    let height_of = |index: usize| -> Option<u32> {
+        let resolution = lines[index].split("RESOLUTION=").nth(1)?;
+        let resolution = resolution.split(',').next()?;
+        resolution.split('x').nth(1)?.trim().parse().ok()
+    };
+    let variant = height
+        .and_then(|wanted| {
+            variants
+                .iter()
+                .filter_map(|index| Some((*index, height_of(*index)?)))
+                .filter(|(_, height)| *height <= wanted)
+                .max_by_key(|(_, height)| *height)
+                .map(|(index, _)| index)
+        })
+        .unwrap_or(first);
     let audio_group = attribute(lines[variant], "AUDIO");
     let mut local = String::new();
     let mut lists = Vec::new();
@@ -108,7 +132,7 @@ fn localise_master(text: &str, base: &Url) -> Result<(String, Vec<(String, Url)>
 
 /// A list of parts with the parts it names: `(the local text, [(local
 /// name, address)])`.
-fn localise_list(text: &str, base: &Url) -> Result<(String, Vec<(String, Url)>)> {
+pub fn localise_list(text: &str, base: &Url) -> Result<(String, Vec<(String, Url)>)> {
     let mut local = String::new();
     let mut parts = Vec::new();
     for line in text.lines() {
@@ -148,13 +172,15 @@ impl IsterServer {
     }
 
     /// Copies `item` into the folder `dir`: the file as it is, or converted
-    /// with `converted` (and always when it cannot be streamed as it is).
+    /// with `converted` (and always when it cannot be streamed as it is),
+    /// then to a video of `height` when the server makes one.
     /// `progress` hears how many of the parts are there. What an earlier
     /// attempt left in `dir` is kept, so that a copy can be continued.
     pub async fn download_stream(
         &self,
         item: &Item,
         converted: bool,
+        height: Option<u32>,
         dir: &Path,
         progress: impl Fn(u64, u64) + Send,
     ) -> Result<()> {
@@ -163,7 +189,7 @@ impl IsterServer {
         let master = Url::parse(&self.stream_address(&item, !converted, false)?)?;
         tokio::fs::create_dir_all(dir).await.map_err(io(dir))?;
 
-        let (local_master, lists) = localise_master(&self.fetch_text(&master).await?, &master)?;
+        let (local_master, lists) = localise_master(&self.fetch_text(&master).await?, &master, height)?;
         let mut parts = Vec::new();
         for (name, address) in &lists {
             let (local, of_list) = localise_list(&self.fetch_text(address).await?, address)?;
@@ -237,7 +263,7 @@ mod tests {
             stream_video_720p.m3u8?token=t\n\
             #EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=854x480,AUDIO=\"audio-192k\"\n\
             stream_video_480p.m3u8?token=t\n";
-        let (local, lists) = localise_master(text, &base).unwrap();
+        let (local, lists) = localise_master(text, &base, None).unwrap();
         let names: Vec<&str> = lists.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["stream_audio_1_192k.m3u8", "stream_video_720p.m3u8"]);
         assert_eq!(
@@ -248,6 +274,13 @@ mod tests {
         assert!(!local.contains("token") && !local.contains("480p") && !local.contains("copy"));
         assert!(local.contains("URI=\"stream_audio_1_192k.m3u8\""));
         assert!(local.contains("\nstream_video_720p.m3u8\n"));
+        // A height: that variant, or the highest one under it.
+        for (height, name) in [(480, "480p"), (700, "480p"), (720, "720p"), (1080, "720p"), (240, "720p")] {
+            let (local, lists) = localise_master(text, &base, Some(height)).unwrap();
+            let names: Vec<_> = lists.iter().map(|(name, _)| name.as_str()).collect();
+            assert_eq!(names[1], format!("stream_video_{name}.m3u8"), "{height}");
+            assert!(local.contains(&format!("\nstream_video_{name}.m3u8\n")), "{height}");
+        }
     }
 
     #[test]

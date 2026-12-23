@@ -15,18 +15,19 @@ template $sync_settings : Adw.Dialog {
       margin-start: 12;
       margin-end: 12;
 
-      Adw.ActionRow {
-        title: _("Convert");
-        tooltip-text: _("Converted sync can take a long time");
-        use-underline: true;
-        activatable-widget: _convert_button;
-
-        Switch _convert_button {
-          valign: center;
-        }
+      Adw.ComboRow _quality_row {
+        title: _("Quality");
+        subtitle: _("A smaller one the server converts first, which can take a long time");
+        model: StringList {
+          strings [
+            _("Original"),
+            "720p",
+            "480p",
+          ]
+        };
       }
 
-      Adw.ActionRow {
+      Adw.ActionRow _unwatched_row {
         title: _("Unwatched only");
         use-underline: true;
         activatable-widget: _unwatched_button;

@@ -21,6 +21,9 @@ pub struct Kept {
     pub only_unwatched: bool,
     /// At most so many items.
     pub max_items: Option<u32>,
+    /// With `converted`, how high the video of the copy is: 720 or 480.
+    /// None leaves it to the server.
+    pub height: Option<u32>,
 }
 
 /// What the run that fetches the copies reports.
@@ -103,6 +106,7 @@ impl Bridge {
                     converted: entry.converted,
                     only_unwatched: entry.only_unwatched,
                     max_items: entry.max_items,
+                    height: entry.height,
                 })
                 .collect())
         })
@@ -118,6 +122,7 @@ impl Bridge {
                 converted: kept.converted,
                 only_unwatched: kept.only_unwatched,
                 max_items: kept.max_items,
+                height: kept.height,
             });
             Ok(())
         })

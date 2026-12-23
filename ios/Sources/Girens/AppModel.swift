@@ -118,6 +118,24 @@ private let endingMs: Int64 = 8000
 
 /// What the app knows and does apart from its pages: which server is
 /// connected, what plays, and where the user is.
+/// How good the copy of a video is that the user keeps.
+enum KeepQuality: Hashable {
+    /// The file as it is.
+    case original
+    /// Converted by the server to a video so high.
+    case height(UInt32)
+
+    static let all: [KeepQuality] = [.original, .height(720), .height(480)]
+
+
+    var title: String {
+        switch self {
+        case .original: L("quality_original")
+        case .height(let high): L("quality_height", Int(high))
+        }
+    }
+}
+
 /// How many episodes of a series the user may ask to keep.
 let keepCounts = [1, 2, 3, 5, 10]
 
@@ -469,12 +487,23 @@ final class AppModel: ObservableObject {
     /// Keeps an item on this device, or no longer. With `next`, only so
     /// many episodes from where the user is, which make room as they are
     /// watched.
-    func keep(_ item: Item, keep: Bool, next: Int? = nil) {
+    ///
+    /// A video is kept as `quality` says: the file as it is, or converted
+    /// to a height. Without one it is music or a book, which goes by the
+    /// setting for smaller copies.
+    func keep(_ item: Item, keep: Bool, next: Int? = nil, quality: KeepQuality? = nil) {
         act {
             if keep {
+                let converted: Bool
+                var height: UInt32?
+                switch quality {
+                case .original: converted = false
+                case .height(let high): (converted, height) = (true, high)
+                case nil: converted = DownloadPrefs.smaller
+                }
                 try await bridge.keep(kept: Kept(
-                    id: item.id, converted: DownloadPrefs.smaller,
-                    onlyUnwatched: next != nil, maxItems: next.map(UInt32.init)
+                    id: item.id, converted: converted,
+                    onlyUnwatched: next != nil, maxItems: next.map(UInt32.init), height: height
                 ))
             } else {
                 try await bridge.stopKeeping(id: item.id)

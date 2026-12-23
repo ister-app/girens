@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 11:08+0100\n"
+"POT-Creation-Date: 2026-12-23 11:25+0100\n"
 "PO-Revision-Date: 2024-05-08 12:08+0000\n"
 "Last-Translator: Sabri Ünal <yakushabb@gmail.com>\n"
 "Language-Team: Turkish <https://hosted.weblate.org/projects/girens/girens/tr/"
@@ -217,8 +217,8 @@ msgid "Search"
 msgstr ""
 
 #: data/ui/main_window.blp:90 data/ui/sync_dialog.blp:77
-#: data/ui/sync_dialog.blp:78 data/ui/sync_settings.blp:46
-#: data/ui/sync_settings.blp:47 src/views/cover_box.rs:482
+#: data/ui/sync_dialog.blp:78 data/ui/sync_settings.blp:47
+#: data/ui/sync_settings.blp:48 src/views/cover_box.rs:482
 msgid "Sync"
 msgstr "Eşzamanla"
 
@@ -613,18 +613,22 @@ msgid "Sync - settings"
 msgstr "Eşzamanlama - ayarlar"
 
 #: data/ui/sync_settings.blp:19
-msgid "Convert"
-msgstr "Dönüştür"
+msgid "Quality"
+msgstr ""
 
 #: data/ui/sync_settings.blp:20
-msgid "Converted sync can take a long time"
-msgstr "Dönüştürülmüş eşzamanlama uzun sürebilir"
+msgid "A smaller one the server converts first, which can take a long time"
+msgstr ""
 
-#: data/ui/sync_settings.blp:30
+#: data/ui/sync_settings.blp:23
+msgid "Original"
+msgstr ""
+
+#: data/ui/sync_settings.blp:31
 msgid "Unwatched only"
 msgstr "Yalnızca izlenmeyenler"
 
-#: data/ui/sync_settings.blp:40
+#: data/ui/sync_settings.blp:41
 msgid "Max items"
 msgstr "Azami öge"
 
@@ -1180,7 +1184,7 @@ msgstr ""
 msgid "Could not download an item"
 msgstr ""
 
-#: crates/girens-core/src/sync.rs:1034
+#: crates/girens-core/src/sync.rs:1043
 msgid "Not enough disk space for the download"
 msgstr ""
 
@@ -3083,6 +3087,12 @@ msgstr ""
 #, fuzzy
 msgid "Edit Dynamic Playlist"
 msgstr "Oynatma Listeleri"
+
+#~ msgid "Convert"
+#~ msgstr "Dönüştür"
+
+#~ msgid "Converted sync can take a long time"
+#~ msgstr "Dönüştürülmüş eşzamanlama uzun sürebilir"
 
 #~ msgid "Ok"
 #~ msgstr "Tamam"

@@ -196,6 +196,10 @@ private struct ItemMenu: ViewModifier {
     @State private var elsewhere = false
     /// Asks how many episodes to keep.
     @State private var howMany = false
+    /// Asks how good the copy of a video is to be, and of how many
+    /// episodes (`next`) it is asked.
+    @State private var howGood = false
+    @State private var next: Int?
     /// Whether the user runs the server: then its artwork and podcasts are theirs to change.
     @State private var admin = false
     /// Whether the user keeps this item on the device.
@@ -271,12 +275,20 @@ private struct ItemMenu: ViewModifier {
                 }
                 Color.clear.confirmationDialog(L("keep_how_many"), isPresented: $howMany, titleVisibility: .visible) {
                     ForEach(keepCounts, id: \.self) { count in
-                        Button(LP("keep_next_episodes", count)) { model.keep(item, keep: true, next: count) }
+                        Button(LP("keep_next_episodes", count)) { askQuality(next: count) }
                     }
-                    Button(L("keep_all_episodes")) { model.keep(item, keep: true) }
+                    Button(L("keep_all_episodes")) { askQuality(next: nil) }
                     Button(L("cancel"), role: .cancel) {}
                 } message: {
                     Text(L("keep_how_many_about"))
+                }
+                Color.clear.confirmationDialog(L("keep_quality"), isPresented: $howGood, titleVisibility: .visible) {
+                    ForEach(qualities, id: \.self) { quality in
+                        Button(quality.title) { model.keep(item, keep: true, next: next, quality: quality) }
+                    }
+                    Button(L("cancel"), role: .cancel) {}
+                } message: {
+                    Text(L("keep_quality_about"))
                 }
                 Color.clear.confirmationDialog(L("play_on"), isPresented: $elsewhere, titleVisibility: .visible) {
                     ForEach(devices, id: \.id) { device in
@@ -288,6 +300,22 @@ private struct ItemMenu: ViewModifier {
                 }
             }
     }
+
+    /// After how many: how good. Once the first question is off the screen.
+    /// Nothing is asked where there is nothing to choose.
+    private func askQuality(next: Int?, after wait: UInt64 = 400_000_000) {
+        guard qualities.count > 1 else {
+            model.keep(item, keep: true, next: next, quality: .original)
+            return
+        }
+        self.next = next
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: wait)
+            howGood = true
+        }
+    }
+
+    private var qualities: [KeepQuality] { KeepQuality.all }
 
     private func rename() {
         let name = name.trimmingCharacters(in: .whitespaces)
@@ -349,6 +377,8 @@ private struct ItemMenu: ViewModifier {
                 // Of a series a few episodes are enough for most.
                 if !kept && (item.kind == .show || item.kind == .season) {
                     howMany = true
+                } else if !kept && (item.kind == .movie || item.kind == .episode || item.kind == .clip) {
+                    askQuality(next: nil, after: 0)
                 } else {
                     model.keep(item, keep: !kept)
                 }

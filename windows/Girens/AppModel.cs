@@ -661,11 +661,12 @@ internal sealed class AppModel : Observable
 
     /// <summary>Keeps an item on this computer, or no longer.</summary>
     /// <remarks>With <paramref name="next"/>, only so many episodes from where the user is, which make room as they are watched.</remarks>
-    public void Keep(Item item, bool keep, uint? next = null)
+    /// <remarks>A video is converted to <paramref name="height"/> when one is given; else the file is kept as it is.</remarks>
+    public void Keep(Item item, bool keep, uint? next = null, uint? height = null)
     {
         Act(async () =>
         {
-            if (keep) await Bridge.Keep(new Kept(item.Id, Converted: false, OnlyUnwatched: next != null, MaxItems: next));
+            if (keep) await Bridge.Keep(new Kept(item.Id, Converted: height != null, OnlyUnwatched: next != null, MaxItems: next, Height: height));
             else await Bridge.StopKeeping(item.Id);
             await Bridge.RunDownloads();
             DownloadsVersion++;

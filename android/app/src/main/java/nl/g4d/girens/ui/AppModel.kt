@@ -106,6 +106,13 @@ data class Playing(
 /** How near its end an item is when stopping there counts as having played it out. */
 private const val ENDING_MS = 8000L
 
+/** How good the copy of a video is that the user keeps: the file as it is, or converted to a height. */
+data class KeepQuality(val height: UInt?) {
+    companion object {
+        val all = listOf(KeepQuality(null), KeepQuality(720u), KeepQuality(480u))
+    }
+}
+
 /** How many episodes of a series the user may ask to keep. */
 val keepCounts = listOf(1, 2, 3, 5, 10)
 
@@ -377,11 +384,19 @@ class AppModel : ViewModel() {
      * Keeps an item on this device, or no longer. With [next], only so many
      * episodes from where the user is, which make room as they are watched.
      */
-    fun keep(item: Item, keep: Boolean, next: Int? = null) {
+    fun keep(item: Item, keep: Boolean, next: Int? = null, quality: KeepQuality? = null) {
         act {
             if (keep) {
+                // A video is kept as asked; music goes by the setting for smaller copies.
+                val converted = quality?.let { it.height != null } ?: DownloadPrefs.smaller
                 bridge.keep(
-                    Kept(item.id, converted = DownloadPrefs.smaller, onlyUnwatched = next != null, maxItems = next?.toUInt()),
+                    Kept(
+                        item.id,
+                        converted = converted,
+                        onlyUnwatched = next != null,
+                        maxItems = next?.toUInt(),
+                        height = quality?.height,
+                    ),
                 )
             } else {
                 bridge.stopKeeping(item.id)

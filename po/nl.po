@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: girens\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 11:08+0100\n"
+"POT-Creation-Date: 2026-12-23 11:25+0100\n"
 "PO-Revision-Date: 2024-05-11 15:00+0000\n"
 "Last-Translator: Philip Goto <philip.goto@gmail.com>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/girens/girens/nl/"
@@ -221,8 +221,8 @@ msgid "Search"
 msgstr "Zoeken"
 
 #: data/ui/main_window.blp:90 data/ui/sync_dialog.blp:77
-#: data/ui/sync_dialog.blp:78 data/ui/sync_settings.blp:46
-#: data/ui/sync_settings.blp:47 src/views/cover_box.rs:482
+#: data/ui/sync_dialog.blp:78 data/ui/sync_settings.blp:47
+#: data/ui/sync_settings.blp:48 src/views/cover_box.rs:482
 msgid "Sync"
 msgstr "Synchroniseren"
 
@@ -586,8 +586,8 @@ msgid ""
 "a limit is reached. What you sync yourself is never removed."
 msgstr ""
 "De nummers die je het laatst hebt afgespeeld worden vanzelf opgehaald, en de "
-"oudste gaan weg zodra een limiet is bereikt. Wat je zelf synchroniseert wordt "
-"nooit verwijderd."
+"oudste gaan weg zodra een limiet is bereikt. Wat je zelf synchroniseert "
+"wordt nooit verwijderd."
 
 #: data/ui/sync_dialog.blp:38
 msgid "Keep the music played last"
@@ -619,18 +619,22 @@ msgid "Sync - settings"
 msgstr "Synchronisatie - instellingen"
 
 #: data/ui/sync_settings.blp:19
-msgid "Convert"
-msgstr "Converteren"
+msgid "Quality"
+msgstr "Kwaliteit"
 
 #: data/ui/sync_settings.blp:20
-msgid "Converted sync can take a long time"
-msgstr "Geconverteerde synchronisatie kan lang duren"
+msgid "A smaller one the server converts first, which can take a long time"
+msgstr "Een kleinere zet de server eerst om, wat lang kan duren"
 
-#: data/ui/sync_settings.blp:30
+#: data/ui/sync_settings.blp:23
+msgid "Original"
+msgstr "Origineel"
+
+#: data/ui/sync_settings.blp:31
 msgid "Unwatched only"
 msgstr "Alleen onbekeken"
 
-#: data/ui/sync_settings.blp:40
+#: data/ui/sync_settings.blp:41
 msgid "Max items"
 msgstr "Max items"
 
@@ -1154,7 +1158,7 @@ msgstr "Synchroniseren is mislukt"
 msgid "Could not download an item"
 msgstr "Een item kon niet worden gedownload"
 
-#: crates/girens-core/src/sync.rs:1034
+#: crates/girens-core/src/sync.rs:1043
 msgid "Not enough disk space for the download"
 msgstr "Niet genoeg schijfruimte voor de download"
 
@@ -3035,6 +3039,12 @@ msgstr "Aanmaken"
 #: src/views/smart_playlist.rs:531
 msgid "Edit Dynamic Playlist"
 msgstr "Dynamische afspeellijst bewerken"
+
+#~ msgid "Convert"
+#~ msgstr "Converteren"
+
+#~ msgid "Converted sync can take a long time"
+#~ msgstr "Geconverteerde synchronisatie kan lang duren"
 
 #~ msgid "Audio and subtitles"
 #~ msgstr "Audio en ondertiteling"

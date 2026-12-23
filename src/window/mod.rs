@@ -1267,15 +1267,22 @@ impl PlexWindow {
             self,
             async move {
                 match runtime::run(async move { server.item(rating_key).await }).await {
-                    Ok(item) if item.kind == girens_model::model::ItemKind::Show => {
-                        SyncSettings::new(rating_key).present(Some(&window));
+                    Ok(item) => {
+                        use girens_model::model::ItemKind;
+                        let episodes = matches!(item.kind, ItemKind::Show | ItemKind::Season);
+                        let video = matches!(item.kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Clip);
+                        if episodes || video {
+                            SyncSettings::new(rating_key, episodes).present(Some(&window));
+                        } else {
+                            Sync::current().add(SyncEntry {
+                                rating_key,
+                                converted: false,
+                                only_unwatched: false,
+                                max_items: None,
+                                height: None,
+                            });
+                        }
                     }
-                    Ok(_) => Sync::current().add(SyncEntry {
-                        rating_key,
-                        converted: false,
-                        only_unwatched: false,
-                        max_items: None,
-                    }),
                     Err(err) => crate::notify::failure(&crate::messages::load_item(), &err),
                 }
             }

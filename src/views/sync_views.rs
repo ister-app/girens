@@ -301,7 +301,9 @@ mod sync_settings {
     #[template(resource = "/nl/g4d/Girens/sync_settings.ui")]
     pub struct SyncSettings {
         #[template_child]
-        pub _convert_button: TemplateChild<gtk::Switch>,
+        pub _quality_row: TemplateChild<adw::ComboRow>,
+        #[template_child]
+        pub _unwatched_row: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub _unwatched_button: TemplateChild<gtk::Switch>,
         #[template_child]
@@ -337,11 +339,18 @@ mod sync_settings {
                     let imp = window.imp();
                     // An empty or invalid number means no limit.
                     let max_items = imp._max_items_entry.text().trim().parse().ok();
+                    // In the order of the row: the file as it is, 720p, 480p.
+                    let height = match imp._quality_row.selected() {
+                        1 => Some(720),
+                        2 => Some(480),
+                        _ => None,
+                    };
                     Sync::current().add(SyncEntry {
                         rating_key: imp.rating_key.get(),
-                        converted: imp._convert_button.is_active(),
+                        converted: height.is_some(),
                         only_unwatched: imp._unwatched_button.is_active(),
                         max_items,
+                        height,
                     });
                     window.close();
                 }
@@ -360,9 +369,14 @@ glib::wrapper! {
 }
 
 impl SyncSettings {
-    pub fn new(rating_key: ItemId) -> Self {
+    /// For a show, which asks which episodes; a single video only asks
+    /// how good its copy is to be.
+    pub fn new(rating_key: ItemId, episodes: bool) -> Self {
         let dialog: Self = glib::Object::new();
-        dialog.imp().rating_key.set(rating_key);
+        let imp = dialog.imp();
+        imp.rating_key.set(rating_key);
+        imp._unwatched_row.set_visible(episodes);
+        imp._max_items_entry.set_visible(episodes);
         dialog
     }
 }

@@ -796,7 +796,7 @@ impl Sync {
         server: &Server,
         user: &str,
         item: &Item,
-        converted: bool,
+        (converted, height): (bool, Option<u32>),
         watched: Watched,
         manifest: &mut Manifest,
     ) -> bool {
@@ -813,7 +813,7 @@ impl Sync {
             return true;
         }
         self.emit(Event::Downloading(Box::new(item.clone()), true));
-        let result = self.download(server, item, converted).await;
+        let result = self.download(server, item, converted, height).await;
         if result.is_ok() {
             write_sidecar(&dir, item);
             manifest.items.insert(item.rating_key, watched);
@@ -873,7 +873,8 @@ impl Sync {
             for item in selected(items, &entry) {
                 wanted.insert(item.rating_key);
                 let watched = watched(&item);
-                self.have(server, user, &item, entry.converted, watched, &mut manifest).await;
+                let how = (entry.converted, entry.height);
+                self.have(server, user, &item, how, watched, &mut manifest).await;
             }
         }
 
@@ -921,7 +922,8 @@ impl Sync {
                 };
                 wanted.insert(key);
                 let watched = watched(&item);
-                if self.have(server, user, &item, cache.converted, watched, &mut manifest).await {
+                let how = (cache.converted, None);
+                if self.have(server, user, &item, how, watched, &mut manifest).await {
                     manifest.cached.insert(key);
                     let mut so_far = Manifest::read(&dir, user);
                     so_far.cached.insert(key);
@@ -1012,7 +1014,13 @@ async fn expand(server: &Server, rating_key: ItemId) -> Result<Vec<Item>, girens
 impl Sync {
     /// A page in a browser has no disk to keep a copy on.
     #[cfg(target_arch = "wasm32")]
-    async fn download(&self, _server: &Server, _item: &Item, _converted: bool) -> Result<(), String> {
+    async fn download(
+        &self,
+        _server: &Server,
+        _item: &Item,
+        _converted: bool,
+        _height: Option<u32>,
+    ) -> Result<(), String> {
         Err("a page in a browser keeps no copies".to_owned())
     }
 
@@ -1023,6 +1031,7 @@ impl Sync {
         server: &Server,
         item: &Item,
         converted: bool,
+        height: Option<u32>,
     ) -> Result<(), String> {
         let key = item.rating_key;
         // An original file has a known size: refuse it when it does not fit,
@@ -1059,8 +1068,13 @@ impl Sync {
 
         let target = local_path(server, key);
         let (server, item) = (server.clone(), item.clone());
-        let resolution = host::settings().string("transcode-media-to-resolution");
+        // The height that was asked for, or what converted playback is set to.
+        let resolution = match height {
+            Some(height) => format!("{}x{height}", (height * 16 / 9).div_ceil(2) * 2),
+            None => host::settings().string("transcode-media-to-resolution"),
+        };
         let resolution = (converted && !item.kind.is_audio()).then_some(resolution);
+        let height = height.filter(|_| converted && !item.kind.is_audio());
         if let Some(ister) = server.as_ister().cloned() {
             // A stream is copied part by part into a folder, which takes
             // the place of the file once it is whole.
@@ -1071,8 +1085,38 @@ impl Sync {
                     counters.1.store(total, Ordering::Relaxed);
                 };
                 ister
-                    .download_stream(&item, converted, &partial, progress)
+                    .download_stream(&item, converted, height, &partial, progress)
                     .await?;
+                tokio::fs::rename(&partial, &target)
+                    .await
+                    .map_err(|source| girens_model::Error::Io {
+                        path: target.display().to_string(),
+                        source,
+                    })
+            })
+            .await
+            .map_err(|err: girens_model::Error| err.to_string());
+        }
+        // The player of iOS and macOS does not open the one file a
+        // conversion comes as; it does play the stream, kept part by part.
+        #[cfg(target_vendor = "apple")]
+        if let Some(source) = resolution
+            .as_deref()
+            .and_then(|resolution| server.download_list(&item, resolution))
+        {
+            let partial = PathBuf::from(format!("{}.tmp", target.display()));
+            return runtime::run(async move {
+                let progress = move |done: u64, total: u64| {
+                    counters.0.store(done, Ordering::Relaxed);
+                    counters.1.store(total, Ordering::Relaxed);
+                };
+                let result = copy_stream(&source.url, &partial, progress).await;
+                if let Some(session) = &source.session {
+                    if let Err(err) = server.end_stream(&item, session).await {
+                        log::warn!("Could not end the transcode session: {err}");
+                    }
+                }
+                result?;
                 tokio::fs::rename(&partial, &target)
                     .await
                     .map_err(|source| girens_model::Error::Io {
@@ -1102,11 +1146,84 @@ impl Sync {
                     log::warn!("Could not end the transcode session: {err}");
                 }
             }
+            // A conversion that fails still answers, with nothing in it.
+            let empty = tokio::fs::metadata(&target)
+                .await
+                .is_ok_and(|file| file.is_file() && file.len() == 0);
+            if result.is_ok() && empty {
+                let _ = tokio::fs::remove_file(&target).await;
+                return Err(girens_model::Error::Server(
+                    "the server sent nothing to keep".into(),
+                ));
+            }
             result
         })
         .await
         .map_err(|err: girens_model::Error| err.to_string())
     }
+}
+
+/// Copies the stream that starts at the list `address` into the folder
+/// `dir`: its lists, named as a copy of a stream is, and the parts they
+/// name. `progress` hears how many of the parts are there. What an earlier
+/// attempt left is not kept: a conversion starts over.
+#[cfg(target_vendor = "apple")]
+async fn copy_stream(
+    address: &str,
+    dir: &Path,
+    progress: impl Fn(u64, u64) + Send,
+) -> girens_model::Result<()> {
+    use girens_ister::download::{localise_list, localise_master, MASTER};
+    use girens_model::net::download;
+
+    let io = |path: &Path| {
+        let path = path.display().to_string();
+        move |source| girens_model::Error::Io { path, source }
+    };
+    let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+    let _ = tokio::fs::remove_dir_all(dir).await;
+    tokio::fs::create_dir_all(dir).await.map_err(io(dir))?;
+
+    let master = reqwest::Url::parse(address)?;
+    let (local_master, lists) = localise_master(&text(download(address).await?), &master, None)?;
+    let mut parts = Vec::new();
+    for (name, list) in &lists {
+        let (local, of_list) = localise_list(&text(download(list.as_str()).await?), list)?;
+        let path = dir.join(name);
+        tokio::fs::write(&path, local).await.map_err(io(&path))?;
+        parts.extend(of_list);
+    }
+    let total = parts.len() as u64;
+    for (done, (name, part)) in parts.iter().enumerate() {
+        // A part is there once the conversion has come to it.
+        let mut tries = 0;
+        let bytes = loop {
+            match download(part.as_str()).await {
+                Ok(bytes) if !bytes.is_empty() => break bytes,
+                Ok(_) | Err(girens_model::Error::Status { .. }) if tries < 45 => {
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+                Ok(_) => {
+                    return Err(girens_model::Error::Server(
+                        "the server sent nothing to keep".into(),
+                    ))
+                }
+                Err(err) => return Err(err),
+            }
+        };
+        let path = dir.join(name);
+        tokio::fs::write(&path, bytes).await.map_err(io(&path))?;
+        progress(done as u64 + 1, total);
+    }
+    if total == 0 {
+        return Err(girens_model::Error::Server(
+            "the stream lists nothing to play".into(),
+        ));
+    }
+    // The first list last: with it the copy is whole.
+    let path = dir.join(MASTER);
+    tokio::fs::write(&path, local_master).await.map_err(io(&path))
 }
 
 /// Space to leave free on the disk after a download.
@@ -1166,6 +1283,7 @@ mod tests {
             converted: false,
             only_unwatched,
             max_items,
+            height: None,
         }
     }
 

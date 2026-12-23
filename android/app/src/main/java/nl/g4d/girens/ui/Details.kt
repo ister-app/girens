@@ -175,6 +175,31 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
     var menu by remember { mutableStateOf(false) }
     var elsewhere by remember { mutableStateOf(false) }
     var howMany by remember { mutableStateOf(false) }
+    // How good the copy of a video is to be, and of how many episodes it is asked.
+    var howGood by remember { mutableStateOf(false) }
+    var next by remember { mutableStateOf<Int?>(null) }
+    if (howGood) {
+        AlertDialog(
+            onDismissRequest = { howGood = false },
+            title = { Text(stringResource(R.string.keep_quality)) },
+            confirmButton = { TextButton(onClick = { howGood = false }) { Text(stringResource(R.string.cancel)) } },
+            text = {
+                Column {
+                    Text(stringResource(R.string.keep_quality_about), Modifier.padding(bottom = 8.dp))
+                    for (quality in KeepQuality.all) {
+                        Text(
+                            quality.height?.let { stringResource(R.string.quality_height, it.toInt()) }
+                                ?: stringResource(R.string.quality_original),
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { howGood = false; model.keep(item, true, next = next, quality = quality) }
+                                .padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            },
+        )
+    }
     if (howMany) {
         AlertDialog(
             onDismissRequest = { howMany = false },
@@ -186,12 +211,12 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                     for (count in keepCounts) {
                         Text(
                             pluralStringResource(R.plurals.keep_next_episodes, count, count),
-                            Modifier.fillMaxWidth().clickable { howMany = false; model.keep(item, true, next = count) }.padding(vertical = 12.dp),
+                            Modifier.fillMaxWidth().clickable { howMany = false; next = count; howGood = true }.padding(vertical = 12.dp),
                         )
                     }
                     Text(
                         stringResource(R.string.keep_all_episodes),
-                        Modifier.fillMaxWidth().clickable { howMany = false; model.keep(item, true) }.padding(vertical = 12.dp),
+                        Modifier.fillMaxWidth().clickable { howMany = false; next = null; howGood = true }.padding(vertical = 12.dp),
                     )
                 }
             },
@@ -318,7 +343,15 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                         onClick = {
                             menu = false
                             // Of a series a few episodes are enough for most.
-                            if (!kept && (item.kind == Kind.SHOW || item.kind == Kind.SEASON)) howMany = true else model.keep(item, !kept)
+                            when {
+                                kept -> model.keep(item, false)
+                                item.kind == Kind.SHOW || item.kind == Kind.SEASON -> howMany = true
+                                item.kind == Kind.MOVIE || item.kind == Kind.EPISODE || item.kind == Kind.CLIP -> {
+                                    next = null
+                                    howGood = true
+                                }
+                                else -> model.keep(item, true)
+                            }
                         },
                     )
                 }

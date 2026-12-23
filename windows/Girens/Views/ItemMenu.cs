@@ -57,6 +57,7 @@ internal static class ItemMenu
             {
                 // Of a series a few episodes are enough for most.
                 if (!kept && item.Kind is Kind.Show or Kind.Season) KeepDialog.Ask(model, item, on);
+                else if (!kept && item.Kind is Kind.Movie or Kind.Episode or Kind.Clip) KeepDialog.AskQuality(model, item, on, null);
                 else model.Keep(item, !kept);
             };
             menu.Opening += async (_, _) =>
@@ -202,7 +203,41 @@ internal static class KeepDialog
             dialog.Hide();
         };
         await dialog.ShowAsync();
-        if (chose) model.Keep(item, true, next);
+        if (chose) AskQuality(model, item, on, next);
+    }
+
+    /// <summary>Asks how good the copy of a video is to be, and keeps it so.</summary>
+    public static async void AskQuality(AppModel model, Item item, FrameworkElement on, uint? next)
+    {
+        var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
+        list.Items.Add(new ListViewItem { Content = Ui.Text(Texts.Get("quality_original")), Tag = null });
+        foreach (var height in new uint[] { 720, 480 })
+        {
+            list.Items.Add(new ListViewItem { Content = Ui.Text(Texts.Get("quality_height", (int)height)), Tag = height });
+        }
+        var about = Ui.Text(Texts.Get("keep_quality_about"), dim: true);
+        about.TextWrapping = TextWrapping.Wrap;
+        about.MaxWidth = 380;
+        var dialog = new ContentDialog
+        {
+            RequestedTheme = Ui.Theme,
+            XamlRoot = on.XamlRoot,
+            Title = Texts.Get("keep_quality"),
+            Content = Ui.Column(8, about, list),
+            CloseButtonText = Texts.Get("cancel"),
+        };
+        var chose = false;
+        uint? chosen = null;
+        list.ItemClick += (_, clicked) =>
+        {
+            var line = list.Items.OfType<ListViewItem>().FirstOrDefault(one => ReferenceEquals(one.Content, clicked.ClickedItem));
+            if (line == null) return;
+            chose = true;
+            chosen = line.Tag as uint?;
+            dialog.Hide();
+        };
+        await dialog.ShowAsync();
+        if (chose) model.Keep(item, true, next, chosen);
     }
 }
 

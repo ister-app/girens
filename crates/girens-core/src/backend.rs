@@ -464,6 +464,25 @@ impl Server {
         }
     }
 
+    /// The list of a converted stream of `item`, to keep a copy of part by
+    /// part where a player only opens a copy that is a stream.
+    #[cfg(target_vendor = "apple")]
+    pub fn download_list(&self, item: &Item, resolution: &str) -> Option<Download> {
+        let Server::Plex(server) = self else {
+            return None;
+        };
+        let request = TranscodeRequest {
+            session: new_session(),
+            video_resolution: Some(resolution.to_owned()),
+            offset: 0,
+            keep_surround: false,
+        };
+        Some(Download {
+            url: server.transcode_url(item, &request).to_string(),
+            session: Some(request.session),
+        })
+    }
+
     /// Keeps the conversion of what is playing going.
     pub async fn keep_stream(&self, item: &Item, session: &str) -> Result<()> {
         match self {

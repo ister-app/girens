@@ -361,8 +361,8 @@
     <string name="artwork_on_server">On the server</string>
     <string name="download_wifi_only">Only over Wi-Fi</string>
     <string name="download_wifi_only_about">Downloads that start by themselves wait for it</string>
-    <string name="download_smaller">Smaller copies</string>
-    <string name="download_smaller_about">What you keep from now on is converted by the server to take less room</string>
+    <string name="download_smaller">Smaller copies of music</string>
+    <string name="download_smaller_about">Music you keep from now on is converted by the server to take less room. A video asks when you keep it.</string>
     <string name="keep_how_many">How many episodes?</string>
     <string name="keep_how_many_about">They go on from where you are. An episode you have watched makes room for the next one.</string>
     <plurals name="keep_next_episodes">
@@ -378,6 +378,10 @@
     <string name="music_cache_usage">Holds %1$d tracks, %2$s</string>
     <string name="music_cache_clear">Remove the cached music</string>
     <string name="size_gb">%1$d GB</string>
+    <string name="keep_quality">Which quality?</string>
+    <string name="keep_quality_about">The original is the file as it is. A smaller one the server converts first: it takes longer to arrive and less room to keep.</string>
+    <string name="quality_original">Original</string>
+    <string name="quality_height">%1$dp</string>
     <string name="download_waits_for_wifi">The download waits for Wi-Fi</string>
     <string name="remove_all_downloads">Remove everything</string>
     <string name="remove_all_downloads_about">Nothing is kept on this device any more. The copies are removed.</string>

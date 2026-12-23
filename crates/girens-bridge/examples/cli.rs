@@ -143,6 +143,7 @@ async fn run(bridge: &Bridge, command: &str, rest: &[&str]) -> Result<(), Bridge
                 converted: false,
                 only_unwatched: false,
                 max_items: None,
+                height: None,
             };
             bridge.keep(kept).await?;
         }
