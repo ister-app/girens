@@ -844,7 +844,10 @@ impl PlexWindow {
         match dialog {
             "preferences" => views::preferences::present(self),
             "sleep" => views::sleep::present(self),
-            "devices" | "sharing" | "languages" | "server" => views::preferences::present_page(self, Some(dialog)),
+            "devices" | "sharing" | "languages" | "server" | "diagnostics" => views::preferences::present_page(self, Some(dialog)),
+            page if page.starts_with("diagnose ") => {
+                views::diagnostics::debug_present(self, page.trim_start_matches("diagnose "))
+            }
             "shortcuts" => self.show_shortcuts(),
             "about" => self.show_about(),
             "accounts" => self.show_accounts(),
@@ -1125,6 +1128,9 @@ impl PlexWindow {
         });
         add("artwork-by-id", |window, key| {
             views::ister::present_artwork(window, key)
+        });
+        add("diagnose-by-id", |window, key| {
+            views::diagnostics::present_for_item(window, key)
         });
         // Something about the item changed: the pages that show it ask
         // what it is like now.

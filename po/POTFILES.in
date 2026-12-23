@@ -24,6 +24,7 @@ data/ui/sync_settings.blp
 data/ui/theme_switcher.blp
 src/messages.rs
 src/notify.rs
+crates/girens-core/src/diagnostics.rs
 crates/girens-core/src/player/mod.rs
 crates/girens-core/src/player/streams.rs
 crates/girens-core/src/remote/mod.rs
@@ -32,6 +33,7 @@ crates/girens-core/src/session.rs
 crates/girens-core/src/sync.rs
 src/util.rs
 src/views/album_item.rs
+src/views/diagnostics.rs
 src/views/album_view.rs
 src/views/cover_box.rs
 src/views/downloads_view.rs

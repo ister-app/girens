@@ -513,6 +513,9 @@ pub fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
     if super::ister::has_artwork(item.rating_key) {
         add(&more, &gettext("Choose artwork…"), "win.artwork-by-id", item.rating_key);
     }
+    if super::ister::has_file_diagnostics(item.rating_key) {
+        add(&more, &gettext("File on the server…"), "win.diagnose-by-id", item.rating_key);
+    }
     // What another player of the user can be told to start.
     if crate::remote::Link::tied()
         && matches!(

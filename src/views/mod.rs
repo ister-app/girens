@@ -11,6 +11,7 @@ mod album_item;
 mod album_view;
 mod cover_box;
 mod discover_view;
+pub mod diagnostics;
 pub mod extras;
 pub mod now_playing;
 pub mod ister;

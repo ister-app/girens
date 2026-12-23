@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 14:11+0100\n"
+"POT-Creation-Date: 2026-12-23 17:26+0100\n"
 "PO-Revision-Date: 2024-02-15 19:02+0000\n"
 "Last-Translator: Thiago Fernandes <thiago@avila-fernandes.com>\n"
 "Language-Team: Portuguese <https://hosted.weblate.org/projects/girens/girens/"
@@ -23,7 +23,7 @@ msgstr ""
 msgid "Girens"
 msgstr ""
 
-#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:889
+#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:892
 msgid "Play the movies, shows and music of your Plex, Ister or Jellyfin server"
 msgstr ""
 
@@ -889,7 +889,7 @@ msgstr ""
 msgid "Converting"
 msgstr ""
 
-#: src/messages.rs:230
+#: src/messages.rs:230 crates/girens-core/src/diagnostics.rs:662
 msgid "Failed"
 msgstr ""
 
@@ -1014,6 +1014,583 @@ msgstr ""
 
 #: src/notify.rs:32
 msgid "Retry"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:78
+msgid "just now"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:80
+#, rust-format
+msgid "{} minute ago"
+msgid_plural "{} minutes ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/girens-core/src/diagnostics.rs:82
+#, rust-format
+msgid "{} hour ago"
+msgid_plural "{} hours ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/girens-core/src/diagnostics.rs:84
+#, rust-format
+msgid "{} day ago"
+msgid_plural "{} days ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/girens-core/src/diagnostics.rs:106
+#: crates/girens-core/src/diagnostics.rs:516
+msgid "Yes"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:108
+#: crates/girens-core/src/diagnostics.rs:524
+msgid "No"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:113
+#, rust-format
+msgid "{} piece"
+msgid_plural "{} pieces"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/girens-core/src/diagnostics.rs:127
+msgid "FFmpeg not recognised"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:136
+#, rust-format
+msgid "database connections {0} of {1}, {2} had to wait"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:145
+#, rust-format
+msgid "database connections {0} of {1}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:153
+#, rust-format
+msgid "started {}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:163
+#, rust-format
+msgid "{0} from piece {1}, now at {2}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:166
+#, rust-format
+msgid "{0}, now at {1}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:167
+msgid "starting"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:173
+#, rust-format
+msgid "{0} of {1} files at once"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:180
+#, rust-format
+msgid "{} conversion waits"
+msgid_plural "{} conversions wait"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/girens-core/src/diagnostics.rs:191
+msgid "finished"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:192
+msgid "stopped"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:193
+msgid "made room for other work"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:194
+msgid "failed"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:209
+#: crates/girens-core/src/diagnostics.rs:349
+msgid "made ahead"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:232
+msgid "Room for Converting"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:233
+msgid "Conversions That Ended"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:245
+#, rust-format
+msgid "{0} of {1} pieces"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:252
+#, rust-format
+msgid "{} in the shared store"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:265
+#, rust-format
+msgid "missing {}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:269
+#, rust-format
+msgid "being made from {}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:272
+msgid "complete"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:274
+msgid "can start anywhere"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:276
+msgid "only from the start"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:300
+msgid "Nothing of this file is converted here"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:301
+msgid ""
+"It was not asked for on this node, or what was made is cleaned up. Nothing "
+"is wrong yet."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:306
+msgid "A conversion failed and left a gap"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:313
+msgid "This file is only converted from its start"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:314
+#, rust-format
+msgid "It still plays, but going far ahead is slow. {}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:319
+msgid "Everything is converted"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:323
+msgid "A conversion failed"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:329
+msgid "Converted as it is asked for"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:330
+msgid "The pieces that are not there are made when a player needs them."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:337
+#: crates/girens-core/src/diagnostics.rs:510
+msgid "Node"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:338
+msgid "Players that have it open"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:339
+msgid "Files on this node"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:340
+msgid "Shared store"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:357
+msgid "Where"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:359
+msgid "Made Into"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:362
+msgid "Running"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:364
+msgid "Ended"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:377
+msgid "A scan takes this file"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:378
+msgid "A scan looks in this folder"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:379
+msgid "A scan does not come here"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:380
+msgid "No scanner takes this kind of file here"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:381
+msgid "Part of a game, kept with the game"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:402
+msgid "The file is gone, but the server still knows it"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:403
+msgid "It was removed or renamed; what the server knows of it is left over."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:408
+msgid "There is no such file"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:418
+#, rust-format
+msgid "A scan stops at the folder “{}”"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:419
+msgid ""
+"Its name does not fit the layout the server expects, so nothing below it is "
+"looked at."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:425
+msgid "No scanner of this library takes this kind of file here"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:431
+msgid "A file inside a game"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:431
+msgid "It is kept with the game, not on its own."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:435
+msgid "A scan takes this file, but none saw it yet"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:436
+msgid "It was added after the last scan: scan the library."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:446
+msgid "The server never looked into this file"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:448
+msgid "Looking into it failed; the failed work below tells why."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:450
+msgid "Have the server look at the file again."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:457
+msgid "No details were ever fetched for it"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:459
+msgid "Fetching them failed; the failed work below tells why."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:461
+msgid "Nothing was found under this name, or it was never asked for."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:467
+msgid "Work on this file failed"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:471
+msgid "The node that holds this file could not be asked"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:472
+msgid ""
+"What follows is what the server wrote down; whether the file is there is not "
+"known."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:477
+msgid "Nothing is wrong with this file as far as the server knows"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:503
+msgid "Path"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:507
+msgid "Directory"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:514
+#: crates/girens-core/src/diagnostics.rs:524
+#: crates/girens-core/src/diagnostics.rs:525
+msgid "On the storage"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:516
+msgid "A folder"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:521
+#, rust-format
+msgid "changed {}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:525
+msgid "Not looked at"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:530
+msgid "Outcome"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:532
+msgid "Stops at"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:535
+msgid "Taken by"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:543
+#, fuzzy
+msgid "Read from the path"
+msgstr "Remover seta do menu de sobreposição"
+
+#: crates/girens-core/src/diagnostics.rs:551
+msgid "never looked into"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:553
+#, rust-format
+msgid "{} stream"
+msgid_plural "{} streams"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/girens-core/src/diagnostics.rs:557
+msgid "Media file"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:562
+#, rust-format
+msgid "found {}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:571
+msgid "Picture"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:576
+msgid "Other file"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:579 src/window/navigation.rs:579
+msgid "Photo"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:582
+msgid "Game"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:585
+msgid "Written down"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:585
+msgid "Nothing: no scan saw this path"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:588
+msgid "Belongs to"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:590 src/views/photos.rs:1620
+#: src/views/photos.rs:2068
+msgid "Details"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:590
+#: crates/girens-core/src/diagnostics.rs:608 src/views/player_view.rs:1082
+msgid "None"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:594
+#, rust-format
+msgid "Details in {}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:597
+msgid "no description"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:608
+#: crates/girens-core/src/diagnostics.rs:610
+msgid "Pictures"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:616
+#: crates/girens-core/src/diagnostics.rs:749
+msgid "File"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:617
+msgid "Scan"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:618
+msgid "In the Library"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:620 src/views/diagnostics.rs:355
+#: src/views/diagnostics.rs:621
+msgid "Failed Work"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:641
+msgid "not set"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:653
+msgid "Cleaning the cache"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:654
+msgid "Looking for files that are gone"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:667
+#, rust-format
+msgid "{} file nothing refers to"
+msgid_plural "{} files nothing refers to"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/girens-core/src/diagnostics.rs:673
+msgid "only counted"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:675
+msgid "removed"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:679
+#, fuzzy, rust-format
+msgid "{} file is gone but still known"
+msgid_plural "{} files are gone but still known"
+msgstr[0] "Remover seta do menu de sobreposição"
+msgstr[1] "Remover seta do menu de sobreposição"
+
+#: crates/girens-core/src/diagnostics.rs:685
+msgid "Found"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:686
+msgid "Left alone"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:689
+msgid "Ran"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:696
+#, rust-format
+msgid "and {} more"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:698
+msgid "Such as"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:701
+#, rust-format
+msgid "{0}: {1}"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:714
+msgid "Jobs for All Nodes"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:723
+msgid "Without Details"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:724
+msgid "Films, shows, episodes, albums and books nothing was ever fetched for."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:727
+msgid "Without Pictures"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:728
+msgid "Films, shows, albums and books without a single picture."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:731
+msgid "Files Never Looked Into"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:732
+msgid ""
+"Files of films and episodes the server could not read; they do not play."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:735
+msgid "Twice in a Library"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:736
+msgid ""
+"Films or shows that were taken for the same one: two folders for one title."
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:744
+msgid "Film"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:745 src/views/smart_playlist.rs:510
+msgid "Show"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:746
+msgid "Episode"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:747 src/views/smart_playlist.rs:33
+msgid "Album"
+msgstr ""
+
+#: crates/girens-core/src/diagnostics.rs:748
+msgid "Book"
 msgstr ""
 
 #: crates/girens-core/src/player/mod.rs:559
@@ -1189,7 +1766,7 @@ msgstr ""
 msgid "Add to playlist…"
 msgstr ""
 
-#: src/views/album_item.rs:251 src/views/cover_box.rs:530
+#: src/views/album_item.rs:251 src/views/cover_box.rs:533
 msgid "Play on another device…"
 msgstr ""
 
@@ -1219,6 +1796,276 @@ msgstr ""
 
 #: src/views/album_item.rs:291 src/views/cover_box.rs:466
 msgid "Mark as Unplayed"
+msgstr ""
+
+#: src/views/diagnostics.rs:78
+msgid "The Server Did Not Answer That"
+msgstr ""
+
+#: src/views/diagnostics.rs:179 src/views/album_view.rs:835
+#: src/views/album_view.rs:868 src/views/playlist_dialog.rs:163
+#: src/views/photos.rs:316 src/views/photos.rs:1044 src/views/photos.rs:1059
+#: src/views/podcasts.rs:275
+msgid "_Cancel"
+msgstr ""
+
+#: src/views/diagnostics.rs:197
+msgid "The server could not do that"
+msgstr ""
+
+#: src/views/diagnostics.rs:211
+#, rust-format
+msgid "{} is tried again"
+msgid_plural "{} are tried again"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/diagnostics.rs:212
+#, rust-format
+msgid "{} was thrown away"
+msgid_plural "{} were thrown away"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/diagnostics.rs:230
+msgid "Copy"
+msgstr ""
+
+#: src/views/diagnostics.rs:241
+msgid "Unknown work"
+msgstr ""
+
+#: src/views/diagnostics.rs:251
+msgid "Failed in"
+msgstr ""
+
+#: src/views/diagnostics.rs:254
+msgid "What it was about"
+msgstr ""
+
+#: src/views/diagnostics.rs:257
+msgid "Where it failed"
+msgstr ""
+
+#: src/views/diagnostics.rs:263
+msgid "Try Again"
+msgstr ""
+
+#: src/views/diagnostics.rs:272
+#, rust-format
+msgid "Try All of {} Again"
+msgstr ""
+
+#: src/views/diagnostics.rs:277
+msgid "Throw Away…"
+msgstr ""
+
+#: src/views/diagnostics.rs:283
+msgid "Throw This Work Away?"
+msgstr ""
+
+#: src/views/diagnostics.rs:284
+msgid "The server will not try it again. This cannot be undone."
+msgstr ""
+
+#: src/views/diagnostics.rs:285 src/views/diagnostics.rs:342
+msgid "_Throw Away"
+msgstr ""
+
+#: src/views/diagnostics.rs:304
+#, rust-format
+msgid "{} Piece of Work Failed"
+msgid_plural "{} Pieces of Work Failed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/diagnostics.rs:309
+msgid ""
+"Work the server gave up on after trying a few times, the oldest first. Try "
+"it again when what made it fail is solved."
+msgstr ""
+
+#: src/views/diagnostics.rs:313
+msgid "Nothing Failed"
+msgstr ""
+
+#: src/views/diagnostics.rs:321
+msgid "Try Everything Again"
+msgstr ""
+
+#: src/views/diagnostics.rs:327
+msgid "Try Everything Again?"
+msgstr ""
+
+#: src/views/diagnostics.rs:328
+msgid ""
+"All the work that failed goes back to where it failed. What fails again "
+"comes back here."
+msgstr ""
+
+#: src/views/diagnostics.rs:329
+msgid "_Try Again"
+msgstr ""
+
+#: src/views/diagnostics.rs:334
+msgid "Throw Everything Away…"
+msgstr ""
+
+#: src/views/diagnostics.rs:340
+msgid "Throw Everything Away?"
+msgstr ""
+
+#: src/views/diagnostics.rs:341
+msgid "The server will not try any of this work again. This cannot be undone."
+msgstr ""
+
+#: src/views/diagnostics.rs:366 src/views/diagnostics.rs:586
+#: src/views/server_prefs.rs:188
+msgid "The server could not start that"
+msgstr ""
+
+#: src/views/diagnostics.rs:370
+#, rust-format
+msgid "Started again for {} item"
+msgid_plural "Started again for {} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/diagnostics.rs:391
+#, rust-format
+msgid "{0} Found, the First {1} Shown"
+msgstr ""
+
+#: src/views/diagnostics.rs:395
+#, rust-format
+msgid "{} Found"
+msgid_plural "{} Found"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/views/diagnostics.rs:414
+msgid "Have the server try this one again"
+msgstr ""
+
+#: src/views/diagnostics.rs:438
+msgid "Have the Server Try All of These Again"
+msgstr ""
+
+#: src/views/diagnostics.rs:455 src/views/sidebar_box.rs:216
+#: src/views/smart_playlist.rs:454
+msgid "Library"
+msgstr ""
+
+#: src/views/diagnostics.rs:459
+msgid "All Libraries"
+msgstr ""
+
+#: src/views/diagnostics.rs:491 src/views/diagnostics.rs:630
+msgid "What the Upkeep Found"
+msgstr ""
+
+#: src/views/diagnostics.rs:492
+msgid "No Upkeep Job Ran Yet"
+msgstr ""
+
+#: src/views/diagnostics.rs:508
+#, rust-format
+msgid "Settings of {}"
+msgstr ""
+
+#: src/views/diagnostics.rs:509
+msgid "Search settings"
+msgstr ""
+
+#: src/views/diagnostics.rs:510
+msgid ""
+"What the node really runs with, and where each value comes from. Secrets are "
+"hidden."
+msgstr ""
+
+#: src/views/diagnostics.rs:544
+msgid "Conversion of the File"
+msgstr ""
+
+#: src/views/diagnostics.rs:554 src/views/diagnostics.rs:703
+#: src/views/diagnostics.rs:708
+msgid "File on the Server"
+msgstr ""
+
+#: src/views/diagnostics.rs:570
+msgid "How Its Conversion Stands"
+msgstr ""
+
+#: src/views/diagnostics.rs:571
+msgid "For when the file does not play, or plays slowly."
+msgstr ""
+
+#: src/views/diagnostics.rs:577
+msgid "Have the Server Look Into the File Again"
+msgstr ""
+
+#: src/views/diagnostics.rs:584
+msgid "Checking; what is found comes under what the upkeep found"
+msgstr ""
+
+#: src/views/diagnostics.rs:585
+msgid "The directory is being checked already"
+msgstr ""
+
+#: src/views/diagnostics.rs:587
+msgid "Check Its Directory for Files That Are Gone"
+msgstr ""
+
+#: src/views/diagnostics.rs:613
+msgid "Diagnostics"
+msgstr ""
+
+#: src/views/diagnostics.rs:618
+msgid "Work"
+msgstr ""
+
+#: src/views/diagnostics.rs:622
+msgid "What the server gave up on, to try again or throw away."
+msgstr ""
+
+#: src/views/diagnostics.rs:631
+msgid ""
+"Files nothing refers to, files that are gone, and when the nightly jobs ran."
+msgstr ""
+
+#: src/views/diagnostics.rs:640
+msgid "Incomplete in the Libraries"
+msgstr ""
+
+#: src/views/diagnostics.rs:652
+msgid "A File"
+msgstr ""
+
+#: src/views/diagnostics.rs:654
+msgid ""
+"Why a file is or is not in a library: type its path as the server sees it. "
+"For a file that is in a library, the menu of its film or episode has the "
+"same."
+msgstr ""
+
+#: src/views/diagnostics.rs:658
+msgid "Path on the server"
+msgstr ""
+
+#: src/views/diagnostics.rs:674
+msgid "Settings of the Nodes"
+msgstr ""
+
+#: src/views/diagnostics.rs:677
+msgid "The settings it runs with, and where they come from."
+msgstr ""
+
+#: src/views/diagnostics.rs:718
+msgid "The Server Has No File for This"
+msgstr ""
+
+#: src/views/diagnostics.rs:729
+msgid "Files"
 msgstr ""
 
 #. / `12 songs`.
@@ -1318,12 +2165,6 @@ msgstr ""
 msgid "Rename Playlist"
 msgstr ""
 
-#: src/views/album_view.rs:835 src/views/album_view.rs:868
-#: src/views/playlist_dialog.rs:163 src/views/photos.rs:316
-#: src/views/photos.rs:1044 src/views/photos.rs:1059 src/views/podcasts.rs:275
-msgid "_Cancel"
-msgstr ""
-
 #: src/views/album_view.rs:835
 msgid "_Rename"
 msgstr ""
@@ -1368,6 +2209,10 @@ msgstr ""
 
 #: src/views/cover_box.rs:514
 msgid "Choose artwork…"
+msgstr ""
+
+#: src/views/cover_box.rs:517
+msgid "File on the server…"
 msgstr ""
 
 #: src/views/downloads_view.rs:38
@@ -1498,10 +2343,6 @@ msgstr ""
 msgid "Next in {0} s: {1}"
 msgstr ""
 
-#: src/views/player_view.rs:1082
-msgid "None"
-msgstr ""
-
 #: src/views/player_view.rs:1159
 msgid "More of this season"
 msgstr ""
@@ -1567,7 +2408,7 @@ msgstr ""
 msgid "The server in use decides this itself"
 msgstr ""
 
-#: src/views/preferences.rs:85 src/views/server_prefs.rs:62
+#: src/views/preferences.rs:85 src/views/server_prefs.rs:68
 msgid "Playback"
 msgstr ""
 
@@ -1707,7 +2548,7 @@ msgstr ""
 msgid "People I choose"
 msgstr ""
 
-#: src/views/remote.rs:1080 src/views/server_prefs.rs:259
+#: src/views/remote.rs:1080 src/views/server_prefs.rs:265
 msgid "People"
 msgstr ""
 
@@ -1839,7 +2680,7 @@ msgstr ""
 msgid "Plex account"
 msgstr ""
 
-#: src/views/profile_dialog.rs:247 src/views/server_prefs.rs:204
+#: src/views/profile_dialog.rs:247 src/views/server_prefs.rs:210
 msgid "Server"
 msgstr ""
 
@@ -1856,12 +2697,12 @@ msgstr ""
 msgid "Sign out {}"
 msgstr ""
 
-#: src/views/search_view.rs:22 src/views/server_prefs.rs:190
+#: src/views/search_view.rs:22 src/views/server_prefs.rs:196
 msgid "Movies"
 msgstr ""
 
 #: src/views/search_view.rs:23 src/views/section_view.rs:43
-#: src/views/server_prefs.rs:191
+#: src/views/server_prefs.rs:197
 msgid "Shows"
 msgstr ""
 
@@ -1969,12 +2810,8 @@ msgid "Home"
 msgstr ""
 
 #: src/views/sidebar_box.rs:195 src/window/navigation.rs:585
-#: src/views/server_prefs.rs:196
+#: src/views/server_prefs.rs:202
 msgid "Photos"
-msgstr ""
-
-#: src/views/sidebar_box.rs:216 src/views/smart_playlist.rs:454
-msgid "Library"
 msgstr ""
 
 #: src/views/sidebar_box.rs:217
@@ -2128,11 +2965,11 @@ msgid "This item is on a server that is not in use"
 msgstr ""
 
 #. Translators put their names here.
-#: src/window/mod.rs:894
+#: src/window/mod.rs:897
 msgid "translator-credits"
 msgstr ""
 
-#: src/window/mod.rs:897
+#: src/window/mod.rs:900
 msgid "Help with translating"
 msgstr ""
 
@@ -2140,7 +2977,7 @@ msgstr ""
 #. / browser, with a way to get to that page again and to give up. With
 #. / a `code`, that can be typed at plex.tv/link on another device
 #. / instead.
-#: src/window/mod.rs:930
+#: src/window/mod.rs:933
 msgid "Waiting for you to sign in in the browser…"
 msgstr ""
 
@@ -2163,10 +3000,6 @@ msgstr ""
 
 #: src/window/navigation.rs:507 src/views/smart_playlist.rs:529
 msgid "Filter"
-msgstr ""
-
-#: src/window/navigation.rs:579
-msgid "Photo"
 msgstr ""
 
 #: src/window/navigation.rs:690
@@ -2234,55 +3067,55 @@ msgstr ""
 msgid "Larger text"
 msgstr ""
 
-#: src/views/ister.rs:105
+#: src/views/ister.rs:123
 msgid "Not Played Yet"
 msgstr ""
 
-#: src/views/ister.rs:106
+#: src/views/ister.rs:124
 msgid "Every time this is played is listed here."
 msgstr ""
 
-#: src/views/ister.rs:114
+#: src/views/ister.rs:132
 msgid "Play History"
 msgstr ""
 
-#: src/views/ister.rs:256
+#: src/views/ister.rs:274
 msgid "Could not load the pictures"
 msgstr ""
 
-#: src/views/ister.rs:310
+#: src/views/ister.rs:328
 msgid "Chosen"
 msgstr ""
 
-#: src/views/ister.rs:311
+#: src/views/ister.rs:329
 msgid "On the server"
 msgstr ""
 
-#: src/views/ister.rs:405
+#: src/views/ister.rs:423
 msgid "No Pictures"
 msgstr ""
 
-#: src/views/ister.rs:406
+#: src/views/ister.rs:424
 msgid "Nothing was found to choose from."
 msgstr ""
 
-#: src/views/ister.rs:429
+#: src/views/ister.rs:447
 msgid "Cover"
 msgstr ""
 
-#: src/views/ister.rs:433
+#: src/views/ister.rs:451
 msgid "Background"
 msgstr ""
 
-#: src/views/ister.rs:448
+#: src/views/ister.rs:466
 msgid "Reset"
 msgstr ""
 
-#: src/views/ister.rs:449
+#: src/views/ister.rs:467
 msgid "Leave the choice to the server again"
 msgstr ""
 
-#: src/views/ister.rs:474
+#: src/views/ister.rs:492
 msgid "Artwork"
 msgstr ""
 
@@ -2460,10 +3293,6 @@ msgstr ""
 
 #: src/views/photos.rs:1292
 msgid "Could not empty the trash"
-msgstr ""
-
-#: src/views/photos.rs:1620 src/views/photos.rs:2068
-msgid "Details"
 msgstr ""
 
 #: src/views/photos.rs:1642
@@ -2683,119 +3512,111 @@ msgstr ""
 msgid "What you play and rate of this library shows here."
 msgstr ""
 
-#: src/views/server_prefs.rs:31 src/views/server_prefs.rs:41
-#: src/views/server_prefs.rs:52
+#: src/views/server_prefs.rs:37 src/views/server_prefs.rs:47
+#: src/views/server_prefs.rs:58
 msgid "Languages"
 msgstr ""
 
-#: src/views/server_prefs.rs:35
+#: src/views/server_prefs.rs:41
 msgid "Sound"
 msgstr ""
 
-#: src/views/server_prefs.rs:37
+#: src/views/server_prefs.rs:43
 msgid "The languages to hear, the most wanted first, as codes: “en, nl”."
 msgstr ""
 
-#: src/views/server_prefs.rs:46
+#: src/views/server_prefs.rs:52
 msgid "Subtitles"
 msgstr ""
 
-#: src/views/server_prefs.rs:48
+#: src/views/server_prefs.rs:54
 msgid ""
 "The languages to read, the most wanted first. Without any, subtitles do not "
 "come up by themselves."
 msgstr ""
 
-#: src/views/server_prefs.rs:56
+#: src/views/server_prefs.rs:62
 msgid "Not in the language that is spoken"
 msgstr ""
 
-#: src/views/server_prefs.rs:57
+#: src/views/server_prefs.rs:63
 msgid "No subtitles when the sound is in a language you read."
 msgstr ""
 
-#: src/views/server_prefs.rs:65
+#: src/views/server_prefs.rs:71
 msgid "Skip intros"
 msgstr ""
 
-#: src/views/server_prefs.rs:66
+#: src/views/server_prefs.rs:72
 msgid "Go past the intro of an episode without asking."
 msgstr ""
 
-#: src/views/server_prefs.rs:182
-msgid "The server could not start that"
-msgstr ""
-
-#: src/views/server_prefs.rs:192
+#: src/views/server_prefs.rs:198
 msgid "Music"
 msgstr ""
 
-#: src/views/server_prefs.rs:193
+#: src/views/server_prefs.rs:199
 msgid "Books"
 msgstr ""
 
-#: src/views/server_prefs.rs:194
+#: src/views/server_prefs.rs:200
 msgid "Podcasts"
 msgstr ""
 
-#: src/views/server_prefs.rs:195
+#: src/views/server_prefs.rs:201
 msgid "Comics"
 msgstr ""
 
-#: src/views/server_prefs.rs:213
+#: src/views/server_prefs.rs:219
 msgid "Attributions"
 msgstr ""
 
-#: src/views/server_prefs.rs:214
+#: src/views/server_prefs.rs:220
 msgid "Where the server gets what it knows from."
 msgstr ""
 
-#: src/views/server_prefs.rs:253
+#: src/views/server_prefs.rs:259
 msgid "Libraries"
 msgstr ""
 
-#: src/views/server_prefs.rs:255
+#: src/views/server_prefs.rs:261
 msgid "A library everyone sees, or only the people it is opened to below."
 msgstr ""
 
-#: src/views/server_prefs.rs:262
+#: src/views/server_prefs.rs:268
 msgid "Upkeep"
 msgstr ""
 
-#: src/views/server_prefs.rs:265
+#: src/views/server_prefs.rs:271
 msgid "Activity"
 msgstr ""
 
-#: src/views/server_prefs.rs:268
+#: src/views/server_prefs.rs:274
 msgid "About This Server"
 msgstr ""
 
-#: src/views/server_prefs.rs:275
+#: src/views/server_prefs.rs:281
 msgid "Scan All Libraries"
 msgstr ""
 
-#: src/views/server_prefs.rs:276
+#: src/views/server_prefs.rs:282
 msgid "Look for files that were added, changed or removed."
 msgstr ""
 
-#: src/views/server_prefs.rs:286
+#: src/views/server_prefs.rs:292
 msgid "Fetch Missing Details"
 msgstr ""
 
-#: src/views/server_prefs.rs:287
+#: src/views/server_prefs.rs:293
 msgid "Ask again for descriptions and pictures that are not there."
 msgstr ""
 
-#: src/views/server_prefs.rs:297
+#: src/views/server_prefs.rs:303
 msgid "Rebuild the Search Index"
 msgstr ""
 
-#: src/views/server_prefs.rs:298
+#: src/views/server_prefs.rs:304
 msgid "For when searching does not find what is there."
-msgstr ""
-
-#: src/views/server_prefs.rs:519
-msgid "Look again"
 msgstr ""
 
 #: src/views/sleep.rs:63
@@ -2897,10 +3718,6 @@ msgstr ""
 
 #: src/views/smart_playlist.rs:32
 msgid "Artist"
-msgstr ""
-
-#: src/views/smart_playlist.rs:33
-msgid "Album"
 msgstr ""
 
 #: src/views/smart_playlist.rs:36
@@ -3039,10 +3856,6 @@ msgstr ""
 
 #: src/views/smart_playlist.rs:491
 msgid "How many it holds; 0 for all that fits"
-msgstr ""
-
-#: src/views/smart_playlist.rs:510
-msgid "Show"
 msgstr ""
 
 #: src/views/smart_playlist.rs:512

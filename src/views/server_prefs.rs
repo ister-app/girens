@@ -12,7 +12,13 @@ use crate::runtime;
 /// The pages there are for the connected server.
 pub fn pages() -> Vec<adw::PreferencesPage> {
     match super::ister::server() {
-        Some(server) => vec![languages_page(server.clone()), server_page(server)],
+        Some(server) => {
+            let mut pages = vec![languages_page(server.clone()), server_page(server.clone())];
+            if super::ister::has_diagnostics() {
+                pages.push(super::diagnostics::page(server));
+            }
+            pages
+        }
         None => Vec::new(),
     }
 }
@@ -425,127 +431,39 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
         }
     ));
 
-    // What the server is and what it is doing.
-    let rows: std::rc::Rc<std::cell::RefCell<Vec<gtk::Widget>>> = Default::default();
-    let look = std::rc::Rc::new(glib::clone!(
+    // What the server is doing, for as long as the page is there.
+    let watching = glib::spawn_future_local(glib::clone!(
         #[weak]
         activity,
         #[strong]
         server,
-        #[strong]
-        rows,
-        move || {
-            let server = server.clone();
-            let rows = rows.clone();
-            glib::spawn_future_local(async move {
-                let found = runtime::run(async move { server.activity().await }).await;
-                for row in rows.take() {
+        async move {
+            let mut watch = runtime::run(async move { server.watch_activity().await }).await;
+            let mut rows: Vec<adw::ActionRow> = Vec::new();
+            loop {
+                let (back, told) = runtime::run(async move {
+                    let told = watch.next().await;
+                    (watch, told)
+                })
+                .await;
+                watch = back;
+                let Some(told) = told else {
+                    break;
+                };
+                for row in rows.drain(..) {
                     activity.remove(&row);
                 }
-                let mut made: Vec<adw::ActionRow> = Vec::new();
-                let line = |title: String, subtitle: String| {
-                    adw::ActionRow::builder()
-                        .title(glib::markup_escape_text(&title))
-                        .subtitle(glib::markup_escape_text(&subtitle))
-                        .subtitle_lines(3)
-                        .css_classes(["property"])
-                        .build()
+                rows = match told {
+                    Ok(found) => activity_rows(&found),
+                    Err(err) => vec![property_row(crate::messages::not_known(), err.to_string())],
                 };
-                match found {
-                    Ok(found) => {
-                        for node in &found.nodes {
-                            let busy = node.processing.as_ref().map_or(0, Vec::len);
-                            made.push(line(
-                                node.node_name.clone(),
-                                crate::messages::in_hand_done_failed(
-                                    &[
-                                        &busy.to_string(),
-                                        &node.processed_count.unwrap_or(0).to_string(),
-                                        &node.failed_count.unwrap_or(0).to_string(),
-                                    ],
-                                ),
-                            ));
-                        }
-                        // The queues something waits in, each by its name.
-                        let waiting: Vec<_> = found
-                            .queue_stats
-                            .iter()
-                            .filter(|queue| queue.depth > 0)
-                            .collect();
-                        if waiting.is_empty() {
-                            made.push(line(crate::messages::waiting(), "0".to_owned()));
-                        }
-                        for queue in waiting {
-                            made.push(line(
-                                crate::messages::waiting(),
-                                girens_core::util::detail_line([
-                                    Some(queue.queue.clone()),
-                                    Some(queue.depth.to_string()),
-                                ]),
-                            ));
-                        }
-                        for transcode in &found.transcodes {
-                            made.push(line(
-                                crate::messages::converting(),
-                                girens_core::util::detail_line([
-                                    transcode.title.clone(),
-                                    Some(transcode.quality.clone()),
-                                    Some(transcode.node_name.clone()),
-                                ]),
-                            ));
-                        }
-                        for failure in found.recent_failures.iter().take(10) {
-                            made.push(line(
-                                crate::messages::failed(),
-                                girens_core::util::detail_line([
-                                    Some(failure.node_name.clone()),
-                                    failure.event_type.clone(),
-                                    failure.error_message.clone(),
-                                ]),
-                            ));
-                        }
-                    }
-                    Err(err) => made.push(line(crate::messages::not_known(), err.to_string())),
+                for row in &rows {
+                    activity.add(row);
                 }
-                for row in made {
-                    activity.add(&row);
-                    rows.borrow_mut().push(row.upcast());
-                }
-            });
+            }
         }
     ));
-    let again = gtk::Button::builder()
-        .icon_name("view-refresh-symbolic")
-        .tooltip_text(gettext("Look again"))
-        .valign(gtk::Align::Center)
-        .css_classes(["flat"])
-        .build();
-    again.connect_clicked(glib::clone!(
-        #[strong]
-        look,
-        move |_| look()
-    ));
-    activity.set_header_suffix(Some(&again));
-    look();
-    // What the server is doing changes by the second: it is asked again
-    // now and then for as long as the page is on show.
-    glib::timeout_add_seconds_local(
-        5,
-        glib::clone!(
-            #[weak]
-            activity,
-            #[strong]
-            look,
-            #[upgrade_or]
-            glib::ControlFlow::Break,
-            move || {
-                if activity.is_mapped() {
-                    look();
-                }
-                glib::ControlFlow::Continue
-            }
-        ),
-    );
+    activity.connect_destroy(move |_| watching.abort());
 
     glib::spawn_future_local(glib::clone!(
         #[weak]
@@ -577,6 +495,87 @@ fn add_admin(page: &adw::PreferencesPage, server: &IsterServer) {
             }
         }
     ));
+}
+
+/// A line of something that is known, under what it is called.
+fn property_row(title: String, subtitle: String) -> adw::ActionRow {
+    adw::ActionRow::builder()
+        .title(glib::markup_escape_text(&title))
+        .subtitle(glib::markup_escape_text(&subtitle))
+        .subtitle_lines(3)
+        .css_classes(["property"])
+        .build()
+}
+
+/// What the server is busy with, a line for each thing.
+fn activity_rows(found: &girens_ister::admin::Activity) -> Vec<adw::ActionRow> {
+    use girens_core::diagnostics as words;
+    use girens_core::util::detail_line;
+
+    let mut made = Vec::new();
+    for node in &found.nodes {
+        let busy = node.processing.as_ref().map_or(0, Vec::len);
+        let about = node.node_info.as_ref().and_then(words::node_about);
+        let row = property_row(
+            node.node_name.clone(),
+            detail_line([
+                Some(crate::messages::in_hand_done_failed(&[
+                    &busy.to_string(),
+                    &node.processed_count.unwrap_or(0).to_string(),
+                    &node.failed_count.unwrap_or(0).to_string(),
+                ])),
+                about.as_ref().map(|about| about.text.clone()),
+            ]),
+        );
+        if let Some(about) = &about {
+            super::diagnostics::mark(&row, about.tone);
+        }
+        made.push(row);
+    }
+    // The queues something waits in, each by its name.
+    let waiting: Vec<_> = found.queue_stats.iter().filter(|queue| queue.depth > 0).collect();
+    if waiting.is_empty() {
+        made.push(property_row(crate::messages::waiting(), "0".to_owned()));
+    }
+    for queue in waiting {
+        made.push(property_row(
+            crate::messages::waiting(),
+            detail_line([Some(queue.queue.clone()), Some(queue.depth.to_string())]),
+        ));
+    }
+    for transcode in &found.transcodes {
+        made.push(property_row(
+            crate::messages::converting(),
+            detail_line([
+                transcode.title.clone(),
+                Some(transcode.quality.clone()),
+                words::transcode_progress(transcode),
+                Some(transcode.node_name.clone()),
+            ]),
+        ));
+    }
+    for failure in found.recent_failures.iter().take(10) {
+        made.push(property_row(
+            crate::messages::failed(),
+            detail_line([
+                Some(failure.node_name.clone()),
+                failure.event_type.clone(),
+                failure.error_message.clone(),
+            ]),
+        ));
+    }
+    // How full the converters are and how the last conversions ended.
+    for section in words::activity_report(found) {
+        for line in section.lines.iter().take(5) {
+            let row = property_row(
+                section.title.clone(),
+                detail_line([Some(line.title.clone()), Some(line.text.clone())]),
+            );
+            super::diagnostics::mark(&row, line.tone);
+            made.push(row);
+        }
+    }
+    made
 }
 
 #[cfg(test)]

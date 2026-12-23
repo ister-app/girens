@@ -16,6 +16,8 @@ use crate::{images, runtime};
 thread_local! {
     /// Whether the user runs the server that is connected.
     static ADMIN: Cell<bool> = const { Cell::new(false) };
+    /// Whether that server can be asked what went wrong on it.
+    static DIAGNOSTICS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The Ister server that is connected, when it is one.
@@ -32,13 +34,29 @@ pub fn is_admin() -> bool {
 /// another kind of server, they do not.
 pub fn learn_admin() {
     ADMIN.set(false);
+    DIAGNOSTICS.set(false);
     let Some(server) = server() else {
         return;
     };
     glib::spawn_future_local(async move {
-        let admin = runtime::run(async move { server.is_admin().await }).await;
-        ADMIN.set(admin.unwrap_or(false));
+        let (admin, diagnostics) = runtime::run(async move {
+            let admin = server.is_admin().await.unwrap_or(false);
+            (admin, admin && server.knows_diagnostics().await)
+        })
+        .await;
+        ADMIN.set(admin);
+        DIAGNOSTICS.set(diagnostics);
     });
+}
+
+/// Whether the user runs a server that tells what went wrong on it.
+pub fn has_diagnostics() -> bool {
+    DIAGNOSTICS.get()
+}
+
+/// Whether the server can be asked about the files of this item.
+pub fn has_file_diagnostics(item: ItemId) -> bool {
+    has_diagnostics() && IsterServer::has_media_files(item)
 }
 
 /// Whether the times this item was played can be shown.
