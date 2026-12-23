@@ -47,6 +47,8 @@ export const useSession = defineStore("session", () => {
     const comicLibraries = ref<ComicLibrary[]>([]);
     const photoConfig = shallowRef<PhotoConfig>();
     const admin = ref(false);
+    /** Whether the user runs a server that tells what went wrong on it. */
+    const diagnostics = ref(false);
     /** Goes up when something changed that pages show, so that they ask again. */
     const version = ref(0);
     /** Whether the last start ended on a server that did not answer. */
@@ -112,6 +114,7 @@ export const useSession = defineStore("session", () => {
         comicLibraries.value = [];
         photoConfig.value = undefined;
         admin.value = false;
+        diagnostics.value = false;
     }
 
     async function nowConnected(): Promise<void> {
@@ -133,6 +136,7 @@ export const useSession = defineStore("session", () => {
         comicLibraries.value = comics;
         photoConfig.value = photos;
         admin.value = isAdmin;
+        diagnostics.value = isAdmin && (await core.hasDiagnostics().catch(() => false));
         version.value++;
         stage.value = { is: "connected" };
         asked.value = undefined;
@@ -531,6 +535,7 @@ export const useSession = defineStore("session", () => {
         comicLibraries,
         photoConfig,
         admin,
+        diagnostics,
         version,
         connected,
         isIster,

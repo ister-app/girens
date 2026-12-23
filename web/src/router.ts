@@ -53,6 +53,7 @@ export const router = createRouter({
         { path: "/s/:server/photos", name: "photos", component: () => import("./views/PhotosView.vue") },
         { path: "/s/:server/devices", name: "devices", component: () => import("./views/DevicesView.vue") },
         { path: "/s/:server/server", name: "server", component: () => import("./views/AdminView.vue") },
+        { path: "/s/:server/diagnostics", name: "diagnostics", component: () => import("./views/DiagnosticsView.vue") },
         { path: "/s/:server/search", name: "search", component: () => import("./views/SearchView.vue") },
         { path: "/s/:server/playlists", name: "playlists", component: () => import("./views/PlaylistsView.vue") },
         { path: "/s/:server/settings", name: "settings", component: () => import("./views/SettingsView.vue") },

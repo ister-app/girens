@@ -39,6 +39,7 @@
     "Less": "Minder",
     "Light": "Licht",
     "Loading": "Laden",
+    "Look": "Bekijken",
     "Look up missing details": "Ontbrekende gegevens opzoeken",
     "Mark as played": "Markeren als afgespeeld",
     "Mark as unplayed": "Markeren als niet afgespeeld",
@@ -97,6 +98,10 @@
     "Sign in to {name} to open this link": "Meld je aan bij {name} om deze link te openen",
     "Skip credits": "Aftiteling overslaan",
     "Sort": "Sorteren",
+    "Started again for {count} item": [
+        "Opnieuw gestart voor {count} item",
+        "Opnieuw gestart voor {count} items"
+    ],
     "Stop following": "Niet meer volgen",
     "Stop following {name}?": "Stoppen met het volgen van {name}?",
     "Stop watching along": "Stoppen met meekijken",
@@ -112,6 +117,10 @@
     "This book cannot be read here": "Dit boek kan hier niet worden gelezen",
     "This library is not there any more": "Deze bibliotheek bestaat niet meer",
     "This server does not let you sign in with a code": "Bij deze server kun je je niet met een code aanmelden",
+    "Throw everything away? The server will not try any of this work again.": "Alles weggooien? De server probeert niets van dit werk opnieuw.",
+    "Throw this work away? The server will not try it again.": "Dit werk weggooien? De server probeert het niet opnieuw.",
+    "Try all of {kind} again": "Alles van {kind} opnieuw proberen",
+    "Try everything again? What fails again comes back here.": "Alles opnieuw proberen? Wat opnieuw mislukt komt hier terug.",
     "Uploaded by": "Geüpload door",
     "Username or Email": "Gebruikersnaam of e-mailadres",
     "Verification code": "Verificatiecode",
@@ -126,7 +135,15 @@
         "{count} aflevering",
         "{count} afleveringen"
     ],
+    "{count} found": [
+        "{count} gevonden",
+        "{count} gevonden"
+    ],
     "{count} h": "{count} u",
+    "{count} is tried again": [
+        "{count} wordt opnieuw geprobeerd",
+        "{count} worden opnieuw geprobeerd"
+    ],
     "{count} item": [
         "{count} item",
         "{count} items"
@@ -156,5 +173,10 @@
         "{count} wacht",
         "{count} wachten"
     ],
-    "{time} left": "Nog {time}"
+    "{count} was thrown away": [
+        "{count} is weggegooid",
+        "{count} zijn weggegooid"
+    ],
+    "{time} left": "Nog {time}",
+    "{total} found, the first {shown} shown": "{total} gevonden, de eerste {shown} getoond"
 }

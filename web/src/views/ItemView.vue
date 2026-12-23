@@ -3,7 +3,7 @@
 // playlist with what is on it.
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
-import { ArrowUpDown, BookOpen, Check, CloudDownload, Ellipsis, History, MonitorSmartphone, Pause, Play, Shuffle, Star, Trash2, X } from "@lucide/vue";
+import { ArrowUpDown, BookOpen, Check, CloudDownload, Ellipsis, History, MonitorSmartphone, Pause, Play, Shuffle, Star, Stethoscope, Trash2, X } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { DropdownMenuItem, DropdownMenuSeparator } from "reka-ui";
 import { bridge, failureText } from "@/core/bridge";
@@ -103,6 +103,8 @@ const remote = useRemote();
 const book = useLoaded(() => bridge().bookInfo(props.id).catch(() => undefined), sources);
 const readable = computed(() => book.value.value?.files.some((one) => one.format !== "other") ?? false);
 const showHistory = ref(false);
+// Whether the server can be asked about the file of this item.
+const onServer = computed(() => session.diagnostics && !!item.value && bridge().hasServerFiles(item.value.id));
 const hasHistory = computed(() => {
     try {
         return !!item.value && bridge().hasPlayHistory(props.id);
@@ -324,6 +326,9 @@ async function deleteList(): Promise<void> {
                                     </template>
                                     <DropdownMenuItem v-if="hasHistory" class="menu-item" @select="showHistory = true">
                                         <History :size="18" /> {{ t("Play history") }}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem v-if="onServer" class="menu-item" @select="router.push({ name: 'diagnostics', query: { item: item.id } })">
+                                        <Stethoscope :size="18" /> {{ t("File on the server…") }}
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                         v-if="isPodcast && item.newestFirst !== undefined && item.newestFirst !== null"

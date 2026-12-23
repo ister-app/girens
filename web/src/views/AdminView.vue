@@ -1,31 +1,47 @@
 <script setup lang="ts">
 // For who runs an Ister server: its libraries, who may see them, and what
 // it is busy with.
-import { onBeforeUnmount, onMounted } from "vue";
-import { RefreshCw } from "@lucide/vue";
+import { onBeforeUnmount, onMounted, shallowRef } from "vue";
+import { RefreshCw, Stethoscope } from "@lucide/vue";
+import type { ServerActivity } from "@/core/pkg/girens_bridge";
 import { bridge } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
 import { n, t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { useToasts } from "@/stores/toasts";
 import PageState from "@/components/PageState.vue";
+import ReportSections from "@/components/ReportSections.vue";
 
 const session = useSession();
 const toasts = useToasts();
 const details = useLoaded(() => bridge().serverDetails());
 const libraries = useLoaded(() => bridge().adminLibraries());
 const users = useLoaded(() => bridge().adminUsers());
-const activity = useLoaded(() => bridge().serverActivity());
-let timer: ReturnType<typeof setInterval> | undefined;
+// What the server is busy with, as it tells of every change.
+const activity = shallowRef<ServerActivity>();
+let watching = true;
 
-onMounted(() => (timer = setInterval(() => void activity.reload(), 5000)));
-onBeforeUnmount(() => clearInterval(timer));
+async function watch(): Promise<void> {
+    while (watching) {
+        try {
+            const told = await bridge().watchServerActivity();
+            if (!told) break;
+            if (watching) activity.value = told;
+        } catch (failure) {
+            console.warn(failure);
+            break;
+        }
+    }
+}
+
+onMounted(() => void watch());
+onBeforeUnmount(() => {
+    watching = false;
+    void bridge().unwatchServerActivity();
+});
 
 async function run(work: () => Promise<unknown>, done: string): Promise<void> {
-    if (await session.guarded(work)) {
-        toasts.show(done);
-        void activity.reload();
-    }
+    if (await session.guarded(work)) toasts.show(done);
 }
 
 async function forAll(id: string, to: boolean): Promise<void> {
@@ -41,7 +57,12 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
 
 <template>
     <div class="admin">
-        <h1>{{ details.value.value?.name ?? t("Server") }}</h1>
+        <header class="top">
+            <h1>{{ details.value.value?.name ?? t("Server") }}</h1>
+            <RouterLink v-if="session.diagnostics" class="button" :to="{ name: 'diagnostics' }">
+                <Stethoscope :size="18" /> {{ t("Diagnostics") }}
+            </RouterLink>
+        </header>
         <PageState v-if="details.error.value" :error="details.error.value" @retry="details.reload" />
 
         <section v-if="details.value.value">
@@ -103,30 +124,35 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
             </ul>
         </section>
 
-        <section v-if="activity.value.value">
+        <section v-if="activity">
             <h2>{{ t("Activity") }}</h2>
             <ul class="list">
-                <li v-for="node in activity.value.value.nodes" :key="node.node">
+                <li v-for="node in activity.nodes" :key="node.node">
                     <div class="names">
                         <strong>{{ node.node }}</strong>
                         <span>
                             {{ node.workingOn.length ? n("{count} task running", "{count} tasks running", node.workingOn.length) : t("Idle") }}
                         </span>
+                        <span v-if="node.about" :class="{ warned: node.about.tone !== 'plain' }">{{ node.about.text }}</span>
                     </div>
                     <span class="dim">{{ [node.done !== undefined ? `✓ ${node.done}` : "", node.failed ? `✗ ${node.failed}` : ""].filter(Boolean).join("  ") }}</span>
                 </li>
-                <li v-for="queue in activity.value.value.queues.filter((one) => one.waiting > 0)" :key="queue.name">
+                <li v-for="queue in activity.queues.filter((one) => one.waiting > 0)" :key="queue.name">
                     <div class="names"><strong>{{ queue.name }}</strong></div>
                     <span class="dim">{{ n("{count} waiting", "{count} waiting", queue.waiting) }}</span>
                 </li>
-                <li v-for="(one, index) in activity.value.value.transcodes" :key="`t${index}`">
-                    <div class="names"><strong>{{ one.title ?? t("Converting") }}</strong><span>{{ one.node }} · {{ one.quality }}</span></div>
+                <li v-for="(one, index) in activity.transcodes" :key="`t${index}`">
+                    <div class="names">
+                        <strong>{{ one.title ?? t("Converting") }}</strong>
+                        <span>{{ [one.node, one.quality, one.progress].filter(Boolean).join(" · ") }}</span>
+                    </div>
                 </li>
-                <li v-for="(failure, index) in activity.value.value.failures.slice(0, 10)" :key="`f${index}`" class="failed">
+                <li v-for="(failure, index) in activity.failures.slice(0, 10)" :key="`f${index}`" class="failed">
                     <div class="names"><strong>{{ failure.kind ?? t("Failed") }}</strong><span>{{ failure.message }}</span></div>
                     <span class="dim">{{ failure.node }}</span>
                 </li>
             </ul>
+            <ReportSections :sections="activity.more" />
         </section>
     </div>
 </template>
@@ -139,9 +165,21 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
     padding: var(--gap-4) var(--page-pad);
 }
 
+.top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-3);
+}
+
 section {
     display: grid;
     gap: var(--gap-3);
+}
+
+.warned {
+    color: var(--danger);
 }
 
 .actions {
