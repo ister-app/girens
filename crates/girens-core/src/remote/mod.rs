@@ -104,11 +104,19 @@ fn abort(tasks: impl IntoIterator<Item = task::JoinHandle>) {
     }
 }
 
-/// Whether a command with this time on it is too old to do.
-fn stale(timestamp: Option<&str>) -> bool {
-    let now = girens_model::time::SystemTime::now()
-        .duration_since(girens_model::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() as i64);
+/// Whether a command with this time on it is too old to do. The server put
+/// the time on it, so it is held against the clock of the server
+/// (`server_now`, in milliseconds) when that is known: the clock here may be
+/// minutes off, and then every command would seem old.
+fn stale(timestamp: Option<&str>, server_now: Option<f64>) -> bool {
+    let now = server_now.map_or_else(
+        || {
+            girens_model::time::SystemTime::now()
+                .duration_since(girens_model::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs() as i64)
+        },
+        |now| (now / 1000.0) as i64,
+    );
     timestamp
         .and_then(crate::util::unix_seconds)
         .is_some_and(|sent| now - sent > COMMAND_AGE)
@@ -781,13 +789,28 @@ impl Link {
     // What the server tells this device
 
     fn on_device_command(&self, command: DeviceCommand) {
-        if stale(command.timestamp.as_deref()) {
-            log::warn!("A command of the server came too late to do");
-            return;
-        }
         let Some(server) = self.server() else {
             return;
         };
+        let link = self.clone();
+        task::spawn_local(async move {
+            let server_now = {
+                let server = server.clone();
+                runtime::run(async move {
+                    server.sync_clock().await;
+                    server.server_time(Duration::ZERO)
+                })
+                .await
+            };
+            if stale(command.timestamp.as_deref(), server_now) {
+                log::warn!("A command of the server came too late to do");
+                return;
+            }
+            link.do_device_command(server, command);
+        });
+    }
+
+    fn do_device_command(&self, server: IsterServer, command: DeviceCommand) {
         let player = self.inner.player.clone();
         let queue = command.queue.as_deref().map(ItemId::new);
         match command.kind {

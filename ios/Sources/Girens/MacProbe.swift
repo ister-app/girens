@@ -33,6 +33,9 @@ import SwiftUI
 ///     views              the views of the library that shows
 ///     arrows             shows the arrows of the rows without a pointer
 ///     silent             plays without sound from here on
+///     remote             writes what plays where and the players there are
+///     bring              has what plays elsewhere go on here
+///     moveto <name>      has what plays here go on at that device
 ///     keep <id> <number|all|off>, kept [<show id>]
 ///     wait <seconds>
 ///
@@ -385,6 +388,26 @@ enum MacProbe {
             }
         case "seekby":
             try await bridge.seekBy(seconds: Int32(rest) ?? 10)
+        case "remote":
+            // What plays where, and which players there are.
+            let remote = try await bridge.remoteState()
+            var lines = remote.sessions.map {
+                "session \($0.id) own \($0.own) paused \($0.paused) at \($0.positionMs) \($0.deviceName ?? "-") \($0.title ?? "-")"
+            }
+            lines += remote.devices.map { "device \($0.id) own \($0.own) online \($0.online) \($0.name)" }
+            try lines.joined(separator: "\n").write(
+                to: folder.appendingPathComponent("remote.txt"), atomically: true, encoding: .utf8
+            )
+        case "bring":
+            // Has what plays elsewhere go on here.
+            if let session = try await bridge.remoteState().sessions.first(where: { !$0.own }) {
+                try await bridge.fetch(sessionId: session.id)
+            }
+        case "moveto":
+            // Has what plays here go on at the device of this name.
+            if let device = try await bridge.remoteState().devices.first(where: { !$0.own && $0.online && $0.name == rest }) {
+                try await bridge.moveTo(deviceId: device.id)
+            }
         case "loud":
             PlayerEngine.shared.silenced = false
         case "silent":
