@@ -70,6 +70,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import nl.g4d.girens.Core
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.filled.Add
 import nl.g4d.girens.R
@@ -105,11 +122,86 @@ fun DetailsScreen(model: AppModel, opened: Item, padding: PaddingValues) {
         }
     }
     when (item.kind) {
-        // A Plex server calls an album of photos a photo too.
-        Kind.PHOTO -> if (item.photoAlbum) PhotoAlbumScreen(model, item, padding) else PlexPhotoScreen(item, padding)
+        // A Plex server calls an album of photos a photo too. These have no
+        // picture to run under the bar: it stands above them.
+        Kind.PHOTO -> Box {
+            val direction = LocalLayoutDirection.current
+            val below = PaddingValues(
+                start = padding.calculateStartPadding(direction),
+                top = padding.calculateTopPadding() + BarHeight,
+                end = padding.calculateEndPadding(direction),
+                bottom = padding.calculateBottomPadding(),
+            )
+            if (item.photoAlbum) PhotoAlbumScreen(model, item, below) else PlexPhotoScreen(item, below)
+            DetailsBar(model, item.title, padding.calculateTopPadding()) { 1f }
+        }
         Kind.ALBUM, Kind.ARTIST, Kind.PLAYLIST -> MusicDetails(model, item, padding)
         else -> VideoDetails(model, item, padding)
     }
+}
+
+/** How high the bar over a page of details is, below the bar of the system. */
+private val BarHeight = 64.dp
+
+/**
+ * The bar over a page whose picture runs to the top of the screen: the way
+ * back on the picture, and once that has scrolled away (`solid` towards 1)
+ * a bar of the page's colour with the title.
+ */
+@Composable
+private fun DetailsBar(model: AppModel, title: String, top: Dp, solid: () -> Float) {
+    val shown = solid()
+    val clear = shown < 0.5f
+    // On the picture the clock and the like of the system are white too,
+    // unless something else covers the page.
+    val covered = model.playerOpen || model.viewer != null || model.reading != null
+    val view = LocalView.current
+    val dark = isSystemInDarkTheme()
+    val white = clear && !covered
+    DisposableEffect(white, dark) {
+        val bars = (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.isAppearanceLightStatusBars = !white && !dark
+        onDispose { bars?.isAppearanceLightStatusBars = !dark }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = shown))
+            .padding(top = top)
+            .height(BarHeight)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = { model.back() },
+            colors = if (clear) {
+                IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.4f), contentColor = Color.White)
+            } else {
+                IconButtonDefaults.iconButtonColors()
+            },
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+        }
+        Text(
+            title,
+            // The name comes last: until then the page still shows it itself.
+            Modifier.padding(start = 8.dp, end = 16.dp).alpha(((shown - 0.6f) / 0.4f).coerceIn(0f, 1f)),
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * How far the bar has become solid (0 to 1), from where the list is: it does
+ * over the last of the head of the page that is still to be seen under it.
+ */
+private fun solid(index: Int, offset: Int, head: Int?, bar: Float): Float {
+    if (index > 0) return 1f
+    if (head == null) return 0f
+    val from = (head - 2 * bar).coerceAtLeast(0f)
+    return ((offset - from) / bar).coerceIn(0f, 1f)
 }
 
 /** The stars the user gives an item; pressing the ones given takes them back. */
@@ -592,12 +684,29 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
         Core.bridge.children(season!!.id)
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+    val top = padding.calculateTopPadding()
+    val direction = LocalLayoutDirection.current
+    val list = rememberLazyListState()
+    val bar = with(LocalDensity.current) { (top + BarHeight).toPx() }
+    val solid by remember(bar) {
+        derivedStateOf {
+            val head = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }?.size
+            solid(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, head, bar)
+        }
+    }
+    Box {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        list,
+        contentPadding = PaddingValues(
+            start = padding.calculateStartPadding(direction),
+            end = padding.calculateEndPadding(direction),
+            bottom = padding.calculateBottomPadding(),
+        ),
+    ) {
         item(key = "hero") { Hero(model, item) }
         item(key = "about") {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val year = item.year?.takeIf { item.kind != Kind.EPISODE }?.let { " ($it)" }.orEmpty()
-                Text(item.title + year, style = MaterialTheme.typography.headlineSmall)
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val facts = listOfNotNull(
                     item.subtitle().takeIf { item.kind == Kind.EPISODE || item.kind == Kind.SEASON },
                     item.durationMs?.takeIf { item.isVideo() }?.let { minutes(it.toLong()) },
@@ -612,8 +721,14 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 if (facts.isNotEmpty()) {
                     Text(facts, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (item.rates()) RatingStars(model, item)
-                Actions(model, item, Modifier.fillMaxWidth())
+                item.progress()?.let {
+                    LinearProgressIndicator(
+                        progress = { it },
+                        Modifier.fillMaxWidth().padding(top = 4.dp).height(4.dp).clip(CircleShape),
+                    )
+                }
+                Actions(model, item, Modifier.fillMaxWidth().padding(top = 4.dp))
+                if (item.rates()) RatingStars(model, item, Modifier.offset(x = (-4).dp))
                 Summary(item)
             }
         }
@@ -668,6 +783,8 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
             ItemRow(stringResource(R.string.related), related) { model.open(Page.Details(it)) }
         }
         item(key = "end") { Spacer(Modifier.height(16.dp)) }
+    }
+    DetailsBar(model, item.title, top) { solid }
     }
 }
 
@@ -736,13 +853,33 @@ private fun SeasonPicker(seasons: List<Item>, chosen: Item?, choose: (Item) -> U
     }
 }
 
-/** The wide picture of an item, with the button that plays it. */
+/**
+ * The wide picture of an item, from the top of the screen and running out
+ * into the page, with the button that plays it and its name on it.
+ */
 @Composable
 private fun Hero(model: AppModel, item: Item) {
-    Box(Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
+    // Higher than the picture is wide for, so that it has room under the bar
+    // of the system; on a wide screen no more than leaves the page in view.
+    val height = (LocalConfiguration.current.screenWidthDp.dp * 0.75f).coerceIn(240.dp, 400.dp)
+    Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
         // An episode and a clip have a wide picture of their own.
         val own = item.kind == Kind.EPISODE || item.kind == Kind.CLIP
         Cover(item, Modifier.matchParentSize(), art = !own, still = true)
+        // Darker at the top, where the way back and the clock are, and into
+        // the colour of the page at the bottom, where the name is.
+        val page = MaterialTheme.colorScheme.surface
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.4f),
+                    0.3f to Color.Transparent,
+                    0.45f to Color.Transparent,
+                    0.82f to page.copy(alpha = 0.88f),
+                    1f to page,
+                ),
+            ),
+        )
         if (item.playable) {
             val resumes = item.viewOffsetMs > 0u
             Surface(
@@ -759,12 +896,14 @@ private fun Hero(model: AppModel, item: Item) {
                 }
             }
         }
-        item.progress()?.let {
-            LinearProgressIndicator(
-                progress = { it },
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
-            )
-        }
+        val year = item.year?.takeIf { item.kind != Kind.EPISODE }?.let { " ($it)" }.orEmpty()
+        Text(
+            item.title + year,
+            Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.headlineMedium,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -813,13 +952,25 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (item.id.startsWith("podcast-")) model.fetchedSince()
     }
+    val top = padding.calculateTopPadding()
+    val grid = rememberLazyGridState()
+    val bar = with(LocalDensity.current) { (top + BarHeight).toPx() }
+    val solid by remember(bar) {
+        derivedStateOf {
+            val head = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }?.size?.height
+            solid(grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset, head, bar)
+        }
+    }
+    Box {
     LazyVerticalGrid(
         GridCells.Adaptive(132.dp),
         Modifier.fillMaxSize(),
+        grid,
         contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "head", span = { GridItemSpan(maxLineSpan) }) { MusicHead(model, item, padding.calculateTopPadding()) }
+        // The head leaves room for the way back, which lies on it.
+        item(key = "head", span = { GridItemSpan(maxLineSpan) }) { MusicHead(model, item, top + 48.dp) }
         item(key = "about", span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // A book without chapters has nothing to play: it is read.
@@ -885,6 +1036,8 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 }
             }
         }
+    }
+    DetailsBar(model, item.title, top) { solid }
     }
 }
 

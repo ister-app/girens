@@ -12,6 +12,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -47,16 +54,25 @@ fun SearchField(query: String, onChange: (String) -> Unit) {
     // The keyboard comes for an empty field only: coming back from a result
     // is for looking at the others.
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
+    val container = MaterialTheme.colorScheme.surfaceContainerHigh
     TextField(
         query,
         onValueChange = onChange,
-        Modifier.fillMaxWidth().focusRequester(focus),
+        Modifier.fillMaxWidth().padding(end = 16.dp).focusRequester(focus),
         placeholder = { Text(stringResource(R.string.search_hint)) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onChange("") }) { Icon(Icons.Default.Clear, stringResource(R.string.clear_search)) }
+            }
+        },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        // A field of its own, rounded as the bar of tabs is.
+        shape = CircleShape,
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
+            focusedContainerColor = container,
+            unfocusedContainerColor = container,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
         ),

@@ -21,6 +21,7 @@
     <string name="playlists">Playlists</string>
     <string name="search">Search</string>
     <string name="search_hint">Search the server</string>
+    <string name="clear_search">Clear</string>
     <string name="nothing_found">Nothing found</string>
     <string name="play">Play</string>
     <string name="resume">Resume</string>

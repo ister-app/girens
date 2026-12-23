@@ -133,7 +133,8 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                         page is Page.Library -> BackBar(model) {
                             Text(page.section.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        page is Page.Details -> BackBar(model) {}
+                        // The picture of an item runs to the top of the screen: its page brings its own bar.
+                        page is Page.Details -> {}
                         page is Page.Person -> BackBar(model) {
                             Text(page.member.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }

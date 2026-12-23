@@ -20,6 +20,7 @@
     <string name="playlists">Afspeellijsten</string>
     <string name="search">Zoeken</string>
     <string name="search_hint">Zoek op de server</string>
+    <string name="clear_search">Wissen</string>
     <string name="nothing_found">Niets gevonden</string>
     <string name="play">Afspelen</string>
     <string name="resume">Hervatten</string>
