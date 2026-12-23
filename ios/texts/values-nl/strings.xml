@@ -49,4 +49,5 @@
     <string name="smart_no">nee</string>
     <string name="smart_edit">Bewerken</string>
     <string name="smart_rules_elsewhere">De regels van deze afspeellijst kunnen alleen op de pagina van de server worden gewijzigd</string>
+    <string name="clear_search">Zoekveld leegmaken</string>
 </resources>

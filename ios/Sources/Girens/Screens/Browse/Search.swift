@@ -96,6 +96,40 @@ struct SearchScreen: View {
         }
     }
 
+    #if os(iOS)
+    /// Whether the field has the keys.
+    @FocusState private var typing: Bool
+
+    /// What to search for. Always on the page: a field of the bar only shows
+    /// once the page is pulled down, which nothing tells.
+    private var field: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(L("search_hint"), text: $model.query)
+                .focused($typing)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+                .onSubmit { typing = false }
+            if !model.query.isEmpty {
+                Button {
+                    model.query = ""
+                    typing = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("clear_search"))
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+    #endif
+
     private struct Asked: Hashable {
         var text: String
         var section: String?
@@ -104,6 +138,10 @@ struct SearchScreen: View {
     var body: some View {
         let section = model.searchSection
         VStack(spacing: 0) {
+            // On a Mac the field is in the bar of the window, on every page.
+            #if os(iOS)
+            field
+            #endif
             LibraryChips {
                 LibraryChip(title: L("all_libraries"), selected: section == nil) { model.searchSection = nil }
                 ForEach(model.sections, id: \.id) { one in
@@ -158,14 +196,9 @@ struct SearchScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle(L("search"))
         .navigationBarTitleDisplayMode(.inline)
-        // On a Mac the field is in the bar of the window, on every page.
         #if os(iOS)
-        .searchable(
-            text: $model.query,
-            placement: .underTitle,
-            prompt: L("search_hint")
-        )
-        .autocorrectionDisabled()
+        // Ready to type in as soon as the page shows.
+        .onAppear { typing = model.query.isEmpty }
         #endif
         .task(id: Asked(text: model.query.trimmingCharacters(in: .whitespacesAndNewlines), section: section?.id)) {
             await search(model.query.trimmingCharacters(in: .whitespacesAndNewlines), in: section?.id)

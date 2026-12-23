@@ -50,4 +50,5 @@
     <string name="smart_no">no</string>
     <string name="smart_edit">Edit</string>
     <string name="smart_rules_elsewhere">The rules of this playlist can only be changed on the page of the server</string>
+    <string name="clear_search">Clear the search</string>
 </resources>
