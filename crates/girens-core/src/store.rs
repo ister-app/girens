@@ -316,6 +316,26 @@ pub fn remove_account(id: &str) -> Vec<String> {
     gone
 }
 
+/// The servers anything is stored for: the one an account used last, and
+/// those its users have settings or copies for.
+pub fn known_servers() -> Vec<String> {
+    let config = read();
+    let mut servers: Vec<String> = accounts_in(&config)
+        .into_iter()
+        .filter_map(|account| account.server.map(|server| server.uuid))
+        .collect();
+    if let Some(Value::Object(users)) = config.get("users") {
+        for user in users.values() {
+            if let Some(Value::Object(of_user)) = user.get("servers") {
+                servers.extend(of_user.keys().cloned());
+            }
+        }
+    }
+    servers.sort();
+    servers.dedup();
+    servers
+}
+
 // Migration
 
 /// The owner of what was stored before there were several users.

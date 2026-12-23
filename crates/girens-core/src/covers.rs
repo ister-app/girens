@@ -154,6 +154,36 @@ fn remove_unused(dir: &Path, keep: &std::collections::HashSet<ItemId>, unused_af
     }
 }
 
+/// Removes the pictures that were kept of the server `machine_identifier`,
+/// and its folder when nothing else is in it; for when nobody on this
+/// device uses the server any more.
+pub fn forget_server(machine_identifier: &str) {
+    // Never a folder other than one of a server.
+    let name = Path::new(machine_identifier);
+    if machine_identifier.is_empty()
+        || name.components().count() != 1
+        || name.file_name().is_none()
+    {
+        return;
+    }
+    forget_in(&cache_dir_of(machine_identifier));
+}
+
+fn forget_in(dir: &Path) {
+    SHOWN.with_borrow_mut(|shown| shown.retain(|(of, _), _| of != dir));
+    let Ok(files) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for file in files.flatten() {
+        if file.file_name().to_str().and_then(cover_key).is_some() {
+            let _ = std::fs::remove_file(file.path());
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir.join(PHOTOS));
+    // Fails, as it should, while a copy someone keeps is in it.
+    let _ = std::fs::remove_dir(dir);
+}
+
 /// What whoever fetches the file at `path` holds meanwhile. Turns nobody
 /// holds any more are forgotten.
 fn turn_for(path: &Path) -> std::sync::Arc<tokio::sync::Mutex<()>> {
@@ -389,6 +419,31 @@ mod tests {
         assert_eq!(cover_key("item_12"), None);
         // An id cannot take a cover out of the folder.
         assert!(!file_name("../12".into(), "t", (160, 240)).contains('/'));
+    }
+
+    #[test]
+    fn the_pictures_of_a_server_that_is_gone_are_removed() {
+        let root = std::env::temp_dir().join(format!("girens-forget-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (empty, held) = (root.join("empty"), root.join("held"));
+        for dir in [&empty, &held] {
+            std::fs::create_dir_all(dir.join(PHOTOS)).unwrap();
+            std::fs::write(dir.join("thumb_12~cfb0996a5d550ef5@160x240"), b"x").unwrap();
+            std::fs::write(dir.join(PHOTOS).join("a@b"), b"x").unwrap();
+        }
+        std::fs::write(held.join("item_12"), b"x").unwrap();
+
+        forget_in(&empty);
+        forget_in(&held);
+
+        assert!(!empty.exists());
+        let left: Vec<_> = std::fs::read_dir(&held)
+            .unwrap()
+            .flatten()
+            .map(|file| file.file_name())
+            .collect();
+        assert_eq!(left, ["item_12"]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
