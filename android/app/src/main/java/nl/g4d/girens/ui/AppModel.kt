@@ -83,6 +83,9 @@ sealed interface Page {
 
     /** A series of comics with its volumes. */
     data class Series(val series: ComicSeries) : Page
+
+    /** What the server knows about the file of a film or an episode. */
+    data class FileOnServer(val item: String) : Page
 }
 
 /** The photos that are looked at one by one, and which of them shows. */
@@ -91,7 +94,10 @@ data class Reading(val book: BookInfo, val file: BookFile)
 
 data class PhotoViewer(val photos: List<Photo>, val index: Int, val album: PhotoAlbum? = null)
 
-enum class SettingsPart { Playback, Sleep, Language, Sharing, Downloads, PhotoBackup, NowPlaying, Devices, About, Server, Users, Activity }
+enum class SettingsPart {
+    Playback, Sleep, Language, Sharing, Downloads, PhotoBackup, NowPlaying, Devices, About, Server, Users, Activity,
+    Diagnostics, FailedWork, Incomplete, Upkeep, ServerFile, NodeSettings,
+}
 
 /** What plays, as the pages show it. */
 data class Playing(

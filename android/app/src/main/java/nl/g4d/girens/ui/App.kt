@@ -138,6 +138,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                             Text(page.member.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         page is Page.Settings -> BackBar(model) { Text(page.part.title()) }
+                        page is Page.FileOnServer -> BackBar(model) { Text(SettingsPart.ServerFile.title()) }
                         page is Page.Remote -> BackBar(model) { Text(stringResource(R.string.now_playing)) }
                         page is Page.Photos -> BackBar(model) { Text(page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         page is Page.Series -> BackBar(model) { Text(page.series.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -187,7 +188,14 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                             SettingsPart.Server -> ServerAdminScreen(model, padding)
                             SettingsPart.Users -> UsersAdminScreen(model, padding)
                             SettingsPart.Activity -> ActivityAdminScreen(padding)
+                            SettingsPart.Diagnostics -> DiagnosticsScreen(model, padding)
+                            SettingsPart.FailedWork -> FailedWorkScreen(model, padding)
+                            SettingsPart.Incomplete -> IncompleteScreen(model, padding)
+                            SettingsPart.Upkeep -> UpkeepScreen(padding)
+                            SettingsPart.ServerFile -> ServerFileScreen(model, padding)
+                            SettingsPart.NodeSettings -> NodeSettingsScreen(padding)
                         }
+                        is Page.FileOnServer -> ServerFileScreen(model, padding, page.item)
                         is Page.Remote -> RemoteScreen(model, page.session, padding)
                         is Page.Photos -> PhotosPage(model, page, padding)
                         is Page.Series -> SeriesScreen(model, page.series, padding)

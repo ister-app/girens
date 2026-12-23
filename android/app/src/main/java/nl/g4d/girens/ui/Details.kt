@@ -259,6 +259,14 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
             false
         }
     }
+    // Whether the server can be asked about the file of the item.
+    val diagnostics by produceState(false, admin) {
+        value = admin && try {
+            Core.bridge.hasDiagnostics()
+        } catch (err: BridgeException) {
+            false
+        }
+    }
     if (unfollows) {
         ConfirmDialog(
             stringResource(R.string.unfollow_podcast),
@@ -371,6 +379,12 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.choose_artwork)) },
                         onClick = { menu = false; model.choosesArtwork = item },
+                    )
+                }
+                if (diagnostics && Core.bridge.hasServerFiles(item.id)) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.file_on_server)) },
+                        onClick = { menu = false; model.open(Page.FileOnServer(item.id)) },
                     )
                 }
                 // Only a podcast asked for alone says in which order its episodes come.

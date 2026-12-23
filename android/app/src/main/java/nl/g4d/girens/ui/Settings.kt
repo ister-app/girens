@@ -68,6 +68,14 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
             false
         }
     }
+    // A server that tells what went wrong on it has a page for that too.
+    val diagnostics by produceState(false, stage.server.id, admin) {
+        value = try {
+            admin && Core.bridge.hasDiagnostics()
+        } catch (err: BridgeException) {
+            false
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         SettingsGroup {
             SettingsLine(
@@ -157,7 +165,13 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
         if (admin) {
             Spacer(Modifier.padding(top = 16.dp))
             SettingsGroup {
-                for ((index, part) in listOf(SettingsPart.Server, SettingsPart.Users, SettingsPart.Activity).withIndex()) {
+                val parts = listOfNotNull(
+                    SettingsPart.Server,
+                    SettingsPart.Users,
+                    SettingsPart.Activity,
+                    SettingsPart.Diagnostics.takeIf { diagnostics },
+                )
+                for ((index, part) in parts.withIndex()) {
                     if (index > 0) HorizontalDivider()
                     SettingsLine(
                         icon = { Icon(painterResource(R.drawable.ic_server), null) },
@@ -221,6 +235,12 @@ fun SettingsPart.title() = stringResource(
         SettingsPart.Server -> R.string.admin_server
         SettingsPart.Users -> R.string.admin_users
         SettingsPart.Activity -> R.string.admin_activity
+        SettingsPart.Diagnostics -> R.string.diagnostics
+        SettingsPart.FailedWork -> R.string.failed_work
+        SettingsPart.Incomplete -> R.string.incomplete
+        SettingsPart.Upkeep -> R.string.upkeep_found
+        SettingsPart.ServerFile -> R.string.server_file
+        SettingsPart.NodeSettings -> R.string.node_settings
     },
 )
 

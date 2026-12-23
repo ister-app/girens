@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -21,7 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,17 +35,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import nl.g4d.girens.Core
 import nl.g4d.girens.R
 import nl.g4d.girens.core.AdminLibrary
 import nl.g4d.girens.core.AdminUser
 import nl.g4d.girens.core.BridgeException
+import nl.g4d.girens.core.ReportTone
 import nl.g4d.girens.core.ServerActivity
 import nl.g4d.girens.core.ServerDetails
 
 /** A title above a group of lines. */
 @Composable
-private fun AdminHeading(title: String) {
+fun AdminHeading(title: String) {
     Text(
         title,
         Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
@@ -54,7 +57,7 @@ private fun AdminHeading(title: String) {
 }
 
 @Composable
-private fun AdminLine(title: String, about: String?, end: @Composable () -> Unit = {}) {
+fun AdminLine(title: String, about: String?, end: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -224,18 +227,32 @@ fun UsersAdminScreen(model: AppModel, padding: PaddingValues) {
     }
 }
 
-/** What the server is busy with, asked again every few seconds. */
+/** What the server is busy with, as it tells of every change. */
 @Composable
 fun ActivityAdminScreen(padding: PaddingValues) {
     var activity by remember { mutableStateOf<ServerActivity?>(null) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            try {
-                activity = Core.bridge.serverActivity()
-            } catch (err: BridgeException) {
-                // What was there stays until the server answers again.
+    // Outlives the page for the moment it takes to tell the core nobody looks any more.
+    val scope = remember { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate) }
+    DisposableEffect(Unit) {
+        val watching = scope.launch {
+            while (true) {
+                try {
+                    activity = Core.bridge.watchServerActivity() ?: break
+                } catch (err: BridgeException) {
+                    // What was there stays; a moment later the server is asked again.
+                    delay(3000)
+                }
             }
-            delay(3000)
+        }
+        onDispose {
+            watching.cancel()
+            scope.launch {
+                try {
+                    Core.bridge.unwatchServerActivity()
+                } catch (err: BridgeException) {
+                    // Nothing was watching any more.
+                }
+            }
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
@@ -251,6 +268,14 @@ fun ActivityAdminScreen(padding: PaddingValues) {
                     stringResource(R.string.work_done, (node.done ?: 0u).toInt()),
                     stringResource(R.string.work_failed, (node.failed ?: 0u).toInt()).takeIf { (node.failed ?: 0u) > 0u },
                 )
+                node.about?.let { about ->
+                    HorizontalDivider()
+                    AdminLine(about.text, null) {
+                        if (about.tone != ReportTone.PLAIN) {
+                            Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
                 for (work in node.workingOn) {
                     HorizontalDivider()
                     AdminLine(
@@ -269,7 +294,10 @@ fun ActivityAdminScreen(padding: PaddingValues) {
             SettingsGroup {
                 for ((index, transcode) in known.transcodes.withIndex()) {
                     if (index > 0) HorizontalDivider()
-                    AdminLine(transcode.title ?: transcode.quality, transcode.quality + " • " + transcode.node)
+                    AdminLine(
+                        transcode.title ?: transcode.quality,
+                        listOfNotNull(transcode.quality, transcode.progress, transcode.node).joinToString(" • "),
+                    )
                 }
             }
         }
@@ -291,5 +319,6 @@ fun ActivityAdminScreen(padding: PaddingValues) {
                 }
             }
         }
+        ReportView(known.more)
     }
 }
