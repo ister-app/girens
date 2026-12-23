@@ -1188,7 +1188,7 @@ impl Session {
     }
 
     /// Signs the account `id` out: forgets it, its tokens and what was kept
-    /// for its users, and the pictures of a server that nobody uses then. When it was in use, another account takes its place
+    /// for its users. When it was in use, another account takes its place
     /// if there is one.
     pub async fn remove_account(&self, id: &str) {
         let Some(stored) = store::account(id) else {
@@ -1209,14 +1209,8 @@ impl Session {
                 log::warn!("Could not remove a token from the keyring: {err}");
             }
         }
-        let before = store::known_servers();
         let gone = store::remove_account(id);
         sync::forget_users(&gone);
-        // The pictures of a server nobody here uses any more.
-        let still = store::known_servers();
-        for server in before.iter().filter(|server| !still.contains(server)) {
-            crate::covers::forget_server(server);
-        }
         if self.account_id().as_deref() == Some(id) {
             let next = store::accounts().into_iter().next();
             self.use_account(next.map(|next| next.id).as_deref().unwrap_or_default());
@@ -1436,18 +1430,7 @@ mod tests {
                     height: None,
                 },
             );
-            let picture = |server: &str| {
-                let dir = crate::host::cache_dir_of(server);
-                std::fs::create_dir_all(&dir).unwrap();
-                let file = dir.join("thumb_1~cfb0996a5d550ef5@160x240");
-                std::fs::write(&file, b"x").unwrap();
-                file
-            };
-            let (of_first, of_second) = (picture("first"), picture("second"));
             session.remove_account("server:first").await;
-            // Its pictures go with it; those of the other server stay.
-            assert!(!of_first.exists());
-            assert!(of_second.exists());
             assert_eq!(session.account_id().as_deref(), Some("server:second"));
             assert!(session.server().is_none());
             assert_eq!(keyring(), ["server:second:server:second"]);
@@ -1458,7 +1441,6 @@ mod tests {
             // Signing out the last one leaves nobody.
             session.remove_account("server:second").await;
             assert!(session.account_id().is_none());
-            assert!(!of_second.exists());
             assert!(session.user_key().is_none());
             assert!(session.server().is_none());
             assert!(session.accounts().is_empty());
