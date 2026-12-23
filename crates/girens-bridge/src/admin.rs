@@ -8,6 +8,7 @@ use std::future::Future;
 use girens_ister::admin as wire;
 use girens_ister::IsterServer;
 
+use crate::diagnostics::{line, sections, ReportLine, ReportSection};
 use crate::error::BridgeError;
 use crate::{server, Bridge};
 
@@ -72,6 +73,9 @@ pub struct NodeWork {
     pub working_on: Vec<ServerWork>,
     pub done: Option<u32>,
     pub failed: Option<u32>,
+    /// The build, FFmpeg and database connections of the node, when it
+    /// tells; its tone says whether they need a look.
+    pub about: Option<ReportLine>,
 }
 
 #[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
@@ -98,6 +102,8 @@ pub struct ServerTranscode {
     pub quality: String,
     /// Made ahead rather than for someone who waits.
     pub background: bool,
+    /// How far it is, when the server tells.
+    pub progress: Option<String>,
 }
 
 #[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
@@ -109,11 +115,14 @@ pub struct ServerActivity {
     /// The newest first.
     pub failures: Vec<ServerFailure>,
     pub transcodes: Vec<ServerTranscode>,
+    /// How full the converters are and how the last conversions ended;
+    /// nothing from a server that does not tell.
+    pub more: Vec<ReportSection>,
 }
 
 impl Bridge {
     /// Asks the connected server as its admin, off the thread of the core.
-    async fn admin<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
+    pub(crate) async fn admin<T, Ask, Asking>(&self, ask: Ask) -> Result<T, BridgeError>
     where
         T: MaybeSend + 'static,
         Ask: FnOnce(IsterServer) -> Asking + MaybeSend + 'static,
@@ -250,15 +259,18 @@ impl Bridge {
         .await
     }
 
-    /// What the server is busy with right now.
+    /// What the server is busy with right now. To keep it up to date,
+    /// see `watch_server_activity`.
     pub async fn server_activity(&self) -> Result<ServerActivity, BridgeError> {
         self.admin(|server| async move { Ok(activity(server.activity().await?)) })
             .await
     }
 }
 
-fn activity(activity: wire::Activity) -> ServerActivity {
+pub(crate) fn activity(activity: wire::Activity) -> ServerActivity {
+    let more = sections(girens_core::diagnostics::activity_report(&activity));
     ServerActivity {
+        more,
         nodes: activity
             .nodes
             .into_iter()
@@ -277,6 +289,11 @@ fn activity(activity: wire::Activity) -> ServerActivity {
                     .collect(),
                 done: node.processed_count,
                 failed: node.failed_count,
+                about: node
+                    .node_info
+                    .as_ref()
+                    .and_then(girens_core::diagnostics::node_about)
+                    .map(line),
             })
             .collect(),
         queues: activity
@@ -302,6 +319,7 @@ fn activity(activity: wire::Activity) -> ServerActivity {
             .transcodes
             .into_iter()
             .map(|transcode| ServerTranscode {
+                progress: girens_core::diagnostics::transcode_progress(&transcode),
                 node: transcode.node_name,
                 title: transcode.title.or(transcode.context),
                 quality: transcode.quality,

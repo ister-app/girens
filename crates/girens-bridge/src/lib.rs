@@ -17,6 +17,7 @@ mod android;
 mod ios;
 mod downloads;
 mod devices;
+mod diagnostics;
 mod error;
 mod history;
 mod shelf;
@@ -46,6 +47,10 @@ use girens_core::backend::Server;
 use girens_core::session::Session;
 use girens_core::task::{self, MainHandle};
 
+pub use diagnostics::{
+    FailedWork, Finding, Findings, LibraryCheck, PathReport, Redone, ReportLine, ReportSection,
+    ReportTone, ServerFile,
+};
 pub use admin::{
     AdminLibrary, AdminUser, NodeWork, ServerActivity, ServerDetails, ServerFailure, ServerNode, ServerQueue,
     ServerTranscode, ServerWork,

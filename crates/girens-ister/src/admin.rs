@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use futures_util::FutureExt;
+use girens_model::time::Duration;
 
 use crate::live::{Subscription, Update};
 use crate::queries;
@@ -269,30 +270,43 @@ pub struct ActivityWatch {
     known: Option<Activity>,
 }
 
+/// How long changes are gathered before they are told: a server that
+/// scans tells of many in a second.
+const SETTLE: Duration = Duration::from_millis(400);
+
 impl ActivityWatch {
+    async fn take(&mut self, update: Update<ActivityEvent>) -> Result<()> {
+        match update {
+            // Open, or open again: what was told meanwhile is missed.
+            Update::Resumed => self.known = Some(self.server.activity().await?),
+            Update::Item(event) => {
+                if let Some(known) = self.known.as_mut() {
+                    known.apply(event);
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// What the server is busy with now: the first time as soon as it is
-    /// known, after that whenever something changed. What changes at the
-    /// same moment is told at once. `None` when the server stopped telling.
+    /// known, after that whenever something changed. `None` when the
+    /// server stopped telling. Needs the runtime the requests run on.
     pub async fn next(&mut self) -> Option<Result<Activity>> {
         loop {
-            let mut update = self.changes.next().await?;
-            loop {
-                match update {
-                    // Open, or open again: what was told meanwhile is missed.
-                    Update::Resumed => match self.server.activity().await {
-                        Ok(activity) => self.known = Some(activity),
-                        Err(err) => return Some(Err(err)),
-                    },
-                    Update::Item(event) => {
-                        if let Some(known) = self.known.as_mut() {
-                            known.apply(event);
-                        }
-                    }
-                }
-                match self.changes.next().now_or_never() {
-                    Some(Some(more)) => update = more,
-                    Some(None) => return self.known.clone().map(Ok),
-                    None => break,
+            let update = self.changes.next().await?;
+            let known = self.known.is_some();
+            if let Err(err) = self.take(update).await {
+                return Some(Err(err));
+            }
+            if known {
+                girens_model::time::sleep(SETTLE).await;
+            }
+            while let Some(more) = self.changes.next().now_or_never() {
+                let Some(update) = more else {
+                    break;
+                };
+                if let Err(err) = self.take(update).await {
+                    return Some(Err(err));
                 }
             }
             if let Some(known) = &self.known {

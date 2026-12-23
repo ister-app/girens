@@ -349,6 +349,7 @@ pub struct DiagnosedItem {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PathDiagnosis {
+    pub directory_id: Option<String>,
     pub directory_name: Option<String>,
     pub library_type: Option<String>,
     pub path: Option<String>,

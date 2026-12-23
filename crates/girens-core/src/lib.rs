@@ -12,6 +12,7 @@ pub mod backend;
 pub mod covers;
 #[cfg(debug_assertions)]
 pub mod debug;
+pub mod diagnostics;
 pub mod host;
 pub mod i18n;
 pub mod notify;
