@@ -257,6 +257,13 @@ class AppModel : ViewModel() {
     var photoConfig: PhotoConfig? by mutableStateOf(null)
         private set
 
+    /**
+     * What the settings show of the server: asked once when it is connected, so
+     * that no lines come into the page while it is looked at.
+     */
+    var serverSettings by mutableStateOf(ServerSettings())
+        private set
+
     /** Whether the library tab shows the photos rather than a library. */
     var inPhotos by mutableStateOf(false)
 
@@ -658,6 +665,7 @@ class AppModel : ViewModel() {
     /** Nothing is connected any more, or is about not to be. */
     private fun forget() {
         connectedTo = null
+        serverSettings = ServerSettings()
         playing = null
         playerOpen = false
         sections = emptyList()
@@ -722,6 +730,40 @@ class AppModel : ViewModel() {
         } catch (err: BridgeException) {
             emptyList()
         }
+        loadServerSettings()
+    }
+
+    /**
+     * Asks the server again which pages of the settings it has. An answer that
+     * did not come leaves what was known, so that a page loses no lines over it.
+     */
+    fun refreshServerSettings() = act { loadServerSettings() }
+
+    private suspend fun loadServerSettings() {
+        val server = connectedTo
+        val known = serverSettings
+        val admin = try {
+            bridge.isAdmin()
+        } catch (err: BridgeException) {
+            known.admin
+        }
+        val found = ServerSettings(
+            // Only a server that keeps settings with the account has pages for them.
+            account = try {
+                bridge.accountSettings() != null
+            } catch (err: BridgeException) {
+                known.account
+            },
+            admin = admin,
+            // A server that tells what went wrong on it has a page for that too.
+            diagnostics = admin && try {
+                bridge.hasDiagnostics()
+            } catch (err: BridgeException) {
+                known.diagnostics
+            },
+        )
+        // Another server may have been connected while this one answered.
+        if (connectedTo === server) serverSettings = found
     }
 
     /** Whether the server lets the user keep copies on this device. */
@@ -1110,3 +1152,13 @@ class AppModel : ViewModel() {
         }
     }
 }
+
+/** Which pages of the settings the connected server has for this user. */
+data class ServerSettings(
+    /** Whether the server keeps settings with the account. */
+    val account: Boolean = false,
+    /** Whether the user runs the server. */
+    val admin: Boolean = false,
+    /** Whether the server tells what went wrong on it. */
+    val diagnostics: Boolean = false,
+)

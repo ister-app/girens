@@ -41,8 +41,6 @@ import androidx.compose.runtime.setValue
 import nl.g4d.girens.AppearancePrefs
 import nl.g4d.girens.Core
 import nl.g4d.girens.core.BridgeException
-import androidx.compose.runtime.produceState
-import nl.g4d.girens.core.AccountSettings
 import nl.g4d.girens.R
 
 /** What the user sets, and what there is to know about the server. */
@@ -52,30 +50,11 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
     }
-    // Only a server that keeps settings with the account has these pages.
-    val account by produceState<AccountSettings?>(null, stage.server.id) {
-        value = try {
-            Core.bridge.accountSettings()
-        } catch (err: BridgeException) {
-            null
-        }
-    }
-    // Who runs the server gets the pages to do so.
-    val admin by produceState(false, stage.server.id) {
-        value = try {
-            Core.bridge.isAdmin()
-        } catch (err: BridgeException) {
-            false
-        }
-    }
-    // A server that tells what went wrong on it has a page for that too.
-    val diagnostics by produceState(false, stage.server.id, admin) {
-        value = try {
-            admin && Core.bridge.hasDiagnostics()
-        } catch (err: BridgeException) {
-            false
-        }
-    }
+    // Known since the server was connected, so that no lines come into the page
+    // while it is looked at; asked again for what changed since.
+    val has = model.serverSettings
+    LaunchedEffect(stage.server.id) { model.refreshServerSettings() }
+    val admin = has.admin
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         SettingsGroup {
             SettingsLine(
@@ -91,7 +70,7 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                 about = null,
                 onClick = { model.open(Page.Settings(SettingsPart.Sleep)) },
             )
-            if (account != null) {
+            if (has.account) {
                 HorizontalDivider()
                 SettingsLine(
                     icon = { Icon(painterResource(R.drawable.ic_subtitles), null) },
@@ -171,7 +150,7 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                     SettingsPart.PhotoFolders.takeIf { model.photoConfig?.available == true },
                     SettingsPart.Upload,
                     SettingsPart.Activity,
-                    SettingsPart.Diagnostics.takeIf { diagnostics },
+                    SettingsPart.Diagnostics.takeIf { has.diagnostics },
                 )
                 for ((index, part) in parts.withIndex()) {
                     if (index > 0) HorizontalDivider()
