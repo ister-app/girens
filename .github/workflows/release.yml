@@ -1,0 +1,249 @@
+name: Release
+
+# Every Monday, if there is something new for whoever uses Girens and the last
+# commit built green: a release. The version follows from the commits since
+# the one before (see CONTRIBUTING.md), is written into the tree, tagged, and
+# published on GitHub with the Flatpak, the apk and the page for a browser.
+#
+# The release is cut from what a Linux runner builds. Windows, the Mac, the
+# iPhone, the stores, the image and the site follow in `deliver`
+# (deliver.yml), which adds to the release that then already exists: a Mac
+# runner that is not to be had costs one application for a while, not the
+# release, and each of those jobs can be run again on its own.
+#
+# The version is written before anything is built, as a commit on a branch
+# `release/vX.Y.Z`, so that what is built is exactly what gets the tag. Only
+# `publish` puts that commit on main.
+#
+# Every step of `publish` can be repeated: "re-run failed jobs" goes on where
+# the failed attempt stopped.
+on:
+  schedule:
+    # Monday morning. Not on the hour: that is when everybody's schedule
+    # starts, and GitHub is late with them then.
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: How far the version goes up (auto = what the commits since the last release say)
+        type: choice
+        default: auto
+        options: [auto, patch, minor, major]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Decides whether there is anything to release, so that nothing is built in
+  # a quiet week or from a main that is red.
+  gate:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read     # gh run list
+    outputs:
+      release: ${{ steps.version.outputs.release == 'true' && steps.released.outputs.already != 'true' }}
+      prev: ${{ steps.version.outputs.prev }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # tags and history: the version and the notes come from them
+
+      - name: Work out the version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump || 'auto' }}
+        run: |
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
+          next=$(ci/next-version.sh "$BUMP")
+          {
+            echo "prev=$prev"
+            echo "version=$next"
+            echo "release=$([ -n "$next" ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+          if [ -n "$next" ]; then
+            echo "::notice::the next release is v$next (since ${prev:-the start})"
+          else
+            echo "::notice::nothing to release."
+          fi
+
+      # Green means: a run of `Build and test` for this commit that ended well.
+      - name: Is this commit green?
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          green=$(gh run list --branch main --commit "$sha" --workflow ci.yml \
+                    --json conclusion --jq '[.[] | select(.conclusion == "success")] | length')
+          if [ "$green" -eq 0 ]; then
+            echo "::error::Build and test has no green run for $sha — not releasing."
+            exit 1
+          fi
+
+      # A run that starts from a commit an earlier run released already works
+      # out the same version again. A tag without a release is the other
+      # case: an earlier attempt pushed the tag and failed before the release
+      # was there; that one is finished, not refused.
+      - name: Was this version released already?
+        id: released
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null; then
+            exit 0
+          fi
+          if gh release view "v${VERSION}" >/dev/null 2>&1; then
+            echo "::notice::v${VERSION} is released already. Nothing to do."
+            echo "already=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::v${VERSION} has a tag but no release — finishing it."
+          fi
+
+  # Writes the version and the notes into the tree, as a commit on the branch
+  # `release/vX.Y.Z` that the jobs below build from.
+  prepare:
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # push the branch of the release
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+      PREV: ${{ needs.gate.outputs.prev }}
+    outputs:
+      ref: ${{ steps.branch.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Write the version and the notes, and push them as a branch
+        id: branch
+        run: |
+          # An earlier attempt that got as far as the tag: build that again.
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null; then
+            echo "ref=v${VERSION}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ci/set-version.py "$VERSION"
+          ci/release-notes.py "$VERSION" "$PREV"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':!RELEASE_NOTES.md'
+          git commit -m "chore(release): v${VERSION}"
+          git push --force origin "HEAD:refs/heads/release/v${VERSION}"
+          echo "ref=release/v${VERSION}" >> "$GITHUB_OUTPUT"
+
+  # The Flatpak, the apk and the page, with the jobs every push runs.
+  build:
+    needs: [gate, prepare]
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.prepare.outputs.ref }}
+      release: true
+    secrets: inherit
+
+  # The guide: the texts of doc/user with pictures of the application taken
+  # for this release. A release without it is still a release.
+  docs:
+    needs: [gate, prepare]
+    uses: ./.github/workflows/docs.yml
+    with:
+      ref: ${{ needs.prepare.outputs.ref }}
+      version: ${{ needs.gate.outputs.version }}
+
+  publish:
+    needs: [gate, prepare, build, docs]
+    # Also when the guide could not be made.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: write   # put the commit on main, push the tag, make the release
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+      PREV: ${{ needs.gate.outputs.prev }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Tag, and put the release on main
+        run: |
+          # An earlier attempt of this job that got past the push does not push again.
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null; then
+            echo "::notice::v${VERSION} is pushed already."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v${VERSION}" -m "v${VERSION}"
+
+          # The branch and the tag in one push that goes through whole or not
+          # at all. A commit that came onto main while this was building does
+          # not sink the release: main is merged under the release commit and
+          # the push tried again. What was built stays what the tag names;
+          # the newcomer is for the next release.
+          pushed=false
+          for attempt in 1 2 3; do
+            if git push --atomic origin HEAD:main "refs/tags/v${VERSION}"; then
+              pushed=true
+              break
+            fi
+            echo "push refused (attempt $attempt): main moved; merging it under the release"
+            git fetch origin main
+            git merge --no-edit -m "chore(release): take in what came during v${VERSION}" origin/main
+          done
+          [ "$pushed" = true ] || { echo "::error::main kept moving; the release is not pushed"; exit 1; }
+
+      - name: Publish the release on GitHub
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The same notes as `prepare` wrote into the changelog.
+          git checkout -q "v${VERSION}"
+          awk '/^## Girens /{n++} n==1' CHANGELOG.md > RELEASE_NOTES.md
+          ls -la assets
+          if gh release view "v${VERSION}" >/dev/null 2>&1; then
+            echo "::notice::the release v${VERSION} is there already — replacing its files."
+            gh release upload "v${VERSION}" --clobber assets/*
+          else
+            # For the tag that is on the remote by now, never one gh makes up.
+            gh release create "v${VERSION}" --verify-tag --title "Girens ${VERSION}" \
+              --notes-file RELEASE_NOTES.md assets/*
+          fi
+
+      - name: Remove the branch of the release
+        run: git push origin --delete "release/v${VERSION}" || true
+
+  # What the release gets once it is there: Windows, the Mac, the iPhone, the
+  # stores, the image and the site. A failure here leaves the release in
+  # place and turns this run red; run deliver.yml again for what is missing.
+  deliver:
+    needs: [gate, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    permissions:
+      contents: write   # add files to the release
+      packages: write   # push the image
+      pages: write      # put the page on girens.ister.app
+      id-token: write
+    uses: ./.github/workflows/deliver.yml
+    with:
+      tag: v${{ needs.gate.outputs.version }}
+    secrets: inherit

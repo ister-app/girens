@@ -1,0 +1,33 @@
+---
+description: Meld je met Girens aan bij een Plex-, Ister- of Jellyfin-server en vind je weg op de startpagina.
+---
+
+# Aan de slag
+
+De eerste keer dat Girens opent, vraagt het waar je media staan. Kies bovenaan het soort server.
+
+![De pagina om aan te melden, met een tabblad voor elk soort server](../images/nl/sign-in.png)
+
+## Plex
+
+**Aanmelden op plex.tv** opent een pagina van plex.tv in je browser, wat ook werkt met verificatie in twee stappen. Girens toont daarnaast een korte code, om op een ander apparaat in te vullen op [plex.tv/link](https://plex.tv/link). Een gebruikersnaam en wachtwoord kun je ook in Girens zelf invullen. Met een Plex Home kies je daarna het profiel.
+
+## Ister
+
+Vul het adres van je server in, zoals `media.example.com`. Je browser opent de pagina waarmee je server je aanmeldt; daarna gaat Girens vanzelf verder.
+
+## Jellyfin
+
+Vul het adres van je server in, met je gebruikersnaam en wachtwoord. Staat Quick Connect aan op de server, dan kan Girens ook een code tonen, om goed te keuren op een apparaat dat al aangemeld is.
+
+## De startpagina
+
+Na het aanmelden zie je waar je mee bezig was, en wat er het laatst bij is gekomen in elke bibliotheek.
+
+![De startpagina: waar je mee verder kunt, en elke bibliotheek op een rij](../images/nl/home.png)
+
+Links staan de bibliotheken van de server. Bovenaan staat het zoekveld, en daarnaast het account dat je gebruikt. Er kunnen meerdere accounts naast elkaar aangemeld zijn, ook van verschillende soorten: kies daar een ander.
+
+In een smal venster, zoals op een telefoon, zit de lijst met bibliotheken achter de knop linksboven.
+
+![De startpagina in een smal venster](../images/nl/phone-home.png)

@@ -1,0 +1,116 @@
+# An Ister server to take the pictures of the guide against, and to run the
+# checks of the page (web/tests) against in the pipeline. `up.sh` starts it.
+#
+# Everything shares the network of the host, so that the server and the
+# browser see Keycloak at the same address: who gives out a token has to be
+# who the server expects.
+#
+#   localhost:8080  the server
+#   localhost:8060  Keycloak (realm Ister; users ister/ister and ister2/ister2)
+services:
+  database:
+    image: docker.io/library/postgres:18
+    network_mode: host
+    environment:
+      POSTGRES_USER: ister
+      POSTGRES_PASSWORD: ister
+      POSTGRES_DB: ister
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ister -d ister"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  rabbitMQ:
+    image: docker.io/library/rabbitmq:4-management
+    network_mode: host
+    environment:
+      RABBITMQ_DEFAULT_USER: user
+      RABBITMQ_DEFAULT_PASS: password
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  typesense:
+    image: docker.io/typesense/typesense:29.0
+    network_mode: host
+    command: ["--data-dir", "/data", "--api-key", "localdevkey", "--enable-cors"]
+    volumes:
+      - typesense:/data
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    network_mode: host
+    command: ["start-dev", "--import-realm", "--http-port=8060"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes:
+      - ./keycloak/:/opt/keycloak/data/import/:ro
+  migrations:
+    image: ghcr.io/ister-app/migrations:${SERVER_IMAGE_TAG:-latest}
+    network_mode: host
+    environment:
+      FLYWAY_URL: jdbc:postgresql://localhost:5432/ister
+      FLYWAY_USER: ister
+      FLYWAY_PASSWORD: ister
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: on-failure
+  server:
+    image: ghcr.io/ister-app/server:${SERVER_IMAGE_TAG:-latest}
+    network_mode: host
+    environment:
+      DB_HOST: localhost
+      APP_ISTER_SERVER_NAME: Girens test server
+      APP_ISTER_SERVER_URL: http://localhost:8080
+      APP_ISTER_DISK_LIBRARIES_0_NAME: Shows
+      APP_ISTER_DISK_LIBRARIES_0_TYPE: SHOW
+      APP_ISTER_DISK_LIBRARIES_1_NAME: Movies
+      APP_ISTER_DISK_LIBRARIES_1_TYPE: MOVIE
+      APP_ISTER_DISK_LIBRARIES_2_NAME: Music
+      APP_ISTER_DISK_LIBRARIES_2_TYPE: MUSIC
+      APP_ISTER_DISK_LIBRARIES_3_NAME: Books
+      APP_ISTER_DISK_LIBRARIES_3_TYPE: BOOK
+      APP_ISTER_DISK_LIBRARIES_4_NAME: Comics
+      APP_ISTER_DISK_LIBRARIES_4_TYPE: COMIC
+      APP_ISTER_DISK_DIRECTORIES_0_NAME: tv
+      APP_ISTER_DISK_DIRECTORIES_0_PATH: /media/tv
+      APP_ISTER_DISK_DIRECTORIES_0_LIBRARY: Shows
+      APP_ISTER_DISK_DIRECTORIES_1_NAME: movies
+      APP_ISTER_DISK_DIRECTORIES_1_PATH: /media/movies
+      APP_ISTER_DISK_DIRECTORIES_1_LIBRARY: Movies
+      APP_ISTER_DISK_DIRECTORIES_2_NAME: music
+      APP_ISTER_DISK_DIRECTORIES_2_PATH: /media/music
+      APP_ISTER_DISK_DIRECTORIES_2_LIBRARY: Music
+      APP_ISTER_DISK_DIRECTORIES_3_NAME: books
+      APP_ISTER_DISK_DIRECTORIES_3_PATH: /media/books
+      APP_ISTER_DISK_DIRECTORIES_3_LIBRARY: Books
+      APP_ISTER_DISK_DIRECTORIES_4_NAME: comics
+      APP_ISTER_DISK_DIRECTORIES_4_PATH: /media/comics
+      APP_ISTER_DISK_DIRECTORIES_4_LIBRARY: Comics
+      SPRING_RABBITMQ_HOST: localhost
+      SPRING_RABBITMQ_USERNAME: user
+      SPRING_RABBITMQ_PASSWORD: password
+      OIDC_URL: http://localhost:8060/realms/Ister
+      OIDC_AUDIENCE: ister
+      APP_ISTER_SERVER_TMDB_APIKEY: ""
+      TYPESENSE_ENABLED: "true"
+      TYPESENSE_HOST: localhost
+      TYPESENSE_API_KEY: localdevkey
+    volumes:
+      # The media of github.com/ister-app/testdata, node1/disk1.
+      - ${TESTDATA_DIR:?set TESTDATA_DIR to a checkout of ister-app/testdata}/node1/disk1:/media:ro
+      - cache:/cache
+      - tmp:/tmp/ister
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      rabbitMQ:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+volumes:
+  typesense:
+  cache:
+  tmp:
