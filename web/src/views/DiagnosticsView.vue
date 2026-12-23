@@ -5,7 +5,7 @@
 // node really runs with.
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ChevronDown, Copy, RefreshCw } from "@lucide/vue";
+import { ChevronDown, Copy, RefreshCw, RotateCcw, Trash2 } from "@lucide/vue";
 import type { FailedWork, Finding, PathReport, ReportSection } from "@/core/pkg/girens_bridge";
 import { bridge, failureText } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
@@ -213,8 +213,7 @@ const settings = useLoaded(() => bridge().nodeConfig(node.value), [node]);
             <button
                 v-for="[id, title] in parts"
                 :key="id"
-                class="button"
-                :class="{ primary: part === id }"
+                class="part"
                 :aria-pressed="part === id"
                 @click="part = id"
             >
@@ -228,13 +227,18 @@ const settings = useLoaded(() => bridge().nodeConfig(node.value), [node]);
             <PageState v-if="!failed.value.value" :loading="failed.loading.value" :error="failed.error.value" @retry="failed.reload" />
             <PageState v-else-if="!failed.value.value.length" :empty="t('Nothing Failed')" />
             <template v-else>
+                <div class="actions all">
+                    <button class="button quiet" @click="retryAll"><RotateCcw :size="18" />{{ t("Try Everything Again") }}</button>
+                    <button class="button quiet danger" @click="discardAll"><Trash2 :size="18" />{{ t("Throw Everything Away…") }}</button>
+                </div>
                 <ul class="list">
-                    <li v-for="work in failed.value.value" :key="work.id" class="work">
+                    <li v-for="work in failed.value.value" :key="work.id" class="work" :class="{ opened: open === work.id }">
                         <button class="summary" :aria-expanded="open === work.id" @click="open = open === work.id ? undefined : work.id">
                             <div class="names">
                                 <strong>{{ work.kind ?? t("Unknown work") }}</strong>
-                                <span>{{ [work.message, work.ago].filter(Boolean).join(" · ") }}</span>
+                                <span v-if="work.message" class="message">{{ work.message }}</span>
                             </div>
+                            <span v-if="work.ago" class="ago">{{ work.ago }}</span>
                             <ChevronDown :size="20" :class="{ turned: open === work.id }" />
                         </button>
                         <div v-if="open === work.id" class="more">
@@ -259,10 +263,6 @@ const settings = useLoaded(() => bridge().nodeConfig(node.value), [node]);
                         </div>
                     </li>
                 </ul>
-                <div class="actions">
-                    <button class="button" @click="retryAll">{{ t("Try Everything Again") }}</button>
-                    <button class="button danger" @click="discardAll">{{ t("Throw Everything Away…") }}</button>
-                </div>
             </template>
         </section>
 
@@ -379,17 +379,61 @@ section {
     gap: var(--gap-3);
 }
 
-.parts,
-.actions,
+/* The parts of the page, one of them open. */
+.parts {
+    justify-self: start;
+    max-width: 100%;
+    display: flex;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    overflow-x: auto;
+}
+
+.part {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding-inline: var(--gap-4);
+    border-radius: var(--radius-pill);
+    color: var(--text-dim);
+    font-weight: 600;
+    font-size: var(--text-s);
+    white-space: nowrap;
+    transition: background var(--quick) var(--ease), color var(--quick) var(--ease);
+}
+
+.part:hover {
+    color: var(--text);
+}
+
+.part[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
 .badge {
     min-width: 20px;
     padding: 0 6px;
     border-radius: var(--radius-pill);
     background: var(--danger);
-    color: #fff;
+    color: var(--bg);
     font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
     line-height: 20px;
     text-align: center;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-2);
+}
+
+/* What goes for all of the list stands over it, at its end. */
+.actions.all {
+    justify-content: flex-end;
 }
 
 .choose {
@@ -407,29 +451,39 @@ section {
     color: var(--text-dim);
 }
 
+/* One sheet, a line between what is on it. */
 .list {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: grid;
-    gap: var(--gap-2);
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--surface);
 }
 
 .list li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--gap-3);
+    gap: 0 var(--gap-3);
     min-height: 56px;
     padding: var(--gap-2) var(--gap-4);
-    border-radius: var(--radius);
-    background: var(--surface);
+}
+
+.list li + li {
+    border-top: 1px solid var(--line);
+}
+
+/* A line to press is pressed anywhere on it. */
+.list li:has(> .summary) {
+    padding: 0;
 }
 
 .names {
     flex: 1;
     min-width: 0;
     display: grid;
+    gap: 2px;
     text-align: start;
 }
 
@@ -442,12 +496,26 @@ section {
 .summary {
     flex: 1;
     min-width: 0;
+    min-height: 56px;
     display: flex;
     align-items: center;
     gap: var(--gap-3);
+    padding: var(--gap-3) var(--gap-4);
+    transition: background var(--quick) var(--ease);
+}
+
+.summary:hover {
+    background: var(--surface-2);
+}
+
+.summary:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--radius);
 }
 
 .summary svg {
+    flex: none;
+    color: var(--text-faint);
     transition: transform var(--quick) var(--ease);
 }
 
@@ -455,11 +523,27 @@ section {
     transform: rotate(180deg);
 }
 
+/* Closed, a long message is cut after two lines. */
+.work:not(.opened) .message {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+}
+
+.ago {
+    flex: none;
+    font-size: var(--text-s);
+    color: var(--text-faint);
+    white-space: nowrap;
+}
+
 .more {
     flex-basis: 100%;
     display: grid;
     gap: var(--gap-3);
-    padding-bottom: var(--gap-2);
+    padding: var(--gap-1) var(--gap-4) var(--gap-4);
 }
 
 .long {
@@ -474,9 +558,9 @@ section {
     margin: 0;
     padding: var(--gap-3);
     overflow: auto;
-    border-radius: var(--radius);
+    border-radius: var(--radius-s);
     background: var(--surface-2);
-    font-size: var(--text-s);
+    font: var(--text-s) / 1.5 ui-monospace, "Adwaita Mono", monospace;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
