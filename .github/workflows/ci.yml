@@ -23,8 +23,10 @@ on:
         type: boolean
         default: false
 
+# A newer push to a pull request replaces the run of the one before; on main
+# every commit gets its own run, as a release asks whether its commit is green.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

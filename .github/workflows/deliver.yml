@@ -118,7 +118,7 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
         run: |
-          matrix=$(jq -c --arg only " $ONLY " '{include: [.[] | select($only == "  " or ($only | contains(" " + .word + " ")))]}' <<'JSON'
+          matrix=$(jq -c --arg only " $ONLY " '{include: [.[] | .word as $word | select($only == "  " or ($only | contains(" " + $word + " ")))]}' <<'JSON'
           [
             {"name": "iPhone and iPad", "word": "ios", "scheme": "Girens-iOS",
              "destination": "generic/platform=iOS", "core": "", "target": "aarch64-apple-ios",
