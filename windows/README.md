@@ -24,9 +24,11 @@ libmpv and FFmpeg come ready-made from the [mpv builds for Windows](https://gith
 
 `package.ps1` makes what is handed out: the release build with .NET and the Windows App SDK in it, as a folder and a zip in `windows\dist`. Nothing needs to be installed to run it.
 
+It also makes the package for the Microsoft Store, `windows\dist\store\Girens_<version>.0_x64.msixupload`, which is uploaded in [Partner Center](https://partner.microsoft.com/dashboard). `Girens\Package.appxmanifest` says what Windows is told about it; its version follows `Cargo.toml`, and its pictures in `Girens\Assets` are drawn from the icon by `logos.sh`. The package is not signed, as the Store does that. To try it before it is uploaded, sign the `.msix` in the `_Test` folder next to it with a certificate of your own that has the publisher of the manifest as its subject and that the computer trusts (`New-SelfSignedCertificate`, `signtool sign /fd SHA256`), and install it with `Add-AppxPackage`.
+
 ## How it fits together
 
-- `Hub.cs` starts the core once for the process; `Stores.cs` is where its settings and tokens are kept (the tokens encrypted for the Windows account, with DPAPI). All of it is in `%LOCALAPPDATA%\Girens`, or in `GIRENS_DATA_DIR`.
+- `Hub.cs` starts the core once for the process; `Stores.cs` is where its settings and tokens are kept (the tokens encrypted for the Windows account, with DPAPI). All of it is in `%LOCALAPPDATA%\Girens`, in the folder of the package (`%LOCALAPPDATA%\Packages\GerbenDroogers.Girens_…\LocalState`) when installed from the Store, or in `GIRENS_DATA_DIR`.
 - `AppModel.cs` holds what the pages show and hears the events of the core; the files in `Views\` are the pages. The interface is written in C#, not in XAML.
 - `Mpv.cs` and `Views\VideoSurface.cs` are the few calls to mpv itself, by the handle the core hands over: where to draw the video.
 - `Texts.cs` reads the texts. Most are those of the Android app (`android/app/src/main/res/values*/strings.xml`, built in as they are); what only Windows says is in `Girens\Strings`.
@@ -40,6 +42,6 @@ A debug build does what `GIRENS_DEBUG_DO` says, as `step@seconds;…`, for examp
 
 ## Not there yet
 
-- A package to install (MSIX, for the Store or winget); for now there is the zip.
+- A package for winget; there is the zip, and the package for the Store.
 - Reading an e-book aloud with the sound that comes with it.
 - Backing up the photos of the computer by itself.

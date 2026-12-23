@@ -9,8 +9,8 @@
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
-    <!-- Without a package for now: started as any program, with the
-         Windows App SDK next to it. -->
+    <!-- Without a package, unless built for the Store: started as any
+         program, with the Windows App SDK next to it. -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
@@ -21,6 +21,24 @@
     <!-- The generated bindings pass pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
+
+  <!-- `-p:Store=true` makes the package for the Microsoft Store instead
+       (see Package.appxmanifest), in windows\dist\store. It is not signed:
+       the Store does that. Built apart from the other, as the two differ
+       in more than what is put around them. -->
+  <PropertyGroup Condition="'$(Store)' == 'true'">
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxBundle>Never</AppxBundle>
+    <UapAppxPackageBuildMode>StoreUpload</UapAppxPackageBuildMode>
+    <!-- No symbols with it: putting those together takes Visual Studio. -->
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+    <AppxPackageDir>$(MSBuildProjectDirectory)\..\dist\store\</AppxPackageDir>
+    <IntermediateOutputPath>obj\Store\</IntermediateOutputPath>
+    <OutputPath>bin\Store\</OutputPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -57,6 +75,15 @@
       <CoreLibrary Include="native\*.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(CoreLibrary)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- And in the package for the Store, which holds what the project
+       names, not what lies next to the program. -->
+  <Target Name="PackCore" BeforeTargets="AssignTargetPaths" Condition="'$(Store)' == 'true'">
+    <ItemGroup>
+      <PackedCoreLibrary Include="native\*.dll" />
+      <Content Include="@(PackedCoreLibrary)" Link="%(PackedCoreLibrary.Filename)%(PackedCoreLibrary.Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
   </Target>
 
   <!-- And next to the program that is handed out. -->

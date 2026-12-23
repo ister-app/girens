@@ -15,10 +15,28 @@ internal static class Hub
     /// <summary>The settings as they are kept on this computer; the core reads and writes the same.</summary>
     public static FileSettings Settings { get; private set; } = null!;
 
-    /// <summary>Where Girens keeps what belongs to this user.</summary>
+    /// <summary>
+    /// Where Girens keeps what belongs to this user. Installed as a package,
+    /// as from the Store, that is the folder Windows gave the package, which
+    /// goes when the app is removed.
+    /// </summary>
     public static string DataDir { get; } =
         Environment.GetEnvironmentVariable("GIRENS_DATA_DIR")
+        ?? PackageDir()
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Girens");
+
+    private static string? PackageDir()
+    {
+        try
+        {
+            return Windows.Storage.ApplicationData.Current.LocalFolder.Path;
+        }
+        catch (Exception)
+        {
+            // Not installed as a package: Windows has no folder for it.
+            return null;
+        }
+    }
 
     public static string Version { get; } =
         Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0";
