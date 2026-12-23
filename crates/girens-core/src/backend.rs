@@ -615,6 +615,25 @@ impl Server {
         each!(self, server => server.shuffle_play_queue(id, shuffle).await)
     }
 
+    /// The order (`<key>:<asc|desc>`) the server keeps for the library
+    /// with this uuid, for every device of the user; none where the
+    /// server keeps none or does not answer.
+    pub async fn kept_section_sort(&self, uuid: &str) -> Option<String> {
+        match self {
+            Server::Ister(server) => server.library_sort(uuid).await.ok().flatten(),
+            Server::Plex(_) | Server::Jellyfin(_) => None,
+        }
+    }
+
+    /// Has the server keep the order of a library, where it can.
+    pub async fn keep_section_sort(&self, uuid: &str, sort: &str) {
+        if let Server::Ister(server) = self {
+            if let Err(err) = server.set_library_sort(uuid, sort).await {
+                log::warn!("The server did not keep the order of a library: {err}");
+            }
+        }
+    }
+
     /// Adds `item` to a queue: after the entry `after`, which is the one
     /// that is playing, or at the end.
     pub async fn add_to_play_queue(

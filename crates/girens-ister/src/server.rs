@@ -812,9 +812,10 @@ impl IsterServer {
         }
     }
 
-    /// The order the user last chose for a library, on whatever device:
-    /// `<key>:<asc|desc>` with the keys of [`Self::section_sorts`].
-    pub async fn section_sort(&self, section: ItemId) -> Result<Option<String>> {
+    /// The order the user last chose for the library with this uuid, on
+    /// whatever device: `<key>:<asc|desc>` with the keys of
+    /// [`Self::section_sorts`].
+    pub async fn library_sort(&self, uuid: &str) -> Result<Option<String>> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Library {
@@ -827,7 +828,6 @@ impl IsterServer {
             #[serde(default)]
             libraries: Vec<Library>,
         }
-        let (_, uuid) = map::split(section).ok_or(Error::NotFound(section))?;
         let answer: Answer = self.query(queries::LIBRARY_SORTINGS, json!({})).await?;
         Ok(answer.libraries.into_iter().find(|library| library.id == uuid).map(|library| {
             sort_of(library.sorting.as_deref(), library.sorting_order.as_deref())
@@ -836,8 +836,7 @@ impl IsterServer {
 
     /// Has the server remember the order of a library for every device of
     /// the user.
-    pub async fn set_section_sort(&self, section: ItemId, sort: &str) -> Result<()> {
-        let (_, uuid) = map::split(section).ok_or(Error::NotFound(section))?;
+    pub async fn set_library_sort(&self, uuid: &str, sort: &str) -> Result<()> {
         let sorted = paging(None, 0, 1, Some(sort));
         let variables = json!({ "library": uuid, "sorting": sorted["sorting"], "order": sorted["order"] });
         let _: Value = self.query(queries::SET_LIBRARY_SORTING, variables).await?;

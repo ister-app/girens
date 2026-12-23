@@ -104,6 +104,13 @@ fn typescript(ty: &Type) -> String {
     }
 }
 
+/// Whether a type is `Vec<u8>`.
+fn is_bytes(ty: &Type) -> bool {
+    let Type::Path(path) = ty else { return false };
+    let vec = path.path.segments.last().is_some_and(|last| last.ident == "Vec");
+    vec && matches!(inner(&path.path), Some(Type::Path(of)) if of.path.is_ident("u8"))
+}
+
 /// What a method gives when all goes well, and whether it can fail.
 fn outcome(output: &ReturnType) -> (Option<&Type>, bool) {
     let ReturnType::Type(_, ty) = output else {
@@ -160,8 +167,20 @@ pub fn web(_attribute: TokenStream, item: TokenStream) -> TokenStream {
                 _ => format_ident!("argument{index}"),
             };
             let ty = &input.ty;
-            let ts = typescript(ty);
             let label = camel(&ident.to_string());
+            // Bytes come as they are in the browser, not number by number.
+            if is_bytes(ty) {
+                parameters.push(quote! {
+                    #[wasm_bindgen(js_name = #label)]
+                    #ident: ::js_sys::Uint8Array
+                });
+                reads.push(quote! {
+                    let #ident: #ty = #ident.to_vec();
+                });
+                names.push(ident);
+                continue;
+            }
+            let ts = typescript(ty);
             parameters.push(quote! {
                 #[wasm_bindgen(unchecked_param_type = #ts, js_name = #label)]
                 #ident: ::wasm_bindgen::JsValue

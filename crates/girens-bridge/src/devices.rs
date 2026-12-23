@@ -167,6 +167,9 @@ pub struct ArtworkChoice {
     pub stored: bool,
     /// Whether who runs the server chose it.
     pub selected: bool,
+    /// Whether who runs the server added it, by sending a picture or by
+    /// taking one out of the video: only such a picture can be removed.
+    pub added: bool,
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub language: Option<String>,
@@ -193,6 +196,7 @@ impl Bridge {
                     url: one.url,
                     stored: one.stored,
                     selected: one.selected,
+                    added: one.added,
                     width: one.width,
                     height: one.height,
                     language: one.language,
@@ -210,6 +214,45 @@ impl Bridge {
                 .await
         })
         .await
+    }
+
+    /// Has the picture in `bytes` show for the item: a JPEG, PNG or WebP
+    /// of at most 20 MB, with `mime` saying which (`image/jpeg`, …).
+    pub async fn upload_artwork(
+        &self,
+        item: String,
+        background: bool,
+        mime: String,
+        bytes: Vec<u8>,
+    ) -> Result<(), BridgeError> {
+        self.ister(move |server| async move {
+            server
+                .upload_artwork(girens_model::ItemId::new(&item), background, &mime, bytes)
+                .await
+        })
+        .await
+    }
+
+    /// Whether a picture for this item can be taken out of its video: a
+    /// film or an episode.
+    pub fn has_frame_artwork(&self, item: String) -> bool {
+        IsterServer::has_frame_artwork(girens_model::ItemId::new(&item))
+    }
+
+    /// Has what the video of the item shows at `position_ms` show for it.
+    pub async fn frame_artwork(&self, item: String, background: bool, position_ms: u64) -> Result<(), BridgeError> {
+        self.ister(move |server| async move {
+            server
+                .frame_artwork(girens_model::ItemId::new(&item), background, None, position_ms)
+                .await
+        })
+        .await
+    }
+
+    /// Removes a picture who runs the server added, see
+    /// [`ArtworkChoice::added`].
+    pub async fn delete_artwork(&self, key: String) -> Result<(), BridgeError> {
+        self.ister(move |server| async move { server.delete_artwork(&key).await }).await
     }
 
     /// Leaves the choice of the picture to the server again.

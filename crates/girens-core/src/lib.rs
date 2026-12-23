@@ -27,4 +27,5 @@ pub mod shelf;
 pub mod store;
 pub mod sync;
 pub mod task;
+pub mod upload;
 pub mod util;

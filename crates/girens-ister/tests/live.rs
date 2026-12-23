@@ -847,10 +847,10 @@ async fn manage_a_real_server() {
     let music = sections.iter().find(|section| section.kind == ItemKind::Artist);
 
     // The order of a library is kept by the server, and put back here.
-    let before = server.section_sort(movies.key).await.unwrap();
-    server.set_section_sort(movies.key, "addedAt:desc").await.unwrap();
-    assert_eq!(server.section_sort(movies.key).await.unwrap().as_deref(), Some("addedAt:desc"));
-    server.set_section_sort(movies.key, before.as_deref().unwrap_or("titleSort:asc")).await.unwrap();
+    let before = server.library_sort(&movies.uuid).await.unwrap();
+    server.set_library_sort(&movies.uuid, "addedAt:desc").await.unwrap();
+    assert_eq!(server.library_sort(&movies.uuid).await.unwrap().as_deref(), Some("addedAt:desc"));
+    server.set_library_sort(&movies.uuid, before.as_deref().unwrap_or("titleSort:asc")).await.unwrap();
 
     // A view is kept, changed, looked at and thrown away.
     let wanted = View {

@@ -150,8 +150,18 @@ impl Bridge {
             let Some(user) = Session::current().user_key() else {
                 return Ok(None);
             };
-            Ok(store::section_sort(&user, &store::sort_name(&uuid, of.map(Into::into)))
-                .map(|(key, direction)| format!("{key}:{direction}")))
+            let name = store::sort_name(&uuid, of.map(Into::into));
+            // What a library holds itself is in the order the server
+            // keeps, which another device may have changed.
+            if of.is_none() {
+                if let Some(server) = Session::current().server() {
+                    let kept = girens_core::runtime::run(async move { server.kept_section_sort(&uuid).await }).await;
+                    if let Some((key, direction)) = kept.as_deref().and_then(|kept| kept.split_once(':')) {
+                        store::set_section_sort(&user, &name, key, direction);
+                    }
+                }
+            }
+            Ok(store::section_sort(&user, &name).map(|(key, direction)| format!("{key}:{direction}")))
         })
         .await
     }
@@ -198,6 +208,11 @@ impl Bridge {
             };
             let name = store::sort_name(&uuid, of.map(Into::into));
             store::set_section_sort(&user, &name, key, direction);
+            if of.is_none() {
+                if let Some(server) = Session::current().server() {
+                    girens_core::runtime::run(async move { server.keep_section_sort(&uuid, &sort).await }).await;
+                }
+            }
             Ok(())
         })
         .await

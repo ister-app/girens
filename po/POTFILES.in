@@ -25,6 +25,7 @@ data/ui/theme_switcher.blp
 src/messages.rs
 src/notify.rs
 crates/girens-core/src/diagnostics.rs
+crates/girens-core/src/upload.rs
 crates/girens-core/src/player/mod.rs
 crates/girens-core/src/player/streams.rs
 crates/girens-core/src/remote/mod.rs

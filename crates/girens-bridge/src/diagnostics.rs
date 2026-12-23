@@ -236,6 +236,11 @@ impl Bridge {
         .await
     }
 
+    /// How much work the server gave up on and waits to be looked at.
+    pub async fn failed_work_count(&self) -> Result<u32, BridgeError> {
+        self.admin(|server| async move { server.dead_letter_count().await }).await
+    }
+
     /// The work that kept failing, the oldest first.
     pub async fn failed_work(&self) -> Result<Vec<FailedWork>, BridgeError> {
         self.admin(|server| async move {

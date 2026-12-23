@@ -26,6 +26,7 @@ mod account;
 mod admin;
 mod books;
 mod library;
+mod manage;
 mod photos;
 mod player;
 mod remote;
@@ -62,6 +63,10 @@ pub use books::{
 pub use account::{AccountSettings, ControlScope, SharePerson, SharingSettings, VisibleScope};
 pub use downloads::{DownloadEvent, Kept};
 pub use error::{BridgeError, HostError};
+pub use manage::{
+    AlbumMember, AlbumMembers, PhotoFolderOwner, SavedView, ServerDirectory, UploadEntry, UploadFile, UploadPlan,
+    UploadPreview, UploadSession,
+};
 pub use host::{Config, Device, KeyStore, SettingsStore};
 pub use player::{
     Chapter, PlayerEvent, PlayerState, Skippable, Start, Stream, SubtitlePicture,
