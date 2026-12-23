@@ -145,7 +145,7 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
     func command(name: String, args: [String]) -> String? {
         switch name {
         case "loadfile":
-            guard let first = args.first, let url = URL(string: first) ?? fileURL(first) else {
+            guard let first = args.first, let url = fileURL(first) ?? URL(string: first) else {
                 return "no address to load"
             }
             change { known in
@@ -157,7 +157,7 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
             change { $0.loaded = false }
             DispatchQueue.main.async { self.stop() }
         case "sub-add":
-            guard let first = args.first, let url = URL(string: first) ?? fileURL(first) else {
+            guard let first = args.first, let url = fileURL(first) ?? URL(string: first) else {
                 return "no subtitles to add"
             }
             let select = args.count > 1 && args[1] == "select"
@@ -180,6 +180,39 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
             break
         }
         return nil
+    }
+
+    /// What to play at `url`. A copy on the device has no ending to its
+    /// name to tell what it is, so that is read from how the file begins.
+    private func asset(_ url: URL) -> AVURLAsset {
+        // The copy of a stream is a folder with a list in it, which only
+        // plays when a server hands it over.
+        if url.isFileURL, url.pathExtension.lowercased() == "m3u8",
+           let served = CopyServer.shared.address(of: url) {
+            return AVURLAsset(url: served)
+        }
+        guard url.isFileURL, url.pathExtension.isEmpty,
+              let file = try? FileHandle(forReadingFrom: url),
+              let start = try? file.read(upToCount: 12), start.count >= 12 else {
+            return AVURLAsset(url: url)
+        }
+        try? file.close()
+        let bytes = [UInt8](start)
+        let kind: String? = if bytes[4...7].elementsEqual("ftyp".utf8) {
+            "video/mp4"
+        } else if bytes.starts(with: "ID3".utf8) || (bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0) {
+            "audio/mpeg"
+        } else if bytes.starts(with: "fLaC".utf8) {
+            "audio/flac"
+        } else if bytes.starts(with: "RIFF".utf8) {
+            "audio/wav"
+        } else if bytes[0] == 0x47 {
+            "video/mp2t"
+        } else {
+            nil
+        }
+        guard let kind else { return AVURLAsset(url: url) }
+        return AVURLAsset(url: url, options: [AVURLAssetOverrideMIMETypeKey: kind])
     }
 
     private func fileURL(_ path: String) -> URL? {
@@ -286,7 +319,7 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
         ended = false
         wantedPause = true
 
-        let item = AVPlayerItem(url: url)
+        let item = AVPlayerItem(asset: asset(url))
         watching.append(item.observe(\.status) { [weak self] item, _ in
             DispatchQueue.main.async { self?.itemChanged(item, of: of) }
         })
