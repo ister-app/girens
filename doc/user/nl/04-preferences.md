@@ -1,5 +1,5 @@
 ---
-description: De voorkeuren van Girens: hoe het eruitziet, hoe het afspeelt en welke accounts aangemeld zijn.
+description: "De voorkeuren van Girens: hoe het eruitziet, hoe het afspeelt en welke accounts aangemeld zijn."
 ---
 
 # Voorkeuren

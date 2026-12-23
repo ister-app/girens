@@ -20,6 +20,13 @@ zip_name="girens-docs-${version}.zip"
 images="doc/user/images"
 languages="en nl"
 
+# The site reads the lines at the top of a page as YAML, in which a colon
+# followed by a space inside a value needs quotes around the value.
+if grep -RnE '^description: [^"'"'"'].*: ' doc --include='*.md'; then
+  echo "::error::put quotes around these descriptions: they have a colon in them" >&2
+  exit 1
+fi
+
 echo "=== taking the pictures"
 for language in $languages; do
   rm -rf "${images:?}/$language"

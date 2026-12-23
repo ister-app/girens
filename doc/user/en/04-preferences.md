@@ -1,5 +1,5 @@
 ---
-description: The preferences of Girens: how it looks, how it plays, and the accounts that are signed in.
+description: "The preferences of Girens: how it looks, how it plays, and the accounts that are signed in."
 ---
 
 # Preferences
