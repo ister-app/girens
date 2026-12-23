@@ -41,9 +41,21 @@ flatpak remote-add --if-not-exists flathub-beta https://flathub.org/beta-repo/fl
 flatpak install flathub-beta nl.g4d.Girens
 ```
 
-### Windows
+### Other systems
 
-There is a version for Windows 10 and 11 with an interface of its own (WinUI 3) on the same core. It is not released yet; [windows/README.md](windows/README.md) tells how to build it.
+The same Girens, with an interface made for each system on the same core:
+
+- **Android**: the apk of the [latest release](https://github.com/ister-app/girens/releases/latest).
+- **Windows 10 and 11**: the Microsoft Store, or the zip of the latest release, which needs nothing installed.
+- **Mac** (Apple's own processor, macOS 15 or newer): the App Store, or the disk image of the latest release.
+- **iPhone and iPad**: the App Store.
+- **A browser**: [girens.ister.app](https://girens.ister.app), or the image `ghcr.io/ister-app/girens` to serve the page beside your own server.
+
+The folders `android`, `windows`, `ios` and `web` each have a README that tells how to build theirs. The [guide](https://ister.app/girens) shows how Girens is used.
+
+### Releases
+
+A release is made every Monday when something changed that someone who uses Girens would notice; its version follows from the commits since the one before ([CONTRIBUTING.md](CONTRIBUTING.md)). Every night what is on `main` goes to TestFlight for whoever tests, and every push builds all the applications as artifacts of its run. The workflows are in `.github/workflows`.
 
 ## Password Storage
 

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":dependencyDashboard",
+    ":semanticCommits"
+  ],
+  "timezone": "Europe/Amsterdam",
+  "schedule": ["* 0-2 * * *"],
+
+  "semanticCommitType": "fix",
+  "semanticCommitScope": "deps",
+
+  "packageRules": [
+    {
+      "description": "GitHub Actions are Dependabot's (.github/dependabot.yml), which rewrites the pinned commit and the version behind it.",
+      "matchManagers": ["github-actions"],
+      "enabled": false
+    },
+    {
+      "description": "Rust crates wait for a human: after Cargo.lock changes, cargo-sources.json has to be written again (build-aux/cargo-sources.py) or the Flatpak does not build.",
+      "matchManagers": ["cargo"],
+      "automerge": false
+    },
+    {
+      "description": "Patch and digest bumps of the rest are merged by themselves once the pipeline is green.",
+      "matchUpdateTypes": ["patch", "digest"],
+      "matchManagers": ["npm", "gradle", "gradle-wrapper", "nuget", "dockerfile"],
+      "automerge": true
+    },
+    {
+      "description": "What only builds or checks does not change what is shipped, so it does not make a release by itself.",
+      "matchDepTypes": ["devDependencies"],
+      "semanticCommitType": "chore"
+    },
+    {
+      "description": "Majors always wait for a human.",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    }
+  ]
+}
