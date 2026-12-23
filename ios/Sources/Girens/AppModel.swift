@@ -311,7 +311,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var downloadsVersion = 0
 
     /// Whether the player fills the screen.
-    @Published var playerOpen = false
+/// The page whose bar lies on a picture, if the one in view does: there
+    /// the way back is white.
+    @Published var whiteBar: UUID?
+
+        @Published var playerOpen = false
 
     /// An item that was partly watched and asks where to start.
     @Published private(set) var asksResume: Item?

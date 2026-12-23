@@ -185,6 +185,7 @@ private struct PlayButtons: View {
 /// What else can be done with the item of a page, as the menu of its bar.
 private struct ItemMenu: ViewModifier {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.onPicture) private var onPicture
     let item: Item
 
     @State private var deletes = false
@@ -222,6 +223,7 @@ private struct ItemMenu: ViewModifier {
                     } label: {
                         Label(L("more"), systemImage: "ellipsis.circle")
                     }
+                    .tint(onPicture ? Color.white : girensYellow)
                 }
             }
             .task(id: item.id) {
@@ -658,13 +660,30 @@ private struct VideoDetails: View {
     @EnvironmentObject private var model: AppModel
     let item: Item
 
+    #if !os(macOS)
+    /// Whether the picture at the head has scrolled away under the bar.
+    @State private var away = false
+    #endif
+
     var body: some View {
+        #if os(macOS)
+        page(top: 0)
+        #else
+        // The picture runs to the top of the screen, under the bar.
+        GeometryReader { room in
+            let top = room.safeAreaInsets.top
+            page(top: top).modifier(BarOverHead(title: item.title, away: away))
+        }
+        #endif
+    }
+
+    private func page(top: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 #if os(macOS)
                 wideHead
                 #else
-                DetailsHero(item: item)
+                DetailsHero(item: item, top: top).background(HeadMark(top: top, away: $away))
                 about
                 #endif
                 if item.kind == .show {
@@ -690,21 +709,23 @@ private struct VideoDetails: View {
     }
 
     private var about: some View {
+        // The name is on the picture above.
         VStack(alignment: .leading, spacing: 8) {
-            Text(item.title + (item.kind != .episode ? item.year.map { " (\($0))" } ?? "" : ""))
-                .font(.title2.weight(.semibold))
             if !facts.isEmpty {
                 Text(facts).font(.subheadline).foregroundStyle(.secondary)
             }
+            if let progress = item.progress {
+                ProgressLine(value: progress)
+            }
+            PlayButtons(item: item).padding(.top, 4)
             if item.rates {
                 RatingStars(item: item)
             }
-            PlayButtons(item: item)
             DetailsSummary(item: item)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.bottom, 12)
     }
 
     #if os(macOS)
@@ -996,44 +1017,97 @@ private struct Chip: View {
     }
 }
 
-/// Gives what is in it the whole width and the height of a wide picture
-/// of that width, up to `highest`.
-private struct WideAndLow: Layout {
-    let highest: CGFloat
+#if !os(macOS)
+/// Tells when the head of a page has scrolled away under the bar, which is
+/// `top` high. Goes behind that head.
+private struct HeadMark: View {
+    let top: CGFloat
+    @Binding var away: Bool
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 320
-        return CGSize(width: width, height: min(width * 9 / 16, highest))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for view in subviews {
-            view.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    var body: some View {
+        GeometryReader { room in
+            let now = room.frame(in: .global).maxY < top + 24
+            Color.clear.onChange(of: now, initial: true) { _, now in away = now }
         }
     }
 }
 
-/// The wide picture of an item, with the button that plays it.
+/// The bar over a page whose head runs to the top of the screen: clear and
+/// with white signs on the picture, and with the name of the page only once
+/// that has scrolled away.
+private struct BarOverHead: ViewModifier {
+    @EnvironmentObject private var model: AppModel
+    let title: String
+    let away: Bool
+    /// Tells this page from the others that are open.
+    @State private var page = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.onPicture, !away)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title).font(.headline).lineLimit(1).opacity(away ? 1 : 0)
+                }
+            }
+            .toolbarBackground(away ? .automatic : .hidden, for: .navigationBar)
+            .toolbarColorScheme(away ? nil : .dark, for: .navigationBar)
+            .animation(.easeOut(duration: 0.2), value: away)
+            // The way back is white on the picture too: yellow cannot be read there.
+            .onAppear { model.whiteBar = away ? nil : page }
+            .onChange(of: away) { _, away in model.whiteBar = away ? nil : page }
+            .onDisappear {
+                if model.whiteBar == page {
+                    model.whiteBar = nil
+                }
+            }
+    }
+}
+
+#endif
+
+private struct OnPictureKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether the bar of the page lies on a picture, where its buttons are white.
+    var onPicture: Bool {
+        get { self[OnPictureKey.self] }
+        set { self[OnPictureKey.self] = newValue }
+    }
+}
+
+
+/// The wide picture of an item, from the top of the screen (`top` above
+/// where the page starts) and running out into the page, with the button
+/// that plays it and its name on it.
 private struct DetailsHero: View {
     @EnvironmentObject private var model: AppModel
     let item: Item
+    var top: CGFloat = 0
 
     var body: some View {
         // An episode and a clip have a wide picture of their own.
         let own = item.kind == .episode || item.kind == .clip
-        // As wide as the page; on a wide one the middle of the picture
-        // shows, no higher than this.
-        WideAndLow(highest: 420) {
+        GeometryReader { room in
             Cover(item: item, art: !own, still: true)
+                .frame(width: room.size.width, height: room.size.height)
+                .clipped()
         }
-            .clipped()
-            .overlay(alignment: .bottom) {
-                // The picture ends in the page, not at an edge.
+            .overlay {
+                // Darker at the top, where the bar is, and into the colour
+                // of the page at the bottom, where the name is.
                 LinearGradient(
-                    colors: [Color.pageBackground.opacity(0), Color.pageBackground],
+                    stops: [
+                        .init(color: .black.opacity(0.45), location: 0),
+                        .init(color: .black.opacity(0), location: 0.3),
+                        .init(color: Color.pageBackground.opacity(0), location: 0.45),
+                        .init(color: Color.pageBackground.opacity(0.88), location: 0.82),
+                        .init(color: Color.pageBackground, location: 1),
+                    ],
                     startPoint: .top, endPoint: .bottom
                 )
-                .frame(height: 72)
                 .allowsHitTesting(false)
             }
             .overlay {
@@ -1053,11 +1127,19 @@ private struct DetailsHero: View {
                     .accessibilityLabel(L("play"))
                 }
             }
-            .overlay(alignment: .bottom) {
-                if let progress = item.progress {
-                    ProgressLine(value: progress).frame(height: 3)
-                }
+            .overlay(alignment: .bottomLeading) {
+                Text(item.title + (item.kind != .episode ? item.year.map { " (\($0))" } ?? "" : ""))
+                    .font(.title.weight(.bold))
+                    .lineLimit(3)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
             }
+            // Higher than the picture is wide for, so that it has room under
+            // the bar; on a wide page no more than leaves the page in view.
+            .containerRelativeFrame(.horizontal) { width, _ in width }
+            .aspectRatio(4.0 / 3.0, contentMode: .fit)
+            .frame(maxHeight: 420)
+            .padding(.top, -top)
     }
 }
 
@@ -1110,13 +1192,30 @@ private struct MusicDetails: View {
         !item.id.hasPrefix("book-") || (item.leafCount ?? 1) > 0
     }
 
+    #if !os(macOS)
+    /// Whether the head has scrolled away under the bar.
+    @State private var away = false
+    #endif
+
     var body: some View {
+        #if os(macOS)
+        page(top: 0)
+        #else
+        // The blur of the cover runs to the top of the screen, under the bar.
+        GeometryReader { room in
+            let top = room.safeAreaInsets.top
+            page(top: top).modifier(BarOverHead(title: item.title, away: away))
+        }
+        #endif
+    }
+
+    private func page(top: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 #if os(macOS)
                 wideHead
                 #else
-                MusicHead(item: item)
+                MusicHead(item: item, top: top).background(HeadMark(top: top, away: $away))
                 about
                 #endif
                 held
@@ -1309,6 +1408,8 @@ private struct MusicDetails: View {
 private struct MusicHead: View {
     @EnvironmentObject private var model: AppModel
     let item: Item
+    /// How far above the head the screen starts: the blur runs up to there.
+    var top: CGFloat = 0
 
     var body: some View {
         HStack(spacing: 16) {
@@ -1353,6 +1454,7 @@ private struct MusicHead: View {
                 )
             }
             .clipped()
+            .padding(.top, -top)
         }
     }
 

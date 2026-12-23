@@ -341,11 +341,16 @@ private struct Shell: View {
                     first(of: tab)
                         .safeAreaInset(edge: .bottom, spacing: 0) { NowBar() }
                         .modifier(BarUnderCover(covered: covered))
+                        .tint(girensYellow)
                         .navigationDestination(for: Page.self) { page in
                             shown(page).safeAreaInset(edge: .bottom, spacing: 0) { NowBar() }
                                 .modifier(BarUnderCover(covered: covered))
+                                .tint(girensYellow)
                         }
                 }
+                // The way back of a bar that lies on a picture is white; the
+                // pages themselves keep the yellow.
+                .tint(model.whiteBar != nil && model.tab == tab ? Color.white : girensYellow)
                 .tabItem { Label(tab.name, systemImage: tab.symbol) }
                 .tag(tab)
             }
