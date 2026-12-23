@@ -35,7 +35,8 @@ internal abstract record Place
     public sealed record Downloads : Place;
     public sealed record Settings : Place;
     public sealed record NowPlaying : Place;
-    public sealed record Admin : Place;
+    /// <summary>What who runs the server does; <c>Part</c> is the part to open on.</summary>
+    public sealed record Admin(string? Part = null) : Place;
 }
 
 /// <summary>A page above the first one of a place.</summary>
@@ -53,7 +54,12 @@ internal abstract record Page
     public sealed record Settings(string Part) : Page;
     /// <summary>What went wrong on the server; on the file of an item, or on one of its parts.</summary>
     public sealed record Diagnostics(string? Item = null, string? Part = null) : Page;
+    /// <summary>What fits a view the user keeps, of the library it was opened from.</summary>
+    public sealed record SavedView(Section Section, Core.SavedView View) : Page;
 }
+
+/// <summary>How far the files are that go into a library; <c>Ended</c> says how it went once it is over.</summary>
+internal sealed record LibraryUpload(string Text, double Part, string? Ended = null);
 
 /// <summary>What plays, as the pages show it.</summary>
 /// <summary>A book that is open to read, and the file of it that is read.</summary>
@@ -844,6 +850,71 @@ internal sealed class AppModel : Observable
                 PhotosVersion++;
             }
         });
+    }
+
+    /// <summary>The files that go into a library, while they do and until the user has seen how it ended.</summary>
+    public LibraryUpload? LibraryUpload { get => libraryUpload; set => Set(ref libraryUpload, value); }
+    private LibraryUpload? libraryUpload;
+    private CancellationTokenSource? libraryUploadStop;
+
+    /// <summary>Stops the files that go into a library; what the server has of unfinished ones is thrown away.</summary>
+    public void StopLibraryUpload() => libraryUploadStop?.Cancel();
+
+    /// <summary>
+    /// Sends the files of <paramref name="plan"/>, which are in the folder
+    /// <paramref name="path"/>, into a library: piece by piece, as large as
+    /// the server asks, going on where the server says it is.
+    /// </summary>
+    public async void SendToLibrary(UploadPlan plan, string path)
+    {
+        if (LibraryUpload is { Ended: null }) return;
+        var stop = libraryUploadStop = new CancellationTokenSource();
+        LibraryUpload = new LibraryUpload(Texts.Get("mng_upload_starting"), 0);
+        UploadSession? session = null;
+        try
+        {
+            session = await Bridge.StartUpload(plan);
+            var files = session.Files.Where(file => file.Open).ToArray();
+            var all = files.Aggregate(0UL, (sum, file) => sum + file.Size);
+            var before = 0UL;
+            for (var done = 0; done < files.Length; done++)
+            {
+                var file = files[done];
+                var at = Math.Min(file.Received, file.Size);
+                while (at < file.Size)
+                {
+                    stop.Token.ThrowIfCancellationRequested();
+                    var piece = await Bridge.LocalUploadPiece(path, file.Path, at, Math.Min(file.Piece, file.Size - at));
+                    // Where the server goes on: after this piece, or where it lost track.
+                    at = Math.Min(await Bridge.UploadPiece(plan.Node, session.Id, file.Id, at, piece), file.Size);
+                    LibraryUpload = new LibraryUpload(
+                        Bridge.UploadProgressText((uint)done, (uint)files.Length, before + at, all),
+                        all > 0 ? (double)(before + at) / all : 0);
+                }
+                stop.Token.ThrowIfCancellationRequested();
+                await Bridge.FinishUploadFile(plan.Node, session.Id, file.Id);
+                before += file.Size;
+                LibraryUpload = new LibraryUpload(
+                    Bridge.UploadProgressText((uint)done + 1, (uint)files.Length, before, all), all > 0 ? (double)before / all : 1);
+            }
+            LibraryUpload = new LibraryUpload(LibraryUpload?.Text ?? "", 1, Texts.Plural("mng_upload_done", files.Length));
+        }
+        catch (Exception failure) when (failure is BridgeException or OperationCanceledException or IOException)
+        {
+            // What is half there is of no use: the server throws it away, and the same files can be sent again.
+            if (session != null)
+            {
+                var (node, id) = (plan.Node, session.Id);
+                await Or(async () =>
+                {
+                    await Bridge.StopUpload(node, id);
+                    return true;
+                }, false);
+            }
+            Log.Write($"The upload ended: {failure.Message}");
+            LibraryUpload = new LibraryUpload(LibraryUpload?.Text ?? "", LibraryUpload?.Part ?? 0,
+                failure is OperationCanceledException ? Texts.Get("mng_upload_stopped") : Texts.Get("mng_upload_failed", failure.Message));
+        }
     }
 
     /// <summary>How many of how many photos were sent to the server, while that goes on.</summary>

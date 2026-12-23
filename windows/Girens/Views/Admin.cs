@@ -17,18 +17,29 @@ internal sealed class AdminView : Grid
     private bool watching;
     private string part = "admin_server";
     private int asked;
+    private UploadPart? upload;
 
-    public AdminView(AppModel model)
+    /// <param name="open">The part to open on: <c>users</c>, <c>activity</c>, <c>photos</c> or <c>upload</c>.</param>
+    public AdminView(AppModel model, string? open = null)
     {
         this.model = model;
+        string[] names = ["admin_server", "admin_users", "admin_activity", "mng_photo_folders", "mng_upload"];
+        part = open switch
+        {
+            "users" => names[1],
+            "activity" => names[2],
+            "photos" => names[3],
+            "upload" => names[4],
+            _ => names[0],
+        };
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition());
         var tabs = new SelectorBar { Margin = new Thickness(30, 8, 24, 8) };
-        foreach (var name in new[] { "admin_server", "admin_users", "admin_activity" })
+        foreach (var name in names)
         {
             tabs.Items.Add(new SelectorBarItem { Text = Texts.Get(name), Tag = name });
         }
-        tabs.SelectedItem = tabs.Items[0];
+        tabs.SelectedItem = tabs.Items[Array.IndexOf(names, part)];
         tabs.SelectionChanged += (_, _) =>
         {
             part = tabs.SelectedItem?.Tag as string ?? part;
@@ -104,6 +115,9 @@ internal sealed class AdminView : Grid
         var mine = ++asked;
         var parts = part switch
         {
+            "mng_photo_folders" => await PhotoFolders.Parts(model, Fill),
+            // The form stays as it was filled in while files are sent.
+            "mng_upload" => [upload ??= new UploadPart(model)],
             "admin_users" => await Users(),
             "admin_activity" => await Activity(),
             _ => await Server(),
@@ -147,6 +161,8 @@ internal sealed class AdminView : Grid
             Ui.Button(Texts.Get("scan_all"), () => Start(() => bridge.ScanLibraries(null))),
             Ui.Button(Texts.Get("fetch_missing"), () => Start(() => bridge.FetchMissingMetadata(null))),
             Ui.Button(Texts.Get("rebuild_search"), () => Start(() => bridge.RebuildSearchIndex()))));
+        // A fourth one no longer fits beside the others.
+        parts.Add(Ui.Row(8, Ui.Button(Texts.Get("mng_refresh_podcasts"), () => Start(() => bridge.RefreshPodcasts()))));
         return parts;
     }
 

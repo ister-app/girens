@@ -82,7 +82,8 @@ internal static class Debugging
                     "downloads" => new Place.Downloads(),
                     "settings" => new Place.Settings(),
                     "nowplaying" => new Place.NowPlaying(),
-                    "admin" => new Place.Admin(),
+                    // `go admin users|activity|photos|upload`.
+                    "admin" => new Place.Admin(parts.Length > 1 ? parts[1] : null),
                     "photos" => new Place.Photos(),
                     "library" => new Place.Library(model.Sections[int.Parse(parts[1]) - 1]),
                     "comics" => new Place.Comics(model.ComicLibraries[int.Parse(parts[1]) - 1]),
@@ -94,6 +95,45 @@ internal static class Debugging
                 model.Go(new Place.Admin());
                 model.Open(with.StartsWith("item ") ? new Page.Diagnostics(with[5..]) : new Page.Diagnostics(null, with));
                 break;
+            // `upload <directory> <folder>`: the form to send files into a library, filled in and previewed; `upload send` sends that.
+            case "upload":
+                if (with == "send") Views.UploadPart.Current?.Send();
+                else if (with == "stop") model.StopLibraryUpload();
+                else
+                {
+                    var given = with.Split(' ', 2);
+                    Views.UploadPart.Preset = (given[0], given[1]);
+                    model.Go(new Place.Admin("upload"));
+                }
+                break;
+            // `views <n>`: the views of library n; `views <n> <m>`: the m-th of them; `views <n> new`: the form for a new one.
+            case "views":
+            {
+                var asked = with.Split(' ');
+                var of = model.Sections[int.Parse(asked[0]) - 1];
+                Views.LibraryView.OpenOnViews = true;
+                model.Go(new Place.Library(of));
+                if (asked.Length > 1 && asked[1] == "new") await Views.SmartPlaylistDialog.ShowView(model, (FrameworkElement)App.Window.Content, of.Id);
+                else if (asked.Length > 1) model.Open(new Page.SavedView(of, (await Hub.Bridge.SavedViews(of.Id))[int.Parse(asked[1]) - 1]));
+                break;
+            }
+            // `artwork <id>`: the pictures of an item to choose from.
+            // `artwork <id> <file>` also sends that picture as the cover.
+            case "artwork":
+            {
+                var given = with.Split(' ', 2);
+                if (given.Length > 1) Views.ArtworkDialog.SendNow = given[1];
+                Views.ArtworkDialog.Show(model, (FrameworkElement)App.Window.Content, await Hub.Bridge.Item(given[0]));
+                break;
+            }
+            // `members <n>`: who is in the n-th album of photos.
+            case "members":
+            {
+                var albums = await Hub.Bridge.PhotoAlbums();
+                if (int.Parse(with) > albums.Length) Log.Write($"debug: there are {albums.Length} albums");
+                else Views.AlbumMembersDialog.Show(model, (FrameworkElement)App.Window.Content, albums[int.Parse(with) - 1]);
+                break;
+            }
             case "search":
                 model.Query = with;
                 model.Go(new Place.Search());

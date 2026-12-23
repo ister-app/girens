@@ -168,10 +168,13 @@ internal sealed class DiagnosticsView : Grid
         var waiting = Waiting();
         column.Children.Add(waiting);
         var failed = await Ask(async () => await Hub.Bridge.FailedWork());
+        // There may be more than the server lists at a time.
+        var count = Math.Max((int)await AppModel.Or(async () => await Hub.Bridge.FailedWorkCount(), 0u), failed?.Length ?? 0);
         if (mine != asked) return;
         column.Children.Remove(waiting);
         if (failed == null) return;
-        column.Children.Add(Heading(failed.Length == 0 ? Texts.Get("diag_nothing_failed") : Texts.Plural("diag_failed_count", failed.Length)));
+        column.Children.Add(Heading(count == 0 ? Texts.Get("diag_nothing_failed") : Texts.Plural("diag_failed_count", count)));
+        if (count > failed.Length) column.Children.Add(About(Texts.Plural("mng_failed_first", failed.Length)));
         if (failed.Length == 0) return;
         foreach (var work in failed) column.Children.Add(Work(work));
         var all = Ui.Row(8,
@@ -267,8 +270,25 @@ internal sealed class DiagnosticsView : Grid
         var waiting = Waiting();
         column.Children.Add(waiting);
         var found = await Ask(async () => await Hub.Bridge.MaintenanceReport());
+        var directories = await AppModel.Or(async () => await Hub.Bridge.ServerDirectories(null), []);
         if (mine != asked) return;
         column.Children.Remove(waiting);
+        if (directories.Length > 0)
+        {
+            // Having a directory checked now, rather than waiting for the night.
+            var directory = new ComboBox { MinWidth = 320, PlaceholderText = Texts.Get("mng_check_which") };
+            Ui.Name(directory, Texts.Get("mng_check_which"));
+            foreach (var one in directories) directory.Items.Add(new ComboBoxItem { Content = $"{one.Name} • {one.Library}", Tag = one });
+            var check = Ui.Button(Texts.Get("mng_check_missing"), () =>
+            {
+                if ((directory.SelectedItem as ComboBoxItem)?.Tag is not ServerDirectory chosen) return;
+                model.Act(async () => model.Say(Texts.Get(await Hub.Bridge.CheckMissingFiles(chosen.Node, chosen.Id) ? "diag_checking" : "diag_checking_already")));
+            });
+            check.IsEnabled = false;
+            directory.SelectionChanged += (_, _) => check.IsEnabled = directory.SelectedItem != null;
+            column.Children.Add(About(Texts.Get("mng_check_about")));
+            column.Children.Add(Ui.Row(8, directory, check));
+        }
         if (found == null) return;
         if (found.Length == 0) column.Children.Add(About(Texts.Get("diag_no_upkeep")));
         else column.Children.Add(new ReportList(found));

@@ -114,9 +114,62 @@ internal static class SmartPlaylistDialog
     public static async Task<string?> Show(AppModel model, FrameworkElement on, string? id = null, SmartPlaylist? known = null)
     {
         var bridge = Hub.Bridge;
+        var saved = await Ask(model, on, Texts.Get(id == null ? "smart_new" : "smart_edit_title"),
+            Texts.Get(id == null ? "smart_create" : "smart_save"), known, id == null, null, [], null, async (asked, _) =>
+            {
+                if (id != null) await bridge.UpdateSmartPlaylist(id, asked);
+                else id = await bridge.CreateSmartPlaylist(asked);
+            });
+        if (saved) model.ServerChanged();
+        return saved ? id : null;
+    }
+
+    /// <summary>What a view can show, as a library names it.</summary>
+    public static string KindName(Kind kind) => Texts.Get(kind switch
+    {
+        Kind.Artist => "artists",
+        Kind.Album => "albums",
+        Kind.Track => "tracks",
+        Kind.Episode => "episodes",
+        Kind.Movie => "movies",
+        _ => "shows",
+    });
+
+    /// <summary>
+    /// Asks for the rules of a view of the library <paramref name="section"/>:
+    /// a new one, or the new ones of the view that is <paramref name="known"/>.
+    /// Gives the view as the server keeps it, or nothing when the user
+    /// thought better of it.
+    /// </summary>
+    public static async Task<SavedView?> ShowView(AppModel model, FrameworkElement on, string section, SavedView? known = null)
+    {
+        var bridge = Hub.Bridge;
+        var kinds = bridge.ViewKinds(section);
+        if (kinds.Length == 0) return null;
+        SavedView? kept = null;
+        var rules = known == null ? null : new SmartPlaylist(known.Name, section, known.Any, known.Rules, known.Limit, known.Sort);
+        var saved = await Ask(model, on, Texts.Get(known == null ? "mng_view_new" : "mng_view_change"), Texts.Get("save"),
+            rules, false, section, kinds, known?.Holds ?? kinds[0], async (asked, holds) =>
+            {
+                // A view over every library stays one.
+                kept = await bridge.SaveView(new SavedView(known?.Id ?? "", asked.Name, holds ?? kinds[0],
+                    known != null ? known.Section : section, asked.Any, asked.Rules, asked.Limit, asked.Sort, true));
+            });
+        return saved ? kept : null;
+    }
+
+    /// <summary>
+    /// The form of rules. <paramref name="within"/> is the library the
+    /// rules are of when that is not to choose; <paramref name="kinds"/>
+    /// are what can be shown, when there is a choice.
+    /// </summary>
+    private static async Task<bool> Ask(AppModel model, FrameworkElement on, string title, string done, SmartPlaylist? known,
+        bool chooseLibrary, string? within, Kind[] kinds, Kind? holds, Func<SmartPlaylist, Kind?, Task> save)
+    {
         var libraries = model.Sections.Where(Takes).ToList();
-        var section = known?.Section ?? libraries.FirstOrDefault()?.Id ?? "";
-        var sort = known?.Sort ?? Orders[0].Id;
+        var section = within ?? known?.Section ?? libraries.FirstOrDefault()?.Id ?? "";
+        // The server names the order by year in two ways.
+        var sort = known?.Sort?.Replace("originallyAvailableAt", "year") ?? Orders[0].Id;
         var rules = new List<Rule>();
         foreach (var rule in known?.Rules ?? [])
         {
@@ -132,7 +185,19 @@ internal static class SmartPlaylistDialog
         {
             Header = Texts.Get("library"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            IsEnabled = id == null,
+            IsEnabled = chooseLibrary,
+            Visibility = within == null ? Visibility.Visible : Visibility.Collapsed,
+        };
+        var shows = new ComboBox
+        {
+            Header = Texts.Get("mng_view_shows"),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Visibility = kinds.Length > 1 ? Visibility.Visible : Visibility.Collapsed,
+        };
+        foreach (var kind in kinds) shows.Items.Add(new ComboBoxItem { Content = KindName(kind), Tag = kind, IsSelected = kind == holds });
+        shows.SelectionChanged += (_, _) =>
+        {
+            if ((shows.SelectedItem as ComboBoxItem)?.Tag is Kind chosen) holds = chosen;
         };
         foreach (var one in libraries)
         {
@@ -158,15 +223,15 @@ internal static class SmartPlaylistDialog
             order.Items.Add(new ComboBoxItem { Content = Texts.Get(text), Tag = value, IsSelected = value == sort });
         }
 
-        var form = Ui.Column(16, name, library, fits,
+        var form = Ui.Column(16, name, library, shows, fits,
             Ui.Column(8, Ui.Text(Texts.Get("smart_rules")), rows, add), limit, order);
         var dialog = new ContentDialog
         {
             RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
-            Title = Texts.Get(id == null ? "smart_new" : "smart_edit_title"),
+            Title = title,
             Content = new ScrollViewer { Content = form, Padding = new Thickness(0, 0, 16, 0) },
-            PrimaryButtonText = Texts.Get(id == null ? "smart_create" : "smart_save"),
+            PrimaryButtonText = done,
             CloseButtonText = Texts.Get("cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
@@ -293,7 +358,7 @@ internal static class SmartPlaylistDialog
         };
         Draw();
 
-        string? saved = null;
+        var saved = false;
         dialog.PrimaryButtonClick += async (_, pressed) =>
         {
             if (Wanted() is not { } asked)
@@ -305,18 +370,13 @@ internal static class SmartPlaylistDialog
             var wait = pressed.GetDeferral();
             busy = true;
             Check();
-            var done = await model.Guarded(async () =>
-            {
-                if (id != null) await bridge.UpdateSmartPlaylist(id, asked);
-                else id = await bridge.CreateSmartPlaylist(asked);
-            });
+            var kept = await model.Guarded(() => save(asked, holds));
             busy = false;
             Check();
-            if (done) saved = id; else pressed.Cancel = true;
+            if (kept) saved = true; else pressed.Cancel = true;
             wait.Complete();
         };
         await dialog.ShowAsync();
-        if (saved != null) model.ServerChanged();
         return saved;
     }
 

@@ -106,6 +106,21 @@ internal static class ItemMenu
                 if (await AppModel.Or(async () => await bridge.IsAdmin() && await bridge.HasDiagnostics(), false)) file.Visibility = Visibility.Visible;
             };
         }
+        if (model.Account?.Kind == AccountKind.Ister && bridge.HasRefresh(item.Id))
+        {
+            // Only who runs the server may; asked when the menu opens.
+            var again = Entry(Texts.Get("mng_refresh_item"), "\uE72C", () => model.Act(async () =>
+            {
+                await bridge.RefreshItem(item.Id);
+                model.Say(Texts.Get("admin_started"));
+            }));
+            again.Visibility = Visibility.Collapsed;
+            menu.Items.Add(again);
+            menu.Opening += async (_, _) =>
+            {
+                if (await AppModel.Or(() => bridge.IsAdmin(), false)) again.Visibility = Visibility.Visible;
+            };
+        }
         if (item.NewestFirst is { } newest)
         {
             // Only the page of a podcast knows the order; the server keeps the other one for the user.

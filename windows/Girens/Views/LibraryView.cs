@@ -30,6 +30,10 @@ internal sealed class LibraryView : Grid
     private readonly ProgressBar asking = new() { IsIndeterminate = true, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
     /// <summary>What shows: null for what there is to discover, else the kind browsed by.</summary>
     private Kind? browsing;
+    /// <summary>Whether the views the user keeps show, rather than the library.</summary>
+    private bool views;
+    /// <summary>For trying without a hand on the mouse: the next library opens on its views.</summary>
+    public static bool OpenOnViews;
     private bool recalled;
     private int shown;
 
@@ -63,8 +67,14 @@ internal sealed class LibraryView : Grid
                 Tag = kind,
             });
         }
+        // A library of an Ister server that can have views has them here.
+        if (model.Account?.Kind == AccountKind.Ister && Hub.Bridge.ViewKinds(section.Id).Length > 0)
+        {
+            tabs.Items.Add(new SelectorBarItem { Text = Texts.Get("mng_views"), Tag = "views" });
+        }
         tabs.SelectionChanged += async (_, _) =>
         {
+            views = tabs.SelectedItem?.Tag is "views";
             browsing = tabs.SelectedItem?.Tag as Kind?;
             if (browsing is { } kind)
             {
@@ -94,6 +104,11 @@ internal sealed class LibraryView : Grid
         IDisposable? watching = null;
         Loaded += async (_, _) =>
         {
+            if (OpenOnViews && tabs.Items[^1].Tag is "views")
+            {
+                OpenOnViews = false;
+                tabs.SelectedItem = tabs.Items[^1];
+            }
             if (!recalled)
             {
                 recalled = true;
@@ -134,7 +149,11 @@ internal sealed class LibraryView : Grid
     {
         var mine = ++shown;
         sortButton.Visibility = browsing == null ? Visibility.Collapsed : Visibility.Visible;
-        if (browsing is { } kind)
+        if (views)
+        {
+            Views(mine);
+        }
+        else if (browsing is { } kind)
         {
             Kind? of = kind == section.Kind ? null : kind;
             FillSorts(of, mine);
@@ -144,6 +163,15 @@ internal sealed class LibraryView : Grid
         {
             Discover(mine);
         }
+    }
+
+    private async void Views(int mine)
+    {
+        asking.Visibility = Visibility.Visible;
+        var made = await ViewsPart.Make(model, section, this);
+        if (mine != shown) return;
+        asking.Visibility = Visibility.Collapsed;
+        body.Content = made;
     }
 
     private async void FillSorts(Kind? of, int mine)

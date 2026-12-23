@@ -188,6 +188,20 @@ internal sealed class PhotosView : Grid
                     model.Back();
                 }));
             }
+            if (album.CanManage || album.IsOwner)
+            {
+                row.Children.Add(Ui.Button(Texts.Get("mng_members"), () => AlbumMembersDialog.Show(model, this, album)));
+            }
+            if (!album.IsOwner)
+            {
+                // Somebody else let the user into it.
+                row.Children.Add(Ui.Button(Texts.Get("mng_leave_album"), async () =>
+                {
+                    if (!await NameDialog.Confirm(this, Texts.Get("mng_leave_album"), Texts.Get("mng_leave_album_about", album.Name), Texts.Get("mng_leave_album"))) return;
+                    model.ChangePhotos(() => bridge.LeavePhotoAlbum(album.Id));
+                    model.Back();
+                }));
+            }
             if (album.IsOwner)
             {
                 row.Children.Add(Ui.Button(Texts.Get("delete_album"), async () =>

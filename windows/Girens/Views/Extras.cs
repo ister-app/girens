@@ -67,6 +67,23 @@ internal static class HistoryDialog
 /// <summary>The pictures the server knows for an item, for who runs it to choose the cover and the background from.</summary>
 internal static class ArtworkDialog
 {
+    /// <summary>For trying without a hand on the mouse: a picture the next dialog sends as it opens.</summary>
+    public static string? SendNow;
+
+    /// <summary><c>1:02:03</c>, <c>2:03</c> or <c>45</c> in milliseconds; nothing when it is not a moment.</summary>
+    private static ulong? Moment(string text)
+    {
+        var parts = text.Trim().Split(':');
+        if (parts.Length is < 1 or > 3) return null;
+        ulong seconds = 0;
+        foreach (var part in parts)
+        {
+            if (!ulong.TryParse(part, out var number) || (parts.Length > 1 && part != parts[0] && number > 59)) return null;
+            seconds = seconds * 60 + number;
+        }
+        return seconds * 1000;
+    }
+
     public static async void Show(AppModel model, FrameworkElement on, Item item)
     {
         var bridge = Hub.Bridge;
@@ -74,6 +91,8 @@ internal static class ArtworkDialog
         var choices = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal };
         var note = Ui.Text("", dim: true);
         var busy = false;
+        Flyout? flyout = null;
+        async void Paint(Image image, string key, int width, int height) => image.Source = await Pictures.Fetch(item.Id, key, width, height);
         async Task Fill()
         {
             // A cover is as tall as its kind has it; a background is wide.
@@ -87,6 +106,10 @@ internal static class ArtworkDialog
             note.Text = found.Length == 0 ? Texts.Get("artwork_none") : "";
             foreach (var choice in found)
             {
+                // A picture the server has is fetched as a cover is; another is on the web.
+                var shown = new Image { Stretch = Stretch.UniformToFill };
+                if (choice.Stored) Paint(shown, choice.Url, (int)width, (int)height);
+                else shown.Source = new BitmapImage(new Uri(choice.Url));
                 var picture = new Border
                 {
                     Width = width,
@@ -95,7 +118,7 @@ internal static class ArtworkDialog
                     BorderThickness = new Thickness(choice.Selected ? 3 : 0),
                     BorderBrush = Ui.Brush("AccentFillColorDefaultBrush"),
                     Background = Ui.Brush("ControlAltFillColorSecondaryBrush"),
-                    Child = new Image { Source = new BitmapImage(new Uri(choice.Url)), Stretch = Stretch.UniformToFill },
+                    Child = shown,
                 };
                 var under = choice.Selected ? Texts.Get("artwork_chosen") : choice.Stored ? Texts.Get("artwork_on_server")
                     : choice.Width != null && choice.Height != null ? $"{choice.Width}×{choice.Height}" : choice.Language ?? "";
@@ -116,8 +139,92 @@ internal static class ArtworkDialog
                     busy = false;
                     await Fill();
                 };
-                choices.Children.Add(button);
+                if (!choice.Added)
+                {
+                    choices.Children.Add(button);
+                    continue;
+                }
+                // A picture somebody put there can be taken away again; a dialog cannot ask in another one, so the question hangs on the button.
+                var sure = Ui.Button(Texts.Get("delete"), () => { });
+                var asking = new Flyout { Content = Ui.Column(12, Ui.Text(Texts.Get("mng_artwork_delete_about")), sure) };
+                sure.Click += async (_, _) =>
+                {
+                    asking.Hide();
+                    await Change(() => bridge.DeleteArtwork(choice.Key));
+                };
+                var delete = PlayerParts.IconButton(Glyph.Delete, Texts.Get("mng_artwork_delete"), () => { });
+                delete.Flyout = asking;
+                delete.HorizontalAlignment = HorizontalAlignment.Right;
+                delete.VerticalAlignment = VerticalAlignment.Top;
+                delete.Margin = new Thickness(0, 8, 12, 0);
+                delete.Background = Ui.Brush("AcrylicInAppFillColorDefaultBrush");
+                choices.Children.Add(new Grid { Children = { button, delete } });
             }
+        }
+        // Something that changes the pictures: one at a time, and the list is asked again after it.
+        async Task<bool> Change(Func<Task> work)
+        {
+            if (busy) return false;
+            busy = true;
+            var done = await model.Guarded(work);
+            model.ServerChanged();
+            Pictures.Forget();
+            busy = false;
+            await Fill();
+            return done;
+        }
+        var upload = Ui.Button(Texts.Get("mng_artwork_upload"), async () =>
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker
+            {
+                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary,
+                ViewMode = Windows.Storage.Pickers.PickerViewMode.Thumbnail,
+            };
+            foreach (var kind in new[] { ".jpg", ".jpeg", ".png", ".webp" }) picker.FileTypeFilter.Add(kind);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.Window));
+            if (await picker.PickSingleFileAsync() is not { } file) return;
+            await Send(file.Path);
+        });
+        async Task Send(string path)
+        {
+            if (new FileInfo(path).Length > 20 * 1024 * 1024)
+            {
+                note.Text = Texts.Get("mng_artwork_too_large");
+                return;
+            }
+            var mime = Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                _ => "image/jpeg",
+            };
+            var bytes = await File.ReadAllBytesAsync(path);
+            await Change(() => bridge.UploadArtwork(item.Id, background, mime, bytes));
+        }
+        if (SendNow is { } now)
+        {
+            SendNow = null;
+            await Send(now);
+        }
+        var actions = Ui.Row(8, upload);
+        if (bridge.HasFrameArtwork(item.Id))
+        {
+            // Where in the video, as a clock shows it.
+            var position = new TextBox { PlaceholderText = "0:05:00", Width = 110 };
+            Ui.Name(position, Texts.Get("mng_artwork_position"));
+            var take = Ui.Button(Texts.Get("mng_artwork_take"), async () =>
+            {
+                if (Moment(position.Text) is not { } at)
+                {
+                    note.Text = Texts.Get("mng_artwork_position_wrong");
+                    return;
+                }
+                if (await Change(() => bridge.FrameArtwork(item.Id, background, at))) flyout?.Hide();
+            });
+            flyout = new Flyout { Content = Ui.Column(12, Ui.Text(Texts.Get("mng_artwork_position")), Ui.Row(8, position, take)) };
+            var frame = Ui.Button(Texts.Get("mng_artwork_frame"), () => { });
+            frame.Flyout = flyout;
+            actions.Children.Add(frame);
         }
         var tabs = new SelectorBar();
         tabs.Items.Add(new SelectorBarItem { Text = Texts.Get("artwork_cover"), IsSelected = true });
@@ -133,7 +240,7 @@ internal static class ArtworkDialog
             RequestedTheme = Ui.Theme,
             XamlRoot = on.XamlRoot,
             Title = $"{Texts.Get("choose_artwork")}: {item.Title}",
-            Content = Ui.Column(8, tabs, note, new ScrollViewer { Content = choices, MaxHeight = 400, MinWidth = 460 }),
+            Content = Ui.Column(8, tabs, actions, note, new ScrollViewer { Content = choices, MaxHeight = 400, MinWidth = 460 }),
             PrimaryButtonText = Texts.Get("artwork_automatic"),
             CloseButtonText = Texts.Get("close"),
         };
