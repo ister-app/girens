@@ -106,6 +106,7 @@ struct ServerAdminScreen: View {
                 Button(L("scan_all")) { start { try await bridge.scanLibraries(library: nil) } }
                 Button(L("fetch_missing")) { start { try await bridge.fetchMissingMetadata(library: nil) } }
                 Button(L("rebuild_search")) { start { try await bridge.rebuildSearchIndex() } }
+                Button(L("mng_refresh_podcasts")) { start { try await bridge.refreshPodcasts() } }
             }
         }
     }

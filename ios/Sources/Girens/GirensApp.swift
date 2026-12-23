@@ -398,6 +398,9 @@ private struct Shell: View {
             case .nodeSettings: NodeSettingsScreen()
             case .fileOnServer(let item): FileOnServerScreen(item: item)
             case .conversion(let file): ConversionScreen(file: file)
+            case .photoFolders: PhotoFoldersScreen()
+            case .libraryUpload: LibraryUploadScreen()
+            case .directoryCheck: DirectoryCheckScreen()
             }
         case .remote(let session):
             RemoteScreen(id: session)
@@ -407,6 +410,10 @@ private struct Shell: View {
             SeriesScreen(brief: series)
         case .playlists:
             PlaylistsScreen()
+        case .views(let section):
+            ViewsScreen(section: section)
+        case .view(let view):
+            ViewItemsScreen(opened: view)
         }
     }
 }

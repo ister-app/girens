@@ -30,6 +30,7 @@ import SwiftUI
 ///     unread             closes the book
 ///     setting <key> <value>
 ///     playlists          the page of the playlists
+///     views              the views of the library that shows
 ///     arrows             shows the arrows of the rows without a pointer
 ///     silent             plays without sound from here on
 ///     keep <id> <number|all|off>, kept [<show id>]
@@ -214,10 +215,17 @@ enum MacProbe {
                 "server": .server, "users": .users, "activity": .activity,
                 "diagnostics": .diagnostics, "failedWork": .failedWork, "incomplete": .incomplete,
                 "upkeep": .upkeep, "nodeSettings": .nodeSettings, "fileOnServer": .fileOnServer(item: nil),
+                "photoFolders": .photoFolders, "upload": .libraryUpload, "directoryCheck": .directoryCheck,
             ]
             model.select(.settings)
             if let part = parts[rest] {
                 model.open(.settings(part: part))
+            }
+        case "views":
+            // The views of the library that shows, or of the first.
+            if let section = model.librarySection ?? model.sections.first {
+                model.select(.library)
+                model.open(.views(section: section))
             }
         case "read":
             // A book by its item, or the first volume of the first comic.

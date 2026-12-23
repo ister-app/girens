@@ -49,6 +49,13 @@ struct SettingsScreen: View {
                 SettingsGroup {
                     line("server.rack", .server)
                     line("person.3", .users)
+                    if model.photoConfig?.available == true {
+                        line("photo.on.rectangle.angled", .photoFolders)
+                    }
+                    line(
+                        "square.and.arrow.up", .libraryUpload,
+                        about: model.libraryUpload.map { $0.failed == nil ? $0.text : L("mng_up_interrupted") }
+                    )
                     line("waveform.path.ecg", .activity)
                     if diagnostics {
                         line("stethoscope", .diagnostics)
@@ -130,6 +137,9 @@ extension SettingsPart {
         case .nodeSettings: return L("diag_settings")
         case .fileOnServer: return L("diag_file")
         case .conversion: return L("diag_conversion_title")
+        case .photoFolders: return L("mng_photo_folders")
+        case .libraryUpload: return L("mng_upload")
+        case .directoryCheck: return L("mng_check_directory")
         }
     }
 }

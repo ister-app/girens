@@ -59,6 +59,9 @@ enum Page: Hashable {
     case series(series: ComicSeries)
     /// All the playlists.
     case playlists
+    /// The views the user keeps of a library, and what fits one of them.
+    case views(section: Section)
+    case view(view: SavedView)
 }
 
 /// A book that is being read, and the file of it that is open.
@@ -83,6 +86,9 @@ enum SettingsPart: Hashable {
     case fileOnServer(item: String?)
     /// How the conversion of a file of the server stands.
     case conversion(file: String)
+    /// Who the folders of the photos are for, sending files into a library,
+    /// and having a directory checked for files that are gone.
+    case photoFolders, libraryUpload, directoryCheck
 }
 
 /// What plays, as the pages show it.
@@ -288,6 +294,9 @@ final class AppModel: ObservableObject {
     /// How far the photos are that are being sent to the server; `nil`
     /// when none are.
     @Published var uploading: Uploading?
+
+    /// The files that are being sent into a library; `nil` when none are.
+    @Published var libraryUpload: LibraryUpload?
 
     /// What plays elsewhere and which other players there are.
     @Published private(set) var remote: RemoteState?

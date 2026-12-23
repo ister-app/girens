@@ -417,6 +417,17 @@ private struct ItemMenu: ViewModifier {
                 Label(L("choose_artwork"), systemImage: "photo")
             }
         }
+        if admin && bridge.hasRefresh(item: item.id) {
+            Button {
+                let id = item.id
+                model.act {
+                    try await bridge.refreshItem(item: id)
+                    model.say(L("admin_started"))
+                }
+            } label: {
+                Label(L("mng_refresh_item"), systemImage: "arrow.triangle.2.circlepath")
+            }
+        }
         if onServer {
             Button {
                 model.open(.settings(part: .fileOnServer(item: item.id)))

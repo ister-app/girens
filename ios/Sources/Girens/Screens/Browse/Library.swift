@@ -338,6 +338,13 @@ struct LibraryTab: View {
                                 Label(L("sort"), systemImage: "arrow.up.arrow.down")
                             }
                         }
+                        if model.account?.kind == .ister && !bridge.viewKinds(section: section.id).isEmpty {
+                            Button {
+                                model.open(.views(section: section))
+                            } label: {
+                                Label(L("mng_views"), systemImage: "line.3.horizontal.decrease.circle")
+                            }
+                        }
                         Button {
                             model.refreshLibrary()
                         } label: {

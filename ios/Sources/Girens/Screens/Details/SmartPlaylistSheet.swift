@@ -36,9 +36,10 @@ private struct SmartLine: Identifiable {
     var value = ""
 }
 
-private func smartFields(music: Bool) -> [SmartField] {
+private func smartFields(music: Bool, holds: Kind? = nil) -> [SmartField] {
     var fields = [SmartField(id: "TITLE", name: L("smart_title"), sort: .text)]
-    if music {
+    // An artist has no artist or album of their own to look at.
+    if music && holds != .artist {
         fields.append(SmartField(id: "ARTIST_NAME", name: L("smart_artist"), sort: .text))
         fields.append(SmartField(id: "ALBUM_NAME", name: L("smart_album"), sort: .text))
     }
@@ -105,6 +106,12 @@ struct SmartPlaylistSheet: View {
     let id: String?
     /// Told the id of the playlist once the server has it.
     let onSaved: (String) -> Void
+    /// The view that is made or changed, when it is one and not a
+    /// playlist; one without an id is new. `kinds` is what it can show.
+    let view: SavedView?
+    let kinds: [Kind]
+    let onViewSaved: (SavedView) -> Void
+    @State private var holds: Kind
 
     @State private var name: String
     @State private var section: String
@@ -120,6 +127,10 @@ struct SmartPlaylistSheet: View {
     init(id: String? = nil, known: SmartPlaylist? = nil, libraries: [Section], onSaved: @escaping (String) -> Void) {
         self.id = id
         self.onSaved = onSaved
+        view = nil
+        kinds = []
+        onViewSaved = { _ in }
+        _holds = State(initialValue: .other)
         let section = known?.section ?? libraries.first?.id ?? ""
         _name = State(initialValue: known?.name ?? "")
         _section = State(initialValue: section)
@@ -136,6 +147,36 @@ struct SmartPlaylistSheet: View {
         _rules = State(initialValue: shown.isEmpty ? [SmartLine()] : shown)
     }
 
+    /// The rules of a view instead: what it shows, under which name and in
+    /// which order. Its library stays what it is.
+    init(view: SavedView, kinds: [Kind], onSaved: @escaping (SavedView) -> Void) {
+        id = view.id.isEmpty ? nil : view.id
+        self.onSaved = { _ in }
+        self.view = view
+        self.kinds = kinds.contains(view.holds) ? kinds : kinds + [view.holds]
+        onViewSaved = onSaved
+        let section = view.section ?? ""
+        _holds = State(initialValue: view.holds)
+        _name = State(initialValue: view.name)
+        _section = State(initialValue: section)
+        _any = State(initialValue: view.any)
+        _limit = State(initialValue: Int(view.limit ?? 0))
+        _sort = State(initialValue: view.sort ?? "titleSort:asc")
+        let fields = smartFields(music: Self.music(section, view.holds), holds: view.holds)
+        let shown = view.rules.map { rule in
+            let ways = smartWays(of: fields.first(where: { $0.id == rule.field })?.sort ?? .text)
+            let how = ways.firstIndex { $0.id == rule.operator && ($0.fixed == nil || $0.fixed == rule.value) }
+            return SmartLine(field: rule.field, how: how ?? 0, value: rule.value ?? "")
+        }
+        _rules = State(initialValue: shown.isEmpty ? [SmartLine()] : shown)
+    }
+
+    /// Whether the rules are about music: by the library, or for a view
+    /// over every library by what it shows.
+    private static func music(_ section: String, _ holds: Kind) -> Bool {
+        section.hasPrefix("artist-") || holds == .artist || holds == .album || holds == .track
+    }
+
     /// The libraries that can have such a playlist: films, shows and music.
     static func libraries(of sections: [Section]) -> [Section] {
         sections.filter { $0.id.hasPrefix("movie-") || $0.id.hasPrefix("show-") || $0.id.hasPrefix("artist-") }
@@ -143,7 +184,12 @@ struct SmartPlaylistSheet: View {
 
     private var libraries: [Section] { Self.libraries(of: model.sections) }
 
-    private var fields: [SmartField] { smartFields(music: section.hasPrefix("artist-")) }
+    private var fields: [SmartField] {
+        if view != nil {
+            return smartFields(music: Self.music(section, holds), holds: holds)
+        }
+        return smartFields(music: section.hasPrefix("artist-"))
+    }
 
     private func ways(of rule: SmartLine) -> [SmartWay] {
         smartWays(of: fields.first(where: { $0.id == rule.field })?.sort ?? .text)
@@ -152,7 +198,7 @@ struct SmartPlaylistSheet: View {
     /// What is asked for, or nothing while something is missing.
     private var wanted: SmartPlaylist? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty || section.isEmpty || rules.isEmpty {
+        if name.isEmpty || (section.isEmpty && view == nil) || rules.isEmpty {
             return nil
         }
         var asked: [SmartRule] = []
@@ -183,7 +229,15 @@ struct SmartPlaylistSheet: View {
                             .labelsHidden()
                             .multilineTextAlignment(.trailing)
                     }
+                    if view != nil {
+                        Picker(L("mng_view_shows"), selection: $holds) {
+                            ForEach(kinds, id: \.self) { kind in
+                                Text(kind.viewTitle).tag(kind)
+                            }
+                        }
+                    }
                     // The library of a playlist is not changed afterwards.
+                    if view == nil {
                     Picker(L("smart_library"), selection: $section) {
                         ForEach(libraries, id: \.id) { library in
                             Text(library.title).tag(library.id)
@@ -195,7 +249,8 @@ struct SmartPlaylistSheet: View {
                         }
                     }
                     .disabled(id != nil)
-                    Picker(L("smart_holds_what_fits"), selection: $any) {
+                    }
+                    Picker(L(view == nil ? "smart_holds_what_fits" : "mng_view_holds_what_fits"), selection: $any) {
                         Text(L("smart_all_rules")).tag(false)
                         Text(L("smart_any_rule")).tag(true)
                     }
@@ -243,7 +298,11 @@ struct SmartPlaylistSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle(id == nil ? L("smart_new") : L("smart_edit_title"))
+            .navigationTitle(
+                view != nil
+                    ? L(id == nil ? "mng_view_new" : "mng_view_change")
+                    : id == nil ? L("smart_new") : L("smart_edit_title")
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -256,6 +315,13 @@ struct SmartPlaylistSheet: View {
             }
             // Another library holds other things: the rules start over.
             .onChange(of: section) { _, _ in rules = [SmartLine()] }
+            // What another kind has to look at differs too.
+            .onChange(of: holds) { _, _ in
+                let known = Set(fields.map(\.id))
+                if rules.contains(where: { !known.contains($0.field) }) {
+                    rules = [SmartLine()]
+                }
+            }
         }
     }
 
@@ -308,6 +374,26 @@ struct SmartPlaylistSheet: View {
         busy = true
         failed = nil
         let id = id
+        if let view {
+            let wanted = SavedView(
+                id: view.id, name: asked.name, holds: holds, section: view.section, any: asked.any,
+                rules: asked.rules, limit: asked.limit, sort: asked.sort, plain: true
+            )
+            Task {
+                do {
+                    let kept = try await bridge.saveView(view: wanted)
+                    busy = false
+                    onViewSaved(kept)
+                } catch {
+                    busy = false
+                    if !(error is CancellationError) {
+                        NSLog("girens: %@", String(describing: error))
+                        failed = said(error)
+                    }
+                }
+            }
+            return
+        }
         Task {
             do {
                 let saved: String

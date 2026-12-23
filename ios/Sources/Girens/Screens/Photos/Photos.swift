@@ -170,6 +170,8 @@ struct PhotosPage: View {
     @State private var deletes = false
     @State private var empties = false
     @State private var adds = false
+    @State private var members = false
+    @State private var leaves = false
 
     private var trash: Bool { filter.scope == .trash }
 
@@ -193,7 +195,7 @@ struct PhotosPage: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let album, mayAdd || album.canManage || album.isOwner {
+            if let album {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         if mayAdd {
@@ -210,11 +212,25 @@ struct PhotosPage: View {
                                 Label(L("rename"), systemImage: "pencil")
                             }
                         }
+                        if album.canManage || album.isOwner {
+                            Button {
+                                members = true
+                            } label: {
+                                Label(L("mng_members"), systemImage: "person.2")
+                            }
+                        }
                         if album.isOwner {
                             Button(role: .destructive) {
                                 deletes = true
                             } label: {
                                 Label(L("delete_album"), systemImage: "trash")
+                            }
+                        } else {
+                            // Somebody else let the user into it.
+                            Button(role: .destructive) {
+                                leaves = true
+                            } label: {
+                                Label(L("mng_leave_album"), systemImage: "rectangle.portrait.and.arrow.right")
                             }
                         }
                     } label: {
@@ -229,7 +245,23 @@ struct PhotosPage: View {
             }
         }
         .rememberPhotoAdder(shown: $adds, album: album?.id)
+        .sizedSheet(isPresented: $members) {
+            if let album {
+                AlbumMembersSheet(album: album).environmentObject(model)
+            }
+        }
         .background {
+            if leaves, let album {
+                ConfirmDialog(
+                    title: L("mng_leave_album"),
+                    about: L("mng_leave_album_about", album.name),
+                    done: L("mng_leave"),
+                    onClose: { leaves = false }
+                ) {
+                    model.changePhotos { try await bridge.leavePhotoAlbum(album: album.id) }
+                    model.back()
+                }
+            }
             if renames, let album {
                 NameDialog(title: L("rename"), initial: album.name, done: L("save"), onClose: { renames = false }) { name in
                     model.changePhotos { try await bridge.renamePhotoAlbum(id: album.id, name: name) }

@@ -111,12 +111,18 @@ private struct Waiting: View {
 /// Finding out what went wrong on the server: the pages there are.
 struct DiagnosticsScreen: View {
     @EnvironmentObject private var model: AppModel
+    /// How much work the server gave up on; not known until it answered.
+    @State private var failedCount: UInt32?
 
     var body: some View {
         Form {
             SettingsGroup {
-                line("exclamationmark.arrow.circlepath", .failedWork)
+                line(
+                    "exclamationmark.arrow.circlepath", .failedWork,
+                    about: failedCount.map { $0 == 0 ? L("diag_nothing_failed") : LP("mng_failed_count", Int($0)) }
+                )
                 line("wrench.and.screwdriver", .upkeep)
+                line("externaldrive.badge.questionmark", .directoryCheck)
             }
             SettingsGroup {
                 line("puzzlepiece", .incomplete)
@@ -128,10 +134,14 @@ struct DiagnosticsScreen: View {
         }
         .navigationTitle(SettingsPart.diagnostics.title)
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            // Again when the user comes back from the page of the work.
+            failedCount = try? await bridge.failedWorkCount()
+        }
     }
 
-    private func line(_ symbol: String, _ part: SettingsPart) -> some View {
-        SettingsLine(symbol: symbol, title: part.title) {
+    private func line(_ symbol: String, _ part: SettingsPart, about: String? = nil) -> some View {
+        SettingsLine(symbol: symbol, title: part.title, about: about) {
             model.open(.settings(part: part))
         }
     }

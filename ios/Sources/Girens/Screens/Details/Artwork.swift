@@ -1,4 +1,21 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// The largest picture the server takes.
+private let largestPicture = 20 * 1024 * 1024
+
+/// The milliseconds of a place in a video that is typed as `1:02:03`,
+/// `2:03` or a number of seconds; nothing for what is none of these.
+func positionMs(of typed: String) -> UInt64? {
+    let parts = typed.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false)
+    guard (1...3).contains(parts.count) else { return nil }
+    var seconds = 0.0
+    for part in parts {
+        guard let value = Double(part.replacingOccurrences(of: ",", with: ".")), value >= 0 else { return nil }
+        seconds = seconds * 60 + value
+    }
+    return UInt64(seconds * 1000)
+}
 
 /// The pictures there are for the cover or the background of an item, for
 /// who runs the server to choose the one that shows: first the ones the
@@ -12,6 +29,13 @@ struct ArtworkSheet: View {
     @State private var asked = 0
     @State private var choices: [ArtworkChoice]?
     @State private var busy = false
+    /// Choosing a picture of this device to send.
+    @State private var picks = false
+    /// Asking where in the video the picture is taken.
+    @State private var frames = false
+    @State private var position = ""
+    /// The picture that is asked about before it is removed.
+    @State private var removes: ArtworkChoice?
 
     private struct Asking: Hashable {
         var background: Bool
@@ -53,6 +77,26 @@ struct ArtworkSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("close")) { model.choosesArtwork = nil }
                 }
+                ToolbarItem(placement: .cancellationAction) {
+                    Menu {
+                        Button {
+                            picks = true
+                        } label: {
+                            Label(L("mng_art_upload"), systemImage: "square.and.arrow.up")
+                        }
+                        if bridge.hasFrameArtwork(item: item.id) {
+                            Button {
+                                position = ""
+                                frames = true
+                            } label: {
+                                Label(L("mng_art_frame"), systemImage: "film")
+                            }
+                        }
+                    } label: {
+                        Label(L("mng_art_add"), systemImage: "plus")
+                    }
+                    .disabled(busy)
+                }
                 ToolbarItem(placement: .belowPage) {
                     if (choices ?? []).contains(where: \.selected) {
                         Button(L("artwork_automatic")) {
@@ -66,6 +110,37 @@ struct ArtworkSheet: View {
             }
         }
         .presentationDetents([.large])
+        .fileImporter(isPresented: $picks, allowedContentTypes: [.jpeg, .png, .webP]) { result in
+            if case .success(let file) = result {
+                send(file)
+            }
+        }
+        .alert(L("mng_art_frame"), isPresented: $frames) {
+            TextField(L("mng_art_frame_hint"), text: $position)
+            Button(L("mng_art_take")) {
+                guard let at = positionMs(of: position) else {
+                    model.say(L("mng_art_frame_wrong"))
+                    return
+                }
+                let id = item.id
+                let background = background
+                change { try await bridge.frameArtwork(item: id, background: background, positionMs: at) }
+            }
+            Button(L("cancel"), role: .cancel) {}
+        } message: {
+            Text(L("mng_art_frame_about"))
+        }
+        .alert(
+            L("mng_art_remove"), isPresented: Binding(get: { removes != nil }, set: { if !$0 { removes = nil } }),
+            presenting: removes
+        ) { choice in
+            Button(L("remove"), role: .destructive) {
+                change { try await bridge.deleteArtwork(key: choice.key) }
+            }
+            Button(L("cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(L("mng_art_remove_about"))
+        }
         .task(id: Asking(background: background, asked: asked)) {
             if asked == 0 {
                 choices = nil
@@ -127,6 +202,29 @@ struct ArtworkSheet: View {
         }
     }
 
+    /// Sends a picture of this device to show for the item.
+    private func send(_ file: URL) {
+        let reachable = file.startAccessingSecurityScopedResource()
+        defer {
+            if reachable {
+                file.stopAccessingSecurityScopedResource()
+            }
+        }
+        guard let bytes = try? Data(contentsOf: file) else {
+            model.say(L("mng_art_unreadable"))
+            return
+        }
+        if bytes.count > largestPicture {
+            model.say(L("mng_art_too_large"))
+            return
+        }
+        let type = UTType(filenameExtension: file.pathExtension)
+        let mime = type?.preferredMIMEType ?? "image/jpeg"
+        let id = item.id
+        let background = background
+        change { try await bridge.uploadArtwork(item: id, background: background, mime: mime, bytes: bytes) }
+    }
+
     private func card(_ choice: ArtworkChoice) -> some View {
         let state = choice.selected ? L("artwork_chosen") : choice.stored ? L("artwork_on_server") : nil
         var size: String?
@@ -161,6 +259,32 @@ struct ArtworkSheet: View {
         .buttonStyle(.plain)
         .disabled(busy)
         .accessibilityAddTraits(choice.selected ? .isSelected : [])
+        // Only what who runs the server added can be removed again.
+        .overlay(alignment: .topTrailing) {
+            if choice.added {
+                Button {
+                    removes = choice
+                } label: {
+                    Image(systemName: "trash.circle.fill")
+                        .font(.title2)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .black.opacity(0.6))
+                        .padding(4)
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .accessibilityLabel(L("mng_art_remove"))
+            }
+        }
+        .contextMenu {
+            if choice.added {
+                Button(role: .destructive) {
+                    removes = choice
+                } label: {
+                    Label(L("mng_art_remove"), systemImage: "trash")
+                }
+            }
+        }
     }
 
     @ViewBuilder
