@@ -1,0 +1,88 @@
+name: Retry infrastructure failures
+
+# Gives a failed run another attempt when, and only when, every job that
+# failed did so before it got to the project's own work: no runner picked
+# the job up, or an action or a package could not be fetched.
+#
+# On 23 December 2026 eighteen of the thirty-three jobs for a Mac were given
+# up by GitHub after a quarter of an hour without a runner, and the same job
+# got one within seconds on a later attempt. A failing test or build is never
+# tried again: the step has to be on the list below. A run is tried again
+# once, or up to three times in all when the only thing wrong is that no
+# runner picked a job up. A run somebody cancelled is left alone: that one
+# ends as cancelled, not as failed.
+on:
+  workflow_run:
+    workflows: [Build and test, Release, Deliver, Testing, Guide]
+    types: [completed]
+
+permissions:
+  actions: write # start the failed jobs again
+  contents: read
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt <= 3
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Start the failed jobs again if all of them failed outside the project
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          # The names of the steps that are not the project's own work, in any
+          # of the workflows above. Anchored: what is not listed is ours.
+          infra=(
+            'Set up job' 'Initialize containers' 'Complete job' 'Post .*'
+            'Run actions/(checkout|cache|cache/restore|cache/save|setup-java|setup-node|setup-dotnet|upload-artifact|download-artifact|configure-pages|upload-pages-artifact|deploy-pages)@.*'
+            'Run Swatinem/rust-cache@.*' 'Run docker/.*@.*' 'Run rustup target add .*'
+            'Install what the desktop application is built with' 'Install libmpv'
+            'Install ffmpeg, to make the media with' 'Install Pillow and XcodeGen'
+            'Install Pillow, for the icon' 'Install wasm-bindgen'
+            'Fetch the page of the release'
+          )
+          pattern="^($(IFS='|'; echo "${infra[*]}"))\$"
+
+          jobs=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+                   --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")
+                         | {name, steps: [.steps[]? | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name]}' \
+                 | jq -c .)
+          [ -n "$jobs" ] || { echo "no failed job found: nothing to try again."; exit 0; }
+
+          retry=true
+          only_unstarted=true
+          while IFS= read -r job; do
+            name=$(jq -r .name <<<"$job")
+            mapfile -t steps < <(jq -r '.steps[]' <<<"$job")
+            if [ "${#steps[@]}" -eq 0 ]; then
+              # No step failed and yet the job did: no runner picked it up.
+              echo "outside: $name (no step ran)"
+              continue
+            fi
+            for step in "${steps[@]}"; do
+              only_unstarted=false
+              if grep -qE "$pattern" <<<"$step"; then
+                echo "outside: $name ($step)"
+              else
+                echo "ours:    $name ($step)"
+                retry=false
+              fi
+            done
+          done <<<"$jobs"
+
+          if [ "$retry" != true ]; then
+            echo "::notice::at least one failure is the project's own: not trying again."
+          elif [ "$ATTEMPT" -gt 1 ] && [ "$only_unstarted" != true ]; then
+            echo "::notice::attempt $ATTEMPT failed outside the project again: leaving it."
+          elif [ "$ATTEMPT" -ge 3 ]; then
+            echo "::notice::three attempts and still no runner: leaving it."
+          else
+            echo "::notice::every failure was outside the project: starting the failed jobs again (attempt $ATTEMPT failed)."
+            gh run rerun "$RUN_ID" --failed
+          fi
