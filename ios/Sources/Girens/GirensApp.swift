@@ -16,9 +16,7 @@ struct GirensApp: App {
         PhotoBackup.shared.start()
         #endif
         PlaybackFeed.start(AppModel.shared)
-        #if os(macOS)
         MacProbe.start(AppModel.shared)
-        #endif
     }
 
     var body: some Scene {
@@ -103,6 +101,7 @@ struct RootView: View {
         #if os(iOS)
         .sheet(item: $model.browserPage) { page in
             BrowserView(url: page.url).ignoresSafeArea()
+                .onAppear { MacProbe.asked(page.url) }
         }
         #else
         // On a Mac a page of the web opens in the browser of the user.

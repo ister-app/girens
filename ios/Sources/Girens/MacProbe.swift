@@ -1,5 +1,9 @@
+#if os(macOS) || os(iOS)
 #if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import AVFoundation
 import SwiftUI
 
@@ -29,6 +33,9 @@ import SwiftUI
 ///     arrows             shows the arrows of the rows without a pointer
 ///     silent             plays without sound from here on
 ///     wait <seconds>
+///
+/// On an iPhone the folder is `probe` in the documents of the app, whatever
+/// the variable says: that is where a computer can read and write.
 @MainActor
 enum MacProbe {
     private static var folder: URL?
@@ -37,7 +44,15 @@ enum MacProbe {
 
     static func start(_ model: AppModel) {
         guard let path = ProcessInfo.processInfo.environment["GIRENS_PROBE"], !path.isEmpty else { return }
+        #if os(macOS)
         let folder = URL(fileURLWithPath: path)
+        #else
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("probe")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // A phone that locks itself cannot be tried any further.
+        UIApplication.shared.isIdleTimerDisabled = true
+        #endif
         self.folder = folder
         // A check never makes a sound in the room, unless `loud` is asked.
         PlayerEngine.shared.silenced = true
@@ -198,9 +213,11 @@ enum MacProbe {
         case "playlists":
             model.select(.home)
             model.aside = AppModel.Aside(tab: .home, page: .playlists)
+        #if os(macOS)
         case "arrows":
             // As if the pointer were over every row.
             ShelfPointer.everywhere = true
+        #endif
         case "soundcheck":
             // Plays some tracks from all over the library for a moment each,
             // without a sound, and notes how each of them went.
@@ -243,15 +260,22 @@ enum MacProbe {
                 try await Task.sleep(nanoseconds: 1_000_000_000)
             }
         case "look":
-            // Light or dark for this app alone; the Mac keeps its own.
+            // Light or dark for this app alone; the device keeps its own.
+            #if os(macOS)
             NSApp.appearance = rest == "light" ? NSAppearance(named: .aqua)
                 : rest == "dark" ? NSAppearance(named: .darkAqua) : nil
+            #else
+            for window in windows() {
+                window.overrideUserInterfaceStyle = rest == "light" ? .light : rest == "dark" ? .dark : .unspecified
+            }
+            #endif
         case "find":
             // What a search finds, with the ids to open or play it by.
             notes = try await bridge.searchAll(query: rest, section: nil, limit: 12).map {
                 "found \($0.id) \($0.kind) \($0.grandparentTitle ?? "") \($0.title)"
             }
             notes.append("direct \((try? await bridge.setting(key: "play-media-direct")) ?? "-")")
+        #if os(macOS)
         case "window":
             // `window mini`, `window main`: opens it; `window close` closes the large one.
             if rest == "close" {
@@ -275,6 +299,7 @@ enum MacProbe {
             view.cacheDisplay(in: view.bounds, to: picture)
             try picture.representation(using: .png, properties: [:])?
                 .write(to: folder.appendingPathComponent("\(rest.isEmpty ? "mini" : rest).png"))
+        #endif
         case "seekby":
             try await bridge.seekBy(seconds: Int32(rest) ?? 10)
         case "loud":
@@ -291,6 +316,22 @@ enum MacProbe {
 
     private enum ProbeError: Error { case unknown, noWindow }
 
+    #if os(iOS)
+    private static func windows() -> [UIWindow] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+    }
+
+    /// The window as the app draws it; a film in it stays black.
+    private static func shot(to file: URL) throws {
+        guard let window = windows().first(where: \.isKeyWindow) ?? windows().first else {
+            throw ProbeError.noWindow
+        }
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        try picture.pngData()?.write(to: file)
+    }
+    #else
     /// The window as it is drawn, bar and all.
     private static func shot(to file: URL) throws {
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
@@ -304,6 +345,7 @@ enum MacProbe {
         view.cacheDisplay(in: view.bounds, to: picture)
         try picture.representation(using: .png, properties: [:])?.write(to: file)
     }
+    #endif
 
     /// What a check that takes a while found.
     private static var notes: [String] = []
@@ -348,9 +390,11 @@ enum MacProbe {
                 lines.append("  item \(item.id) \(item.kind) \(item.title)")
             }
         }
+        #if os(macOS)
         for window in NSApp.windows where window.isVisible {
             lines.append("window \(window.frame) \(window.title)")
         }
+        #endif
         return lines.joined(separator: "\n")
     }
 }

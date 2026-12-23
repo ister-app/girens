@@ -194,15 +194,28 @@ private struct WideCard: View {
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: wideCorner))
-                Text(item.bookTitle ?? item.title)
-                    .font(narrow ? .subheadline.weight(.medium) : .body.weight(.medium))
-                    .lineLimit(1)
-                    .padding(.top, 8)
-                Text(about ?? " ")
-                    .font(narrow ? .caption : .subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .padding(.top, 2)
+                // As high as the words of a wide card, whatever the card: a
+                // row is as high as its first card, and a narrow one first
+                // would cut the line under a wide one.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(" ").font(.body.weight(.medium)).padding(.top, 8)
+                    Text(" ").font(.subheadline).padding(.top, 2)
+                }
+                .hidden()
+                .overlay(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(item.bookTitle ?? item.title)
+                            .font(narrow ? .subheadline.weight(.medium) : .body.weight(.medium))
+                            .lineLimit(1)
+                            .padding(.top, 8)
+                        Text(about ?? " ")
+                            .font(narrow ? .caption : .subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .padding(.top, 2)
+                    }
+                    .frame(width: shape.width, alignment: .leading)
+                }
             }
             .frame(width: shape.width, alignment: .leading)
             .contentShape(Rectangle())
