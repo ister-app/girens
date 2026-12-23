@@ -47,7 +47,7 @@ else
 fi
 target_dir="${CARGO_TARGET_DIR:-target}"
 library="$target_dir/$target/$profile/libgirens_bridge.a"
-mkdir -p "ios/.core/$lib" ios/.core/bindings
+mkdir -p "ios/.core/$lib" ios/.core/bindings ios/Sources/girens_bridgeFFI/include
 cp "$library" "ios/.core/$lib/"
 
 cargo run -q -p girens-bridge --features cli --bin uniffi-bindgen -- \

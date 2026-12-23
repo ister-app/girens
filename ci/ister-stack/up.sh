@@ -58,24 +58,30 @@ echo "==> Reading the media"
 gql 'mutation { scanLibraries }' | jq -e '.data.scanLibraries == true' >/dev/null \
   || { echo "the server did not start reading its libraries" >&2; exit 1; }
 
-# The server reads behind the scenes; wait until every kind is there.
-counted() {
-  local shows movies albums books series
-  shows=$(gql '{ shows(size: 1) { totalElements } }' | jq -r '.data.shows.totalElements // 0')
-  movies=$(gql '{ movies(size: 1) { totalElements } }' | jq -r '.data.movies.totalElements // 0')
-  albums=$(gql '{ albums(size: 1) { totalElements } }' | jq -r '.data.albums.totalElements // 0')
-  books=$(gql '{ books(size: 1) { totalElements } }' | jq -r '.data.books.totalElements // 0')
-  series=$(gql '{ series(size: 1) { totalElements } }' | jq -r '.data.series.totalElements // 0')
-  echo "    shows=$shows movies=$movies albums=$albums books=$books comics=$series" >&2
-  [ "$shows" -gt 0 ] && [ "$movies" -gt 0 ] && [ "$albums" -gt 0 ] && [ "$books" -gt 0 ] && [ "$series" -gt 0 ]
+# The server reads behind the scenes: wait until every kind is there, and
+# then until it finds nothing more.
+counts() {
+  gql '{ shows(size: 1) { totalElements } movies(size: 1) { totalElements } albums(size: 1) { totalElements }
+         books(size: 1) { totalElements } series(size: 1) { totalElements } episodes(size: 1) { totalElements } }' |
+    jq -r '.data | "shows=\(.shows.totalElements // 0) movies=\(.movies.totalElements // 0) albums=\(.albums.totalElements // 0) books=\(.books.totalElements // 0) comics=\(.series.totalElements // 0) episodes=\(.episodes.totalElements // 0)"'
 }
-for _ in $(seq 1 60); do
-  if counted; then
+before=""
+same=0
+for _ in $(seq 1 120); do
+  now=$(counts || true)
+  echo "    $now" >&2
+  if [ -n "$now" ] && ! grep -q '=0\b' <<<"$now" && [ "$now" = "$before" ]; then
+    same=$((same + 1))
+  else
+    same=0
+  fi
+  if [ "$same" -ge 4 ]; then
     # What it found is looked at file by file after that: covers, lengths.
-    sleep "${SETTLE_SECONDS:-45}"
+    sleep "${SETTLE_SECONDS:-30}"
     echo "==> The server is ready on http://localhost:8080 (ister / ister)"
     exit 0
   fi
+  before=$now
   sleep 5
 done
 echo "the server did not find all its media" >&2

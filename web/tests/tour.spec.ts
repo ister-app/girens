@@ -49,8 +49,12 @@ async function signIn(page: Page): Promise<void> {
 async function library(page: Page, name: string): Promise<void> {
     await page.getByRole("navigation").getByRole("link", { name, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    // A library opens on what it suggests; everything is the tab after it.
-    await page.getByRole("tab").nth(1).click();
+    // A library opens on what it suggests, with everything as the tab after
+    // it; one that has nothing to suggest only has the tab of everything.
+    await expect(page.getByRole("tab").first()).toBeVisible();
+    await page.waitForTimeout(500);
+    const tabs = page.getByRole("tab");
+    if ((await tabs.count()) > 1) await tabs.nth(1).click();
     await expect(page.locator(".grid .tile").first()).toBeVisible({ timeout: 20_000 });
 }
 
