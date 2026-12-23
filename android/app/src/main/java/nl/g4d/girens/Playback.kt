@@ -43,6 +43,8 @@ object Playback {
 
     private var item: Item? = null
     private var paused = false
+    /** Between asking for an item and its first sound. */
+    private var loading = false
     private var positionMs = 0L
     private var hasNext = false
     private var queueIndex = -1L
@@ -144,9 +146,14 @@ object Playback {
     private suspend fun hear(event: PlayerEvent) {
         when (event) {
             is PlayerEvent.Loading -> {
+                loading = true
                 begin(event.item)
+                // Android brings back media controls it hid when playback starts
+                // again: without this a next item is one unbroken playing to it.
+                tell()
             }
             is PlayerEvent.Started -> {
+                loading = false
                 begin(event.item)
                 paused = false
                 queue()
@@ -157,11 +164,12 @@ object Playback {
                 paused = event.paused
                 if (!paused) audio.requestAudioFocus(focus)
                 tell()
+                if (!paused) show()
             }
             is PlayerEvent.Position -> {
                 positionMs = event.positionMs.toLong()
                 // The session counts on by itself; it only has to hear of a jump.
-                val expected = if (paused) told else told + SystemClock.elapsedRealtime() - toldAt
+                val expected = if (paused || loading) told else told + SystemClock.elapsedRealtime() - toldAt
                 if (abs(positionMs - expected) > 1500) tell()
             }
             is PlayerEvent.QueueChanged -> {
@@ -217,6 +225,8 @@ object Playback {
         if (item == null) return
         item = null
         interrupted = false
+        loading = false
+        paused = false
         session.isActive = false
         session.setQueue(null)
         session.setPlaybackState(PlaybackState.Builder().setActions(ALWAYS).setState(PlaybackState.STATE_STOPPED, 0, 0f).build())
@@ -267,9 +277,13 @@ object Playback {
                 .setActions(actions)
                 .setActiveQueueItemId(queueIndex)
                 .setState(
-                    if (paused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING,
+                    when {
+                        paused -> PlaybackState.STATE_PAUSED
+                        loading -> PlaybackState.STATE_BUFFERING
+                        else -> PlaybackState.STATE_PLAYING
+                    },
                     positionMs,
-                    if (paused) 0f else 1f,
+                    if (paused || loading) 0f else 1f,
                     toldAt,
                 )
                 .build()
@@ -288,8 +302,11 @@ object Playback {
         .build()
 
     private fun show() {
-        if (shown) {
-            context.getSystemService(NotificationManager::class.java).notify(CoreService.PLAYING, notification())
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        // Android ends the service of a session that was paused for ten minutes
+        // and takes its notification away: playing on then needs both again.
+        if (shown && notifications.activeNotifications.any { it.id == CoreService.PLAYING }) {
+            notifications.notify(CoreService.PLAYING, notification())
         } else {
             shown = CoreService.playing(context, true)
         }
