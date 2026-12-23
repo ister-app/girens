@@ -91,7 +91,7 @@ struct ServerAdminScreen: View {
                         Menu {
                             work(library)
                         } label: {
-                            Image(systemName: "ellipsis.circle").frame(width: 32, height: 32)
+                            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44).contentShape(Rectangle())
                         }
                         .accessibilityLabel(L("more"))
                     }

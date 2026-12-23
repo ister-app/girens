@@ -333,7 +333,7 @@ private struct JellyfinSignIn: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     Text(code.map(String.init).joined(separator: " "))
-                        .font(.system(size: 34, weight: .bold, design: .monospaced))
+                        .font(.system(.largeTitle, design: .monospaced).weight(.bold))
                         .textSelection(.enabled)
                     ProgressView()
                     Button(L("cancel"), role: .cancel) { model.cancelJellyfinCode() }

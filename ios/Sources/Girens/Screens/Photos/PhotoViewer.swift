@@ -299,7 +299,8 @@ struct PhotoViewerScreen: View {
                     bars = false
                 } label: {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 32))
+                        .font(.title)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .frame(width: 72, height: 72)
                         .background(.black.opacity(0.6), in: Circle())
                 }

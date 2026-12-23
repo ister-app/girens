@@ -84,13 +84,18 @@ struct RatingStars: View {
                     Image(systemName: star > given ? "star" : "star.fill")
                         .font(.title3)
                         .foregroundStyle(colour(star))
-                        .padding(4)
+                        // No smaller to press than a finger.
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L("rate_stars", star))
             }
         }
+        // The first star stands where the text of the page starts.
+        .padding(.leading, light ? 0 : -10)
+        // A tick in the hand for each star given or taken back.
+        .sensoryFeedback(.selection, trigger: pressed)
         .onChange(of: "\(item.id)|\(item.userRating ?? -1)") { _, _ in
             pressed = nil
         }
@@ -127,6 +132,7 @@ private struct DetailsSummary: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { whole.toggle() }
+                    .accessibilityAction { whole.toggle() }
                 if text.count > 240 {
                     Button(whole ? L("less") : L("more")) { whole.toggle() }
                         .font(.subheadline)

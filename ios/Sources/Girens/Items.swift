@@ -19,7 +19,7 @@ struct ItemCard: View {
                     .overlay(alignment: .topTrailing) {
                         if item.watched {
                             Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 18))
+                                .font(.body)
                                 .symbolRenderingMode(.palette)
                                 .foregroundStyle(.white, girensYellow)
                                 .padding(6)

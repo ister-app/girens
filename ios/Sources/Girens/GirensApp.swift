@@ -74,6 +74,13 @@ let girensYellow = Color(
 )
 #endif
 
+/// The yellow on what is dark whatever the system is, like a player.
+#if os(macOS)
+let girensYellowOnDark = Color.accentColor
+#else
+let girensYellowOnDark = Color(red: 0xE9 / 255, green: 0xC3 / 255, blue: 0x20 / 255)
+#endif
+
 /// The whole app: what is between starting and a server, or a server.
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
@@ -164,6 +171,9 @@ private struct MessageBar: View {
                     .padding(.bottom, 64)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .onTapGesture { model.message = nil }
+                    // Pressed away as a button is, also by who does not see it.
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { model.message = nil }
                     .task(id: message.id) {
                         try? await Task.sleep(nanoseconds: 4_000_000_000)
                         if !Task.isCancelled, model.message?.id == message.id {

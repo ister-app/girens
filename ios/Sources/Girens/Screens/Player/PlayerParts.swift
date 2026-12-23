@@ -62,7 +62,7 @@ struct QueueLine: View {
                     model.act { try await bridge.removeQueued(index: UInt32(index)) }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())

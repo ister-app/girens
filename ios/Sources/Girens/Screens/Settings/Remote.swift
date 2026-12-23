@@ -58,7 +58,8 @@ private struct NothingThere: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: "laptopcomputer.and.iphone")
-                .font(.system(size: 44))
+                .font(.largeTitle)
+                .imageScale(.large)
                 .foregroundStyle(.tertiary)
             Text(text).multilineTextAlignment(.center).foregroundStyle(.secondary)
         }
@@ -146,6 +147,7 @@ private struct SessionCard: View {
                 .onTapGesture { model.open(.remote(session: session.id)) }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction { model.open(.remote(session: session.id)) }
                 if session.controllable {
                     Button {
                         model.act {
@@ -193,7 +195,8 @@ private struct DeviceLine: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: "laptopcomputer.and.iphone")
-                .font(.system(size: 16))
+                .font(.callout)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.secondary)
                 .frame(width: 40, height: 40)
                 .background(Color(.tertiarySystemFill), in: Circle())

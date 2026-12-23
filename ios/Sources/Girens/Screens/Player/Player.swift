@@ -333,7 +333,8 @@ private struct SoundPlayer: View {
                 RatingStars(item: item, light: true).padding(.top, 8)
             }
             PositionSlider(playing: playing, left: $left)
-                .tint(.accentColor)
+                // Without this it is the blue of the system: the app has no colour of its own there.
+                .tint(girensYellowOnDark)
                 .padding(.top, 8)
             HStack {
                 Text(clock(Int64(left ?? Double(playing.positionMs))))
@@ -347,7 +348,7 @@ private struct SoundPlayer: View {
                 Button {
                     model.act { try await bridge.previous() }
                 } label: {
-                    Image(systemName: "backward.end.fill").font(.system(size: 30)).frame(width: 56, height: 56)
+                    Image(systemName: "backward.end.fill").font(.title).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 56, height: 56)
                 }
                 .accessibilityLabel(L("previous"))
                 Spacer()
@@ -361,7 +362,8 @@ private struct SoundPlayer: View {
                             ProgressView().tint(.black)
                         } else {
                             Image(systemName: playing.paused ? "play.fill" : "pause.fill")
-                                .font(.system(size: 32))
+                                .font(.title)
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                                 .foregroundStyle(.black)
                         }
                     }
@@ -372,7 +374,7 @@ private struct SoundPlayer: View {
                 Button {
                     model.act { try await bridge.next() }
                 } label: {
-                    Image(systemName: "forward.end.fill").font(.system(size: 30)).frame(width: 56, height: 56)
+                    Image(systemName: "forward.end.fill").font(.title).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 56, height: 56)
                 }
                 .accessibilityLabel(L("next"))
                 .disabled(model.player?.hasNext != true)
@@ -416,7 +418,8 @@ private struct SoundPlayer: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 20))
+                    .font(.title3)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .foregroundStyle(.white.opacity(0.6))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -536,7 +539,8 @@ private struct LitButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 20))
+                .font(.title3)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(on ? AnyShapeStyle(girensYellow) : AnyShapeStyle(Color.white.opacity(0.6)))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -580,7 +584,8 @@ struct MiniPlayer: View {
                     model.act { try await bridge.playPause() }
                 } label: {
                     Image(systemName: playing.paused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 20))
+                        .font(.title3)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -589,7 +594,8 @@ struct MiniPlayer: View {
                     model.act { try await bridge.next() }
                 } label: {
                     Image(systemName: "forward.end.fill")
-                        .font(.system(size: 18))
+                        .font(.body)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -611,6 +617,7 @@ struct MiniPlayer: View {
         .contentShape(Rectangle())
         .onTapGesture { model.playerOpen = true }
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { model.playerOpen = true }
     }
 }
 

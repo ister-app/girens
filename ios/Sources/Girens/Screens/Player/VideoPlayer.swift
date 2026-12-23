@@ -304,7 +304,7 @@ struct VideoPlayerView: View {
                 touched += 1
                 model.act { try await bridge.previous() }
             } label: {
-                Image(systemName: "backward.end.fill").font(.system(size: 28)).frame(width: 52, height: 52)
+                Image(systemName: "backward.end.fill").font(.title).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 52, height: 52)
             }
             .accessibilityLabel(L("previous"))
             Button {
@@ -312,7 +312,9 @@ struct VideoPlayerView: View {
                 model.act { try await bridge.playPause() }
             } label: {
                 Image(systemName: playing.paused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 48))
+                    .font(.largeTitle)
+                    .imageScale(.large)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .frame(width: 76, height: 76)
             }
             .accessibilityLabel(L(playing.paused ? "play" : "pause"))
@@ -320,7 +322,7 @@ struct VideoPlayerView: View {
                 touched += 1
                 model.act { try await bridge.next() }
             } label: {
-                Image(systemName: "forward.end.fill").font(.system(size: 28)).frame(width: 52, height: 52)
+                Image(systemName: "forward.end.fill").font(.title).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 52, height: 52)
             }
             .accessibilityLabel(L("next"))
             .disabled(!hasNext)
@@ -331,7 +333,8 @@ struct VideoPlayerView: View {
     private var below: some View {
         VStack(spacing: 0) {
             PositionSlider(playing: playing, left: $left) { seeking = $0 }
-                .tint(.accentColor)
+                // Without this it is the blue of the system: the app has no colour of its own there.
+                .tint(girensYellowOnDark)
                 .padding(.horizontal, 8)
             HStack(spacing: 0) {
                 Text("\(clock(Int64(left ?? Double(playing.positionMs)))) / \(clock(duration))")

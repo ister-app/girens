@@ -60,7 +60,9 @@ struct ShelfScroll<Content: View>: View {
                 .frame(width: 32, height: 32)
                 .background(.regularMaterial, in: Circle())
                 .shadow(color: .black.opacity(0.25), radius: 4, y: 1)
-                .contentShape(Circle())
+                // Drawn small, but no smaller to press than a finger.
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 8)
