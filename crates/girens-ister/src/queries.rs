@@ -928,7 +928,7 @@ macro_rules! photo {
 }
 macro_rules! photo_album {
     () => {
-        "fragment PhotoAlbumF on PhotoAlbum { id name isOwner canContribute canManage photoCount \
+        "fragment PhotoAlbumF on PhotoAlbum { id name isOwner role canContribute canManage photoCount \
          owner { id name } cover { ...PhotoF } }"
     };
 }
@@ -1103,7 +1103,7 @@ pub const MOVE_PLAYLIST_ITEM: &str = document!(
 pub const IMAGE_CANDIDATES: &str = document!(
     "query ImageCandidates($target: ImageTargetInput!, $type: ImageType!) { \
      imageCandidates(target: $target, type: $type) { \
-     current { id selected sourceUri language directory { servingNode { url } } } \
+     current { id selected sourceUri source language directory { servingNode { url } } } \
      remote { previewUrl sourceUri width height language } } }"
 );
 
@@ -1119,7 +1119,149 @@ pub const CLEAR_SELECTED_IMAGE: &str = document!(
      clearSelectedImage(target: $target, type: $type) }"
 );
 
+/// Has the server fetch anew what it tells of one item, by its kind.
+pub const REFRESH_MOVIE: &str = "mutation RefreshMovie($id: ID!) { refreshMovie(movieId: $id) }";
+pub const REFRESH_SHOW: &str = "mutation RefreshShow($id: ID!) { refreshShow(showId: $id) }";
+pub const REFRESH_EPISODE: &str = "mutation RefreshEpisode($id: ID!) { refreshEpisode(episodeId: $id) }";
+pub const REFRESH_PERSON: &str = "mutation RefreshPerson($id: ID!) { refreshPerson(personId: $id) }";
+pub const REFRESH_ALBUM: &str = "mutation RefreshAlbum($id: ID!) { refreshAlbum(albumId: $id) }";
+pub const REFRESH_TRACK: &str = "mutation RefreshTrack($id: ID!) { refreshTrack(trackId: $id) }";
+
+pub const REFRESH_PODCASTS: &str = "mutation RefreshPodcasts { refreshPodcasts }";
+
+pub const SELECT_VIDEO_FRAME: &str = "mutation SelectVideoFrame($target: ImageTargetInput!, $type: ImageType!, \
+     $file: ID!, $position: Int!) { \
+     selectVideoFrame(target: $target, type: $type, mediaFileId: $file, positionMs: $position) { id } }";
+
+pub const DELETE_IMAGE: &str = "mutation DeleteImage($id: ID!) { deleteImage(imageId: $id) }";
+
+macro_rules! photo_root {
+    () => {
+        "fragment PhotoRootF on PhotoRoot { id name visibleToAll albumName photoCount \
+         owner { id name } directory { name library { name } } }"
+    };
+}
+
+pub const PHOTO_ROOTS: &str = document!("query PhotoRoots { photoRoots { ...PhotoRootF } }", photo_root);
+
+pub const SET_PHOTO_ROOT_OWNER: &str = document!(
+    "mutation SetPhotoRootOwner($root: ID!, $user: ID, $all: Boolean) { \
+     setPhotoRootOwner(rootId: $root, userId: $user, visibleToAll: $all) { ...PhotoRootF } }",
+    photo_root
+);
+
+pub const DEAD_LETTER_COUNT: &str = "query DeadLetterCount { deadLetterCount }";
+
+macro_rules! saved_view {
+    () => {
+        "fragment ViewF on SavedView { id name kind libraryId sorting sortingOrder \
+         filter { match limit conditions { field operator value } \
+         groups { match conditions { field operator value } \
+         groups { match conditions { field operator value } \
+         groups { match conditions { field operator value } } } } } }"
+    };
+}
+
+pub const SAVED_VIEWS: &str = document!(
+    "query SavedViews($library: ID) { savedViews(libraryId: $library) { ...ViewF } }",
+    saved_view
+);
+
+pub const CREATE_SAVED_VIEW: &str = document!(
+    "mutation CreateSavedView($input: SavedViewInput!) { createSavedView(input: $input) { ...ViewF } }",
+    saved_view
+);
+
+pub const UPDATE_SAVED_VIEW: &str = document!(
+    "mutation UpdateSavedView($id: ID!, $input: SavedViewInput!) { \
+     updateSavedView(id: $id, input: $input) { ...ViewF } }",
+    saved_view
+);
+
+pub const DELETE_SAVED_VIEW: &str = "mutation DeleteSavedView($id: ID!) { deleteSavedView(id: $id) }";
+
+/// What fits the rules of a view, of the kinds a playlist cannot hold.
+pub const FILTERED_ARTISTS: &str = document!(
+    "query FilteredArtists($library: ID, $page: Int, $size: Int, $sorting: SortingEnum, $order: SortingOrder, $filter: MediaFilterInput) { \
+     persons(libraryId: $library, page: $page, size: $size, sorting: $sorting, sortingOrder: $order, filter: $filter) { \
+     totalElements content { ...ArtistF } } }",
+    artist,
+    image,
+    metadata
+);
+
+pub const FILTERED_ALBUMS: &str = document!(
+    "query FilteredAlbums($library: ID, $page: Int, $size: Int, $sorting: SortingEnum, $order: SortingOrder, $filter: MediaFilterInput) { \
+     albums(libraryId: $library, page: $page, size: $size, sorting: $sorting, sortingOrder: $order, filter: $filter) { \
+     totalElements content { ...AlbumF } } }",
+    album,
+    image
+);
+
+pub const FILTERED_SHOWS: &str = document!(
+    "query FilteredShows($library: ID, $page: Int, $size: Int, $sorting: SortingEnum, $order: SortingOrder, $filter: MediaFilterInput) { \
+     shows(libraryId: $library, page: $page, size: $size, sorting: $sorting, sortingOrder: $order, filter: $filter) { \
+     totalElements content { ...ShowF } } }",
+    show,
+    image,
+    metadata
+);
+
+/// The order the user last chose for each library, on any device.
+pub const LIBRARY_SORTINGS: &str = "query LibrarySortings { libraries { id sorting sortingOrder } }";
+
+pub const SET_LIBRARY_SORTING: &str = "mutation SetLibrarySorting($library: ID!, $sorting: SortingEnum!, \
+     $order: SortingOrder!) { setLibrarySorting(libraryId: $library, sorting: $sorting, sortingOrder: $order) }";
+
+pub const PHOTO_ALBUM_MEMBERS: &str = "query PhotoAlbumMembers($id: ID!) { \
+     photoAlbum(id: $id) { members { role user { id name } } } shareableUsers { id name } }";
+
+pub const SET_PHOTO_ALBUM_MEMBER: &str = "mutation SetPhotoAlbumMember($album: ID!, $user: ID!, \
+     $role: PhotoAlbumRole) { setPhotoAlbumMember(albumId: $album, userId: $user, role: $role) }";
+
+pub const LEAVE_PHOTO_ALBUM: &str = "mutation LeavePhotoAlbum($album: ID!) { leavePhotoAlbum(albumId: $album) }";
+
+pub const ADD_PLAY_QUEUE_ALBUM: &str = document!(
+    "mutation AddPlayQueueAlbum($queue: ID!, $album: ID!) { \
+     addPlayQueueAlbum(playQueueId: $queue, albumId: $album) { ...Queue } }",
+    queue,
+    chapter,
+    podcast_episode,
+    movie,
+    episode,
+    track,
+    image,
+    metadata,
+    status,
+    file_brief
+);
+
 pub const ALL: &[&str] = &[
+    REFRESH_MOVIE,
+    REFRESH_SHOW,
+    REFRESH_EPISODE,
+    REFRESH_PERSON,
+    REFRESH_ALBUM,
+    REFRESH_TRACK,
+    REFRESH_PODCASTS,
+    SELECT_VIDEO_FRAME,
+    DELETE_IMAGE,
+    PHOTO_ROOTS,
+    SET_PHOTO_ROOT_OWNER,
+    DEAD_LETTER_COUNT,
+    SAVED_VIEWS,
+    CREATE_SAVED_VIEW,
+    UPDATE_SAVED_VIEW,
+    DELETE_SAVED_VIEW,
+    FILTERED_ARTISTS,
+    FILTERED_ALBUMS,
+    FILTERED_SHOWS,
+    LIBRARY_SORTINGS,
+    SET_LIBRARY_SORTING,
+    PHOTO_ALBUM_MEMBERS,
+    SET_PHOTO_ALBUM_MEMBER,
+    LEAVE_PHOTO_ALBUM,
+    ADD_PLAY_QUEUE_ALBUM,
     IMAGE_CANDIDATES,
     SELECT_IMAGE,
     SELECT_REMOTE_IMAGE,

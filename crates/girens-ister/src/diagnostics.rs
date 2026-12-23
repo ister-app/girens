@@ -518,8 +518,19 @@ impl IsterServer {
             .unwrap_or_default())
     }
 
+    /// How much work the server gave up on and waits to be looked at.
+    pub async fn dead_letter_count(&self) -> Result<u32> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            dead_letter_count: u32,
+        }
+        let answer: Answer = self.query(queries::DEAD_LETTER_COUNT, json!({})).await?;
+        Ok(answer.dead_letter_count)
+    }
+
     /// Asks a node something outside GraphQL, as who is signed in.
-    async fn admin_call<T: DeserializeOwned>(
+    pub(crate) async fn admin_call<T: DeserializeOwned>(
         &self,
         post: bool,
         node: Option<&str>,

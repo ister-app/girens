@@ -2,13 +2,14 @@
 //! there are and who sees them, who uses the server, having it look at
 //! its files again, and what it is busy with.
 
-use girens_model::Result;
+use girens_model::{Error, ItemId, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use girens_model::time::Duration;
 
 use crate::live::{Subscription, Update};
+use crate::map::{self, Kind};
 use crate::queries;
 use crate::server::IsterServer;
 
@@ -382,6 +383,53 @@ impl IsterServer {
         Ok(())
     }
 
+    /// Whether the server can fetch anew what it tells of this item alone.
+    pub fn has_refresh(item: ItemId) -> bool {
+        refresh_of(item).is_some()
+    }
+
+    /// Has the server throw away and fetch anew what it tells of one item
+    /// and its pictures; of a show that is all its episodes too, of an
+    /// artist their albums.
+    pub async fn refresh_item(&self, item: ItemId) -> Result<()> {
+        let (document, uuid) = refresh_of(item).ok_or(Error::NotFound(item))?;
+        let _: Value = self.query(document, json!({ "id": uuid })).await?;
+        Ok(())
+    }
+
+    /// Has the server look for new episodes of every podcast.
+    pub async fn refresh_podcasts(&self) -> Result<()> {
+        let _: Value = self.query(queries::REFRESH_PODCASTS, json!({})).await?;
+        Ok(())
+    }
+
+    /// The folders the photos are in, with who each belongs to.
+    pub async fn photo_roots(&self) -> Result<Vec<PhotoRoot>> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            photo_roots: Vec<PhotoRoot>,
+        }
+        let answer: Answer = self.query(queries::PHOTO_ROOTS, json!({})).await?;
+        Ok(answer.photo_roots)
+    }
+
+    /// Gives a folder of photos to one user, to everybody, or to nobody.
+    pub async fn set_photo_root_owner(&self, root: &str, owner: &RootOwner) -> Result<PhotoRoot> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            set_photo_root_owner: PhotoRoot,
+        }
+        let variables = match owner {
+            RootOwner::User(user) => json!({ "root": root, "user": user, "all": false }),
+            RootOwner::Everybody => json!({ "root": root, "user": null, "all": true }),
+            RootOwner::Nobody => json!({ "root": root, "user": null, "all": false }),
+        };
+        let answer: Answer = self.query(queries::SET_PHOTO_ROOT_OWNER, variables).await?;
+        Ok(answer.set_photo_root_owner)
+    }
+
     /// Has the server make anew what its search looks in.
     pub async fn rebuild_search_index(&self) -> Result<()> {
         let _: Value = self.query(queries::REBUILD_SEARCH_INDEX, json!({})).await?;
@@ -439,6 +487,63 @@ impl IsterServer {
         let answer: Answer = self.query(queries::ATTRIBUTIONS, json!({})).await?;
         Ok(answer.attributions)
     }
+}
+
+/// The call that fetches an item anew, with what the server knows it by.
+fn refresh_of(item: ItemId) -> Option<(&'static str, &'static str)> {
+    let (kind, uuid) = map::split(item)?;
+    let document = match kind {
+        Kind::Movie => queries::REFRESH_MOVIE,
+        Kind::Show => queries::REFRESH_SHOW,
+        Kind::Episode => queries::REFRESH_EPISODE,
+        Kind::Artist => queries::REFRESH_PERSON,
+        Kind::Album => queries::REFRESH_ALBUM,
+        Kind::Track => queries::REFRESH_TRACK,
+        _ => return None,
+    };
+    Some((document, uuid))
+}
+
+/// Who a folder of photos is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RootOwner {
+    /// The user with this id.
+    User(String),
+    Everybody,
+    Nobody,
+}
+
+/// Somebody who uses the server, as far as others are told.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Person {
+    pub id: String,
+    pub name: Option<String>,
+}
+
+/// A folder at the top of a library of photos.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoRoot {
+    pub id: String,
+    /// Empty for the photos that are in no folder.
+    pub name: String,
+    pub owner: Option<Person>,
+    pub visible_to_all: bool,
+    /// The album the folder is of; such a folder cannot be given away.
+    pub album_name: Option<String>,
+    pub photo_count: u32,
+    pub directory: RootDirectory,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RootDirectory {
+    pub name: String,
+    pub library: RootLibrary,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RootLibrary {
+    pub name: String,
 }
 
 /// A source of descriptions or pictures the server uses.

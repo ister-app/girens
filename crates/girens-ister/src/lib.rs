@@ -16,6 +16,7 @@ pub mod download;
 pub mod epub;
 pub mod history;
 pub mod podcasts;
+pub mod library_upload;
 pub mod live;
 pub mod photos;
 mod map;
@@ -24,6 +25,7 @@ pub mod remote;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod upload;
 mod server;
+pub mod views;
 mod socket;
 mod wire;
 

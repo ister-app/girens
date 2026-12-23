@@ -6,7 +6,7 @@
 //! watched or queued, and they are the user's own rather than of a library
 //! everybody sees.
 
-use girens_model::Result;
+use girens_model::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -111,11 +111,23 @@ pub struct Album {
     pub id: String,
     pub name: String,
     pub is_owner: bool,
+    /// What the user may do in it as a member: `VIEWER`, `CONTRIBUTOR` or
+    /// `MANAGER`; none for who it belongs to.
+    #[serde(default)]
+    pub role: Option<String>,
     pub can_contribute: bool,
     pub can_manage: bool,
     pub photo_count: u32,
     pub owner: Named,
     pub cover: Option<Photo>,
+}
+
+/// Somebody an album is shared with.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Member {
+    pub user: Named,
+    /// `VIEWER`, `CONTRIBUTOR` or `MANAGER`.
+    pub role: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -366,6 +378,55 @@ impl IsterServer {
     }
 
     /// Sends a change of which only matters that it went through.
+    /// Who is in an album with what they may do there, and besides them
+    /// whom the user could add.
+    pub async fn photo_album_members(&self, album: &str) -> Result<(Vec<Member>, Vec<Named>)> {
+        #[derive(Deserialize)]
+        struct Album {
+            members: Vec<Member>,
+        }
+        #[derive(Deserialize)]
+        struct Other {
+            id: String,
+            name: Option<String>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            photo_album: Option<Album>,
+            #[serde(default)]
+            shareable_users: Vec<Other>,
+        }
+        let answer: Answer = self.query(queries::PHOTO_ALBUM_MEMBERS, json!({ "id": album })).await?;
+        let members = answer
+            .photo_album
+            .ok_or_else(|| Error::Server("the album is gone".into()))?
+            .members;
+        let others = answer
+            .shareable_users
+            .into_iter()
+            .filter(|other| !members.iter().any(|member| member.user.id == other.id))
+            .map(|other| Named {
+                name: other.name.unwrap_or_else(|| other.id.clone()),
+                id: other.id,
+            })
+            .collect();
+        Ok((members, others))
+    }
+
+    /// Lets a user into an album as `role` (`VIEWER`, `CONTRIBUTOR` or
+    /// `MANAGER`), changes what they may do, or without a role takes them
+    /// out of it.
+    pub async fn set_photo_album_member(&self, album: &str, user: &str, role: Option<&str>) -> Result<()> {
+        let variables = json!({ "album": album, "user": user, "role": role });
+        self.change(queries::SET_PHOTO_ALBUM_MEMBER, variables).await
+    }
+
+    /// Takes the user out of an album somebody else let them into.
+    pub async fn leave_photo_album(&self, album: &str) -> Result<()> {
+        self.change(queries::LEAVE_PHOTO_ALBUM, json!({ "album": album })).await
+    }
+
     async fn change(&self, document: &str, variables: Value) -> Result<()> {
         let _: Value = self.query(document, variables).await?;
         Ok(())

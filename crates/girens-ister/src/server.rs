@@ -812,6 +812,38 @@ impl IsterServer {
         }
     }
 
+    /// The order the user last chose for a library, on whatever device:
+    /// `<key>:<asc|desc>` with the keys of [`Self::section_sorts`].
+    pub async fn section_sort(&self, section: ItemId) -> Result<Option<String>> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Library {
+            id: String,
+            sorting: Option<String>,
+            sorting_order: Option<String>,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            #[serde(default)]
+            libraries: Vec<Library>,
+        }
+        let (_, uuid) = map::split(section).ok_or(Error::NotFound(section))?;
+        let answer: Answer = self.query(queries::LIBRARY_SORTINGS, json!({})).await?;
+        Ok(answer.libraries.into_iter().find(|library| library.id == uuid).map(|library| {
+            sort_of(library.sorting.as_deref(), library.sorting_order.as_deref())
+        }))
+    }
+
+    /// Has the server remember the order of a library for every device of
+    /// the user.
+    pub async fn set_section_sort(&self, section: ItemId, sort: &str) -> Result<()> {
+        let (_, uuid) = map::split(section).ok_or(Error::NotFound(section))?;
+        let sorted = paging(None, 0, 1, Some(sort));
+        let variables = json!({ "library": uuid, "sorting": sorted["sorting"], "order": sorted["order"] });
+        let _: Value = self.query(queries::SET_LIBRARY_SORTING, variables).await?;
+        Ok(())
+    }
+
     /// The orders a library can be shown in, named as Plex names them so
     /// that the interface knows what to call them.
     pub async fn section_sorts(
@@ -1179,6 +1211,26 @@ impl IsterServer {
     /// What fits the rules of a playlist that is made by them, as it is
     /// now, in its order and no more than it may hold.
     async fn smart_items(&self, playlist: &wire::Playlist) -> Result<Vec<Item>> {
+        self.filtered(
+            playlist.filter_kind.as_deref().unwrap_or_default(),
+            playlist.library_id.as_deref(),
+            playlist.filter.clone(),
+            playlist.sorting.as_deref(),
+            playlist.sorting_order.as_deref(),
+        )
+        .await
+    }
+
+    /// What of the kind `holds` fits `filter`, in a library or in all of
+    /// them: in the order asked for and no more than the filter allows.
+    pub(crate) async fn filtered(
+        &self,
+        holds: &str,
+        library: Option<&str>,
+        filter: Option<Value>,
+        sorting: Option<&str>,
+        order: Option<&str>,
+    ) -> Result<Vec<Item>> {
         /// As many as are fetched at a time, and at most in all.
         const PAGE: u32 = 200;
         const MOST: u32 = 1000;
@@ -1187,14 +1239,20 @@ impl IsterServer {
             tracks: Option<wire::Page<wire::Track>>,
             movies: Option<wire::Page<wire::Movie>>,
             episodes: Option<wire::Page<wire::Episode>>,
+            persons: Option<wire::Page<wire::Person>>,
+            albums: Option<wire::Page<wire::Album>>,
+            shows: Option<wire::Page<wire::Show>>,
         }
-        let query = match playlist.filter_kind.as_deref() {
-            Some("TRACK") => queries::FILTERED_TRACKS,
-            Some("MOVIE") => queries::FILTERED_MOVIES,
-            Some("EPISODE") => queries::FILTERED_EPISODES,
+        let query = match holds {
+            "TRACK" => queries::FILTERED_TRACKS,
+            "MOVIE" => queries::FILTERED_MOVIES,
+            "EPISODE" => queries::FILTERED_EPISODES,
+            "ARTIST" => queries::FILTERED_ARTISTS,
+            "ALBUM" => queries::FILTERED_ALBUMS,
+            "SHOW" => queries::FILTERED_SHOWS,
             _ => return Ok(Vec::new()),
         };
-        let filter = playlist.filter.clone().map(filter_input);
+        let filter = filter.map(filter_input);
         let most = filter
             .as_ref()
             .and_then(|filter| filter["limit"].as_u64())
@@ -1203,11 +1261,11 @@ impl IsterServer {
         let mut items: Vec<Item> = Vec::new();
         for page in 0..MOST.div_ceil(PAGE) {
             let variables = json!({
-                "library": playlist.library_id,
+                "library": library,
                 "page": page,
                 "size": PAGE,
-                "sorting": playlist.sorting,
-                "order": playlist.sorting_order,
+                "sorting": sorting,
+                "order": order,
                 "filter": filter,
             });
             let answer: Answer = self.query(query, variables).await?;
@@ -1224,6 +1282,18 @@ impl IsterServer {
             if let Some(found) = answer.episodes {
                 total = found.total_elements;
                 items.extend(found.content.iter().map(|episode| context.episode(episode)));
+            }
+            if let Some(found) = answer.persons {
+                total = found.total_elements;
+                items.extend(found.content.iter().map(|person| context.artist(person)));
+            }
+            if let Some(found) = answer.albums {
+                total = found.total_elements;
+                items.extend(found.content.iter().map(|album| context.album(album)));
+            }
+            if let Some(found) = answer.shows {
+                total = found.total_elements;
+                items.extend(found.content.iter().map(|show| context.show(show)));
             }
             let enough = items.len() as u32 >= most.min(total);
             if enough || items.len() == before {
@@ -2136,6 +2206,8 @@ impl IsterServer {
     }
 
     /// Adds `item` to a queue: after the entry `after`, or at the end.
+    /// What holds several, an album or a show, is added whole and in its
+    /// order.
     pub async fn add_to_play_queue(
         &self,
         id: ItemId,
@@ -2147,10 +2219,11 @@ impl IsterServer {
         struct Answer {
             add_play_queue_item: wire::PlayQueue,
         }
-        let playable = self.playable(item.rating_key).await?;
-        let [(media_type, uuid)] = playable.as_slice() else {
-            return Err(Error::NotFound(item.rating_key));
-        };
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Album {
+            add_play_queue_album: wire::PlayQueue,
+        }
         // An entry is named `<queue>:<entry>`.
         let after = after.and_then(|entry| {
             entry
@@ -2158,14 +2231,29 @@ impl IsterServer {
                 .split_once(':')
                 .map(|(_, entry)| entry.to_owned())
         });
-        let variables = json!({
-            "queue": id.as_str(),
-            "type": media_type,
-            "id": uuid,
-            "after": after,
-        });
-        let answer: Answer = self.query(queries::ADD_PLAY_QUEUE_ITEM, variables).await?;
-        Ok(self.play_queue(&answer.add_play_queue_item))
+        if let (Some((Kind::Album, album)), None) = (map::split(item.rating_key), &after) {
+            let variables = json!({ "queue": id.as_str(), "album": album });
+            let answer: Album = self.query(queries::ADD_PLAY_QUEUE_ALBUM, variables).await?;
+            return Ok(self.play_queue(&answer.add_play_queue_album));
+        }
+        let mut playable = self.playable(item.rating_key).await?;
+        // Each goes right after the same entry, so the last is added first.
+        if after.is_some() {
+            playable.reverse();
+        }
+        let mut queue = None;
+        for (media_type, uuid) in playable {
+            let variables = json!({
+                "queue": id.as_str(),
+                "type": media_type,
+                "id": uuid,
+                "after": after,
+            });
+            let answer: Answer = self.query(queries::ADD_PLAY_QUEUE_ITEM, variables).await?;
+            queue = Some(answer.add_play_queue_item);
+        }
+        let queue = queue.ok_or(Error::NotFound(item.rating_key))?;
+        Ok(self.play_queue(&queue))
     }
 
     /// Puts the entry `entry` of a queue right after the entry `after`, or
@@ -2456,6 +2544,24 @@ mod smart {
         let nested = json!({ "match": "ALL", "conditions": [], "groups": [{ "match": "ANY" }] });
         assert!(smart_of(&playlist(nested)).is_none());
     }
+}
+
+/// An order of the server as Girens writes one: `<key>:<asc|desc>`.
+pub(crate) fn sort_of(sorting: Option<&str>, order: Option<&str>) -> String {
+    let key = match sorting {
+        Some("DATE_CREATED") => "addedAt",
+        Some("RELEASE_YEAR") => "originallyAvailableAt",
+        _ => "titleSort",
+    };
+    let direction = if order == Some("DESCENDING") { "desc" } else { "asc" };
+    format!("{key}:{direction}")
+}
+
+/// The sorting and its direction as the server names them, of an order
+/// as Girens writes one.
+pub(crate) fn sorting_of(sort: Option<&str>) -> (Value, Value) {
+    let sorted = paging(None, 0, 1, sort);
+    (sorted["sorting"].clone(), sorted["order"].clone())
 }
 
 fn filter_input(mut filter: Value) -> Value {

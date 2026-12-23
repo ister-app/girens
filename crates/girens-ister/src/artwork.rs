@@ -22,6 +22,9 @@ pub struct Candidate {
     pub stored: bool,
     /// Whether who runs the server chose it.
     pub selected: bool,
+    /// Whether who runs the server added it, by sending a picture or by
+    /// taking one out of the video: only such a picture can be removed.
+    pub added: bool,
     pub width: Option<u32>,
     pub height: Option<u32>,
     /// The language of what is written on it, ISO 639-3.
@@ -35,6 +38,7 @@ struct Stored {
     #[serde(default)]
     selected: bool,
     source_uri: Option<String>,
+    source: Option<String>,
     language: Option<String>,
     directory: crate::wire::Directory,
 }
@@ -106,6 +110,7 @@ impl IsterServer {
             key: format!("image:{}", image.id),
             stored: true,
             selected: image.selected,
+            added: image.source.as_deref() == Some("USER"),
             width: None,
             height: None,
             language: image.language,
@@ -120,6 +125,7 @@ impl IsterServer {
                 url: image.preview_url,
                 stored: false,
                 selected: false,
+                added: false,
                 width: image.width,
                 height: image.height,
                 language: image.language,
@@ -138,6 +144,80 @@ impl IsterServer {
             }
             _ => return Err(Error::NotFound(item)),
         };
+        Ok(())
+    }
+
+    /// Has the picture in `bytes` show for the item. `mime` is what it is:
+    /// `image/jpeg`, `image/png` or `image/webp`.
+    pub async fn upload_artwork(&self, item: ItemId, background: bool, mime: &str, bytes: Vec<u8>) -> Result<()> {
+        let target = target(item)?;
+        let (name, uuid) = target
+            .as_object()
+            .and_then(|fields| fields.iter().next())
+            .and_then(|(name, uuid)| Some((name.as_str(), uuid.as_str()?)))
+            .ok_or(Error::NotFound(item))?;
+        let mut url = url::Url::parse(&format!("{}/artwork/upload", self.api_url().trim_end_matches('/')))?;
+        url.query_pairs_mut().append_pair("type", kind_of(background)).append_pair(name, uuid);
+        let url = url.to_string();
+        let token = self.access_token(None).await?;
+        let response = self
+            .http()
+            .post(&url)
+            .bearer_auth(&token)
+            .header(reqwest::header::CONTENT_TYPE, mime)
+            .body(bytes)
+            .send()
+            .await?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        let text = response.text().await.unwrap_or_default();
+        let said = serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|answer| answer.get("detail").and_then(Value::as_str).map(str::to_owned));
+        Err(match said {
+            Some(said) => Error::Server(said),
+            None => Error::Status { status, url },
+        })
+    }
+
+    /// Whether a picture for this item can be taken out of its video.
+    pub fn has_frame_artwork(item: ItemId) -> bool {
+        matches!(map::split(item), Some((Kind::Movie | Kind::Episode, _)))
+    }
+
+    /// Has what the video of the item shows at `position_ms` show for it:
+    /// of the file `file` (see [`IsterServer::media_files`]), or of its
+    /// first without one.
+    pub async fn frame_artwork(
+        &self,
+        item: ItemId,
+        background: bool,
+        file: Option<&str>,
+        position_ms: u64,
+    ) -> Result<()> {
+        let file = match file {
+            Some(file) => file.to_owned(),
+            None => self.media_files(item).await?.into_iter().next().ok_or(Error::NotFound(item))?.id,
+        };
+        let variables = json!({
+            "target": target(item)?,
+            "type": kind_of(background),
+            "file": file,
+            "position": position_ms.min(i32::MAX as u64),
+        });
+        let _: Value = self.query(queries::SELECT_VIDEO_FRAME, variables).await?;
+        Ok(())
+    }
+
+    /// Removes a picture who runs the server added, by its
+    /// [`Candidate::key`]; see [`Candidate::added`].
+    pub async fn delete_artwork(&self, key: &str) -> Result<()> {
+        let Some(("image", id)) = key.split_once(':') else {
+            return Err(Error::Server("only a picture that was added can be removed".into()));
+        };
+        let _: Value = self.query(queries::DELETE_IMAGE, json!({ "id": id })).await?;
         Ok(())
     }
 

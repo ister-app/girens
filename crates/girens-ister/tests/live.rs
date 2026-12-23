@@ -830,3 +830,155 @@ async fn diagnose_a_real_server() {
     assert_eq!(republished.published, 1);
     assert_eq!(republished.not_found.len(), 1);
 }
+
+#[tokio::test]
+#[ignore = "needs ISTER_URL, ISTER_USER and ISTER_PASSWORD of an admin; keeps a view for a moment and starts an upload it stops again"]
+async fn manage_a_real_server() {
+    use girens_ister::admin::RootOwner;
+    use girens_ister::library_upload::{Entry, Plan};
+    use girens_ister::views::View;
+    use girens_model::model::SmartRule;
+
+    let Some(server) = connect().await else {
+        return;
+    };
+    let sections = server.sections().await.unwrap();
+    let movies = sections.iter().find(|section| section.kind == ItemKind::Movie).expect("a library of films");
+    let music = sections.iter().find(|section| section.kind == ItemKind::Artist);
+
+    // The order of a library is kept by the server, and put back here.
+    let before = server.section_sort(movies.key).await.unwrap();
+    server.set_section_sort(movies.key, "addedAt:desc").await.unwrap();
+    assert_eq!(server.section_sort(movies.key).await.unwrap().as_deref(), Some("addedAt:desc"));
+    server.set_section_sort(movies.key, before.as_deref().unwrap_or("titleSort:asc")).await.unwrap();
+
+    // A view is kept, changed, looked at and thrown away.
+    let wanted = View {
+        id: String::new(),
+        name: "Girens live test".into(),
+        holds: ItemKind::Movie,
+        section: Some(movies.key),
+        any: false,
+        rules: vec![SmartRule {
+            field: "TITLE".into(),
+            operator: "CONTAINS".into(),
+            value: Some("a".into()),
+        }],
+        limit: Some(5),
+        sort: Some("titleSort:asc".into()),
+        plain: true,
+    };
+    let previewed = server.view_preview(&wanted).await.unwrap();
+    let kept = server.create_view(&wanted).await.unwrap();
+    assert_eq!(kept.rules, wanted.rules);
+    assert!(server.views(Some(movies.key)).await.unwrap().iter().any(|view| view.id == kept.id));
+    let items = server.view_items(&kept.id).await.unwrap();
+    assert_eq!(items.len(), previewed.len());
+    assert!(items.len() <= 5 && items.iter().all(|item| item.title.to_lowercase().contains('a')));
+    let renamed = server
+        .update_view(&View {
+            name: "Girens live test 2".into(),
+            ..kept.clone()
+        })
+        .await
+        .unwrap();
+    assert_eq!(renamed.name, "Girens live test 2");
+    server.delete_view(&kept.id).await.unwrap();
+    assert!(!server.views(None).await.unwrap().iter().any(|view| view.id == kept.id));
+    if let Some(music) = music {
+        let albums = View {
+            holds: ItemKind::Album,
+            section: Some(music.key),
+            rules: Vec::new(),
+            ..wanted.clone()
+        };
+        let found = server.view_preview(&albums).await.unwrap();
+        println!("{} albums in a view without rules", found.len());
+        assert!(found.iter().all(|item| item.kind == ItemKind::Album));
+    }
+
+    println!("{} pieces of work the server gave up on", server.dead_letter_count().await.unwrap());
+
+    let roots = server.photo_roots().await.unwrap();
+    for root in &roots {
+        println!(
+            "  photos in {:?} of {}: {:?}, for all {}, {} photos",
+            root.name, root.directory.name, root.owner, root.visible_to_all, root.photo_count
+        );
+    }
+    // Giving a folder to who has it changes nothing.
+    if let Some(root) = roots.iter().find(|root| root.album_name.is_none()) {
+        let owner = match (&root.owner, root.visible_to_all) {
+            (_, true) => RootOwner::Everybody,
+            (Some(owner), _) => RootOwner::User(owner.id.clone()),
+            _ => RootOwner::Nobody,
+        };
+        let same = server.set_photo_root_owner(&root.id, &owner).await.unwrap();
+        assert_eq!(same.visible_to_all, root.visible_to_all);
+    }
+
+    let directories = server.upload_directories(None).await.unwrap();
+    for directory in &directories {
+        println!(
+            "  {} of {} ({}) on {:?}: {:?} free, writable {}",
+            directory.name,
+            directory.library_name,
+            directory.library_type,
+            directory.node_name,
+            directory.free_bytes,
+            directory.writable
+        );
+    }
+    let target = directories
+        .iter()
+        .filter(|directory| directory.library_type == "MOVIE")
+        .max_by_key(|directory| directory.writable)
+        .expect("a directory for films");
+    let plan = Plan {
+        directory_id: target.id.clone(),
+        target_parent: None,
+        root_name: Some("Girens Live Test (2020)".into()),
+        overwrite: false,
+        entries: vec![
+            Entry {
+                relative_path: "Girens Live Test (2020).mkv".into(),
+                size: 12,
+            },
+            Entry {
+                relative_path: "notes.xyz".into(),
+                size: 3,
+            },
+        ],
+    };
+    let node = target.node_url.as_deref();
+    // An upload a run of this test that failed left behind is in the way.
+    if let Ok(left) = std::env::var("ISTER_ABORT_UPLOAD") {
+        println!("stopped {left}: {:?}", server.abort_upload(node, &left).await.map(|session| session.status));
+    }
+    let preview = server.upload_preview(node, &plan).await.unwrap();
+    for entry in &preview.entries {
+        println!("  {} -> {:?}: {} {:?} {:?}", entry.relative_path, entry.target_path, entry.status, entry.ignore_reason, entry.recognition);
+    }
+    assert_eq!(preview.entries[0].status, "RECOGNISED");
+    assert_eq!(preview.entries[1].status, "IGNORED");
+    assert_eq!(preview.upload_files, 1);
+    if target.writable {
+        let session = server.start_upload(node, &plan).await.unwrap();
+        assert_eq!(session.status, "ACTIVE");
+        let file = &session.files[0];
+        let received = server
+            .upload_piece(node, &session.session_id, &file.file_id, 0, b"girens".to_vec())
+            .await
+            .unwrap();
+        assert_eq!(received.received_bytes, 6);
+        // The server says where it is when a piece does not follow on.
+        let refused = server.upload_piece(node, &session.session_id, &file.file_id, 9, b"end".to_vec()).await;
+        assert!(matches!(refused, Err(girens_ister::library_upload::Refused::ContinueAt(6))), "{refused:?}");
+        let again = server.upload_session(node, &session.session_id).await.unwrap();
+        assert_eq!(again.files[0].received_bytes, 6);
+        let stopped = server.abort_upload(node, &session.session_id).await.unwrap();
+        assert_eq!(stopped.status, "ABORTED");
+    } else {
+        println!("the directory cannot be written to: nothing was sent");
+    }
+}
