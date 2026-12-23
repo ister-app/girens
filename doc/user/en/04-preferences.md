@@ -29,4 +29,24 @@ A server that tells what went wrong on it also has **Diagnostics**:
 - **A file**: type the path of a file as the server sees it to read why it is or is not in a library, how its conversion stands, and to have its directory checked for files that are gone. For a film or an episode, **File on the server…** in its menu shows the same.
 - **Settings of the nodes**: what each node really runs with and where each value comes from. Secrets are hidden.
 
+From Diagnostics a directory can also be checked for files that are gone, chosen from a list.
+
+### More for who manages the server
+
+- **Fetch details again**, in the menu of a film, show, episode, artist, album or track: the server throws away what it tells about that one item, with its pictures, and fetches it anew.
+- **Choose artwork** also takes a picture of your own (**Upload a picture…**, a JPEG, PNG or WebP of at most 20 MB) and, for a film or an episode, what the video shows at a moment you name (**Take from the video…**). A picture you added can be removed again.
+- **Photo folders**: who each folder of the photos is for: one user, everybody or nobody.
+- **Look for new podcast episodes** has the server ask every podcast for what is new.
+- **Upload** sends a folder from this device into a library: a show, an album under its artist, a folder full of artists. Choose the directory it goes to, the folder, and what it is called on the server. **Show What the Server Would Do** shows what the server will make of every file before anything is sent, and what it takes the top folder for; an album that shows up as an artist tells you to name the artist as the folder it goes under. Files the server would not pick up are left out. The upload goes on while you look at something else, and a connection that broke costs at most one piece.
+
 None of this is there for a Plex or Jellyfin server.
+
+## Views
+
+A library of films, shows or music on an Ister server has **Views**: rules that pick what fits them, kept under a name. Films from before 1980 you have not seen, albums added this month, artists by genre. A view is made with the same rules as a playlist by rules, and can show artists, albums and shows too. It is yours, and there on every device.
+
+The order you put a library in is kept by the server as well, so that it is the same wherever you sign in.
+
+## Sharing an album of photos
+
+Who owns an album of photos, or manages it, chooses under **Members** who else is in it and what they may do: look, add photos too, or also say who is in it. An album somebody else let you into has **Leave album**.
