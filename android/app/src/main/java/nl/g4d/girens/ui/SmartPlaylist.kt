@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,22 +60,22 @@ import nl.g4d.girens.core.SmartRule
 data class SmartEditing(val item: Item? = null, val known: SmartPlaylist? = null)
 
 /** What a field holds, which tells how it can be compared. */
-private enum class Sort { TEXT, NUMBER, DATE, FLAG }
+internal enum class Sort { TEXT, NUMBER, DATE, FLAG }
 
 /** What a rule can look at, by the name the server knows it by. */
-private class Field(val id: String, val name: Int, val sort: Sort)
+internal class Field(val id: String, val name: Int, val sort: Sort)
 
 /** How something can be compared; `fixed` is the value that goes with it. */
-private class Way(val id: String, val name: Int, val fixed: String? = null)
+internal class Way(val id: String, val name: Int, val fixed: String? = null)
 
 /** A rule as the form shows it; `how` is the place of the way to compare in the list of its field. */
-private data class Rule(val field: String = "TITLE", val how: Int = 0, val value: String = "")
+internal data class Rule(val field: String = "TITLE", val how: Int = 0, val value: String = "")
 
 /** The libraries that can have such a playlist: films, shows and music. */
 private fun Section.holdsSmart() = id.startsWith("movie-") || id.startsWith("show-") || id.startsWith("artist-")
 
 /** The fields of a library; one of music has others than one of films or shows. */
-private fun fields(music: Boolean): List<Field> = buildList {
+internal fun fields(music: Boolean): List<Field> = buildList {
     add(Field("TITLE", R.string.sort_title, Sort.TEXT))
     if (music) {
         add(Field("ARTIST_NAME", R.string.smart_artist, Sort.TEXT))
@@ -92,7 +93,7 @@ private fun fields(music: Boolean): List<Field> = buildList {
     add(Field("DATE_ADDED", R.string.smart_added, Sort.DATE))
 }
 
-private fun ways(of: Sort): List<Way> = when (of) {
+internal fun ways(of: Sort): List<Way> = when (of) {
     Sort.TEXT -> listOf(
         Way("CONTAINS", R.string.smart_contains),
         Way("NOT_CONTAINS", R.string.smart_not_contains),
@@ -116,10 +117,10 @@ private fun ways(of: Sort): List<Way> = when (of) {
 }
 
 /** The ways the field of a rule can be compared; a field that is not known compares as text. */
-private fun List<Field>.waysOf(field: String) = ways(firstOrNull { it.id == field }?.sort ?: Sort.TEXT)
+internal fun List<Field>.waysOf(field: String) = ways(firstOrNull { it.id == field }?.sort ?: Sort.TEXT)
 
 /** The orders a dynamic playlist can be in, by the name the server knows them by. */
-private val ORDERS = listOf(
+internal val ORDERS = listOf(
     "titleSort:asc" to R.string.smart_by_name,
     "titleSort:desc" to R.string.smart_by_name_desc,
     "addedAt:desc" to R.string.smart_newest,
@@ -131,7 +132,7 @@ private val ORDERS = listOf(
 /** One of a few things to choose, shown as a field that opens a list of them. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Pick(
+internal fun Pick(
     options: List<String>,
     selected: Int,
     modifier: Modifier = Modifier,
@@ -270,46 +271,7 @@ fun SmartPlaylistSheet(model: AppModel, editing: SmartEditing) {
                 if (any) 1 else 0,
                 label = stringResource(R.string.smart_holds),
             ) { any = it == 1 }
-            Text(
-                stringResource(R.string.smart_rules),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            rules.forEachIndexed { index, rule ->
-                val ways = fields.waysOf(rule.field)
-                val field = fields.firstOrNull { it.id == rule.field }
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Pick(fields.map { stringResource(it.name) }, fields.indexOf(field), Modifier.weight(1f)) {
-                                rules[index] = rule.copy(field = fields[it].id, how = 0)
-                            }
-                            IconButton(onClick = { rules.removeAt(index) }, enabled = rules.size > 1) {
-                                Icon(Icons.Default.Close, stringResource(R.string.smart_remove_rule))
-                            }
-                        }
-                        Pick(ways.map { stringResource(it.name) }, rule.how, Modifier.padding(end = 12.dp)) {
-                            rules[index] = rule.copy(how = it)
-                        }
-                        if (ways.getOrNull(rule.how)?.fixed == null) {
-                            OutlinedTextField(
-                                value = rule.value,
-                                onValueChange = { rules[index] = rule.copy(value = it) },
-                                modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = if (field?.sort == Sort.NUMBER) KeyboardType.Number else KeyboardType.Text,
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-            FilledTonalButton(onClick = { rules.add(Rule()) }) {
-                Icon(Icons.Default.Add, contentDescription = null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.smart_add_rule))
-            }
+            RuleList(fields, rules)
             OutlinedTextField(
                 value = limit,
                 onValueChange = { typed -> limit = typed.filter { it.isDigit() }.take(9) },
@@ -332,5 +294,64 @@ fun SmartPlaylistSheet(model: AppModel, editing: SmartEditing) {
                 }
             }
         }
+    }
+}
+
+/** The rules as the form shows them, of rules the server keeps. */
+internal fun List<Field>.shown(known: List<SmartRule>): List<Rule> = known.map { rule ->
+    val how = waysOf(rule.field).indexOfFirst { it.id == rule.operator && (it.fixed == null || it.fixed == rule.value) }
+    Rule(rule.field, how.coerceAtLeast(0), rule.value.orEmpty())
+}
+
+/** The rules as the server takes them, or nothing while one of them misses what it compares with. */
+internal fun List<Field>.asked(rules: List<Rule>): List<SmartRule>? = rules.map { rule ->
+    val way = waysOf(rule.field).getOrNull(rule.how) ?: return null
+    val value = way.fixed ?: rule.value.trim()
+    if (value.isEmpty()) return null
+    SmartRule(rule.field, way.id, value)
+}
+
+/** The rules of a playlist or a view, each to change or take away, and adding one. */
+@Composable
+internal fun RuleList(fields: List<Field>, rules: SnapshotStateList<Rule>) {
+    Text(
+        stringResource(R.string.smart_rules),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    rules.forEachIndexed { index, rule ->
+        val ways = fields.waysOf(rule.field)
+        val field = fields.firstOrNull { it.id == rule.field }
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+            Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Pick(fields.map { stringResource(it.name) }, fields.indexOf(field), Modifier.weight(1f)) {
+                        rules[index] = rule.copy(field = fields[it].id, how = 0)
+                    }
+                    IconButton(onClick = { rules.removeAt(index) }, enabled = rules.size > 1) {
+                        Icon(Icons.Default.Close, stringResource(R.string.smart_remove_rule))
+                    }
+                }
+                Pick(ways.map { stringResource(it.name) }, rule.how, Modifier.padding(end = 12.dp)) {
+                    rules[index] = rule.copy(how = it)
+                }
+                if (ways.getOrNull(rule.how)?.fixed == null) {
+                    OutlinedTextField(
+                        value = rule.value,
+                        onValueChange = { rules[index] = rule.copy(value = it) },
+                        modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (field?.sort == Sort.NUMBER) KeyboardType.Number else KeyboardType.Text,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+    FilledTonalButton(onClick = { rules.add(Rule()) }) {
+        Icon(Icons.Default.Add, contentDescription = null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.smart_add_rule))
     }
 }

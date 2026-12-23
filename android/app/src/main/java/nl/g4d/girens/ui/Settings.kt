@@ -168,6 +168,8 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                 val parts = listOfNotNull(
                     SettingsPart.Server,
                     SettingsPart.Users,
+                    SettingsPart.PhotoFolders.takeIf { model.photoConfig?.available == true },
+                    SettingsPart.Upload,
                     SettingsPart.Activity,
                     SettingsPart.Diagnostics.takeIf { diagnostics },
                 )
@@ -241,6 +243,9 @@ fun SettingsPart.title() = stringResource(
         SettingsPart.Upkeep -> R.string.upkeep_found
         SettingsPart.ServerFile -> R.string.server_file
         SettingsPart.NodeSettings -> R.string.node_settings
+        SettingsPart.MissingFiles -> R.string.missing_files
+        SettingsPart.PhotoFolders -> R.string.photo_folders
+        SettingsPart.Upload -> R.string.upload
     },
 )
 

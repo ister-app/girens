@@ -40,6 +40,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
@@ -223,6 +224,11 @@ fun LibraryTopBar(model: AppModel) {
             }
             IconButton(onClick = { model.searchIn(section) }) {
                 Icon(Icons.Default.Search, stringResource(R.string.search))
+            }
+            if (model.canViews && Core.bridge.viewKinds(section.id).isNotEmpty()) {
+                IconButton(onClick = { model.showsViews = section }) {
+                    Icon(Icons.AutoMirrored.Filled.List, stringResource(R.string.views))
+                }
             }
             IconButton(onClick = { model.shuffle(section) }) {
                 Icon(painterResource(R.drawable.ic_shuffle), stringResource(R.string.shuffle_library))

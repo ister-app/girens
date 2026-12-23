@@ -166,6 +166,11 @@ fun ServerAdminScreen(model: AppModel, padding: PaddingValues) {
             OutlinedButton(onClick = { start { Core.bridge.rebuildSearchIndex() } }, Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.rebuild_search))
             }
+            if (libraries.any { it.kind == "PODCAST" }) {
+                OutlinedButton(onClick = { start { Core.bridge.refreshPodcasts() } }, Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.refresh_podcasts))
+                }
+            }
         }
     }
 }

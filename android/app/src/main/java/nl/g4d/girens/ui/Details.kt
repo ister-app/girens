@@ -259,6 +259,7 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
             false
         }
     }
+    val started = stringResource(R.string.admin_started)
     // Whether the server can be asked about the file of the item.
     val diagnostics by produceState(false, admin) {
         value = admin && try {
@@ -379,6 +380,18 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.choose_artwork)) },
                         onClick = { menu = false; model.choosesArtwork = item },
+                    )
+                }
+                if (admin && Core.bridge.hasRefresh(item.id)) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.refresh_item)) },
+                        onClick = {
+                            menu = false
+                            model.act {
+                                Core.bridge.refreshItem(item.id)
+                                model.messages.tryEmit(started)
+                            }
+                        },
                     )
                 }
                 if (diagnostics && Core.bridge.hasServerFiles(item.id)) {

@@ -1,11 +1,14 @@
 package nl.g4d.girens.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,9 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import nl.g4d.girens.Core
 import nl.g4d.girens.R
 import nl.g4d.girens.core.ArtworkChoice
@@ -80,6 +86,48 @@ fun ArtworkSheet(model: AppModel, item: Item) {
         }
     }
 
+    val context = LocalContext.current.applicationContext
+    val tooLarge = stringResource(R.string.artwork_too_large)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        change {
+            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+            // The server takes no more than this, and it all goes through memory.
+            val bytes = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { it.readNBytes(MOST_BYTES + 1) }
+            }
+            when {
+                bytes == null -> {}
+                bytes.size > MOST_BYTES -> model.messages.tryEmit(tooLarge)
+                else -> Core.bridge.uploadArtwork(item.id, background, mime, bytes)
+            }
+        }
+    }
+    var frames by remember { mutableStateOf(false) }
+    var removes by remember { mutableStateOf<ArtworkChoice?>(null) }
+    val noPosition = stringResource(R.string.artwork_no_position)
+    if (frames) {
+        NameDialog(
+            stringResource(R.string.artwork_from_video),
+            "0:01:00",
+            stringResource(R.string.artwork_take),
+            onClose = { frames = false },
+            label = stringResource(R.string.artwork_position),
+        ) { typed ->
+            val position = positionMs(typed)
+            if (position == null) model.messages.tryEmit(noPosition)
+            else change { Core.bridge.frameArtwork(item.id, background, position.toULong()) }
+        }
+    }
+    removes?.let { choice ->
+        ConfirmDialog(
+            stringResource(R.string.artwork_remove),
+            stringResource(R.string.artwork_remove_about),
+            stringResource(R.string.remove),
+            onClose = { removes = null },
+        ) { change { Core.bridge.deleteArtwork(choice.key) } }
+    }
+
     // A cover is as tall as its kind has it; a background is wide.
     val shape = when {
         background -> 16f / 9f
@@ -102,6 +150,14 @@ fun ArtworkSheet(model: AppModel, item: Item) {
             PrimaryTabRow(selectedTabIndex = if (background) 1 else 0, Modifier.padding(top = 8.dp)) {
                 Tab(!background, onClick = { background = false; asked = 0 }, text = { Text(stringResource(R.string.artwork_cover)) })
                 Tab(background, onClick = { background = true; asked = 0 }, text = { Text(stringResource(R.string.artwork_background)) })
+            }
+            Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, enabled = !busy) {
+                    Text(stringResource(R.string.artwork_upload))
+                }
+                if (Core.bridge.hasFrameArtwork(item.id)) {
+                    TextButton(onClick = { frames = true }, enabled = !busy) { Text(stringResource(R.string.artwork_from_video)) }
+                }
             }
             val found = choices
             when {
@@ -150,6 +206,15 @@ fun ArtworkSheet(model: AppModel, item: Item) {
                                     maxLines = 1,
                                 )
                             }
+                            // Only what was added here can be taken away again.
+                            if (choice.added) {
+                                Text(
+                                    stringResource(R.string.remove),
+                                    Modifier.clickable(enabled = !busy) { removes = choice }.padding(vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                     }
                 }
@@ -163,4 +228,14 @@ fun ArtworkSheet(model: AppModel, item: Item) {
             }
         }
     }
+}
+
+/** The most the server takes for a picture. */
+private const val MOST_BYTES = 20 * 1024 * 1024
+
+/** A place in a video typed as `h:mm:ss`, `m:ss` or seconds, in milliseconds; nothing when it is none of those. */
+internal fun positionMs(typed: String): Long? {
+    val parts = typed.trim().split(':').map { it.trim().toLongOrNull() ?: return null }
+    if (parts.isEmpty() || parts.size > 3 || parts.any { it < 0 }) return null
+    return parts.fold(0L) { total, part -> total * 60 + part } * 1000
 }

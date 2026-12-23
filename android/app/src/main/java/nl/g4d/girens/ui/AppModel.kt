@@ -21,6 +21,7 @@ import nl.g4d.girens.R
 import nl.g4d.girens.SleepPrefs
 import nl.g4d.girens.core.Account
 import nl.g4d.girens.core.AccountKind
+import nl.g4d.girens.core.SavedView
 import nl.g4d.girens.core.BookFile
 import nl.g4d.girens.core.BookFormat
 import nl.g4d.girens.core.BookInfo
@@ -86,6 +87,9 @@ sealed interface Page {
 
     /** What the server knows about the file of a film or an episode. */
     data class FileOnServer(val item: String) : Page
+
+    /** What fits a view the user keeps. */
+    data class View(val view: SavedView) : Page
 }
 
 /** The photos that are looked at one by one, and which of them shows. */
@@ -96,7 +100,7 @@ data class PhotoViewer(val photos: List<Photo>, val index: Int, val album: Photo
 
 enum class SettingsPart {
     Playback, Sleep, Language, Sharing, Downloads, PhotoBackup, NowPlaying, Devices, About, Server, Users, Activity,
-    Diagnostics, FailedWork, Incomplete, Upkeep, ServerFile, NodeSettings,
+    Diagnostics, FailedWork, Incomplete, Upkeep, ServerFile, NodeSettings, MissingFiles, PhotoFolders, Upload,
 }
 
 /** What plays, as the pages show it. */
@@ -295,6 +299,31 @@ class AppModel : ViewModel() {
 
     /** The dynamic playlist whose rules are being made or changed. */
     var editsSmart: SmartEditing? by mutableStateOf(null)
+
+    /** The library whose views are listed, to open one of. */
+    var showsViews: Section? by mutableStateOf(null)
+
+    /** A view whose rules are being set. */
+    var editsView: ViewEditing? by mutableStateOf(null)
+
+    /** Counts up when the views the user keeps changed. */
+    var viewsVersion by mutableStateOf(0)
+
+    /** Whether the server keeps views: only an Ister server does. */
+    val canViews get() = account?.kind == AccountKind.ISTER
+
+    /** Shows a view that was just kept: a new one on its own page, a changed one where it was open. */
+    fun viewKept(view: SavedView, new: Boolean) {
+        viewsVersion++
+        val at = pages.indexOfLast { it is Page.View && it.view.id == view.id }
+        when {
+            at >= 0 -> pages[at] = Page.View(view)
+            new -> open(Page.View(view))
+        }
+    }
+
+    /** What is being sent into a library, while and after it is sent. */
+    var libraryUpload: LibraryUpload? by mutableStateOf(null)
 
     /** Whether the server keeps playlists that hold whatever fits their rules. */
     val canSmartPlaylists get() = connectedTo?.server?.canSmartPlaylists == true

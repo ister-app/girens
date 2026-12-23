@@ -156,9 +156,18 @@ fun ReportView(sections: List<ReportSection>, filter: String = "") {
 @Composable
 fun DiagnosticsScreen(model: AppModel, padding: PaddingValues) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
+        // How much work waits to be looked at, as soon as the server told.
+        val failed by produceState<Int?>(null) {
+            value = try {
+                Core.bridge.failedWorkCount().toInt()
+            } catch (err: BridgeException) {
+                null
+            }
+        }
         val parts = listOf(
             SettingsPart.FailedWork to R.string.failed_work_about,
             SettingsPart.Upkeep to R.string.upkeep_about,
+            SettingsPart.MissingFiles to R.string.missing_files_about,
             SettingsPart.Incomplete to R.string.incomplete_about,
             SettingsPart.ServerFile to R.string.server_file_about,
             SettingsPart.NodeSettings to R.string.node_settings_about,
@@ -169,7 +178,9 @@ fun DiagnosticsScreen(model: AppModel, padding: PaddingValues) {
                 SettingsLine(
                     icon = { Icon(painterResource(R.drawable.ic_server), null) },
                     title = part.first.title(),
-                    about = stringResource(part.second),
+                    about = failed?.takeIf { part.first == SettingsPart.FailedWork }
+                        ?.let { if (it == 0) stringResource(R.string.nothing_failed) else pluralStringResource(R.plurals.failed_count, it, it) }
+                        ?: stringResource(part.second),
                     onClick = { model.open(Page.Settings(part.first)) },
                 )
             }

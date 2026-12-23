@@ -139,6 +139,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                         }
                         page is Page.Settings -> BackBar(model) { Text(page.part.title()) }
                         page is Page.FileOnServer -> BackBar(model) { Text(SettingsPart.ServerFile.title()) }
+                        page is Page.View -> BackBar(model) { Text(page.view.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         page is Page.Remote -> BackBar(model) { Text(stringResource(R.string.now_playing)) }
                         page is Page.Photos -> BackBar(model) { Text(page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         page is Page.Series -> BackBar(model) { Text(page.series.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -194,8 +195,12 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                             SettingsPart.Upkeep -> UpkeepScreen(padding)
                             SettingsPart.ServerFile -> ServerFileScreen(model, padding)
                             SettingsPart.NodeSettings -> NodeSettingsScreen(padding)
+                            SettingsPart.MissingFiles -> MissingFilesScreen(model, padding)
+                            SettingsPart.PhotoFolders -> PhotoFoldersScreen(model, padding)
+                            SettingsPart.Upload -> UploadScreen(model, padding)
                         }
                         is Page.FileOnServer -> ServerFileScreen(model, padding, page.item)
+                        is Page.View -> ViewScreen(model, page.view, padding)
                         is Page.Remote -> RemoteScreen(model, page.session, padding)
                         is Page.Photos -> PhotosPage(model, page, padding)
                         is Page.Series -> SeriesScreen(model, page.series, padding)
@@ -216,6 +221,8 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
     ResumeDialog(model)
     model.picksPlaylist?.let { PlaylistPicker(model, it) }
     model.editsSmart?.let { SmartPlaylistSheet(model, it) }
+    model.showsViews?.let { ViewsSheet(model, it) }
+    model.editsView?.let { ViewSheet(model, it) }
     model.showsHistory?.let { HistorySheet(model, it) }
     model.choosesArtwork?.let { ArtworkSheet(model, it) }
     model.addsToSession?.let { SessionPicker(model, it) }

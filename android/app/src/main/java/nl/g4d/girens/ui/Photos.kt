@@ -205,6 +205,8 @@ fun PhotosPage(model: AppModel, page: Page.Photos, padding: PaddingValues) {
     var renames by remember { mutableStateOf(false) }
     var deletes by remember { mutableStateOf(false) }
     var empties by remember { mutableStateOf(false) }
+    var members by remember { mutableStateOf(false) }
+    var leaves by remember { mutableStateOf(false) }
     val add = rememberPhotoAdder(model, album?.id)
     UploadProgress(model)
     Column(Modifier.fillMaxSize().padding(padding)) {
@@ -223,8 +225,13 @@ fun PhotosPage(model: AppModel, page: Page.Photos, padding: PaddingValues) {
                     if (album.canManage || album.isOwner) {
                         TextButton(onClick = { renames = true }) { Text(stringResource(R.string.rename)) }
                     }
+                    if (album.canManage || album.isOwner) {
+                        TextButton(onClick = { members = true }) { Text(stringResource(R.string.members)) }
+                    }
                     if (album.isOwner) {
                         TextButton(onClick = { deletes = true }) { Text(stringResource(R.string.delete_album)) }
+                    } else {
+                        TextButton(onClick = { leaves = true }) { Text(stringResource(R.string.leave_album)) }
                     }
                 }
                 if (trash) {
@@ -242,6 +249,18 @@ fun PhotosPage(model: AppModel, page: Page.Photos, padding: PaddingValues) {
     if (renames && album != null) {
         NameDialog(stringResource(R.string.rename), album.name, stringResource(R.string.save), onClose = { renames = false }) { name ->
             model.changePhotos { Core.bridge.renamePhotoAlbum(album.id, name) }
+            model.back()
+        }
+    }
+    if (members && album != null) AlbumMembersSheet(model, album) { members = false }
+    if (leaves && album != null) {
+        ConfirmDialog(
+            stringResource(R.string.leave_album),
+            stringResource(R.string.leave_album_confirm, album.name),
+            stringResource(R.string.leave_album),
+            onClose = { leaves = false },
+        ) {
+            model.changePhotos { Core.bridge.leavePhotoAlbum(album.id) }
             model.back()
         }
     }
