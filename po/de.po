@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 00:21+0100\n"
+"POT-Creation-Date: 2026-12-23 11:08+0100\n"
 "PO-Revision-Date: 2022-10-30 10:32+0000\n"
 "Last-Translator: Sebin Nyshkim <sebin.nyshkim@icloud.com>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/girens/girens/de/"
@@ -23,7 +23,7 @@ msgstr ""
 msgid "Girens"
 msgstr ""
 
-#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:851
+#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:853
 msgid "Play the movies, shows and music of your Plex or Ister server"
 msgstr ""
 
@@ -88,7 +88,7 @@ msgstr ""
 msgid "Play music clip"
 msgstr ""
 
-#: data/ui/cover_box.blp:71 src/messages.rs:316 src/views/show_view.rs:512
+#: data/ui/cover_box.blp:71 src/messages.rs:321 src/views/show_view.rs:512
 #: src/views/show_view.rs:617 data/ui/show_view_item.blp:43
 #, fuzzy
 msgid "Played"
@@ -216,8 +216,8 @@ msgstr ""
 msgid "Search"
 msgstr ""
 
-#: data/ui/main_window.blp:90 data/ui/sync_dialog.blp:32
-#: data/ui/sync_dialog.blp:33 data/ui/sync_settings.blp:46
+#: data/ui/main_window.blp:90 data/ui/sync_dialog.blp:77
+#: data/ui/sync_dialog.blp:78 data/ui/sync_settings.blp:46
 #: data/ui/sync_settings.blp:47 src/views/cover_box.rs:482
 msgid "Sync"
 msgstr "Synchronisierung"
@@ -365,7 +365,7 @@ msgstr "Untertitel "
 msgid "Speed"
 msgstr ""
 
-#: data/ui/player_view.blp:313 src/messages.rs:303
+#: data/ui/player_view.blp:313 src/messages.rs:308
 #: src/views/player_view.rs:1161 src/views/discover_view.rs:161
 msgid "Continue watching"
 msgstr ""
@@ -573,14 +573,40 @@ msgstr ""
 msgid "Sync items"
 msgstr "Elemente synchronisieren"
 
+#: data/ui/sync_dialog.blp:34
+msgid "Music cache"
+msgstr ""
+
+#: data/ui/sync_dialog.blp:35
+msgid ""
+"The tracks you played last are fetched by themselves, and the oldest go once "
+"a limit is reached. What you sync yourself is never removed."
+msgstr ""
+
+#: data/ui/sync_dialog.blp:38
+msgid "Keep the music played last"
+msgstr ""
+
+#: data/ui/sync_dialog.blp:42
+msgid "Most tracks"
+msgstr ""
+
+#: data/ui/sync_dialog.blp:53
+msgid "Most room (GB)"
+msgstr ""
+
+#: data/ui/sync_dialog.blp:64
+msgid "Cached music"
+msgstr ""
+
+#: data/ui/sync_dialog.blp:67 data/ui/sync_item.blp:49
+msgid "Remove"
+msgstr ""
+
 #: data/ui/sync_item.blp:31 src/views/section_view.rs:27
 #: data/ui/download_row.blp:32
 msgid "Unwatched"
 msgstr "Ungesehen"
-
-#: data/ui/sync_item.blp:49
-msgid "Remove"
-msgstr ""
 
 #: data/ui/sync_settings.blp:5
 msgid "Sync - settings"
@@ -904,64 +930,70 @@ msgid_plural "{} items are on this device now"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/messages.rs:286 src/views/remote.rs:452
+#. / How much the music cache holds; `size` as the user reads it.
+#: src/messages.rs:287
+#, rust-format
+msgid "{0} tracks, {1}"
+msgstr ""
+
+#: src/messages.rs:291 src/views/remote.rs:452
 msgid "Continue here"
 msgstr ""
 
-#: src/messages.rs:290 src/views/remote.rs:451
+#: src/messages.rs:295 src/views/remote.rs:451
 #, fuzzy
 msgid "Play along"
 msgstr "Wiedergabe"
 
-#: src/messages.rs:294
+#: src/messages.rs:299
 #, rust-format
 msgid "Last on {}"
 msgstr ""
 
-#: src/messages.rs:301
+#: src/messages.rs:306
 msgid "Continue listening"
 msgstr ""
 
-#: src/messages.rs:308 src/views/show_view.rs:514
+#: src/messages.rs:313 src/views/show_view.rs:514
 #, rust-format
 msgid "{} left"
 msgstr ""
 
-#: src/messages.rs:312
+#: src/messages.rs:317
 msgid "Not on the server yet"
 msgstr ""
 
-#: src/messages.rs:320
+#: src/messages.rs:325
 msgid "Begun"
 msgstr ""
 
-#: src/messages.rs:324
+#: src/messages.rs:329
 msgid "The server is fetching the episode; it can be played in a moment"
 msgstr ""
 
-#: src/messages.rs:328
+#: src/messages.rs:333
 #, fuzzy
 msgid "Could not have the server fetch the episode"
 msgstr "URL zum Plex-Server mit Portnummer"
 
 #. / The name of a server that is someone else's, in a list of servers.
-#: src/messages.rs:333
+#: src/messages.rs:338
 #, rust-format
 msgid "{} (shared)"
 msgstr ""
 
-#: src/messages.rs:337
+#: src/messages.rs:342
 #, fuzzy
 msgid "Could not change the order of the episodes"
 msgstr "URL zum Plex-Server mit Portnummer"
 
 #. / The title of the page with what in the library `library` fits rules.
-#: src/messages.rs:342
+#: src/messages.rs:347
 #, fuzzy, rust-format
 msgid "{}, filtered"
 msgstr " fehlgeschlagen."
 
-#: src/messages.rs:346
+#: src/messages.rs:351
 msgid "Nothing in the library fits these rules"
 msgstr ""
 
@@ -1115,15 +1147,15 @@ msgstr ""
 msgid "{} (pictures)"
 msgstr ""
 
-#: crates/girens-core/src/sync.rs:582
+#: crates/girens-core/src/sync.rs:766
 msgid "Sync failed"
 msgstr ""
 
-#: crates/girens-core/src/sync.rs:668
+#: crates/girens-core/src/sync.rs:831
 msgid "Could not download an item"
 msgstr ""
 
-#: crates/girens-core/src/sync.rs:749
+#: crates/girens-core/src/sync.rs:1034
 msgid "Not enough disk space for the download"
 msgstr ""
 
@@ -2058,11 +2090,11 @@ msgid "This item is on a server that is not in use"
 msgstr ""
 
 #. Translators put their names here.
-#: src/window/mod.rs:856
+#: src/window/mod.rs:858
 msgid "translator-credits"
 msgstr ""
 
-#: src/window/mod.rs:859
+#: src/window/mod.rs:861
 msgid "Help with translating"
 msgstr ""
 
@@ -2070,7 +2102,7 @@ msgstr ""
 #. / browser, with a way to get to that page again and to give up. With
 #. / a `code`, that can be typed at plex.tv/link on another device
 #. / instead.
-#: src/window/mod.rs:892
+#: src/window/mod.rs:894
 msgid "Waiting for you to sign in in the browser…"
 msgstr ""
 

@@ -660,11 +660,12 @@ internal sealed class AppModel : Observable
     }
 
     /// <summary>Keeps an item on this computer, or no longer.</summary>
-    public void Keep(Item item, bool keep)
+    /// <remarks>With <paramref name="next"/>, only so many episodes from where the user is, which make room as they are watched.</remarks>
+    public void Keep(Item item, bool keep, uint? next = null)
     {
         Act(async () =>
         {
-            if (keep) await Bridge.Keep(new Kept(item.Id, Converted: false, OnlyUnwatched: false, MaxItems: null));
+            if (keep) await Bridge.Keep(new Kept(item.Id, Converted: false, OnlyUnwatched: next != null, MaxItems: next));
             else await Bridge.StopKeeping(item.Id);
             await Bridge.RunDownloads();
             DownloadsVersion++;
@@ -917,6 +918,10 @@ internal sealed class AppModel : Observable
                 break;
             case DownloadEvent.ListChanged:
                 DownloadsVersion++;
+                break;
+            case DownloadEvent.Wanted:
+                // Something was watched or played that another copy follows.
+                Act(() => Bridge.RunDownloads());
                 break;
         }
     }

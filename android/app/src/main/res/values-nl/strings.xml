@@ -362,6 +362,21 @@
     <string name="download_wifi_only_about">Downloads die vanzelf starten wachten daarop</string>
     <string name="download_smaller">Kleinere kopieën</string>
     <string name="download_smaller_about">Wat je vanaf nu bewaart zet de server om zodat het minder ruimte inneemt</string>
+    <string name="keep_how_many">Hoeveel afleveringen?</string>
+    <string name="keep_how_many_about">Vanaf waar je gebleven bent. Een aflevering die je hebt bekeken maakt plaats voor de volgende.</string>
+    <plurals name="keep_next_episodes">
+        <item quantity="one">De volgende aflevering</item>
+        <item quantity="other">De volgende %1$d afleveringen</item>
+    </plurals>
+    <string name="keep_all_episodes">Alle afleveringen</string>
+    <string name="music_cache">Muziekcache</string>
+    <string name="music_cache_enabled">Laatst afgespeelde muziek bewaren</string>
+    <string name="music_cache_about">De nummers die je het laatst hebt afgespeeld worden vanzelf opgehaald, en de oudste gaan weg zodra een limiet is bereikt. Wat je zelf bewaart wordt nooit verwijderd.</string>
+    <string name="music_cache_max_tracks">Maximaal aantal nummers</string>
+    <string name="music_cache_max_size">Maximale grootte</string>
+    <string name="music_cache_usage">Bevat %1$d nummers, %2$s</string>
+    <string name="music_cache_clear">Gecachte muziek verwijderen</string>
+    <string name="size_gb">%1$d GB</string>
     <string name="download_waits_for_wifi">De download wacht op wifi</string>
     <string name="remove_all_downloads">Alles verwijderen</string>
     <string name="remove_all_downloads_about">Er wordt niets meer op dit apparaat bewaard. De kopieën worden verwijderd.</string>

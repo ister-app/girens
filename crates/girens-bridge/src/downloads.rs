@@ -37,6 +37,34 @@ pub enum DownloadEvent {
     Progress { id: String, fraction: Option<f64> },
     /// What the user wants to keep changed.
     ListChanged,
+    /// A run would have something to do: an episode was watched of a
+    /// series the next ones are kept of, or a track was played that the
+    /// music cache has no copy of. Start one when the network allows.
+    Wanted,
+}
+
+/// The tracks played last, kept on this device without being asked for.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MusicCache {
+    pub enabled: bool,
+    /// At most so many tracks.
+    pub max_tracks: u32,
+    /// At most so many bytes, with what the user asked to keep counted in.
+    pub max_bytes: u64,
+    /// Copies the server makes smaller, instead of the files as they are.
+    pub converted: bool,
+}
+
+/// How much the music cache holds.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CacheUsage {
+    pub tracks: u32,
+    pub bytes: u64,
+    /// The tracks it holds: they are among [`Bridge::offline_items`], and
+    /// a page that lists what the user chose to keep leaves them out.
+    pub ids: Vec<String>,
 }
 
 /// Has `listener` hear about the downloads, on the thread of the core.
@@ -55,6 +83,7 @@ pub(crate) fn start(listener: std::sync::Arc<dyn Listener>) {
                 fraction: *fraction,
             },
             sync::Event::EntriesChanged => DownloadEvent::ListChanged,
+            sync::Event::Wanted => DownloadEvent::Wanted,
         };
         listener.event(Event::Downloads { event });
     });
@@ -109,6 +138,69 @@ impl Bridge {
     pub async fn run_downloads(&self) -> Result<(), BridgeError> {
         self.on_core(|| async {
             Sync::current().run();
+            Ok(())
+        })
+        .await
+    }
+
+    /// How the active user wants the music of the server in use cached.
+    pub async fn music_cache(&self) -> Result<MusicCache, BridgeError> {
+        self.on_core(|| async {
+            let session = Session::current();
+            let cache = match (session.user_key(), session.machine_identifier()) {
+                (Some(user), Some(machine)) => girens_core::store::music_cache(&user, &machine),
+                _ => Default::default(),
+            };
+            Ok(MusicCache {
+                enabled: cache.enabled,
+                max_tracks: cache.max_tracks,
+                max_bytes: cache.max_bytes,
+                converted: cache.converted,
+            })
+        })
+        .await
+    }
+
+    /// Changes how the music is cached. A run brings the cache in line:
+    /// start one when the network allows.
+    pub async fn set_music_cache(&self, cache: MusicCache) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let session = Session::current();
+            if let (Some(user), Some(machine)) = (session.user_key(), session.machine_identifier()) {
+                girens_core::store::set_music_cache(
+                    &user,
+                    &machine,
+                    &girens_core::store::MusicCache {
+                        enabled: cache.enabled,
+                        max_tracks: cache.max_tracks,
+                        max_bytes: cache.max_bytes,
+                        converted: cache.converted,
+                    },
+                );
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// How much the music cache holds now.
+    pub async fn music_cache_usage(&self) -> Result<CacheUsage, BridgeError> {
+        self.on_core(|| async {
+            let cached = sync::cached();
+            Ok(CacheUsage {
+                tracks: cached.len() as u32,
+                bytes: cached.iter().map(|(_, bytes)| bytes).sum(),
+                ids: cached.iter().map(|(key, _)| key.to_string()).collect(),
+            })
+        })
+        .await
+    }
+
+    /// Empties the music cache: what was played is forgotten, and a run
+    /// that starts by itself takes the copies away.
+    pub async fn clear_music_cache(&self) -> Result<(), BridgeError> {
+        self.on_core(|| async {
+            Sync::current().clear_cache();
             Ok(())
         })
         .await

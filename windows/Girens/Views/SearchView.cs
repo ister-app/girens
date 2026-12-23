@@ -188,12 +188,23 @@ internal sealed class DownloadsView : Grid
             }
         }
         var copies = await AppModel.Or(() => bridge.OfflineItems(), []);
+        MusicCache? cache = null;
+        CacheUsage? usage = null;
+        if (!offline)
+        {
+            cache = await AppModel.Or<MusicCache?>(async () => await bridge.MusicCache(), null);
+            usage = await AppModel.Or<CacheUsage?>(async () => await bridge.MusicCacheUsage(), null);
+            // What the cache holds comes and goes by itself: not in the lists.
+            var cached = (usage?.Ids ?? []).ToHashSet();
+            copies = copies.Where(copy => !cached.Contains(copy.Id)).ToArray();
+        }
         if (mine != asked) return;
 
         column.Children.Clear();
         var head = Ui.Across(0, 12, Ui.Text(Texts.Get(offline ? "available_offline" : "downloads"), "Title"));
         if (offline) head = Ui.Across(0, 12, Ui.Text(Texts.Get("available_offline"), "Title"), Ui.Button(Texts.Get("to_servers"), model.ToOverview));
         column.Children.Add(head);
+        if (cache != null) column.Children.Add(CacheSettings(cache, usage));
         if (chosen.Count == 0 && copies.Length == 0)
         {
             column.Children.Add(Ui.Text(Texts.Get("nothing_kept_here"), dim: true));
@@ -223,6 +234,60 @@ internal sealed class DownloadsView : Grid
                 column.Children.Add(new ItemLine(model, copy, numbered: false, () => model.Act(() => bridge.PlayOffline(copy.Id))));
             }
         }
+    }
+
+    /// <summary>How many tracks, and how many gigabytes, the music cache may be set to.</summary>
+    private static readonly uint[] CacheTracks = [100, 250, 500, 1000, 2500, 5000];
+    private static readonly ulong[] CacheSizes = [1, 2, 5, 10, 20, 50];
+    private const ulong Gigabyte = 1_000_000_000;
+
+    /// <summary>The tracks played last, kept without being asked for.</summary>
+    private FrameworkElement CacheSettings(MusicCache cache, CacheUsage? usage)
+    {
+        var bridge = Hub.Bridge;
+        // Changes how the music is cached, and has the cache follow.
+        void Change(MusicCache to) => model.Act(async () =>
+        {
+            await bridge.SetMusicCache(to);
+            await bridge.RunDownloads();
+            model.KeptChanged();
+        });
+        var on = new ToggleSwitch { IsOn = cache.Enabled, Header = Texts.Get("music_cache_enabled") };
+        on.Toggled += (_, _) => { if (on.IsOn != cache.Enabled) Change(cache with { Enabled = on.IsOn }); };
+        var about = Ui.Text(Texts.Get("music_cache_about"), dim: true);
+        var parts = new List<FrameworkElement> { Ui.Text(Texts.Get("music_cache"), "Subtitle"), on, about };
+        if (cache.Enabled)
+        {
+            var tracks = new ComboBox { Header = Texts.Get("music_cache_max_tracks"), MinWidth = 160 };
+            foreach (var most in CacheTracks.Append(cache.MaxTracks).Distinct().Order())
+            {
+                tracks.Items.Add(new ComboBoxItem { Content = most.ToString(), Tag = most });
+            }
+            tracks.SelectedItem = tracks.Items.OfType<ComboBoxItem>().First(item => (uint)item.Tag == cache.MaxTracks);
+            tracks.SelectionChanged += (_, _) =>
+            {
+                if (tracks.SelectedItem is ComboBoxItem { Tag: uint most } && most != cache.MaxTracks) Change(cache with { MaxTracks = most });
+            };
+            var sizes = new ComboBox { Header = Texts.Get("music_cache_max_size"), MinWidth = 160 };
+            foreach (var most in CacheSizes.Select(size => size * Gigabyte).Append(cache.MaxBytes).Distinct().Order())
+            {
+                sizes.Items.Add(new ComboBoxItem { Content = Texts.Get("size_gb", (int)(most / Gigabyte)), Tag = most });
+            }
+            sizes.SelectedItem = sizes.Items.OfType<ComboBoxItem>().First(item => (ulong)item.Tag == cache.MaxBytes);
+            sizes.SelectionChanged += (_, _) =>
+            {
+                if (sizes.SelectedItem is ComboBoxItem { Tag: ulong most } && most != cache.MaxBytes) Change(cache with { MaxBytes = most });
+            };
+            parts.Add(Ui.Row(12, tracks, sizes));
+            if (usage is { Tracks: > 0 })
+            {
+                var size = $"{usage.Bytes / 1_000_000.0:N0} MB";
+                parts.Add(Ui.Row(12,
+                    Ui.Text(Texts.Get("music_cache_usage", (int)usage.Tracks, size), dim: true),
+                    Ui.Button(Texts.Get("music_cache_clear"), () => model.Act(() => bridge.ClearMusicCache()))));
+            }
+        }
+        return Ui.Column(8, parts.ToArray());
     }
 
     private async void RemoveAll()

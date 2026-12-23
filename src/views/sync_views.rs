@@ -136,6 +136,8 @@ impl SyncItem {
 
 // The dialog with all synced items
 
+const GIGABYTE: u64 = 1_000_000_000;
+
 mod sync_dialog {
     use super::*;
 
@@ -146,6 +148,18 @@ mod sync_dialog {
         pub _item_box: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub _sync_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub _cache_switch: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub _cache_tracks: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub _cache_size: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub _cache_usage: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub _cache_clear: TemplateChild<gtk::Button>,
+        /// While the rows are set to what is stored, they do not store.
+        pub filling: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -179,11 +193,27 @@ mod sync_dialog {
                 #[weak]
                 dialog,
                 move |event| {
-                    if matches!(event, Event::EntriesChanged) && dialog.is_mapped() {
+                    if matches!(event, Event::EntriesChanged | Event::Busy(false)) && dialog.is_mapped() {
                         dialog.fill();
                     }
                 }
             ));
+            self._cache_switch.connect_active_notify(glib::clone!(
+                #[weak]
+                dialog,
+                move |_| dialog.store_cache()
+            ));
+            self._cache_tracks.connect_value_notify(glib::clone!(
+                #[weak]
+                dialog,
+                move |_| dialog.store_cache()
+            ));
+            self._cache_size.connect_value_notify(glib::clone!(
+                #[weak]
+                dialog,
+                move |_| dialog.store_cache()
+            ));
+            self._cache_clear.connect_clicked(|_| Sync::current().clear_cache());
             dialog.connect_map(|dialog| dialog.fill());
         }
     }
@@ -209,6 +239,56 @@ impl SyncDialog {
         for entry in Sync::current().entries() {
             list.append(&SyncItem::new(&entry));
         }
+        list.set_visible(list.first_child().is_some());
+        self.fill_cache();
+    }
+
+    /// The server and user whose music cache the rows are about.
+    fn cache_scope() -> Option<(String, String)> {
+        let session = Session::current();
+        Some((session.user_key()?, session.machine_identifier()?))
+    }
+
+    fn fill_cache(&self) {
+        let Some((user, machine)) = Self::cache_scope() else {
+            return;
+        };
+        let imp = self.imp();
+        let cache = crate::store::music_cache(&user, &machine);
+        imp.filling.set(true);
+        imp._cache_switch.set_active(cache.enabled);
+        imp._cache_tracks.set_value(f64::from(cache.max_tracks));
+        imp._cache_size.set_value((cache.max_bytes / GIGABYTE).max(1) as f64);
+        imp.filling.set(false);
+        let cached = crate::sync::cached();
+        let bytes: u64 = cached.iter().map(|(_, bytes)| bytes).sum();
+        imp._cache_usage.set_visible(!cached.is_empty());
+        imp._cache_usage.set_subtitle(&crate::messages::cache_holds(
+            cached.len() as u32,
+            &glib::format_size(bytes),
+        ));
+    }
+
+    /// Stores what the rows say; the next sync brings the cache in line.
+    fn store_cache(&self) {
+        let imp = self.imp();
+        if imp.filling.get() {
+            return;
+        }
+        let Some((user, machine)) = Self::cache_scope() else {
+            return;
+        };
+        let before = crate::store::music_cache(&user, &machine);
+        crate::store::set_music_cache(
+            &user,
+            &machine,
+            &crate::store::MusicCache {
+                enabled: imp._cache_switch.is_active(),
+                max_tracks: imp._cache_tracks.value() as u32,
+                max_bytes: imp._cache_size.value() as u64 * GIGABYTE,
+                ..before
+            },
+        );
     }
 }
 

@@ -34,10 +34,91 @@ import androidx.compose.ui.unit.dp
 import nl.g4d.girens.Core
 import nl.g4d.girens.R
 import nl.g4d.girens.core.BridgeException
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import android.text.format.Formatter
+import androidx.compose.ui.platform.LocalContext
+import nl.g4d.girens.core.CacheUsage
 import nl.g4d.girens.core.Item
+import nl.g4d.girens.core.MusicCache
 
 /** What is kept on this device, as the page lists it. */
-private data class Kept(val chosen: List<Item>, val copies: List<Item>)
+private data class Kept(val chosen: List<Item>, val copies: List<Item>, val cache: MusicCache?, val usage: CacheUsage?)
+
+/** How many tracks, and how many gigabytes, the music cache may be set to. */
+private val cacheTracks = listOf(100u, 250u, 500u, 1000u, 2500u, 5000u)
+private val cacheSizes = listOf(1uL, 2uL, 5uL, 10uL, 20uL, 50uL)
+private const val GIGABYTE = 1_000_000_000uL
+
+/** A line of choices that goes on past the side, one of them chosen. */
+@Composable
+private fun <T> Choices(title: String, all: List<T>, chosen: T, label: @Composable (T) -> String, onChoose: (T) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text(title, Modifier.padding(horizontal = 16.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            for (one in all) {
+                FilterChip(
+                    selected = one == chosen,
+                    onClick = { onChoose(one) },
+                    label = { Text(label(one)) },
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The tracks played last, kept without being asked for. */
+@Composable
+private fun MusicCacheSettings(model: AppModel, stored: MusicCache, usage: CacheUsage?) {
+    var cache by remember(stored) { mutableStateOf(stored) }
+    // Changes how the music is cached, and has the cache follow.
+    fun change(to: MusicCache) {
+        val next = to.copy(converted = DownloadPrefs.smaller)
+        cache = next
+        model.act {
+            Core.bridge.setMusicCache(next)
+            if (DownloadPrefs.mayRun()) Core.bridge.runDownloads()
+        }
+    }
+    Heading(stringResource(R.string.music_cache))
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        SettingsGroup {
+            SwitchLine(stringResource(R.string.music_cache_enabled), stringResource(R.string.music_cache_about), cache.enabled) {
+                change(cache.copy(enabled = it))
+            }
+            if (cache.enabled) {
+                HorizontalDivider()
+                Choices(
+                    stringResource(R.string.music_cache_max_tracks),
+                    if (cache.maxTracks in cacheTracks) cacheTracks else (cacheTracks + cache.maxTracks).sorted(),
+                    cache.maxTracks,
+                    { it.toString() },
+                ) { change(cache.copy(maxTracks = it)) }
+                Choices(
+                    stringResource(R.string.music_cache_max_size),
+                    cacheSizes.map { it * GIGABYTE }.let { if (cache.maxBytes in it) it else (it + cache.maxBytes).sorted() },
+                    cache.maxBytes,
+                    { stringResource(R.string.size_gb, (it / GIGABYTE).toInt()) },
+                ) { change(cache.copy(maxBytes = it)) }
+                if (usage != null && usage.tracks > 0u) {
+                    val size = Formatter.formatShortFileSize(LocalContext.current, usage.bytes.toLong())
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.music_cache_usage, usage.tracks.toInt(), size),
+                            Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { model.act { Core.bridge.clearMusicCache() } }) {
+                            Text(stringResource(R.string.music_cache_clear))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * What the user keeps of the server on this device: what was chosen, to
@@ -56,9 +137,12 @@ fun DownloadsScreen(model: AppModel, padding: PaddingValues) {
                     null
                 }
             }
-            Kept(chosen, bridge.offlineItems())
+            val usage = bridge.musicCacheUsage()
+            // What the cache holds comes and goes by itself: not in the lists.
+            val cached = usage.ids.toSet()
+            Kept(chosen, bridge.offlineItems().filter { it.id !in cached }, bridge.musicCache(), usage)
         } catch (err: BridgeException) {
-            Kept(emptyList(), emptyList())
+            Kept(emptyList(), emptyList(), null, null)
         }
     }
     val books = remember(model.downloadsVersion) { Core.bridge.keptBooks() }
@@ -94,6 +178,7 @@ fun DownloadsScreen(model: AppModel, padding: PaddingValues) {
                 }
             }
         }
+        shown.cache?.let { cache -> item(key = "cache") { Column { MusicCacheSettings(model, cache, shown.usage) } } }
         if (nothing) {
             item(key = "nothing") {
                 Text(

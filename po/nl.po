@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: girens\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 00:21+0100\n"
+"POT-Creation-Date: 2026-12-23 11:08+0100\n"
 "PO-Revision-Date: 2024-05-11 15:00+0000\n"
 "Last-Translator: Philip Goto <philip.goto@gmail.com>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/girens/girens/nl/"
@@ -23,7 +23,7 @@ msgstr ""
 msgid "Girens"
 msgstr ""
 
-#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:851
+#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:853
 msgid "Play the movies, shows and music of your Plex or Ister server"
 msgstr "Speel de films, series en muziek van je Plex- of Ister-server af"
 
@@ -93,7 +93,7 @@ msgstr "Meer"
 msgid "Play music clip"
 msgstr "Muziekclip afspelen"
 
-#: data/ui/cover_box.blp:71 src/messages.rs:316 src/views/show_view.rs:512
+#: data/ui/cover_box.blp:71 src/messages.rs:321 src/views/show_view.rs:512
 #: src/views/show_view.rs:617 data/ui/show_view_item.blp:43
 msgid "Played"
 msgstr "Afgespeeld"
@@ -220,8 +220,8 @@ msgstr "Hoofdmenu"
 msgid "Search"
 msgstr "Zoeken"
 
-#: data/ui/main_window.blp:90 data/ui/sync_dialog.blp:32
-#: data/ui/sync_dialog.blp:33 data/ui/sync_settings.blp:46
+#: data/ui/main_window.blp:90 data/ui/sync_dialog.blp:77
+#: data/ui/sync_dialog.blp:78 data/ui/sync_settings.blp:46
 #: data/ui/sync_settings.blp:47 src/views/cover_box.rs:482
 msgid "Sync"
 msgstr "Synchroniseren"
@@ -372,7 +372,7 @@ msgstr "Ondertitel "
 msgid "Speed"
 msgstr "Snelheid"
 
-#: data/ui/player_view.blp:313 src/messages.rs:303
+#: data/ui/player_view.blp:313 src/messages.rs:308
 #: src/views/player_view.rs:1161 src/views/discover_view.rs:161
 msgid "Continue watching"
 msgstr "Verder kijken"
@@ -576,14 +576,43 @@ msgstr "Rolverdeling"
 msgid "Sync items"
 msgstr "Items synchroniseren"
 
+#: data/ui/sync_dialog.blp:34
+msgid "Music cache"
+msgstr "Muziekcache"
+
+#: data/ui/sync_dialog.blp:35
+msgid ""
+"The tracks you played last are fetched by themselves, and the oldest go once "
+"a limit is reached. What you sync yourself is never removed."
+msgstr ""
+"De nummers die je het laatst hebt afgespeeld worden vanzelf opgehaald, en de "
+"oudste gaan weg zodra een limiet is bereikt. Wat je zelf synchroniseert wordt "
+"nooit verwijderd."
+
+#: data/ui/sync_dialog.blp:38
+msgid "Keep the music played last"
+msgstr "Laatst afgespeelde muziek bewaren"
+
+#: data/ui/sync_dialog.blp:42
+msgid "Most tracks"
+msgstr "Maximaal aantal nummers"
+
+#: data/ui/sync_dialog.blp:53
+msgid "Most room (GB)"
+msgstr "Maximale grootte (GB)"
+
+#: data/ui/sync_dialog.blp:64
+msgid "Cached music"
+msgstr "Gecachte muziek"
+
+#: data/ui/sync_dialog.blp:67 data/ui/sync_item.blp:49
+msgid "Remove"
+msgstr "Verwijderen"
+
 #: data/ui/sync_item.blp:31 src/views/section_view.rs:27
 #: data/ui/download_row.blp:32
 msgid "Unwatched"
 msgstr "Onbekeken"
-
-#: data/ui/sync_item.blp:49
-msgid "Remove"
-msgstr "Verwijderen"
 
 #: data/ui/sync_settings.blp:5
 msgid "Sync - settings"
@@ -902,61 +931,67 @@ msgid_plural "{} items are on this device now"
 msgstr[0] "{} item staat nu op dit apparaat"
 msgstr[1] "{} items staan nu op dit apparaat"
 
-#: src/messages.rs:286 src/views/remote.rs:452
+#. / How much the music cache holds; `size` as the user reads it.
+#: src/messages.rs:287
+#, rust-format
+msgid "{0} tracks, {1}"
+msgstr "{0} nummers, {1}"
+
+#: src/messages.rs:291 src/views/remote.rs:452
 msgid "Continue here"
 msgstr "Hier verdergaan"
 
-#: src/messages.rs:290 src/views/remote.rs:451
+#: src/messages.rs:295 src/views/remote.rs:451
 msgid "Play along"
 msgstr "Meekijken"
 
-#: src/messages.rs:294
+#: src/messages.rs:299
 #, rust-format
 msgid "Last on {}"
 msgstr "Laatst actief op {}"
 
-#: src/messages.rs:301
+#: src/messages.rs:306
 msgid "Continue listening"
 msgstr "Verder luisteren"
 
-#: src/messages.rs:308 src/views/show_view.rs:514
+#: src/messages.rs:313 src/views/show_view.rs:514
 #, rust-format
 msgid "{} left"
 msgstr "Nog {}"
 
-#: src/messages.rs:312
+#: src/messages.rs:317
 msgid "Not on the server yet"
 msgstr "Nog niet op de server"
 
-#: src/messages.rs:320
+#: src/messages.rs:325
 msgid "Begun"
 msgstr "Begonnen"
 
-#: src/messages.rs:324
+#: src/messages.rs:329
 msgid "The server is fetching the episode; it can be played in a moment"
 msgstr "De server haalt de aflevering op; zo meteen kan die worden afgespeeld"
 
-#: src/messages.rs:328
+#: src/messages.rs:333
 msgid "Could not have the server fetch the episode"
 msgstr "De server kon de aflevering niet ophalen"
 
 #. / The name of a server that is someone else's, in a list of servers.
-#: src/messages.rs:333
+#: src/messages.rs:338
 #, rust-format
 msgid "{} (shared)"
 msgstr "{} (gedeeld)"
 
-#: src/messages.rs:337
+#: src/messages.rs:342
 msgid "Could not change the order of the episodes"
 msgstr "De volgorde van de afleveringen kon niet worden gewijzigd"
 
 #. / The title of the page with what in the library `library` fits rules.
-#: src/messages.rs:342
+#: src/messages.rs:347
 #, rust-format
 msgid "{}, filtered"
 msgstr "{}, gefilterd"
 
-#: src/messages.rs:346
+#: src/messages.rs:351
 msgid "Nothing in the library fits these rules"
 msgstr "Niets in de bibliotheek past bij deze regels"
 
@@ -1111,15 +1146,15 @@ msgstr "Onbekend"
 msgid "{} (pictures)"
 msgstr "{} (plaatjes)"
 
-#: crates/girens-core/src/sync.rs:582
+#: crates/girens-core/src/sync.rs:766
 msgid "Sync failed"
 msgstr "Synchroniseren is mislukt"
 
-#: crates/girens-core/src/sync.rs:668
+#: crates/girens-core/src/sync.rs:831
 msgid "Could not download an item"
 msgstr "Een item kon niet worden gedownload"
 
-#: crates/girens-core/src/sync.rs:749
+#: crates/girens-core/src/sync.rs:1034
 msgid "Not enough disk space for the download"
 msgstr "Niet genoeg schijfruimte voor de download"
 
@@ -2064,11 +2099,11 @@ msgid "This item is on a server that is not in use"
 msgstr "Dit item staat op een server die niet in gebruik is"
 
 #. Translators put their names here.
-#: src/window/mod.rs:856
+#: src/window/mod.rs:858
 msgid "translator-credits"
 msgstr ""
 
-#: src/window/mod.rs:859
+#: src/window/mod.rs:861
 msgid "Help with translating"
 msgstr "Help mee vertalen"
 
@@ -2076,7 +2111,7 @@ msgstr "Help mee vertalen"
 #. / browser, with a way to get to that page again and to give up. With
 #. / a `code`, that can be typed at plex.tv/link on another device
 #. / instead.
-#: src/window/mod.rs:892
+#: src/window/mod.rs:894
 msgid "Waiting for you to sign in in the browser…"
 msgstr "Wachten tot je bent aangemeld in de browser…"
 

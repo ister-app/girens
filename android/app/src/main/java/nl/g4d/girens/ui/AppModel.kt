@@ -106,6 +106,9 @@ data class Playing(
 /** How near its end an item is when stopping there counts as having played it out. */
 private const val ENDING_MS = 8000L
 
+/** How many episodes of a series the user may ask to keep. */
+val keepCounts = listOf(1, 2, 3, 5, 10)
+
 /** How long after the server was asked to fetch an episode the pages ask again. */
 private const val FETCH_WAIT_MS = 5000L
 
@@ -370,10 +373,16 @@ class AppModel : ViewModel() {
     }
 
     /** Keeps an item on this device, or no longer. */
-    fun keep(item: Item, keep: Boolean) {
+    /**
+     * Keeps an item on this device, or no longer. With [next], only so many
+     * episodes from where the user is, which make room as they are watched.
+     */
+    fun keep(item: Item, keep: Boolean, next: Int? = null) {
         act {
             if (keep) {
-                bridge.keep(Kept(item.id, converted = DownloadPrefs.smaller, onlyUnwatched = false, maxItems = null))
+                bridge.keep(
+                    Kept(item.id, converted = DownloadPrefs.smaller, onlyUnwatched = next != null, maxItems = next?.toUInt()),
+                )
             } else {
                 bridge.stopKeeping(item.id)
             }
@@ -400,6 +409,8 @@ class AppModel : ViewModel() {
                 downloadsVersion++
             }
             is DownloadEvent.ListChanged -> downloadsVersion++
+            // Something was watched or played that another copy follows.
+            is DownloadEvent.Wanted -> if (DownloadPrefs.mayRun()) act { bridge.runDownloads() }
             else -> {}
         }
     }

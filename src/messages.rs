@@ -282,6 +282,11 @@ pub fn downloaded_now(count: u32) -> String {
     )
 }
 
+/// How much the music cache holds; `size` as the user reads it.
+pub fn cache_holds(tracks: u32, size: &str) -> String {
+    gettext_f("{0} tracks, {1}", &[&tracks.to_string(), size])
+}
+
 pub fn continue_here() -> String {
     gettext("Continue here")
 }

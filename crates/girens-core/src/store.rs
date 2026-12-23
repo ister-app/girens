@@ -518,6 +518,62 @@ pub fn remove_sync_entry(user: &str, machine_identifier: &str, rating_key: ItemI
     }
 }
 
+/// The tracks played last, kept on the device without being asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MusicCache {
+    pub enabled: bool,
+    /// At most so many tracks, the ones played last.
+    pub max_tracks: u32,
+    /// At most so many bytes, with what the user asked to keep counted in.
+    pub max_bytes: u64,
+    /// Copies the server makes smaller, instead of the files as they are.
+    pub converted: bool,
+}
+
+impl Default for MusicCache {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            max_tracks: 1000,
+            max_bytes: 10_000_000_000,
+            converted: false,
+        }
+    }
+}
+
+/// How `user` wants the music of the server `machine_identifier` cached.
+pub fn music_cache(user: &str, machine_identifier: &str) -> MusicCache {
+    let config = read();
+    let fallback = MusicCache::default();
+    let Some(cache) = object(
+        &config,
+        &["users", user, "servers", machine_identifier, "music_cache"],
+    ) else {
+        return fallback;
+    };
+    let flag = |name: &str| cache.get(name).and_then(Value::as_bool);
+    let number = |name: &str| cache.get(name).and_then(loose_u64);
+    MusicCache {
+        enabled: flag("enabled").unwrap_or(fallback.enabled),
+        max_tracks: number("max_tracks").map_or(fallback.max_tracks, |max| max as u32),
+        max_bytes: number("max_bytes").unwrap_or(fallback.max_bytes),
+        converted: flag("converted").unwrap_or(fallback.converted),
+    }
+}
+
+pub fn set_music_cache(user: &str, machine_identifier: &str, cache: &MusicCache) {
+    let mut config = read();
+    let stored = object_mut(
+        &mut config,
+        &["users", user, "servers", machine_identifier, "music_cache"],
+    );
+    stored.insert("enabled".to_owned(), json!(cache.enabled));
+    stored.insert("max_tracks".to_owned(), json!(cache.max_tracks));
+    stored.insert("max_bytes".to_owned(), json!(cache.max_bytes));
+    stored.insert("converted".to_owned(), json!(cache.converted));
+    write(&config);
+}
+
 /// A token the Python version wrote to the config file because no Secret
 /// Service was available at the time.
 pub fn legacy_token(uuid: &str) -> Option<String> {

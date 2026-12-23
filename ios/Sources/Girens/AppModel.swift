@@ -118,6 +118,9 @@ private let endingMs: Int64 = 8000
 
 /// What the app knows and does apart from its pages: which server is
 /// connected, what plays, and where the user is.
+/// How many episodes of a series the user may ask to keep.
+let keepCounts = [1, 2, 3, 5, 10]
+
 @MainActor
 final class AppModel: ObservableObject {
     /// The one model of the app: there before any page is, for a car that
@@ -463,12 +466,15 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Keeps an item on this device, or no longer.
-    func keep(_ item: Item, keep: Bool) {
+    /// Keeps an item on this device, or no longer. With `next`, only so
+    /// many episodes from where the user is, which make room as they are
+    /// watched.
+    func keep(_ item: Item, keep: Bool, next: Int? = nil) {
         act {
             if keep {
                 try await bridge.keep(kept: Kept(
-                    id: item.id, converted: DownloadPrefs.smaller, onlyUnwatched: false, maxItems: nil
+                    id: item.id, converted: DownloadPrefs.smaller,
+                    onlyUnwatched: next != nil, maxItems: next.map(UInt32.init)
                 ))
             } else {
                 try await bridge.stopKeeping(id: item.id)
@@ -500,6 +506,11 @@ final class AppModel: ObservableObject {
             downloadsVersion += 1
         case .listChanged:
             downloadsVersion += 1
+        case .wanted:
+            // Something was watched or played that another copy follows.
+            if DownloadPrefs.mayRun() {
+                act { try await bridge.runDownloads() }
+            }
         case .started:
             break
         }

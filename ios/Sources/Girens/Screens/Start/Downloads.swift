@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// How many tracks, and how many gigabytes, the music cache may be set to.
+private let cacheTracks: [UInt32] = [100, 250, 500, 1000, 2500, 5000]
+private let cacheSizes: [UInt64] = [1, 2, 5, 10, 20, 50]
+private let gigabyte: UInt64 = 1_000_000_000
+
 /// What is kept on this device, as the page lists it.
 private struct KeptList {
     var chosen: [Item]
@@ -16,6 +21,8 @@ struct DownloadsScreen: View {
     @State private var wifi = DownloadPrefs.wifiOnly
     @State private var smaller = DownloadPrefs.smaller
     @State private var clears = false
+    @State private var cache: MusicCache?
+    @State private var usage: CacheUsage?
 
     var body: some View {
         SettingsList {
@@ -28,6 +35,9 @@ struct DownloadsScreen: View {
                     Text(L("download_smaller"))
                     Text(L("download_smaller_about"))
                 }
+            }
+            if let cache {
+                musicCache(cache)
             }
             if let kept {
                 if kept.chosen.isEmpty && kept.copies.isEmpty && kept.books.isEmpty {
@@ -64,9 +74,68 @@ struct DownloadsScreen: View {
                 chosen.append(item)
             }
         }
-        let copies = (try? await bridge.offlineItems()) ?? []
+        cache = try? await bridge.musicCache()
+        usage = try? await bridge.musicCacheUsage()
+        // What the cache holds comes and goes by itself: not in the lists.
+        let cached = Set(usage?.ids ?? [])
+        let copies = ((try? await bridge.offlineItems()) ?? []).filter { !cached.contains($0.id) }
         if Task.isCancelled { return }
         kept = KeptList(chosen: chosen, copies: copies, books: bridge.keptBooks())
+    }
+
+    /// The tracks played last, kept without being asked for.
+    @ViewBuilder
+    private func musicCache(_ cache: MusicCache) -> some View {
+        SwiftUI.Section {
+            Toggle(isOn: Binding(get: { cache.enabled }, set: { on in change { $0.enabled = on } })) {
+                Text(L("music_cache_enabled"))
+                Text(L("music_cache_about"))
+            }
+            if cache.enabled {
+                Picker(L("music_cache_max_tracks"), selection: Binding(
+                    get: { cache.maxTracks }, set: { most in change { $0.maxTracks = most } }
+                )) {
+                    ForEach(choices(cacheTracks, with: cache.maxTracks), id: \.self) { Text(String($0)).tag($0) }
+                }
+                Picker(L("music_cache_max_size"), selection: Binding(
+                    get: { cache.maxBytes }, set: { most in change { $0.maxBytes = most } }
+                )) {
+                    ForEach(choices(cacheSizes.map { $0 * gigabyte }, with: cache.maxBytes), id: \.self) {
+                        Text(L("size_gb", Int($0 / gigabyte))).tag($0)
+                    }
+                }
+                if let usage, usage.tracks > 0 {
+                    Text(L("music_cache_usage", Int(usage.tracks), ByteCountFormatter.string(
+                        fromByteCount: Int64(usage.bytes), countStyle: .file
+                    )))
+                    .foregroundStyle(.secondary)
+                    Button(L("music_cache_clear"), role: .destructive) {
+                        model.act { try await bridge.clearMusicCache() }
+                    }
+                }
+            }
+        } header: {
+            Text(L("music_cache"))
+        }
+    }
+
+    /// The choices, with what is set now among them.
+    private func choices<Number: Comparable>(_ usual: [Number], with now: Number) -> [Number] {
+        usual.contains(now) ? usual : (usual + [now]).sorted()
+    }
+
+    /// Changes how the music is cached, and has the cache follow.
+    private func change(_ change: (inout MusicCache) -> Void) {
+        guard var cache else { return }
+        change(&cache)
+        cache.converted = DownloadPrefs.smaller
+        self.cache = cache
+        model.act {
+            try await bridge.setMusicCache(cache: cache)
+            if DownloadPrefs.mayRun() {
+                try await bridge.runDownloads()
+            }
+        }
     }
 
     /// Whether copies are being fetched, with what to do about it.

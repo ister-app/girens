@@ -363,6 +363,21 @@
     <string name="download_wifi_only_about">Downloads that start by themselves wait for it</string>
     <string name="download_smaller">Smaller copies</string>
     <string name="download_smaller_about">What you keep from now on is converted by the server to take less room</string>
+    <string name="keep_how_many">How many episodes?</string>
+    <string name="keep_how_many_about">They go on from where you are. An episode you have watched makes room for the next one.</string>
+    <plurals name="keep_next_episodes">
+        <item quantity="one">The next episode</item>
+        <item quantity="other">The next %1$d episodes</item>
+    </plurals>
+    <string name="keep_all_episodes">All episodes</string>
+    <string name="music_cache">Music cache</string>
+    <string name="music_cache_enabled">Keep the music played last</string>
+    <string name="music_cache_about">The tracks you played last are fetched by themselves, and the oldest go once a limit is reached. What you keep yourself is never removed.</string>
+    <string name="music_cache_max_tracks">Most tracks</string>
+    <string name="music_cache_max_size">Most room</string>
+    <string name="music_cache_usage">Holds %1$d tracks, %2$s</string>
+    <string name="music_cache_clear">Remove the cached music</string>
+    <string name="size_gb">%1$d GB</string>
     <string name="download_waits_for_wifi">The download waits for Wi-Fi</string>
     <string name="remove_all_downloads">Remove everything</string>
     <string name="remove_all_downloads_about">Nothing is kept on this device any more. The copies are removed.</string>

@@ -194,6 +194,8 @@ private struct ItemMenu: ViewModifier {
     @State private var rules: SmartEdit?
     @State private var unfollows = false
     @State private var elsewhere = false
+    /// Asks how many episodes to keep.
+    @State private var howMany = false
     /// Whether the user runs the server: then its artwork and podcasts are theirs to change.
     @State private var admin = false
     /// Whether the user keeps this item on the device.
@@ -267,6 +269,15 @@ private struct ItemMenu: ViewModifier {
                 } message: {
                     Text(L("unfollow_podcast_about", item.title))
                 }
+                Color.clear.confirmationDialog(L("keep_how_many"), isPresented: $howMany, titleVisibility: .visible) {
+                    ForEach(keepCounts, id: \.self) { count in
+                        Button(LP("keep_next_episodes", count)) { model.keep(item, keep: true, next: count) }
+                    }
+                    Button(L("keep_all_episodes")) { model.keep(item, keep: true) }
+                    Button(L("cancel"), role: .cancel) {}
+                } message: {
+                    Text(L("keep_how_many_about"))
+                }
                 Color.clear.confirmationDialog(L("play_on"), isPresented: $elsewhere, titleVisibility: .visible) {
                     ForEach(devices, id: \.id) { device in
                         Button(device.name) {
@@ -335,7 +346,12 @@ private struct ItemMenu: ViewModifier {
         if model.canDownload && item.kind != .playlist && item.kind != .artist {
             let kept = kept == true
             Button {
-                model.keep(item, keep: !kept)
+                // Of a series a few episodes are enough for most.
+                if !kept && (item.kind == .show || item.kind == .season) {
+                    howMany = true
+                } else {
+                    model.keep(item, keep: !kept)
+                }
             } label: {
                 Label(
                     kept ? L("stop_keeping") : L("keep_offline"),

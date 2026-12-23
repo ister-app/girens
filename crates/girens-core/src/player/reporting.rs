@@ -68,6 +68,24 @@ impl Inner {
             _ => None,
         };
 
+        // What a run of the downloads goes by: a track that was played for
+        // a while belongs in the music cache, and a video that was watched
+        // makes room for the next one.
+        if let (Some(machine), Some(user)) =
+            (session_state.machine_identifier(), session_state.user_key())
+        {
+            let far = item
+                .duration
+                .is_some_and(|duration| duration > 0 && position as f64 >= duration as f64 * 0.9);
+            match item.kind {
+                ItemKind::Track if position >= 30_000 => crate::sync::record_play(&machine, &user, key),
+                ItemKind::Movie | ItemKind::Episode if far => {
+                    crate::sync::record_watched(&machine, &user, key)
+                }
+                _ => {}
+            }
+        }
+
         let Some(server) = session_state.server() else {
             return;
         };

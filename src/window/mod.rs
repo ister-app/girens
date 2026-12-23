@@ -645,6 +645,8 @@ impl PlexWindow {
             self,
             move |event| {
                 match event {
+                    // Something was watched or played that another copy follows.
+                    sync::Event::Wanted => Sync::current().run(),
                     sync::Event::Busy(true) => fetched.set(0),
                     sync::Event::Downloading(_, false) => fetched.set(fetched.get() + 1),
                     // Someone who went on with something else is told.

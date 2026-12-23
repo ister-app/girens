@@ -40,6 +40,9 @@ pub enum Event {
     Progress(ItemId, Option<f64>),
     /// The list of synced items changed.
     EntriesChanged,
+    /// A run would have something to do: something was watched or played
+    /// that makes room for, or asks for, another copy.
+    Wanted,
 }
 
 #[derive(Default)]
@@ -135,6 +138,9 @@ impl Watched {
 #[serde(default)]
 struct Manifest {
     items: BTreeMap<ItemId, Watched>,
+    /// Which of the items are there for the music cache only: nobody asked
+    /// to keep them, and they go when others were played since.
+    cached: std::collections::BTreeSet<ItemId>,
 }
 
 const MANIFEST_PREFIX: &str = "user_";
@@ -232,6 +238,139 @@ impl Manifest {
     }
 }
 
+/// The tracks a user played on one server, the last one first.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Played {
+    tracks: Vec<ItemId>,
+}
+
+/// More than any cache holds; what was played longer ago is forgotten.
+const PLAYED_MAX: usize = 5000;
+
+thread_local! {
+    /// The track noted last, so that the seconds a track goes on playing
+    /// do not go to the disk.
+    static PLAYED_LAST: RefCell<Option<(PathBuf, ItemId)>> = RefCell::default();
+}
+
+impl Played {
+    fn path(dir: &Path, user: &str) -> PathBuf {
+        let manifest = Manifest::path(dir, user);
+        let name = manifest.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+        dir.join(name.replacen(MANIFEST_PREFIX, "played_", 1))
+    }
+
+    fn read(dir: &Path, user: &str) -> Self {
+        std::fs::read_to_string(Self::path(dir, user))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Puts `rating_key` in front; whether that changed anything.
+    fn note(dir: &Path, user: &str, rating_key: ItemId) -> bool {
+        let path = Self::path(dir, user);
+        let same = PLAYED_LAST.with_borrow(|last| {
+            last.as_ref().is_some_and(|(at, key)| *at == path && *key == rating_key)
+        });
+        if same {
+            return false;
+        }
+        let mut played = Self::read(dir, user);
+        let changed = played.tracks.first() != Some(&rating_key);
+        if changed {
+            played.tracks.retain(|key| *key != rating_key);
+            played.tracks.insert(0, rating_key);
+            played.tracks.truncate(PLAYED_MAX);
+            let written = serde_json::to_string(&played)
+                .map_err(std::io::Error::other)
+                .and_then(|text| {
+                    std::fs::create_dir_all(dir)?;
+                    write_atomic(&path, text.as_bytes(), false)
+                });
+            if let Err(err) = written {
+                log::warn!("Could not write {}: {err}", path.display());
+            }
+        }
+        PLAYED_LAST.with_borrow_mut(|last| *last = Some((path, rating_key)));
+        changed
+    }
+
+    fn forget(dir: &Path, user: &str) {
+        PLAYED_LAST.with_borrow_mut(|last| *last = None);
+        let _ = std::fs::remove_file(Self::path(dir, user));
+    }
+}
+
+/// How large a track is taken to be before one was fetched.
+const TRACK_BYTES: u64 = 8_000_000;
+
+/// What the music cache holds after a run.
+#[derive(Debug, Default, PartialEq)]
+struct CachePlan {
+    /// Copies that are there and stay.
+    stay: Vec<ItemId>,
+    /// What to fetch, the track played last first.
+    fetch: Vec<ItemId>,
+}
+
+/// What the cache should hold: the `max_tracks` tracks of `played` (the
+/// last one first), as far as they fit in `max_bytes` together with what
+/// the user asked to keep (`kept`, `kept_bytes`). `there` are the copies
+/// the cache has, with their sizes. When it does not fit, what was played
+/// longest ago goes first, but never `playing`.
+fn plan_cache(
+    played: &[ItemId],
+    kept: &HashSet<ItemId>,
+    kept_bytes: u64,
+    there: &std::collections::HashMap<ItemId, u64>,
+    cache: &store::MusicCache,
+    playing: Option<ItemId>,
+) -> CachePlan {
+    // What the user keeps anyway takes a place, and no room of the cache.
+    let recent: Vec<ItemId> = played
+        .iter()
+        .take(cache.max_tracks as usize)
+        .filter(|key| !kept.contains(key))
+        .copied()
+        .collect();
+    let mut stay: Vec<ItemId> = recent.iter().filter(|key| there.contains_key(key)).copied().collect();
+    let mut bytes = kept_bytes + stay.iter().map(|key| there[key]).sum::<u64>();
+    let mut full = false;
+    while bytes > cache.max_bytes {
+        let Some(at) = stay.iter().rposition(|key| Some(*key) != playing) else {
+            break;
+        };
+        bytes -= there[&stay.remove(at)];
+        full = true;
+    }
+    let estimate = match stay.len() as u64 {
+        0 => TRACK_BYTES,
+        count => stay.iter().map(|key| there[key]).sum::<u64>() / count,
+    };
+    let mut fetch = Vec::new();
+    for key in recent.iter().filter(|key| !there.contains_key(key)) {
+        if full || bytes + estimate > cache.max_bytes {
+            break;
+        }
+        fetch.push(*key);
+        bytes += estimate;
+    }
+    CachePlan { stay, fetch }
+}
+
+/// How many bytes a copy takes: a file, or a folder for a stream.
+fn size_of(path: &Path) -> u64 {
+    match std::fs::metadata(path) {
+        Ok(found) if found.is_dir() => std::fs::read_dir(path)
+            .map(|files| files.flatten().map(|file| size_of(&file.path())).sum())
+            .unwrap_or(0),
+        Ok(found) => found.len(),
+        Err(_) => 0,
+    }
+}
+
 /// The rating key in the name of a copy, complete or partial, or of its
 /// description.
 fn copy_key(file_name: &str) -> Option<ItemId> {
@@ -322,7 +461,7 @@ fn adopt_downloads_in(dir: &Path, user: &str) {
         })
         .collect();
     if !items.is_empty() {
-        Manifest { items }.write(dir, user);
+        Manifest { items, ..Manifest::default() }.write(dir, user);
     }
 }
 
@@ -344,6 +483,7 @@ fn forget_users_in(dir: &Path, users: &[String]) {
     let mut removed = false;
     for user in users {
         removed |= Manifest::remove(dir, user);
+        Played::forget(dir, user);
     }
     if removed {
         prune(dir, &Manifest::wanted_by_anyone(dir));
@@ -423,6 +563,50 @@ fn record_progress_in(
         manifest.write(dir, user);
     }
     Some(offset)
+}
+
+/// Notes that `user` played a track, for the music cache. Asks for a run
+/// when that changes what the cache should hold.
+pub fn record_play(machine_identifier: &str, user: &str, rating_key: ItemId) {
+    let dir = host::cache_dir_of(machine_identifier);
+    if Played::note(&dir, user, rating_key) && store::music_cache(user, machine_identifier).enabled {
+        Sync::current().emit(Event::Wanted);
+    }
+}
+
+thread_local! {
+    /// The video a run was asked for last, so that it is asked once.
+    static WATCHED_LAST: Cell<Option<ItemId>> = Cell::default();
+}
+
+/// Notes that `user` watched a video to the end. Asks for a run when the
+/// next ones are kept of something: this one makes room for another.
+pub fn record_watched(machine_identifier: &str, user: &str, rating_key: ItemId) {
+    if WATCHED_LAST.replace(Some(rating_key)) == Some(rating_key) {
+        return;
+    }
+    let follows = store::sync_entries(user, machine_identifier)
+        .iter()
+        .any(|entry| entry.only_unwatched);
+    if follows {
+        Sync::current().emit(Event::Wanted);
+    }
+}
+
+/// The tracks the music cache of the active user holds, each with the
+/// bytes it takes.
+pub fn cached() -> Vec<(ItemId, u64)> {
+    let Some((user, machine)) = scope() else {
+        return Vec::new();
+    };
+    let dir = host::cache_dir_of(&machine);
+    let there = copies(&dir);
+    Manifest::read(&dir, &user)
+        .cached
+        .into_iter()
+        .filter(|key| there.contains(key))
+        .map(|key| (key, size_of(&copy_path(&dir, key))))
+        .collect()
 }
 
 /// Notes that the server knows that `user` is at `offset` in an offline
@@ -605,6 +789,61 @@ impl Sync {
         self.emit(Event::Busy(false));
     }
 
+    /// Sees to it that the user has a copy of `item`, fetching it when it
+    /// is not there; whether there is one now.
+    async fn have(
+        &self,
+        server: &Server,
+        user: &str,
+        item: &Item,
+        converted: bool,
+        watched: Watched,
+        manifest: &mut Manifest,
+    ) -> bool {
+        let dir = server.cache_dir();
+        if downloaded(server, item.rating_key).is_some() {
+            // Copies from before the details were stored get them now. The
+            // file may be there for someone else; it serves this user as
+            // well.
+            if !sidecar(&dir, item.rating_key).exists() {
+                write_sidecar(&dir, item);
+            }
+            manifest.items.insert(item.rating_key, watched);
+            self.downloaded.borrow_mut().insert(item.rating_key);
+            return true;
+        }
+        self.emit(Event::Downloading(Box::new(item.clone()), true));
+        let result = self.download(server, item, converted).await;
+        if result.is_ok() {
+            write_sidecar(&dir, item);
+            manifest.items.insert(item.rating_key, watched);
+            self.downloaded.borrow_mut().insert(item.rating_key);
+            // So that the copy is the user's even when the rest of the run
+            // is cancelled.
+            let mut so_far = Manifest::read(&dir, user);
+            so_far.items.entry(item.rating_key).or_insert(watched);
+            so_far.write(&dir, user);
+        }
+        self.emit(Event::Downloading(Box::new(item.clone()), false));
+        match result {
+            Ok(()) => true,
+            Err(err) => {
+                crate::notify::failure(&crate::i18n::gettext("Could not download an item"), &err);
+                false
+            }
+        }
+    }
+
+    /// Forgets what the active user played, and with it the copies the
+    /// music cache holds: a run takes them away.
+    pub fn clear_cache(self: &Rc<Self>) {
+        let Some((user, machine)) = scope() else {
+            return;
+        };
+        Played::forget(&host::cache_dir_of(&machine), &user);
+        self.run();
+    }
+
     async fn run_once(&self, server: &Server, user: &str) -> Result<(), girens_model::Error> {
         let dir = server.cache_dir();
         let mut wanted = HashSet::new();
@@ -631,44 +870,62 @@ impl Sync {
                 // Without the full list nothing may be deleted below.
                 Err(err) => return Err(err),
             };
-            let selected = items
-                .into_iter()
-                .filter(|item| {
-                    let video = matches!(item.kind, ItemKind::Movie | ItemKind::Episode);
-                    !entry.only_unwatched || (video && !item.is_watched())
-                })
-                .take(entry.max_items.map_or(usize::MAX, |max| max as usize));
-            for item in selected {
+            for item in selected(items, &entry) {
                 wanted.insert(item.rating_key);
-                if downloaded(server, item.rating_key).is_some() {
-                    // Copies from before the details were stored get them
-                    // now. The file may be there for someone else; it
-                    // serves this user as well.
-                    if !sidecar(&dir, item.rating_key).exists() {
-                        write_sidecar(&dir, &item);
-                    }
-                    manifest.items.insert(item.rating_key, watched(&item));
-                    self.downloaded.borrow_mut().insert(item.rating_key);
-                } else {
-                    self.emit(Event::Downloading(Box::new(item.clone()), true));
-                    let result = self.download(server, &item, entry.converted).await;
-                    if result.is_ok() {
-                        write_sidecar(&dir, &item);
-                        manifest.items.insert(item.rating_key, watched(&item));
-                        self.downloaded.borrow_mut().insert(item.rating_key);
-                        // So that the copy is the user's even when the
-                        // rest of the run is cancelled.
-                        let mut so_far = Manifest::read(&dir, user);
-                        so_far.items.entry(item.rating_key).or_insert(watched(&item));
-                        so_far.write(&dir, user);
-                    }
-                    self.emit(Event::Downloading(Box::new(item.clone()), false));
-                    if let Err(err) = result {
-                        crate::notify::failure(
-                            &crate::i18n::gettext("Could not download an item"),
-                            &err,
-                        );
-                    }
+                let watched = watched(&item);
+                self.have(server, user, &item, entry.converted, watched, &mut manifest).await;
+            }
+        }
+
+        // The music cache: the tracks played last, as far as they fit.
+        let cache = store::music_cache(user, server.machine_identifier());
+        if cache.enabled {
+            let there = copies(&dir);
+            let kept_bytes = wanted
+                .iter()
+                .filter(|key| there.contains(key))
+                .map(|key| size_of(&copy_path(&dir, *key)))
+                .sum();
+            let cached = Played::read(&dir, user)
+                .tracks
+                .iter()
+                .filter(|key| there.contains(key) && !wanted.contains(key))
+                .map(|key| (*key, size_of(&copy_path(&dir, *key))))
+                .collect();
+            let playing = crate::player::now_playing();
+            let plan = plan_cache(
+                &Played::read(&dir, user).tracks,
+                &wanted,
+                kept_bytes,
+                &cached,
+                &cache,
+                playing,
+            );
+            for key in plan.stay {
+                wanted.insert(key);
+                manifest.cached.insert(key);
+                manifest
+                    .items
+                    .insert(key, before.items.get(&key).copied().unwrap_or_default());
+                self.downloaded.borrow_mut().insert(key);
+            }
+            for key in plan.fetch {
+                let item = {
+                    let server = server.clone();
+                    runtime::run(async move { server.item(key).await }).await
+                };
+                // A track that is gone, or a server that does not answer:
+                // the cache does without.
+                let Ok(item) = item else {
+                    continue;
+                };
+                wanted.insert(key);
+                let watched = watched(&item);
+                if self.have(server, user, &item, cache.converted, watched, &mut manifest).await {
+                    manifest.cached.insert(key);
+                    let mut so_far = Manifest::read(&dir, user);
+                    so_far.cached.insert(key);
+                    so_far.write(&dir, user);
                 }
             }
         }
@@ -710,6 +967,34 @@ fn behind(kind: ItemKind) -> Behind {
         ItemKind::Playlist => Behind::PlaylistItems,
         _ => Behind::Nothing,
     }
+}
+
+/// What of `items`, in the order of the server, an entry keeps.
+///
+/// The next few that were not watched go on from where the user is: with
+/// episode 6 the last one watched, two more are 7 and 8, also when an
+/// earlier one was skipped. One that was started and not finished is the
+/// first of them.
+fn selected(items: Vec<Item>, entry: &SyncEntry) -> Vec<Item> {
+    let max = entry.max_items.map_or(usize::MAX, |max| max as usize);
+    if !entry.only_unwatched {
+        return items.into_iter().take(max).collect();
+    }
+    let video = |item: &Item| matches!(item.kind, ItemKind::Movie | ItemKind::Episode);
+    let from = match entry.max_items {
+        Some(_) => items
+            .iter()
+            .rposition(|item| video(item) && (item.is_watched() || item.view_offset > 0))
+            .map_or(0, |last| if items[last].is_watched() { last + 1 } else { last }),
+        // Everything that was not watched, wherever it is.
+        None => 0,
+    };
+    items
+        .into_iter()
+        .skip(from)
+        .filter(|item| video(item) && !item.is_watched())
+        .take(max)
+        .collect()
 }
 
 /// The playable items behind a synced item.
@@ -852,6 +1137,116 @@ mod tests {
         assert_eq!(behind(ItemKind::Photo), Behind::Nothing);
     }
 
+    /// Episodes numbered from 1, each `(times watched, how far in)`.
+    fn episodes(state: &[(u64, u64)]) -> Vec<Item> {
+        state
+            .iter()
+            .enumerate()
+            .map(|(index, (view_count, view_offset))| {
+                serde_json::from_value(serde_json::json!({
+                    "ratingKey": (index + 1).to_string(),
+                    "key": format!("/library/metadata/{}", index + 1),
+                    "type": "episode",
+                    "title": format!("Episode {}", index + 1),
+                    "viewCount": view_count,
+                    "viewOffset": view_offset,
+                }))
+                .unwrap()
+            })
+            .collect()
+    }
+
+    fn keys(items: Vec<Item>) -> Vec<String> {
+        items.iter().map(|item| item.rating_key.to_string()).collect()
+    }
+
+    fn entry(only_unwatched: bool, max_items: Option<u32>) -> SyncEntry {
+        SyncEntry {
+            rating_key: ItemId::new("show"),
+            converted: false,
+            only_unwatched,
+            max_items,
+        }
+    }
+
+    #[test]
+    fn the_next_few_go_on_from_where_the_user_is() {
+        // Episode 6 was the last one watched; 2 and 3 were skipped.
+        let state = [(1, 0), (0, 0), (0, 0), (1, 0), (1, 0), (1, 0), (0, 0), (0, 0), (0, 0)];
+        assert_eq!(keys(selected(episodes(&state), &entry(true, Some(2)))), ["7", "8"]);
+        // One that was started is the first of them, also after a watched one.
+        let state = [(1, 0), (1, 0), (0, 5000), (0, 0), (0, 0)];
+        assert_eq!(keys(selected(episodes(&state), &entry(true, Some(2)))), ["3", "4"]);
+        // A later one that was seen before is passed over.
+        let state = [(1, 0), (0, 5000), (1, 0), (0, 0), (1, 0), (0, 0)];
+        assert_eq!(keys(selected(episodes(&state), &entry(true, Some(5)))), ["6"]);
+        // Nothing watched yet: from the start. All watched: nothing.
+        assert_eq!(keys(selected(episodes(&[(0, 0); 4]), &entry(true, Some(2)))), ["1", "2"]);
+        assert!(selected(episodes(&[(1, 0); 4]), &entry(true, Some(2))).is_empty());
+    }
+
+    #[test]
+    fn without_a_number_all_that_was_not_watched_is_kept() {
+        let state = [(1, 0), (0, 0), (1, 0), (0, 0)];
+        assert_eq!(keys(selected(episodes(&state), &entry(true, None))), ["2", "4"]);
+        assert_eq!(keys(selected(episodes(&state), &entry(false, None))), ["1", "2", "3", "4"]);
+        assert_eq!(keys(selected(episodes(&state), &entry(false, Some(3)))), ["1", "2", "3"]);
+    }
+
+    fn ids(keys: &[u64]) -> Vec<ItemId> {
+        keys.iter().map(|key| ItemId::from(*key)).collect()
+    }
+
+    fn cache(max_tracks: u32, max_bytes: u64) -> store::MusicCache {
+        store::MusicCache { enabled: true, max_tracks, max_bytes, converted: false }
+    }
+
+    #[test]
+    fn the_cache_holds_the_tracks_played_last() {
+        let played = ids(&[5, 4, 3, 2, 1]);
+        let none = HashSet::new();
+        // Three tracks: the three played last, two of which are there.
+        let there = [(4.into(), 10), (2.into(), 10), (1.into(), 10)].into();
+        let plan = plan_cache(&played, &none, 0, &there, &cache(3, 1000), None);
+        assert_eq!(plan, CachePlan { stay: ids(&[4]), fetch: ids(&[5, 3]) });
+        // What the user keeps anyway takes a place and is left alone.
+        let kept: HashSet<ItemId> = ids(&[5]).into_iter().collect();
+        let plan = plan_cache(&played, &kept, 0, &there, &cache(3, 1000), None);
+        assert_eq!(plan, CachePlan { stay: ids(&[4]), fetch: ids(&[3]) });
+    }
+
+    #[test]
+    fn the_cache_stays_within_its_room() {
+        let played = ids(&[5, 4, 3, 2, 1]);
+        let none = HashSet::new();
+        let there = [(4.into(), 40), (3.into(), 40), (2.into(), 40)].into();
+        // Room for two: what was played longest ago goes, nothing is fetched.
+        let plan = plan_cache(&played, &none, 0, &there, &cache(10, 100), None);
+        assert_eq!(plan, CachePlan { stay: ids(&[4, 3]), fetch: vec![] });
+        // But not what plays.
+        let plan = plan_cache(&played, &none, 0, &there, &cache(10, 100), Some(2.into()));
+        assert_eq!(plan, CachePlan { stay: ids(&[4, 2]), fetch: vec![] });
+        // What the user keeps counts: with 80 of it only one fits.
+        let plan = plan_cache(&played, &none, 80, &there, &cache(10, 130), None);
+        assert_eq!(plan, CachePlan { stay: ids(&[4]), fetch: vec![] });
+        // With room left, as many more as are taken to fit: 40 each.
+        let plan = plan_cache(&played, &none, 0, &there, &cache(10, 170), None);
+        assert_eq!(plan, CachePlan { stay: ids(&[4, 3, 2]), fetch: ids(&[5]) });
+    }
+
+    #[test]
+    fn a_track_is_noted_once_while_it_plays() {
+        with_dir(|dir| {
+            assert!(Played::note(dir, "me", 1.into()));
+            assert!(!Played::note(dir, "me", 1.into()));
+            assert!(Played::note(dir, "me", 2.into()));
+            assert!(Played::note(dir, "me", 1.into()));
+            assert_eq!(Played::read(dir, "me").tracks, ids(&[1, 2]));
+            Played::forget(dir, "me");
+            assert!(Played::read(dir, "me").tracks.is_empty());
+        });
+    }
+
     fn with_dir(test: impl FnOnce(&Path)) {
         let dir = std::env::temp_dir().join(format!(
             "girens-sync-test-{}-{:?}",
@@ -883,6 +1278,7 @@ mod tests {
                 .iter()
                 .map(|key| (*key, Watched::default()))
                 .collect(),
+            ..Manifest::default()
         }
         .write(dir, user);
     }
@@ -1005,6 +1401,7 @@ mod tests {
         };
         let manifest = |items: &[(u64, Watched)]| Manifest {
             items: items.iter().map(|(key, watched)| ((*key).into(), *watched)).collect(),
+            ..Manifest::default()
         };
         // As the run found it, and what it means to keep after asking the
         // server: 4 is new, 5 is no longer wanted.

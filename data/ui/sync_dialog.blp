@@ -14,16 +14,61 @@ template $sync_dialog : Adw.Dialog {
       vexpand: true;
       hscrollbar-policy: never;
 
-      ListBox _item_box {
-        selection-mode: none;
-        activate-on-single-click: false;
-        valign: start;
+      Box {
+        orientation: vertical;
+        spacing: 18;
         margin-top: 12;
         margin-bottom: 12;
         margin-start: 12;
         margin-end: 12;
 
-        styles ["boxed-list"]
+        ListBox _item_box {
+          selection-mode: none;
+          activate-on-single-click: false;
+          valign: start;
+
+          styles ["boxed-list"]
+        }
+
+        Adw.PreferencesGroup {
+          title: _("Music cache");
+          description: _("The tracks you played last are fetched by themselves, and the oldest go once a limit is reached. What you sync yourself is never removed.");
+
+          Adw.SwitchRow _cache_switch {
+            title: _("Keep the music played last");
+          }
+
+          Adw.SpinRow _cache_tracks {
+            title: _("Most tracks");
+            sensitive: bind _cache_switch.active;
+            adjustment: Adjustment {
+              lower: 10;
+              upper: 100000;
+              step-increment: 50;
+              page-increment: 500;
+            };
+          }
+
+          Adw.SpinRow _cache_size {
+            title: _("Most room (GB)");
+            sensitive: bind _cache_switch.active;
+            adjustment: Adjustment {
+              lower: 1;
+              upper: 10000;
+              step-increment: 1;
+              page-increment: 10;
+            };
+          }
+
+          Adw.ActionRow _cache_usage {
+            title: _("Cached music");
+
+            Button _cache_clear {
+              label: _("Remove");
+              valign: center;
+            }
+          }
+        }
       }
     };
 

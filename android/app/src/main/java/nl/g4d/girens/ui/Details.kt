@@ -46,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -173,6 +174,29 @@ private fun Summary(item: Item, modifier: Modifier = Modifier) {
 private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) {
     var menu by remember { mutableStateOf(false) }
     var elsewhere by remember { mutableStateOf(false) }
+    var howMany by remember { mutableStateOf(false) }
+    if (howMany) {
+        AlertDialog(
+            onDismissRequest = { howMany = false },
+            title = { Text(stringResource(R.string.keep_how_many)) },
+            confirmButton = { TextButton(onClick = { howMany = false }) { Text(stringResource(R.string.cancel)) } },
+            text = {
+                Column {
+                    Text(stringResource(R.string.keep_how_many_about), Modifier.padding(bottom = 8.dp))
+                    for (count in keepCounts) {
+                        Text(
+                            pluralStringResource(R.plurals.keep_next_episodes, count, count),
+                            Modifier.fillMaxWidth().clickable { howMany = false; model.keep(item, true, next = count) }.padding(vertical = 12.dp),
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.keep_all_episodes),
+                        Modifier.fillMaxWidth().clickable { howMany = false; model.keep(item, true) }.padding(vertical = 12.dp),
+                    )
+                }
+            },
+        )
+    }
     var deletes by remember { mutableStateOf(false) }
     if (deletes) {
         ConfirmDialog(
@@ -291,7 +315,11 @@ private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) 
                     val kept = kept == true
                     DropdownMenuItem(
                         text = { Text(stringResource(if (kept) R.string.stop_keeping else R.string.keep_offline)) },
-                        onClick = { menu = false; model.keep(item, !kept) },
+                        onClick = {
+                            menu = false
+                            // Of a series a few episodes are enough for most.
+                            if (!kept && (item.kind == Kind.SHOW || item.kind == Kind.SEASON)) howMany = true else model.keep(item, !kept)
+                        },
                     )
                 }
                 if (item.playable && model.remote?.devices.orEmpty().any { !it.own && it.online }) {

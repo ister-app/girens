@@ -53,7 +53,12 @@ internal static class ItemMenu
             var keep = Entry(Texts.Get("keep_offline"), Glyph.Download, () => { });
             menu.Items.Add(keep);
             var kept = false;
-            keep.Click += (_, _) => model.Keep(item, !kept);
+            keep.Click += (_, _) =>
+            {
+                // Of a series a few episodes are enough for most.
+                if (!kept && item.Kind is Kind.Show or Kind.Season) KeepDialog.Ask(model, item, on);
+                else model.Keep(item, !kept);
+            };
             menu.Opening += async (_, _) =>
             {
                 kept = (await AppModel.Or(() => bridge.Kept(), [])).Any(entry => entry.Id == item.Id);
@@ -157,6 +162,47 @@ internal static class NameDialog
             DefaultButton = ContentDialogButton.Close,
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+}
+
+/// <summary>Asks how many episodes of a series to keep on this computer.</summary>
+internal static class KeepDialog
+{
+    /// <summary>How many episodes the user may ask for.</summary>
+    private static readonly uint[] Counts = [1, 2, 3, 5, 10];
+
+    public static async void Ask(AppModel model, Item item, FrameworkElement on)
+    {
+        var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
+        foreach (var count in Counts)
+        {
+            list.Items.Add(new ListViewItem { Content = Ui.Text(Texts.Plural("keep_next_episodes", (int)count)), Tag = count });
+        }
+        list.Items.Add(new ListViewItem { Content = Ui.Text(Texts.Get("keep_all_episodes")), Tag = null });
+        var about = Ui.Text(Texts.Get("keep_how_many_about"), dim: true);
+        about.TextWrapping = TextWrapping.Wrap;
+        about.MaxWidth = 380;
+        var dialog = new ContentDialog
+        {
+            RequestedTheme = Ui.Theme,
+            XamlRoot = on.XamlRoot,
+            Title = Texts.Get("keep_how_many"),
+            Content = Ui.Column(8, about, list),
+            CloseButtonText = Texts.Get("cancel"),
+        };
+        var chose = false;
+        uint? next = null;
+        list.ItemClick += (_, clicked) =>
+        {
+            // The click is on the content; its line knows the number.
+            var line = list.Items.OfType<ListViewItem>().FirstOrDefault(one => ReferenceEquals(one.Content, clicked.ClickedItem));
+            if (line == null) return;
+            chose = true;
+            next = line.Tag as uint?;
+            dialog.Hide();
+        };
+        await dialog.ShowAsync();
+        if (chose) model.Keep(item, true, next);
     }
 }
 

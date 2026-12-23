@@ -32,6 +32,7 @@ import SwiftUI
 ///     playlists          the page of the playlists
 ///     arrows             shows the arrows of the rows without a pointer
 ///     silent             plays without sound from here on
+///     keep <id> <number|all|off>, kept [<show id>]
 ///     wait <seconds>
 ///
 /// On an iPhone the folder is `probe` in the documents of the app, whatever
@@ -133,11 +134,11 @@ enum MacProbe {
             let began = Date()
             let (data, answer) = try await URLSession.shared.data(for: asked)
             let text = String(decoding: data.prefix(3000), as: UTF8.self)
-                .replacingOccurrences(of: #"(token|key|sig|auth)[A-Za-z_]*=[^&\s"]+"#, with: "$1=…", options: .regularExpression)
+                .replacingOccurrences(of: #"(?i)(token|key|sig|auth)[A-Za-z_]*=[^&\s"]+"#, with: "$1=…", options: .regularExpression)
             let head = "after \(Int(Date().timeIntervalSince(began) * 1000)) ms status \((answer as? HTTPURLResponse)?.statusCode ?? 0) \(answer.mimeType ?? "") query \(url.query == nil ? "none" : "has")\n"
             var report = head + text
             // The lists the first one names, and the first piece of each.
-            let hidden = #"(token|key|sig|auth)[A-Za-z_]*=[^&\s"]+"#
+            let hidden = #"(?i)(token|key|sig|auth)[A-Za-z_]*=[^&\s"]+"#
             let whole = String(decoding: data, as: UTF8.self)
             var lists: [String] = whole.split(separator: "\n").filter { !$0.hasPrefix("#") && !$0.isEmpty }.prefix(1).map(String.init)
             if let sound = whole.range(of: #"URI="([^"]+)""#, options: .regularExpression) {
@@ -249,7 +250,7 @@ enum MacProbe {
                         let told = text.split(separator: "\n").filter { $0.contains("CODECS") || $0.contains("detail") }
                             .map { String($0.prefix(160)) }.joined(separator: " ")
                         line += " | list \((answer as? HTTPURLResponse)?.statusCode ?? 0) \(told)"
-                            .replacingOccurrences(of: #"token=[^&"\s]*"#, with: "token=…", options: .regularExpression)
+                            .replacingOccurrences(of: #"(?i)token=[^&"\s]*"#, with: "token=…", options: .regularExpression)
                     }
                 } else {
                     line += "no stream"
@@ -300,6 +301,51 @@ enum MacProbe {
             try picture.representation(using: .png, properties: [:])?
                 .write(to: folder.appendingPathComponent("\(rest.isEmpty ? "mini" : rest).png"))
         #endif
+        case "keep":
+            // `keep <id> <number>`: the next so many; `keep <id> all`; `keep <id> off`.
+            let both = rest.split(separator: " ").map(String.init)
+            guard both.count == 2 else { throw ProbeError.unknown }
+            if both[1] == "off" {
+                try await bridge.stopKeeping(id: both[0])
+            } else {
+                let next = UInt32(both[1])
+                try await bridge.keep(kept: Kept(id: both[0], converted: false, onlyUnwatched: next != nil, maxItems: next))
+            }
+            try await bridge.runDownloads()
+        case "cache":
+            // `cache <tracks> <megabytes>` turns the music cache on, `cache off` off, `cache clear` empties it.
+            let both = rest.split(separator: " ").map(String.init)
+            if rest == "clear" {
+                try await bridge.clearMusicCache()
+            } else {
+                var cache = try await bridge.musicCache()
+                cache.enabled = rest != "off"
+                if both.count == 2, let tracks = UInt32(both[0]), let megabytes = UInt64(both[1]) {
+                    cache.maxTracks = tracks
+                    cache.maxBytes = megabytes * 1_000_000
+                }
+                try await bridge.setMusicCache(cache: cache)
+                try await bridge.runDownloads()
+            }
+        case "watched":
+            try await bridge.markWatched(id: rest)
+        case "unwatched":
+            try await bridge.markUnwatched(id: rest)
+        case "kept":
+            // What is kept, and of `kept <show id>` which episodes have a copy.
+            notes = try await bridge.kept().map { "kept \($0.id) unwatched \($0.onlyUnwatched) max \($0.maxItems.map(String.init) ?? "-")" }
+            notes.append("busy \(try await bridge.downloadsBusy())")
+            let cache = try await bridge.musicCache()
+            let usage = try await bridge.musicCacheUsage()
+            notes.append("cache on \(cache.enabled) tracks \(cache.maxTracks) bytes \(cache.maxBytes) holds \(usage.tracks) of \(usage.bytes) bytes: \(usage.ids.joined(separator: " "))")
+            if !rest.isEmpty {
+                for season in try await bridge.children(id: rest) {
+                    for episode in try await bridge.children(id: season.id) {
+                        let copy = try await bridge.isDownloaded(id: episode.id)
+                        notes.append("\(copy ? "copy" : "    ") \(episode.id) \(season.title) \(episode.title) watched \(episode.watched) at \(episode.viewOffsetMs)")
+                    }
+                }
+            }
         case "seekby":
             try await bridge.seekBy(seconds: Int32(rest) ?? 10)
         case "loud":
@@ -370,7 +416,7 @@ enum MacProbe {
             lines.append("stream \(from)")
             // How it was asked for, without what gives access to it.
             let asked = (item.asset as? AVURLAsset)?.url.query?
-                .replacingOccurrences(of: #"token=[^&]*"#, with: "token=…", options: .regularExpression)
+                .replacingOccurrences(of: #"(?i)token=[^&]*"#, with: "token=…", options: .regularExpression)
             lines.append("stream asked \(asked ?? "-")")
             lines.append(
                 "stream status \(item.status.rawValue) control \(player.timeControlStatus.rawValue) "
