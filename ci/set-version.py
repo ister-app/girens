@@ -52,8 +52,9 @@ def main() -> None:
         sys.exit("usage: ci/set-version.py <major.minor.patch> [<build>]")
     version = sys.argv[1]
     build = sys.argv[2] if len(sys.argv) == 3 else None
-    if build is not None and not build.isdigit():
-        sys.exit("the build number is a whole number")
+    # Apple takes up to three whole numbers with dots between them.
+    if build is not None and not re.fullmatch(r"\d+(\.\d+){0,2}", build):
+        sys.exit("the build number is one to three whole numbers with dots between them")
 
     old = re.search(r'^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text(), re.MULTILINE).group(1)
 
