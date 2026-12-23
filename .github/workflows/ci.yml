@@ -74,12 +74,10 @@ jobs:
           ref: ${{ inputs.ref }}
       - name: Install what the desktop application is built with
         timeout-minutes: 15
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          sudo apt-get -o Acquire::Retries=3 update
-          sudo -E apt-get -o Acquire::Retries=3 install -y \
-            pkg-config gettext libgtk-4-dev libadwaita-1-dev libsecret-1-dev \
+        uses: ./.github/actions/apt-install
+        with:
+          packages: >-
+            pkg-config gettext libgtk-4-dev libadwaita-1-dev libsecret-1-dev
             libmpv-dev libssl-dev libglib2.0-dev libsoup-3.0-dev libwebkitgtk-6.0-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --workspace --locked
@@ -174,9 +172,9 @@ jobs:
       # this machine, which links to libmpv as the desktop application does.
       - name: Install libmpv
         timeout-minutes: 15
-        run: |
-          sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get -o Acquire::Retries=3 install -y libmpv-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libmpv-dev
       - run: rustup target add aarch64-linux-android
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

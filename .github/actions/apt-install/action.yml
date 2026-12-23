@@ -1,0 +1,23 @@
+name: Install packages from apt
+description: >-
+  Installs packages on a Linux runner, from a mirror that answers.
+inputs:
+  packages:
+    description: The packages, with spaces between them
+    required: true
+runs:
+  using: composite
+  steps:
+    # The mirror a runner is set to crawls now and then, and a step then sits
+    # there for an hour. So the mirror of Azure goes first, the main archive
+    # is what is fallen back on, and a fetch that fails is tried again. Give
+    # the step that calls this a `timeout-minutes`.
+    - shell: bash
+      env:
+        DEBIAN_FRONTEND: noninteractive
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' | sudo tee /etc/apt/apt-mirrors.txt
+        sudo apt-get -o Acquire::Retries=3 update
+        # shellcheck disable=SC2086  # the packages are a list of words on purpose
+        sudo -E apt-get -o Acquire::Retries=3 install -y --no-install-recommends $PACKAGES
