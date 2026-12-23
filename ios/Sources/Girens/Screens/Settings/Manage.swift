@@ -128,7 +128,7 @@ struct DirectoryCheckScreen: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(directory.name).foregroundStyle(Color.primary)
-                                Text(directory.about).font(.footnote).foregroundStyle(.secondary)
+                                Text(directory.about).font(.footnote).foregroundStyle(Color.secondary)
                             }
                         }
                     }
@@ -462,7 +462,7 @@ struct LibraryUploadScreen: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(one.name).foregroundStyle(one.writable ? Color.primary : Color.secondary)
-                                Text(one.about).font(.footnote).foregroundStyle(.secondary)
+                                Text(one.about).font(.footnote).foregroundStyle(Color.secondary)
                             }
                             Spacer(minLength: 8)
                             if directory?.id == one.id {

@@ -44,6 +44,9 @@ def whole(element):
     return "".join(element.itertext())
 
 
+# What a language has no text for (a name, like that of the app) is read as
+# English has it: iOS would show the name of the text instead.
+english = {}
 for values in sorted(res.glob("values*")):
     strings = values / "strings.xml"
     if not strings.exists():
@@ -62,6 +65,10 @@ for values in sorted(res.glob("values*")):
         elif element.tag == "plurals":
             for item in element:
                 texts[f"{name}.{item.get('quantity')}"] = for_ios(unescaped(whole(item)))
+    if language == "en":
+        english = dict(texts)
+    else:
+        texts = {**{name: text for name, text in english.items() if name not in texts}, **texts}
     lines = [f"{quoted(name)} = {quoted(text)};" for name, text in texts.items()]
     folder = out / f"{language}.lproj"
     folder.mkdir(parents=True, exist_ok=True)

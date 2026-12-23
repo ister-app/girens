@@ -211,4 +211,9 @@
         <item quantity="one">%1$d bestand is naar de bibliotheek verstuurd</item>
         <item quantity="other">%1$d bestanden zijn naar de bibliotheek verstuurd</item>
     </plurals>
+    <string name="open">Openen</string>
+    <string name="full_screen">Volledig scherm</string>
+    <string name="mini_player">Minispeler</string>
+    <string name="nothing_plays">Er speelt niets</string>
+    <string name="show_main_window">Hoofdvenster tonen</string>
 </resources>

@@ -212,4 +212,9 @@
         <item quantity="one">%1$d file was sent to the library</item>
         <item quantity="other">%1$d files were sent to the library</item>
     </plurals>
+    <string name="open">Open</string>
+    <string name="full_screen">Full screen</string>
+    <string name="mini_player">Mini player</string>
+    <string name="nothing_plays">Nothing is playing</string>
+    <string name="show_main_window">Show the main window</string>
 </resources>
