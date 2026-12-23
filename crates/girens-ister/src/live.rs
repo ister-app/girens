@@ -95,6 +95,22 @@ impl<T: DeserializeOwned> Subscription<T> {
     }
 }
 
+impl<T: DeserializeOwned> Subscription<T> {
+    /// What was told already and waits to be heard; `None` when nothing
+    /// does.
+    pub fn waiting(&mut self) -> Option<Update<T>> {
+        loop {
+            match self.signals.try_recv().ok()? {
+                Signal::Resumed => return Some(Update::Resumed),
+                Signal::Item(value) => match serde_json::from_value(value) {
+                    Ok(item) => return Some(Update::Item(item)),
+                    Err(err) => log::warn!("Could not read what the server told: {err}"),
+                },
+            }
+        }
+    }
+}
+
 impl<T> Drop for Subscription<T> {
     fn drop(&mut self) {
         let _ = self.requests.send(Request::Unsubscribe(self.id));

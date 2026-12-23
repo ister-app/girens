@@ -6,7 +6,6 @@ use girens_model::Result;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use futures_util::FutureExt;
 use girens_model::time::Duration;
 
 use crate::live::{Subscription, Update};
@@ -301,10 +300,7 @@ impl ActivityWatch {
             if known {
                 girens_model::time::sleep(SETTLE).await;
             }
-            while let Some(more) = self.changes.next().now_or_never() {
-                let Some(update) = more else {
-                    break;
-                };
+            while let Some(update) = self.changes.waiting() {
                 if let Err(err) = self.take(update).await {
                     return Some(Err(err));
                 }
