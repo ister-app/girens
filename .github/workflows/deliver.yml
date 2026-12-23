@@ -210,7 +210,9 @@ jobs:
   macos-dmg:
     name: Mac, to download
     needs: plan
-    if: ${{ needs.plan.outputs.release == 'true' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' macos-dmg ')) }}
+    # At a release, or without one when it is asked for by name: then what is
+    # made is kept with the run, to try the signing.
+    if: ${{ (needs.plan.outputs.release == 'true' && inputs.only == '') || contains(format(' {0} ', inputs.only), ' macos-dmg ') }}
     runs-on: macos-26
     timeout-minutes: 90
     permissions:
@@ -277,10 +279,17 @@ jobs:
           rm "$key"
 
       - name: Add it to the release
+        if: needs.plan.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
         run: gh release upload "$TAG" --clobber Girens-"${VERSION}"-macos.*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.plan.outputs.release != 'true'
+        with:
+          name: girens-macos-download
+          path: Girens-*-macos.*
+          if-no-files-found: error
 
   # The applications for Apple's stores: the iPhone and iPad, and the Mac.
   # Built by Xcode from the project `ios/make-store-project.py` puts around
