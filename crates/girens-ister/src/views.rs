@@ -106,7 +106,11 @@ fn view(kept: &Kept) -> Option<View> {
         any: kept.filter["match"].as_str() == Some("ANY"),
         rules,
         limit: kept.filter["limit"].as_u64().map(|limit| limit as u32),
-        sort: kept.sorting.as_ref().map(|sorting| sort_of(Some(sorting), kept.sorting_order.as_deref())),
+        // The year is named as the rules of a playlist name it.
+        sort: kept
+            .sorting
+            .as_ref()
+            .map(|sorting| sort_of(Some(sorting), kept.sorting_order.as_deref()).replace("originallyAvailableAt:", "year:")),
         plain: !kept.filter["groups"].as_array().is_some_and(|groups| !groups.is_empty()),
     })
 }
@@ -255,7 +259,7 @@ mod tests {
         .unwrap();
         assert_eq!(read.holds, ItemKind::Album);
         assert_eq!(read.section, Some(map::id(Kind::Artist, "lib")));
-        assert_eq!(read.sort.as_deref(), Some("originallyAvailableAt:desc"));
+        assert_eq!(read.sort.as_deref(), Some("year:desc"));
         assert!(read.any && read.plain);
         let written = input(&read).unwrap();
         assert_eq!(written["kind"], "ALBUM");
