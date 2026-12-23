@@ -84,7 +84,7 @@ fun DevicesScreen(model: AppModel, padding: PaddingValues) {
                             DateUtils.getRelativeTimeSpanString(it * 1000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
                         }
                         val about = listOfNotNull(
-                            device.platform.lowercase().replaceFirstChar(Char::uppercase),
+                            platformName(device.platform),
                             stringResource(R.string.this_device).takeIf { device.own },
                             if (device.online) stringResource(R.string.online) else seen,
                         ).joinToString(" · ")

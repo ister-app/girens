@@ -259,7 +259,7 @@ private fun DeviceLine(device: RemoteDevice, onClick: (() -> Unit)? = null) {
                 Status(device.online, stringResource(if (device.online) R.string.online else R.string.offline))
                 if (device.platform.isNotBlank()) {
                     Text(
-                        " · " + device.platform.lowercase().replaceFirstChar { it.uppercase() },
+                        " · " + platformName(device.platform),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

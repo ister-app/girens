@@ -19,6 +19,10 @@ private func platformName(_ platform: String) -> String? {
         return nil
     }
     let lower = platform.lowercased()
+    // The names Apple writes in a way of their own.
+    if let written = ["ios": "iOS", "ipados": "iPadOS", "macos": "macOS", "tvos": "tvOS"][lower] {
+        return written
+    }
     return lower.prefix(1).uppercased() + lower.dropFirst()
 }
 

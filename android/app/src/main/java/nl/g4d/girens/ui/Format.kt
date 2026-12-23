@@ -70,3 +70,10 @@ fun Item.leftMs(): Long? {
     val offset = viewOffsetMs.toLong()
     return if (offset in 1 until duration) duration - offset else null
 }
+
+/** The name of a kind of device as it is written: "Android", but "iOS" and "macOS". */
+fun platformName(platform: String): String {
+    val lower = platform.lowercase()
+    return mapOf("ios" to "iOS", "ipados" to "iPadOS", "macos" to "macOS", "tvos" to "tvOS")[lower]
+        ?: lower.replaceFirstChar(Char::uppercase)
+}
