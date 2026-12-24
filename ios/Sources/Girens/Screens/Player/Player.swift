@@ -104,24 +104,63 @@ struct PositionSlider: View {
     var onDragging: (Bool) -> Void = { _ in }
 
     @State private var dragging = false
+    /// Goes to where the slider was left, a moment after it last moved.
+    @State private var going: Task<Void, Never>?
+    /// How wide the slider is, to tell where on it a finger tapped.
+    @State private var width: CGFloat = 0
 
     var body: some View {
         let duration = Double(max(1, playing.item.durationMs ?? 0))
         let position = left ?? min(max(0, Double(playing.positionMs)), duration)
         Slider(
-            value: Binding(get: { position }, set: { left = $0 }),
+            value: Binding(get: { position }, set: {
+                left = $0
+                go()
+            }),
             in: 0...duration
         ) { editing in
             dragging = editing
             onDragging(editing)
-            if !editing, let target = left {
-                model.act { try await bridge.seekTo(positionMs: UInt64(max(0, target))) }
+            if !editing {
+                go(at: .zero)
             }
         }
+        .background {
+            GeometryReader { space in
+                Color.clear
+                    .onAppear { width = space.size.width }
+                    .onChange(of: space.size.width) { _, new in width = new }
+            }
+        }
+        // A tap on the slider goes there: the slider itself only follows a drag.
+        .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+            guard width > 0 else { return }
+            left = min(max(0, tap.location.x / width), 1) * duration
+            go(at: .zero)
+        })
         .onChange(of: playing.positionMs) { _, _ in
-            if !dragging {
+            if !dragging, going == nil {
                 left = nil
             }
+        }
+    }
+
+    /// Has playback go to where the slider stands once it rests there. The
+    /// slider is not relied on to tell that the finger let go: when it does
+    /// not, playback would never follow it.
+    private func go(at wait: Duration = .milliseconds(300)) {
+        going?.cancel()
+        going = Task {
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled else { return }
+            if let target = left {
+                try? await bridge.seekTo(positionMs: UInt64(max(0, target)))
+            }
+            // Until the player tells where it is now.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            going = nil
+            dragging = false
         }
     }
 }
