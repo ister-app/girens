@@ -3,6 +3,7 @@ package nl.g4d.girens.ui
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +78,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.DisposableEffect
@@ -98,6 +100,7 @@ import nl.g4d.girens.core.Item
 import nl.g4d.girens.core.Kind
 import nl.g4d.girens.core.Start
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** What the server answers; nothing when it does not or cannot. */
 private suspend fun <T> asked(ask: suspend () -> List<T>): List<T> = try {
@@ -1050,26 +1053,104 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             }
         }
         ofArtist?.let { found ->
-            // On the page of the artist a track says what album it is on,
-            // not once more whose it is.
-            fun byAlbum(tracks: List<Item>) = tracks.map { it.copy(grandparentTitle = null) }
-            val rows = listOf(
-                R.string.most_played to byAlbum(found.mostPlayed),
-                R.string.recently_played to byAlbum(found.recentlyPlayed),
-                R.string.highest_rated to byAlbum(found.highestRated),
-                R.string.recently_added to byAlbum(found.recentlyAdded),
-                R.string.appears_on to found.appearsOn,
-            )
-            rows.filter { it.second.isNotEmpty() }.forEach { (title, items) ->
-                item(key = "row-$title", span = { GridItemSpan(maxLineSpan) }) {
-                    ItemRow(stringResource(title), items) {
-                        if (it.kind == Kind.TRACK) model.play(it) else model.open(Page.Details(it))
-                    }
+            item(key = "artist-tracks", span = { GridItemSpan(maxLineSpan) }) { ArtistTracks(model, found) }
+            if (found.appearsOn.isNotEmpty()) {
+                item(key = "appears-on", span = { GridItemSpan(maxLineSpan) }) {
+                    ItemRow(stringResource(R.string.appears_on), found.appearsOn) { model.open(Page.Details(it)) }
                 }
             }
         }
     }
     DetailsBar(model, item.title, top) { solid }
+    }
+}
+
+/**
+ * The tracks of an artist the user played and rated, and the newest ones:
+ * chips to choose a list with and its tracks as numbered lines, the first
+ * few until more are asked for.
+ */
+@Composable
+private fun ArtistTracks(model: AppModel, found: ArtistDiscover) {
+    val lists = listOf(
+        Triple("plays", R.string.most_played, found.mostPlayed),
+        Triple("recent", R.string.recently_played, found.recentlyPlayed),
+        Triple("rated", R.string.highest_rated, found.highestRated),
+        Triple("added", R.string.recently_added, found.recentlyAdded),
+    ).filter { it.third.isNotEmpty() }
+    if (lists.isEmpty()) return
+    var chosen by rememberSaveable { mutableStateOf(lists.first().first) }
+    // The list that was chosen stays, unless it has nothing any more.
+    val (name, _, tracks) = lists.firstOrNull { it.first == chosen } ?: lists.first()
+    var whole by rememberSaveable(name) { mutableStateOf(false) }
+    Column(Modifier.padding(top = 12.dp)) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for ((one, title, _) in lists) {
+                FilterChip(selected = one == name, onClick = { chosen = one }, label = { Text(stringResource(title)) })
+            }
+        }
+        tracks.take(if (whole) tracks.size else FEW_TRACKS).forEachIndexed { index, track ->
+            RankedLine(model, track, index + 1, plays = name == "plays", stars = name == "rated")
+        }
+        if (tracks.size > FEW_TRACKS) {
+            TextButton(onClick = { whole = !whole }, Modifier.padding(horizontal = 8.dp)) {
+                Text(stringResource(if (whole) R.string.less else R.string.more))
+            }
+        }
+    }
+}
+
+/** How many tracks of an artist show before more are asked for. */
+private const val FEW_TRACKS = 5
+
+/**
+ * A track as number [rank] of a list of its artist: its cover, its name
+ * over the album it is on, and how often it was played ([plays]) or how
+ * long it is. With [stars] its rating stands before the album.
+ */
+@Composable
+private fun RankedLine(model: AppModel, track: Item, rank: Int, plays: Boolean, stars: Boolean) {
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().clickable { model.play(track) }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(rank.toString(), Modifier.width(28.dp), style = MaterialTheme.typography.bodyMedium, color = dim)
+        Cover(track, Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(track.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val full = ((track.userRating ?: 0f) / 2f).roundToInt().coerceIn(0, 5)
+                if (stars && full > 0) {
+                    Text(
+                        "★".repeat(full) + "☆".repeat(5 - full),
+                        Modifier.padding(end = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    track.parentTitle.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = dim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (plays) {
+            Icon(painterResource(R.drawable.ic_play), contentDescription = null, Modifier.padding(start = 12.dp).size(12.dp), tint = dim)
+            Text(track.viewCount.toString(), Modifier.padding(start = 2.dp), style = MaterialTheme.typography.bodySmall, color = dim)
+        } else {
+            track.durationMs?.let {
+                Text(clock(it.toLong()), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodySmall, color = dim)
+            }
+        }
+        LineMenu(model, track)
     }
 }
 
