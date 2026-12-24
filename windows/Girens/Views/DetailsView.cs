@@ -79,14 +79,22 @@ internal sealed class DetailsView : Grid
                 others.ItemsSource = Repeated.Places(found.AppearsOn);
                 column.Children.Add(others);
             }
+if (found is { Books.Length: > 0 })
+            {
+                // What the artist wrote.
+                column.Children.Add(Ui.Text(Texts.Get("books"), "Subtitle"));
+                var books = Repeated.Grid<Item>(172, 296, (book, _) => new ItemTile(book, 240, Open));
+                books.ItemsSource = Repeated.Places(found.Books);
+                column.Children.Add(books);
+            }
             if (found is { Credits.Length: > 0 })
             {
-                // The films and series the artist is in: an artist is a
-                // person, as someone of a cast is.
+                // The films and series the artist is in, each once: an
+                // artist is a person, as someone of a cast is.
                 column.Children.Add(Ui.Text(Texts.Get("appears_in"), "Subtitle"));
-                var credits = Repeated.Grid<Item>(172, 296, (credit, _) => new ItemTile(credit, 240, Open));
-                credits.ItemsSource = Repeated.Places(found.Credits);
-                column.Children.Add(credits);
+                var lines = new StackPanel { Spacing = 2 };
+                foreach (var credit in found.Credits) lines.Children.Add(new CreditLine(credit, () => Open(credit.Item)));
+                column.Children.Add(lines);
             }
             return;
         }
@@ -498,6 +506,36 @@ internal sealed class DetailsView : Grid
         }, playlist));
         lines.ItemsSource = Repeated.Places(children);
         column.Children.Add(lines);
+    }
+}
+
+/// <summary>
+/// A film or a series someone is in: its poster, its name, and under it
+/// the year, in how many episodes they are and who they play.
+/// </summary>
+internal sealed class CreditLine : Button
+{
+    public CreditLine(Credit credit, Action pressed)
+    {
+        var poster = new Cover { Height = 66, Width = 44, CornerRadius = new CornerRadius(4) };
+        poster.Show(credit.Item);
+        var about = string.Join(" · ", new[]
+        {
+            credit.Item.Year?.ToString(),
+            credit.Episodes > 0 ? Texts.Plural("episode_count", (int)credit.Episodes) : null,
+            credit.Role,
+        }.Where(part => !string.IsNullOrEmpty(part)));
+        var texts = Ui.Column(2, Ui.Text(credit.Item.Title, wrap: false));
+        if (about.Length > 0) texts.Children.Add(Ui.Text(about, "Caption", dim: true, wrap: false));
+
+        Content = Ui.Across(1, 12, poster, texts);
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        Padding = new Thickness(6, 5, 4, 5);
+        Background = Ui.Brush("SubtleFillColorTransparentBrush");
+        BorderThickness = new Thickness(0);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, about.Length > 0 ? $"{credit.Item.Title}, {about}" : credit.Item.Title);
+        Click += (_, _) => pressed();
     }
 }
 
