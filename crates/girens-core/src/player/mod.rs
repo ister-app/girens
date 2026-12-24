@@ -4,8 +4,10 @@
 //! the main loop when it has events, and what happens when a file ends is
 //! decided by an explicit [`EndAction`] instead of a set of flags.
 
-#[cfg(page_player)]
+#[cfg(any(page_player, chosen_player))]
 pub mod engine;
+#[cfg(chosen_player)]
+mod motor;
 mod reporting;
 mod streams;
 
@@ -24,10 +26,21 @@ use girens_model::{ArtistList, PlayQueue, PlaybackState};
 #[cfg(not(page_player))]
 use libmpv2::events::{Event as MpvEvent, PropertyData};
 #[cfg(not(page_player))]
-use libmpv2::{Format, Mpv, SetData};
+use libmpv2::Format;
+#[cfg(not(any(page_player, chosen_player)))]
+use libmpv2::{Mpv, SetData};
 
 #[cfg(page_player)]
 use engine::{Mpv, SetData};
+#[cfg(chosen_player)]
+use motor::{Mpv, SetData};
+
+/// mpv itself, as it is handed to what draws its video; where the
+/// interface plays there is none.
+#[cfg(not(page_player))]
+pub type MadeMpv = libmpv2::Mpv;
+#[cfg(page_player)]
+pub type MadeMpv = Mpv;
 // The list a copy of a stream starts at; a browser keeps no copies.
 #[cfg(not(target_arch = "wasm32"))]
 use girens_ister::download::MASTER;
@@ -264,6 +277,10 @@ struct State {
     /// Incremented for every start, so that a slow start that was overtaken
     /// by a newer one can notice and give up.
     generation: u64,
+    /// What the player of the interface could not start, where there is
+    /// mpv to play it instead.
+    #[cfg(chosen_player)]
+    page_failed: Option<ItemId>,
     /// Incremented for every request to play something, so that the answer
     /// to an older one is dropped when the user chose something else since.
     request: u64,
@@ -307,7 +324,7 @@ struct Inner {
     mpv: OnceCell<Arc<Mpv>>,
     /// Called with the new mpv core, before it opens its first file; the
     /// video page connects its renderer here.
-    on_mpv_created: RefCell<Option<Box<dyn Fn(Arc<Mpv>)>>>,
+    on_mpv_created: RefCell<Option<Box<dyn Fn(Arc<MadeMpv>)>>>,
     /// The `--deinterlace` option, applied when mpv is created.
     deinterlace: RefCell<Option<String>>,
     settings: Rc<dyn Settings>,
@@ -449,7 +466,7 @@ impl Player {
 
     /// Registers what connects a video surface to mpv. It is called once,
     /// when mpv is created for the first playback.
-    pub fn connect_mpv_created(&self, callback: impl Fn(Arc<Mpv>) + 'static) {
+    pub fn connect_mpv_created(&self, callback: impl Fn(Arc<MadeMpv>) + 'static) {
         self.inner.on_mpv_created.replace(Some(Box::new(callback)));
     }
 
@@ -1155,6 +1172,7 @@ impl Player {
 
 impl Inner {
     /// The mpv core, created on first use.
+    #[cfg(not(chosen_player))]
     fn ensure_mpv(&self) -> Result<&Arc<Mpv>, String> {
         if let Some(mpv) = self.mpv.get() {
             return Ok(mpv);
@@ -1169,6 +1187,55 @@ impl Inner {
             callback(mpv.clone());
         }
         Ok(self.mpv.get_or_init(|| mpv))
+    }
+
+    /// What plays, by the name of mpv: which of the two it is, is chosen
+    /// for every item (see [`Self::choose_player`]).
+    #[cfg(chosen_player)]
+    fn ensure_mpv(&self) -> Result<&Arc<Mpv>, String> {
+        Ok(self.mpv.get_or_init(|| {
+            Arc::new(Mpv::new(|| {
+                if let Some(inner) = PLAYER.with_borrow(Weak::upgrade) {
+                    inner.drain_events();
+                }
+            }))
+        }))
+    }
+
+    /// Has the player of the interface play what comes (`page`), or mpv,
+    /// which is made when it is first asked for. Tells which of the formats
+    /// of sound the one that plays can play, when it does not play all.
+    #[cfg(chosen_player)]
+    fn choose_player(&self, page: bool) -> Result<Option<Vec<String>>, String> {
+        let mpv = self.ensure_mpv()?;
+        let was_on_page = mpv.on_page();
+        let on_page = mpv.choose(page, || {
+            let made =
+                Arc::new(create_real_mpv().map_err(|err| format!("could not start mpv: {err}"))?);
+            if let Some(mode) = self.deinterlace.borrow().as_deref() {
+                if let Err(err) = made.set_property("deinterlace", mode) {
+                    log::warn!("Could not set deinterlacing: {err}");
+                }
+            }
+            if let Some(callback) = self.on_mpv_created.borrow().as_ref() {
+                callback(made.clone());
+            }
+            Ok(made)
+        })?;
+        if on_page != was_on_page {
+            // What was set for the one before has to be set anew.
+            self.state.borrow_mut().passthrough.clear();
+        }
+        if !on_page {
+            return Ok(None);
+        }
+        Ok(mpv.get_property::<String>("played-sound").ok().map(|formats| {
+            formats
+                .split(',')
+                .filter(|format| !format.is_empty())
+                .map(str::to_owned)
+                .collect()
+        }))
     }
 
     /// Tells the listeners that the player is busy with a request, or done.
@@ -1303,6 +1370,7 @@ impl Inner {
         self.state.borrow_mut().passthrough = formats.to_owned();
         // mpv only tells in its log that the output refused a format.
         request_log(mpv, if formats.is_empty() { c"no" } else { c"v" });
+        let _ = mpv;
         // Only a sound server knows what the receiver takes. ALSA, which mpv
         // would try as well, plays the undecoded sound on whatever it opens.
         // And only over the PulseAudio protocol, which PipeWire answers too,
@@ -1472,6 +1540,21 @@ impl Inner {
         let direct = self.settings.boolean("play-media-direct") || loading.kind.is_audio();
         self.prefer_version(&mut loading);
 
+        // Which of the two plays it, where there are two: the player of the
+        // interface when the user wants that one, unless it failed at this.
+        #[cfg(chosen_player)]
+        let sound = {
+            let failed = self.state.borrow().page_failed;
+            if failed.is_some_and(|failed| failed != loading.rating_key) {
+                self.state.borrow_mut().page_failed = None;
+            }
+            let page = self.settings.boolean("system-player")
+                && failed != Some(loading.rating_key);
+            self.choose_player(page)?
+        };
+        #[cfg(not(chosen_player))]
+        let sound = None;
+
         let mut local_subtitles = Vec::new();
         let opened = if let Some(path) =
             crate::sync::local_file(&machine, &user, loading.rating_key)
@@ -1508,6 +1591,7 @@ impl Inner {
                         .to_string(),
                 ),
                 keep_surround: self.settings.boolean("audio-passthrough"),
+                sound,
             };
             let loading = loading.clone();
             runtime::run(async move { server.open_stream(&loading, &options).await })
@@ -1596,36 +1680,67 @@ impl Inner {
     /// What the page told since the last time.
     #[cfg(page_player)]
     fn drain_events(self: &Rc<Self>) {
-        use engine::{Told, Value};
-
         let Some(mpv) = self.mpv.get() else {
             return;
         };
         while let Some(told) = mpv.next_told() {
-            match told {
-                Told::Property { name, value } => match (name.as_str(), value) {
-                    ("time-pos", Value::Double(position)) => self.on_position(position),
-                    ("pause", Value::Flag(paused)) => self.on_pause(paused),
-                    ("eof-reached", Value::Flag(true)) => self.command("stop", &[]),
-                    // A page tells every number the same way.
-                    ("track-list/count", Value::Int(1..) | Value::Double(1.0..)) => {
-                        self.on_tracks_available()
-                    }
-                    _ => {}
-                },
-                Told::PlaybackRestart => self.on_playback_restart(),
-                Told::EndFile => self.on_end_file(false),
-                Told::Failed(why) => self.on_failure(why),
-            }
+            self.on_told(told);
         }
     }
 
-    #[cfg(not(page_player))]
+    /// What mpv and the interface told since the last time. What the one
+    /// that does not play tells, is of what it let go of.
+    #[cfg(chosen_player)]
     fn drain_events(self: &Rc<Self>) {
-        let Some(mpv) = self.mpv.get() else {
+        let Some(mpv) = self.mpv.get().cloned() else {
             return;
         };
+        while let Some(told) = mpv.next_told() {
+            if mpv.on_page() {
+                self.on_told(told);
+            }
+        }
+        if let Some(made) = mpv.mpv().cloned() {
+            self.drain_mpv(&made, || !mpv.on_page());
+        }
+    }
+
+    #[cfg(any(page_player, chosen_player))]
+    fn on_told(self: &Rc<Self>, told: engine::Told) {
+        use engine::{Told, Value};
+
+        match told {
+            Told::Property { name, value } => match (name.as_str(), value) {
+                ("time-pos", Value::Double(position)) => self.on_position(position),
+                ("pause", Value::Flag(paused)) => self.on_pause(paused),
+                ("eof-reached", Value::Flag(true)) => self.command("stop", &[]),
+                // A page tells every number the same way.
+                ("track-list/count", Value::Int(1..) | Value::Double(1.0..)) => {
+                    self.on_tracks_available()
+                }
+                _ => {}
+            },
+            Told::PlaybackRestart => self.on_playback_restart(),
+            Told::EndFile => self.on_end_file(false),
+            Told::Failed(why) => self.on_failure(why),
+        }
+    }
+
+    #[cfg(not(any(page_player, chosen_player)))]
+    fn drain_events(self: &Rc<Self>) {
+        let Some(mpv) = self.mpv.get().cloned() else {
+            return;
+        };
+        self.drain_mpv(&mpv, || true);
+    }
+
+    /// What `mpv` told since the last time; it is only heard while `heard`.
+    #[cfg(not(page_player))]
+    fn drain_mpv(self: &Rc<Self>, mpv: &MadeMpv, heard: impl Fn() -> bool) {
         while let Some(event) = mpv.wait_event(0.0) {
+            if !heard() {
+                continue;
+            }
             match event {
                 Ok(MpvEvent::PropertyChange { name, change, .. }) => match (name, change) {
                     ("time-pos", PropertyData::Double(position)) => self.on_position(position),
@@ -1838,6 +1953,28 @@ impl Inner {
     /// mpv gave up on the file: it could not be opened, or broke off for
     /// good.
     fn on_failure(self: &Rc<Self>, code: impl std::fmt::Display) {
+        // What the player of the interface cannot start, mpv may: it knows
+        // more formats.
+        #[cfg(chosen_player)]
+        if self.mpv.get().is_some_and(|mpv| mpv.on_page()) {
+            let again = {
+                let mut state = self.state.borrow_mut();
+                let again = state.current.as_mut().filter(|playing| !playing.started).map(|playing| {
+                    let from = playing.pending_seek.map_or(0.0, |at| (at - playing.base).max(0.0));
+                    playing.end_action = EndAction::Restart((from * 1000.0) as u64);
+                    playing.loading.rating_key
+                });
+                if again.is_some() {
+                    state.page_failed = again;
+                }
+                again
+            };
+            if again.is_some() {
+                log::warn!("The player of the interface could not start it ({code}): mpv plays it");
+                self.on_end_file(false);
+                return;
+            }
+        }
         let started = match self.state.borrow().current.as_ref() {
             Some(playing) => playing.started,
             None => {
@@ -1988,9 +2125,27 @@ fn create_mpv() -> Result<Mpv, engine::Error> {
     })
 }
 
+/// Only mpv has a log to ask for, when it is the one that plays.
+#[cfg(chosen_player)]
+fn request_log(mpv: &Mpv, level: &std::ffi::CStr) {
+    if let Some(mpv) = mpv.playing_mpv() {
+        request_mpv_log(mpv, level);
+    }
+}
+
+#[cfg(not(any(page_player, chosen_player)))]
+fn request_log(mpv: &Mpv, level: &std::ffi::CStr) {
+    request_mpv_log(mpv, level);
+}
+
+#[cfg(not(any(page_player, chosen_player)))]
+fn create_mpv() -> Result<Mpv, libmpv2::Error> {
+    create_real_mpv()
+}
+
 /// Has mpv send its log from `level` on as events; `no` ends that.
 #[cfg(not(page_player))]
-fn request_log(mpv: &Mpv, level: &std::ffi::CStr) {
+fn request_mpv_log(mpv: &MadeMpv, level: &std::ffi::CStr) {
     // SAFETY: the handle is valid for as long as `mpv` is borrowed, and
     // `level` is a C string that mpv copies.
     let code = unsafe { libmpv2_sys::mpv_request_log_messages(mpv.ctx.as_ptr(), level.as_ptr()) };
@@ -2001,8 +2156,8 @@ fn request_log(mpv: &Mpv, level: &std::ffi::CStr) {
 
 /// Creates the mpv core and makes it wake the main loop for its events.
 #[cfg(not(page_player))]
-fn create_mpv() -> Result<Mpv, libmpv2::Error> {
-    let mut mpv = Mpv::with_initializer(|init| {
+fn create_real_mpv() -> Result<MadeMpv, libmpv2::Error> {
+    let mut mpv = MadeMpv::with_initializer(|init| {
         // The interface draws the video itself, through the render API;
         // on Android mpv does, on a surface the interface hands over later,
         // and on Windows too, on a swap chain it makes for the interface.
@@ -2039,11 +2194,6 @@ fn create_mpv() -> Result<Mpv, libmpv2::Error> {
         if let Ok(level) = std::env::var("GIRENS_MPV_LOG") {
             init.set_property("terminal", "yes")?;
             init.set_property("msg-level", format!("all={level}").as_str())?;
-        }
-        // `GIRENS_MPV_LOG_FILE` has mpv write its log to that file, where
-        // there is no terminal to print it on.
-        if let Ok(file) = std::env::var("GIRENS_MPV_LOG_FILE") {
-            init.set_property("log-file", file.as_str())?;
         }
         Ok(())
     })?;

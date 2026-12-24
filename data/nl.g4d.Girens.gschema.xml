@@ -34,6 +34,11 @@
         <summary>Play media direct from server instead of transcoding it</summary>
         <description></description>
     </key>
+    <key type="b" name="system-player">
+        <default>false</default>
+        <summary>Play with the player of the system instead of mpv, where there are both</summary>
+        <description></description>
+    </key>
     <key type="b" name="audio-passthrough">
         <default>false</default>
         <summary>Pass surround sound to the receiver as it is, instead of decoding it</summary>

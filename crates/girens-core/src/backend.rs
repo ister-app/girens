@@ -38,6 +38,10 @@ pub struct StreamOptions {
     /// Have a converted stream keep Dolby and DTS sound as it is in the
     /// file, for a receiver to decode.
     pub keep_surround: bool,
+    /// The formats of sound the player plays, when it does not play them
+    /// all: other sound is converted by a server that can do so apart from
+    /// the video.
+    pub sound: Option<Vec<String>>,
 }
 
 /// A stream the server opened for an item.
@@ -517,7 +521,7 @@ impl Server {
             // The server converts by itself, without a session to look after.
             Server::Ister(server) => Ok(Opened {
                 url: server
-                    .stream_url_to_play(item, options.direct, options.keep_surround)
+                    .stream_url_to_play(item, options.direct, options.keep_surround, options.sound.as_deref())
                     .await?,
                 session: None,
                 subtitle_delay: girens_ister::SUBTITLE_DELAY,

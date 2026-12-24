@@ -5,6 +5,9 @@ fn main() {
     // `page_player`: the interface plays and stands in for mpv, as the
     // page of a browser does and the application on iOS and macOS.
     println!("cargo:rustc-check-cfg=cfg(page_player)");
+    // `chosen_player`: both are there, and which plays is chosen for every
+    // item: mpv or the player of the interface, as on Android.
+    println!("cargo:rustc-check-cfg=cfg(chosen_player)");
     let os = std::env::var("CARGO_CFG_TARGET_OS");
     let vendor = std::env::var("CARGO_CFG_TARGET_VENDOR");
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH");
@@ -15,6 +18,7 @@ fn main() {
     // For Android there is no pkg-config: whoever builds it says where the
     // library is (see `android/build-core.sh`).
     if os.as_deref() == Ok("android") {
+        println!("cargo:rustc-cfg=chosen_player");
         return;
     }
     // Nor for Windows, where libmpv comes ready-made (see

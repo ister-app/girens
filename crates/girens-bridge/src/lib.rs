@@ -13,8 +13,8 @@ uniffi::setup_scaffolding!();
 
 #[cfg(target_os = "android")]
 mod android;
-#[cfg(target_vendor = "apple")]
-mod ios;
+#[cfg(any(target_vendor = "apple", target_os = "android"))]
+mod page;
 mod downloads;
 mod devices;
 mod diagnostics;

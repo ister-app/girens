@@ -29,7 +29,7 @@ const COVER_CODECS: [&str; 5] = ["mjpeg", "png", "bmp", "gif", "webp"];
 /// Whether the stream carries the video of `part` as it is, without
 /// converting it.
 pub fn carried_as_it_is(part: &girens_model::model::Part) -> bool {
-    video_carried(part) && sound_plays(part)
+    video_carried(part) && sound_plays(part, None)
 }
 
 /// Whether the stream carries the video of `part` as it is.
@@ -50,10 +50,27 @@ fn video_carried(part: &girens_model::model::Part) -> bool {
 #[cfg(target_vendor = "apple")]
 const PLAYED_SOUND: [&str; 4] = ["aac", "ac3", "eac3", "mp3"];
 
-/// Whether the player can play every sound track of `part` as it is. It
-/// picks a track by itself, so one it cannot play is enough to convert.
+/// Whether the player can play the sound of `part` as it is. `played`
+/// names the formats a player that says so can play, and it plays the track
+/// that is chosen; without it the player is the one the application was
+/// built with.
+fn sound_plays(part: &girens_model::model::Part, played: Option<&[String]>) -> bool {
+    let Some(played) = played else {
+        return sound_plays_here(part);
+    };
+    let mut sound = part.streams.iter().filter(|stream| stream.stream_type == 2);
+    let chosen = sound.clone().find(|stream| stream.selected).or_else(|| sound.next());
+    chosen.is_none_or(|stream| {
+        let codec = stream.codec.as_deref().unwrap_or_default().to_ascii_lowercase();
+        played.iter().any(|format| *format == codec)
+    })
+}
+
+/// Whether the player of an Apple device can play every sound track of
+/// `part` as it is. It picks a track by itself, so one it cannot play is
+/// enough to convert.
 #[cfg(target_vendor = "apple")]
-fn sound_plays(part: &girens_model::model::Part) -> bool {
+fn sound_plays_here(part: &girens_model::model::Part) -> bool {
     part.streams
         .iter()
         .filter(|stream| stream.stream_type == 2)
@@ -65,7 +82,7 @@ fn sound_plays(part: &girens_model::model::Part) -> bool {
 
 /// mpv plays any sound, and a browser is left to what it did before.
 #[cfg(not(target_vendor = "apple"))]
-fn sound_plays(_part: &girens_model::model::Part) -> bool {
+fn sound_plays_here(_part: &girens_model::model::Part) -> bool {
     true
 }
 
@@ -1937,14 +1954,18 @@ impl IsterServer {
     /// at its own resolution. A server from before it could be asked that
     /// ignores it and answers with the sound of the file; then all of it is
     /// converted, as before.
+    ///
+    /// `played` names the formats of sound a player can play that does not
+    /// play them all, as Ister names them (`ac3`, `aac`); see `sound_plays`.
     pub async fn stream_url_to_play(
         &self,
         item: &Item,
         direct: bool,
         keep_surround: bool,
+        played: Option<&[String]>,
     ) -> Result<String> {
         let part = item.parts().next().ok_or(Error::NotFound(item.rating_key))?;
-        if direct && video_carried(part) && !sound_plays(part) {
+        if direct && video_carried(part) && !sound_plays(part, played) {
             let address = format!(
                 "{}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true&token={}",
                 part.key,

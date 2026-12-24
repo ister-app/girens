@@ -3,7 +3,7 @@
 The application for iPhone, iPad and Mac: SwiftUI on `crates/girens-bridge`, as
 the Android and Windows applications are built on it. The system plays
 (AVPlayer) and stands in for mpv, as the page of a browser does: see
-`Sources/Girens/PlayerEngine.swift` and `crates/girens-bridge/src/ios.rs`.
+`Sources/Girens/PlayerEngine.swift` and `crates/girens-bridge/src/page.rs`.
 
 It is built without a Mac, with [xtool](https://xtool.sh):
 

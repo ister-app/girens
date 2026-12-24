@@ -1,6 +1,7 @@
-//! What only the application on iOS needs: there the interface plays, with
-//! the player of the system, and stands in for mpv as the page of a
-//! browser does (see `girens_core::player::engine`).
+//! Where the interface plays, with the player of the system: on iOS and
+//! macOS always, on Android when that player is chosen instead of mpv. It
+//! stands in for mpv as the page of a browser does (see
+//! `girens_core::player::engine`).
 
 use std::rc::Rc;
 use std::sync::Arc;
