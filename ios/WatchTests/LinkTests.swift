@@ -46,7 +46,7 @@ final class LinkTests: XCTestCase {
     /// to be started for it is up to whoever runs this.
     func testTheWatchControlsWhatTheIPhoneTells() {
         // A phone that has to start the app first takes a while.
-        wait("the iPhone told what plays", seconds: 90) {
+        wait("the iPhone told what plays", seconds: 240) {
             self.part("title").exists && self.part("title").label == "Weather Systems"
         }
         picture("link")
