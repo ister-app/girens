@@ -19,6 +19,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -125,15 +130,32 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
         // On a television the remote is either among the tabs or in the
         // page: up and down stay within the one it is in.
         val inPage = remember { FocusRequester() }
-        Row {
+        // The remote comes among the tabs at the one that shows.
+        val shownTab = remember { FocusRequester() }
+        // Away from the edges, which a television may not show.
+        Row(if (tv) Modifier.padding(horizontal = 24.dp, vertical = 14.dp) else Modifier) {
             if (wide) {
-                NavigationRail(Modifier.focusGroup()) {
+                NavigationRail(
+                    if (tv) Modifier.focusProperties { onEnter = { shownTab.requestFocus() } }.focusGroup() else Modifier,
+                    containerColor = if (tv) Color.Transparent else NavigationRailDefaults.ContainerColor,
+                ) {
                     for (tab in Tab.entries) {
                         NavigationRailItem(
                             selected = model.tab == tab,
                             onClick = { model.select(tab) },
                             icon = { TabIcon(tab) },
                             label = { Text(tabName(tab)) },
+                            modifier = if (model.tab == tab) Modifier.focusRequester(shownTab) else Modifier,
+                        )
+                    }
+                    // A television has no bar of what plays under its pages:
+                    // the way to the player is here.
+                    if (tv && playing != null) {
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = { model.playerOpen = true },
+                            icon = { Cover(playing.item, Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))) },
+                            label = { Text(stringResource(R.string.now_playing), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         )
                     }
                 }
@@ -165,9 +187,9 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                 },
                 bottomBar = {
                     Column {
-                        if (playing != null && !model.playerOpen) MiniPlayer(model, playing, lowest = wide)
+                        if (playing != null && !model.playerOpen && !tv) MiniPlayer(model, playing, lowest = wide)
                         val ended = model.ended
-                        if (playing == null && ended != null) QueueEnded(model, ended, lowest = wide)
+                        if (playing == null && ended != null && !tv) QueueEnded(model, ended, lowest = wide)
                         if (!wide) {
                             NavigationBar {
                                 for (tab in Tab.entries) {
@@ -186,7 +208,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
             ) { padding ->
                 // Each page keeps where it was scrolled to while another shows.
                 kept.SaveableStateProvider("${model.tab}/${model.pages.size}/${page.hashCode()}") {
-                  TvPage(tv, inPage) {
+                  TvPage(tv, inPage, covered = model.playerOpen && playing != null || model.viewer != null || model.reading != null) {
                     when (page) {
                         is Page.Library -> LibraryScreen(model, page.section, padding)
                         is Page.Details -> DetailsScreen(model, page.item, padding)
@@ -248,7 +270,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
  * that opens, and back where it was when the page above it closes.
  */
 @Composable
-private fun TvPage(tv: Boolean, inPage: FocusRequester, content: @Composable () -> Unit) {
+private fun TvPage(tv: Boolean, inPage: FocusRequester, covered: Boolean, content: @Composable () -> Unit) {
     if (!tv) {
         content()
         return
@@ -258,7 +280,10 @@ private fun TvPage(tv: Boolean, inPage: FocusRequester, content: @Composable () 
     // What the page shows may still be on its way: whatever it is mainly
     // for, or what was pressed last time, takes the remote when it is
     // there. A page that has neither gives it to the first thing it has.
-    LaunchedEffect(Unit) {
+    // The same when what lay over the page, like a film, has gone.
+    LaunchedEffect(covered) {
+        if (covered) return@LaunchedEffect
+        memory.arriving = true
         delay(if (memory.last == null) 300 else 600)
         if (memory.arriving) {
             memory.arriving = false

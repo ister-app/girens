@@ -221,7 +221,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
             }
             true
         }
-    Box(Modifier.fillMaxSize().background(Color.Black).then(keys)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).tvTrap().then(keys)) {
         VideoSurface(Modifier.fillMaxSize())
         // The picture of the item stays until the video has one of its own.
         if (playing.loading) Cover(playing.item, Modifier.fillMaxSize(), art = playing.item.kind == Kind.MOVIE)

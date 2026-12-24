@@ -1,5 +1,7 @@
 package nl.g4d.girens.ui
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.animation.AnimatedVisibility
@@ -299,9 +301,21 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
             model.open(Page.Details(target))
         }
     }
+    // The remote of a television starts at the button to pause with.
+    val tv = LocalTv.current
+    val pause = remember { FocusRequester() }
+    if (tv) {
+        LaunchedEffect(Unit) {
+            repeat(10) {
+                if (pause.requestFocus()) return@LaunchedEffect
+                delay(50)
+            }
+        }
+    }
     Box(
         Modifier
             .fillMaxSize()
+            .tvTrap()
             .onSizeChanged { height = it.height.toFloat() }
             .graphicsLayer { translationY = hidden * size.height + down }
             .background(Color.Black)
@@ -377,6 +391,8 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                             Box(
                                 Modifier
                                     .size(72.dp)
+                                    .focusRequester(pause)
+                                    .tvFocus(CircleShape, Color.White)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primaryContainer)
                                     .clickable { model.act { Core.bridge.playPause() } },

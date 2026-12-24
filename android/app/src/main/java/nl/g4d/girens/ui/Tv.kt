@@ -1,6 +1,8 @@
 package nl.g4d.girens.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +21,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.dp
 
 /**
@@ -76,18 +80,32 @@ fun Modifier.tvFirst(): Modifier = composed {
     val memory = LocalTvMemory.current ?: return@composed this
     val requester = remember { FocusRequester() }
     LaunchedEffect(memory.arriving) {
-        if (memory.arriving && memory.last == null && requester.requestFocus()) memory.arriving = false
+        val mine = memory.last == null || memory.last == FIRST
+        if (memory.arriving && mine && requester.requestFocus()) memory.arriving = false
     }
-    focusRequester(requester)
+    focusRequester(requester).onFocusChanged { if (it.hasFocus) memory.last = FIRST }
+}
+
+/** The name of what a page is mainly for, among those of [tvKey]. */
+private const val FIRST = "first"
+
+/**
+ * For what lies over a page, like a player: the remote of a television
+ * stays in it, and does not wander off to the page underneath.
+ */
+fun Modifier.tvTrap(): Modifier = composed {
+    if (!LocalTv.current) return@composed this
+    focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
 }
 
 /**
  * For a card: a rim around it while the remote of a television is on it,
  * or on something inside it. Goes before what clips the card.
  */
-fun Modifier.tvFocus(shape: Shape): Modifier = composed {
+fun Modifier.tvFocus(shape: Shape, colour: Color = Color.Unspecified): Modifier = composed {
     if (!LocalTv.current) return@composed this
     var focused by remember { mutableStateOf(false) }
+    val rim = colour.takeOrElse { MaterialTheme.colorScheme.primary }
     onFocusChanged { focused = it.hasFocus }
-        .then(if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
+        .then(if (focused) Modifier.border(3.dp, rim, shape) else Modifier)
 }
