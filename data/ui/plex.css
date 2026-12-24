@@ -413,3 +413,13 @@ button.now-play {
   min-width: 64px;
   min-height: 64px;
 }
+
+/* The tracks of an artist: lines on the page itself, not on a card. */
+list.track-list {
+  background: none;
+}
+
+list.track-list > row {
+  border-radius: 8px;
+  padding: 2px 6px;
+}

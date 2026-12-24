@@ -5,6 +5,7 @@
 use girens_model::ItemId;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -672,38 +673,106 @@ impl ShowView {
         imp._albums_box.set_visible(!albums.is_empty());
     }
 
-    /// The tracks of an artist, a row for each of `lists` that has any:
-    /// under the albums, as the rows of a library's Discover page.
+    /// The tracks of an artist under the albums: a tab for each of `lists`
+    /// that has any, and the tracks of the chosen one as lines, the first
+    /// few until more are asked for.
     fn show_tracks(&self, lists: Vec<(String, Vec<Item>)>) {
+        /// How many lines show before more are asked for.
+        const FEW: usize = 5;
         let imp = self.imp();
         while let Some(child) = imp._tracks_box.first_child() {
             imp._tracks_box.remove(&child);
         }
-        let width = if imp.narrow.get() { 140 } else { super::COVER_WIDTH };
-        let mut any = false;
-        for (title, tracks) in lists {
-            if tracks.is_empty() {
-                continue;
-            }
-            any = true;
-            // On the page of the artist a track says what album it is on,
-            // not once more whose it is.
-            let tracks = tracks
-                .into_iter()
-                .map(|mut track| {
-                    track.grandparent_title = track.parent_title.clone();
-                    track.grandparent_rating_key = None;
-                    track
-                })
-                .collect();
-            let list = List::default();
-            list.set_margin_start(4);
-            list.set_cover_width(width);
-            list.set_items(tracks);
-            imp._tracks_box.append(&super::list::shelf_heading(&title, None, &list));
-            imp._tracks_box.append(&list);
+        let lists: Vec<(usize, String, Vec<Item>)> = lists
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (_, tracks))| !tracks.is_empty())
+            .map(|(place, (title, tracks))| (place, title, tracks))
+            .collect();
+        imp._tracks_box.set_visible(!lists.is_empty());
+        if lists.is_empty() {
+            return;
         }
-        imp._tracks_box.set_visible(any);
+        let tabs = adw::ToggleGroup::builder()
+            .halign(gtk::Align::Start)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_top(18)
+            .margin_bottom(6)
+            .css_classes(["round"])
+            .build();
+        for (place, title, _) in &lists {
+            tabs.add(adw::Toggle::builder().name(place.to_string()).label(title).build());
+        }
+        let rows = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .margin_start(6)
+            .margin_end(6)
+            .css_classes(["track-list"])
+            .build();
+        rows.connect_row_activated(|rows, row| {
+            let track = row.child().and_downcast::<super::AlbumItem>().and_then(|line| line.rating_key());
+            if let Some(key) = track {
+                let _ = rows.activate_action("win.play-item", Some(&key.as_str().to_variant()));
+            }
+        });
+        let more = gtk::Button::builder()
+            .label(gettext("More"))
+            .halign(gtk::Align::Start)
+            .margin_start(12)
+            .css_classes(["flat"])
+            .build();
+        let whole = Rc::new(Cell::new(false));
+        let fill = Rc::new(glib::clone!(
+            #[weak]
+            tabs,
+            #[weak]
+            rows,
+            #[weak]
+            more,
+            #[strong]
+            whole,
+            move || {
+                let chosen = tabs.active_name();
+                let Some((place, _, tracks)) =
+                    lists.iter().find(|(place, _, _)| chosen.as_deref() == Some(place.to_string().as_str()))
+                else {
+                    return;
+                };
+                rows.remove_all();
+                let shown = if whole.get() { tracks.len() } else { FEW.min(tracks.len()) };
+                for (rank, track) in tracks.iter().take(shown).enumerate() {
+                    let line = super::AlbumItem::default();
+                    // The first list is by how often, the third by how well.
+                    line.set_ranked(track, rank as u32 + 1, *place == 0, *place == 2);
+                    rows.append(&line);
+                }
+                more.set_visible(tracks.len() > FEW);
+                more.set_label(&if whole.get() { crate::messages::less() } else { gettext("More") });
+            }
+        ));
+        tabs.connect_active_name_notify(glib::clone!(
+            #[strong]
+            fill,
+            #[strong]
+            whole,
+            move |_| {
+                whole.set(false);
+                fill();
+            }
+        ));
+        more.connect_clicked(glib::clone!(
+            #[strong]
+            fill,
+            move |_| {
+                whole.set(!whole.get());
+                fill();
+            }
+        ));
+        fill();
+        imp._tracks_box.append(&tabs);
+        imp._tracks_box.append(&rows);
+        imp._tracks_box.append(&more);
     }
 
     /// Many seasons are chosen from a list, with a button to the one
@@ -827,7 +896,7 @@ impl ShowView {
             async move {
                 // The page is as good without them: a failure is not told.
                 if artist {
-                    let found = runtime::run(async move { server.artist_discover(key, 16).await }).await;
+                    let found = runtime::run(async move { server.artist_discover(key, 10).await }).await;
                     let found = found.unwrap_or_default();
                     view.show_tracks(vec![
                         (crate::messages::most_played(), found.most_played),

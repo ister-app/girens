@@ -114,7 +114,18 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
 }
 
+impl Default for AlbumItem {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
 impl AlbumItem {
+    /// The track the row shows.
+    pub fn rating_key(&self) -> Option<girens_model::ItemId> {
+        self.imp().track.borrow().as_ref().map(|track| track.rating_key)
+    }
+
     pub fn new(track: &Item, album_link: bool) -> Self {
         let row: Self = glib::Object::new();
         row.set_track(track, album_link);
@@ -212,6 +223,32 @@ impl AlbumItem {
                     .set_action_name(Some("win.play-item"));
             }
             None => imp._music_clip_button.set_action_name(None),
+        }
+    }
+
+    /// Shows `track` as number `rank` of a list of its artist: with its
+    /// cover, and under its name the album it is on. A list by how often
+    /// it was played (`plays`) tells that where its length is, one by how
+    /// it was rated (`stars`) its stars before the album.
+    pub fn set_ranked(&self, track: &Item, rank: u32, plays: bool, stars: bool) {
+        let mut shown = track.clone();
+        shown.index = Some(rank);
+        self.set_track(&shown, true);
+        let imp = self.imp();
+        // The number is a place in the list here, not whether it was played.
+        imp._index_label.remove_css_class("unplayed");
+        let rated = track
+            .user_rating
+            .filter(|rating| stars && *rating > 0.0)
+            .map(|rating| {
+                let full = (rating / 2.0).round().clamp(1.0, 5.0) as usize;
+                format!("{}{}", "★".repeat(full), "☆".repeat(5 - full))
+            });
+        let detail = util::detail_line([rated, track.parent_title.clone()]);
+        imp._detail_label.set_text(&detail);
+        imp._detail_label.set_visible(!detail.is_empty());
+        if plays {
+            imp._time_label.set_text(&format!("▶ {}", track.view_count));
         }
     }
 
