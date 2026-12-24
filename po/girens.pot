@@ -4461,3 +4461,7 @@ msgstr ""
 #: src/views/smart_playlist.rs:652
 msgid "Edit Dynamic Playlist"
 msgstr ""
+
+#: data/ui/show_view.blp
+msgid "Appears on"
+msgstr ""

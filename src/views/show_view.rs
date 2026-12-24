@@ -80,6 +80,10 @@ mod imp {
         #[template_child]
         pub _albums_box: TemplateChild<gtk::FlowBox>,
         #[template_child]
+        pub _appears_heading: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub _appears_box: TemplateChild<gtk::FlowBox>,
+        #[template_child]
         pub _tracks_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub _title_label: TemplateChild<gtk::Label>,
@@ -275,6 +279,9 @@ impl ShowView {
         imp._albums_heading.set_visible(false);
         imp._albums_box.set_visible(false);
         imp._albums_box.remove_all();
+        imp._appears_heading.set_visible(false);
+        imp._appears_box.set_visible(false);
+        imp._appears_box.remove_all();
         self.show_tracks(Vec::new());
         imp._cover_image.set_paintable(gdk::Paintable::NONE);
         imp._backdrop.set_paintable(gdk::Paintable::NONE);
@@ -565,7 +572,7 @@ impl ShowView {
             .set_menu_model(Some(&super::cover_box::menu(show, true)));
 
         if kind == ItemKind::Artist {
-            self.show_albums(&children);
+            self.show_albums(show.rating_key, &children);
         }
         if !matches!(kind, ItemKind::Show | ItemKind::Season) {
             row_list::replace_from(self.store(), 1, vec![Row::Footer]);
@@ -650,30 +657,41 @@ impl ShowView {
         }
     }
 
-    /// The albums of an artist, as tiles under what is said of the artist.
-    fn show_albums(&self, albums: &[Item]) {
+    /// The albums of the artist `own`, and under a heading of their own
+    /// those of others the artist is on, as tiles.
+    fn show_albums(&self, own: ItemId, albums: &[Item]) {
         let imp = self.imp();
-        imp._albums_box.remove_all();
         let width = if imp.narrow.get() { 140 } else { super::COVER_WIDTH };
-        for album in albums {
-            // On the page of the artist an album says when it came out,
-            // not once more whose it is.
-            let mut shown = album.clone();
-            shown.parent_title = album.year.map(|year| year.to_string());
-            shown.parent_rating_key = None;
-            let tile = super::CoverBox::new(false);
-            tile.set_item(&shown, width, false);
-            let child = gtk::FlowBoxChild::builder()
-                .child(&tile)
-                .focusable(false)
-                .build();
-            imp._albums_box.append(&child);
-        }
-        imp._albums_heading.set_visible(!albums.is_empty());
-        imp._albums_box.set_visible(!albums.is_empty());
+        // An album that does not say whose it is, is taken for the artist's.
+        let (others, mine): (Vec<&Item>, Vec<&Item>) = albums
+            .iter()
+            .partition(|album| album.parent_rating_key.is_some_and(|key| key != own));
+        let fill = |heading: &gtk::Label, tiles: &gtk::FlowBox, albums: &[&Item], whose: bool| {
+            tiles.remove_all();
+            for album in albums {
+                let mut shown = (*album).clone();
+                if !whose {
+                    // An album of the artist says when it came out, not
+                    // once more whose it is.
+                    shown.parent_title = album.year.map(|year| year.to_string());
+                    shown.parent_rating_key = None;
+                }
+                let tile = super::CoverBox::new(false);
+                tile.set_item(&shown, width, false);
+                let child = gtk::FlowBoxChild::builder()
+                    .child(&tile)
+                    .focusable(false)
+                    .build();
+                tiles.append(&child);
+            }
+            heading.set_visible(!albums.is_empty());
+            tiles.set_visible(!albums.is_empty());
+        };
+        fill(&imp._albums_heading, &imp._albums_box, &mine, false);
+        fill(&imp._appears_heading, &imp._appears_box, &others, true);
     }
 
-    /// The tracks of an artist under the albums: a tab for each of `lists`
+    /// The tracks of an artist above the albums: a tab for each of `lists`
     /// that has any, and the tracks of the chosen one as lines, the first
     /// few until more are asked for.
     fn show_tracks(&self, lists: Vec<(String, Vec<Item>)>) {
@@ -697,7 +715,7 @@ impl ShowView {
             .halign(gtk::Align::Start)
             .margin_start(12)
             .margin_end(12)
-            .margin_top(18)
+            .margin_top(8)
             .margin_bottom(6)
             .css_classes(["round"])
             .build();
@@ -710,12 +728,19 @@ impl ShowView {
             .margin_end(6)
             .css_classes(["track-list"])
             .build();
-        rows.connect_row_activated(|rows, row| {
-            let track = row.child().and_downcast::<super::AlbumItem>().and_then(|line| line.rating_key());
-            if let Some(key) = track {
-                let _ = rows.activate_action("win.play-item", Some(&key.as_str().to_variant()));
+        // A track plays its list: the rest of it follows.
+        let artist = self.rating_key();
+        rows.connect_row_activated(glib::clone!(
+            #[weak]
+            tabs,
+            move |rows, row| {
+                let track = row.child().and_downcast::<super::AlbumItem>().and_then(|line| line.rating_key());
+                if let (Some(artist), Some(list), Some(track)) = (artist, tabs.active_name(), track) {
+                    let target = (artist.as_str(), list.as_str(), track.as_str()).to_variant();
+                    let _ = rows.activate_action("win.play-artist-list", Some(&target));
+                }
             }
-        });
+        ));
         let more = gtk::Button::builder()
             .label(gettext("More"))
             .halign(gtk::Align::Start)
@@ -745,7 +770,8 @@ impl ShowView {
                     let line = super::AlbumItem::default();
                     // The first list is by how often, the third by how well.
                     line.set_ranked(track, rank as u32 + 1, *place == 0, *place == 2);
-                    rows.append(&line);
+                    let row = gtk::ListBoxRow::builder().child(&line).css_classes(["ranked-track"]).build();
+                    rows.append(&row);
                 }
                 more.set_visible(tracks.len() > FEW);
                 more.set_label(&if whole.get() { crate::messages::less() } else { gettext("More") });

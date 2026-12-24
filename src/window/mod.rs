@@ -1314,6 +1314,34 @@ impl PlexWindow {
         ));
         self.add_action(&action);
 
+        // The id of an artist, which of the lists of tracks on the page
+        // (`0` most played, `1` last played, `2` best rated, `3` newest)
+        // and the id of the track in it to start at.
+        let action = gio::SimpleAction::new("play-artist-list", glib::VariantTy::new("(sss)").ok());
+        action.connect_activate(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, parameter| {
+                let Some((artist, list, track)) = parameter.and_then(|value| value.get::<(String, String, String)>())
+                else {
+                    return;
+                };
+                let list = match list.as_str() {
+                    "0" => girens_model::ArtistList::MostPlayed,
+                    "1" => girens_model::ArtistList::RecentlyPlayed,
+                    "2" => girens_model::ArtistList::HighestRated,
+                    _ => girens_model::ArtistList::RecentlyAdded,
+                };
+                let target = PlayTarget::ArtistList {
+                    artist: ItemId::new(&artist),
+                    list,
+                    track: ItemId::new(&track),
+                };
+                window.play(target, false, StartMode::Ask);
+            }
+        ));
+        self.add_action(&action);
+
         // The ids of a playlist and of the item in it to start at.
         let action = gio::SimpleAction::new("play-playlist-item", glib::VariantTy::new("(ss)").ok());
         action.connect_activate(glib::clone!(

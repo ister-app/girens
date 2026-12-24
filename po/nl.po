@@ -4523,6 +4523,10 @@ msgstr "Nieuwe weergave"
 msgid "Edit Dynamic Playlist"
 msgstr "Dynamische afspeellijst bewerken"
 
+#: data/ui/show_view.blp
+msgid "Appears on"
+msgstr "Verschijnt op"
+
 #~ msgid "Look again"
 #~ msgstr "Opnieuw kijken"
 

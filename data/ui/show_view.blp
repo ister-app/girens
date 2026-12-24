@@ -259,6 +259,14 @@ Box _footer {
   orientation: vertical;
   margin-bottom: 24;
 
+  // The tracks of an artist the user played and rated, and the newest:
+  // tabs to choose a list with and its tracks as lines, made in code.
+  Box _tracks_box {
+    orientation: vertical;
+    margin-bottom: 8;
+    visible: false;
+  }
+
   Label _albums_heading {
     label: _("Albums");
     xalign: 0;
@@ -287,10 +295,31 @@ Box _footer {
     visible: false;
   }
 
-  // The tracks of an artist the user played and rated, and the newest:
-  // tabs to choose a list with and its tracks as lines, made in code.
-  Box _tracks_box {
-    orientation: vertical;
+  Label _appears_heading {
+    label: _("Appears on");
+    xalign: 0;
+    margin-top: 18;
+    margin-start: 12;
+    margin-bottom: 6;
+    visible: false;
+
+    styles [
+      "row-heading",
+    ]
+  }
+
+  // The albums of others the artist is on, in the same way.
+  FlowBox _appears_box {
+    selection-mode: none;
+    homogeneous: false;
+    halign: start;
+    valign: start;
+    margin-start: 6;
+    margin-end: 6;
+    column-spacing: 4;
+    row-spacing: 8;
+    min-children-per-line: 2;
+    max-children-per-line: 12;
     visible: false;
   }
 
