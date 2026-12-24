@@ -503,6 +503,10 @@
     <string name="download_smaller_about">Muziek die je vanaf nu bewaart zet de server om zodat ze minder ruimte inneemt. Bij een video kies je het als je hem bewaart.</string>
     <string name="keep_how_many">Hoeveel afleveringen?</string>
     <string name="keep_how_many_about">Vanaf waar je gebleven bent. Een aflevering die je hebt bekeken maakt plaats voor de volgende.</string>
+    <plurals name="episode_count">
+        <item quantity="one">%1$d aflevering</item>
+        <item quantity="other">%1$d afleveringen</item>
+    </plurals>
     <plurals name="keep_next_episodes">
         <item quantity="one">De volgende aflevering</item>
         <item quantity="other">De volgende %1$d afleveringen</item>

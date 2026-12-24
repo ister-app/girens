@@ -504,6 +504,10 @@
     <string name="download_smaller_about">Music you keep from now on is converted by the server to take less room. A video asks when you keep it.</string>
     <string name="keep_how_many">How many episodes?</string>
     <string name="keep_how_many_about">They go on from where you are. An episode you have watched makes room for the next one.</string>
+    <plurals name="episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
     <plurals name="keep_next_episodes">
         <item quantity="one">The next episode</item>
         <item quantity="other">The next %1$d episodes</item>

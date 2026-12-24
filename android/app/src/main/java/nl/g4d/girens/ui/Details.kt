@@ -96,6 +96,7 @@ import nl.g4d.girens.core.AccountKind
 import nl.g4d.girens.core.ArtistDiscover
 import nl.g4d.girens.core.ArtistList
 import nl.g4d.girens.core.BridgeException
+import nl.g4d.girens.core.Credit
 import nl.g4d.girens.core.CastMember
 import nl.g4d.girens.core.Item
 import nl.g4d.girens.core.Kind
@@ -1067,11 +1068,18 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 ItemCard(album, Modifier.padding(horizontal = 8.dp)) { model.open(Page.Details(album)) }
             }
         }
-        // The films and series the artist is in: an artist is a person, as someone of a cast is.
+        // The books the artist wrote.
+        ofArtist?.books?.takeIf { it.isNotEmpty() }?.let { books ->
+            item(key = "books", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(R.string.books)) }
+            items(books, key = { "book-${it.id}" }) { book ->
+                ItemCard(book, Modifier.padding(horizontal = 8.dp)) { model.open(Page.Details(book)) }
+            }
+        }
+        // The films and series the artist is in, each once: an artist is a person, as someone of a cast is.
         ofArtist?.credits?.takeIf { it.isNotEmpty() }?.let { credits ->
             item(key = "appears-in", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(R.string.appears_in)) }
-            items(credits, key = { "credit-${it.id}" }) { credit ->
-                ItemCard(credit, Modifier.padding(horizontal = 8.dp)) { model.open(Page.Details(credit)) }
+            items(credits, key = { "credit-${it.item.id}" }, span = { GridItemSpan(maxLineSpan) }) { credit ->
+                CreditLine(credit) { model.open(Page.Details(credit.item)) }
             }
         }
     }
@@ -1115,6 +1123,37 @@ private fun ArtistTracks(model: AppModel, artist: String, found: ArtistDiscover)
         if (tracks.size > FEW_TRACKS) {
             TextButton(onClick = { whole = !whole }, Modifier.padding(horizontal = 8.dp)) {
                 Text(stringResource(if (whole) R.string.less else R.string.more))
+            }
+        }
+    }
+}
+
+/**
+ * A film or a series someone is in: its poster, its name, and under it
+ * the year, in how many episodes they are and who they play.
+ */
+@Composable
+private fun CreditLine(credit: Credit, onClick: () -> Unit) {
+    val about = listOfNotNull(
+        credit.item.year?.toString(),
+        credit.episodes.toInt().takeIf { it > 0 }?.let { pluralStringResource(R.plurals.episode_count, it, it) },
+        credit.role,
+    ).joinToString(" · ")
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(credit.item, Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(6.dp)))
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(credit.item.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (about.isNotEmpty()) {
+                Text(
+                    about,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
