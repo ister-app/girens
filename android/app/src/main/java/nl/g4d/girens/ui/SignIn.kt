@@ -111,7 +111,8 @@ fun SignInScreen(model: AppModel) {
                     )
                 },
                 navigationIcon = {
-                    if (model.canLeaveOverview) {
+                    // The remote of a television has a button to go back with.
+                    if (model.canLeaveOverview && !LocalTv.current) {
                         IconButton(onClick = model::leaveOverview) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                         }

@@ -162,6 +162,8 @@ fun DownloadsScreen(model: AppModel, padding: PaddingValues) {
             model.keepNothing()
         }
     }
+    val tv = LocalTv.current
+    val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
         item(key = "settings") {
             Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -179,6 +181,17 @@ fun DownloadsScreen(model: AppModel, padding: PaddingValues) {
             }
         }
         shown.cache?.let { cache -> item(key = "cache") { Column { MusicCacheSettings(model, cache, shown.usage) } } }
+        // A television has little room, and no other place that tells how much is left.
+        if (tv) {
+            item(key = "room") {
+                val free = remember(model.downloadsVersion) { Formatter.formatShortFileSize(context, context.filesDir.usableSpace) }
+                Text(
+                    stringResource(R.string.room_left, free),
+                    Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (nothing) {
             item(key = "nothing") {
                 Text(

@@ -135,6 +135,7 @@
     <string name="kept">Bewaard op dit apparaat</string>
     <string name="available_offline">Offline beschikbaar</string>
     <string name="nothing_kept">Er is nog niets bewaard. Kies “Bewaren voor offline” in het menu van een film, serie of album.</string>
+    <string name="room_left">Nog %1$s vrij op dit apparaat</string>
     <string name="downloading">Bezig met downloaden…</string>
     <string name="download_now">Nu downloaden</string>
     <string name="nothing_playing">Er speelt elders op deze server niets.</string>

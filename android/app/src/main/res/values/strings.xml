@@ -136,6 +136,7 @@
     <string name="kept">Kept on this device</string>
     <string name="available_offline">Available offline</string>
     <string name="nothing_kept">Nothing is kept yet. Choose “Keep for offline” in the menu of a film, a series or an album.</string>
+    <string name="room_left">%1$s of room left on this device</string>
     <string name="downloading">Downloading…</string>
     <string name="download_now">Download now</string>
     <string name="nothing_playing">Nothing is playing elsewhere on this server.</string>
