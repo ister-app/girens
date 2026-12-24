@@ -4,32 +4,36 @@
 import { computed, ref, watch } from "vue";
 import { EllipsisVertical, Play, Star } from "@lucide/vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
-import type { ArtistDiscover, Item } from "@/core/bridge";
+import { bridge } from "@/core/bridge";
+import type { ArtistDiscover, ArtistList, Item } from "@/core/bridge";
 import { clock } from "@/core/format";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
 import ItemMenu from "./ItemMenu.vue";
 
-const props = defineProps<{ found: ArtistDiscover }>();
+const props = defineProps<{
+    /** Whose tracks these are. */
+    artist: string;
+    found: ArtistDiscover;
+}>();
 const emit = defineEmits<{ changed: [] }>();
 const player = usePlayer();
 
 /** How many lines show before more are asked for. */
 const few = 5;
 
-type Name = "plays" | "recent" | "rated" | "added";
 const lists = computed(() =>
     (
         [
-            { name: "plays", title: t("Most played"), tracks: props.found.mostPlayed },
-            { name: "recent", title: t("Recently played"), tracks: props.found.recentlyPlayed },
-            { name: "rated", title: t("Highest rated"), tracks: props.found.highestRated },
-            { name: "added", title: t("Recently added"), tracks: props.found.recentlyAdded },
-        ] satisfies { name: Name; title: string; tracks: Item[] }[]
+            { name: "mostPlayed", title: t("Most played"), tracks: props.found.mostPlayed },
+            { name: "recentlyPlayed", title: t("Recently played"), tracks: props.found.recentlyPlayed },
+            { name: "highestRated", title: t("Highest rated"), tracks: props.found.highestRated },
+            { name: "recentlyAdded", title: t("Recently added"), tracks: props.found.recentlyAdded },
+        ] satisfies { name: ArtistList; title: string; tracks: Item[] }[]
     ).filter((list) => list.tracks.length),
 );
-const chosen = ref<Name>();
+const chosen = ref<ArtistList>();
 const whole = ref(false);
 // The list that was chosen stays, unless it has nothing any more.
 const list = computed(() => lists.value.find((one) => one.name === chosen.value) ?? lists.value[0]);
@@ -38,6 +42,12 @@ watch(
     () => list.value?.name,
     () => (whole.value = false),
 );
+
+/** A track plays its list: the rest of it follows. */
+function play(track: Item): void {
+    const name = list.value?.name;
+    if (name) player.act(() => bridge().playArtistList(props.artist, name, track.id));
+}
 
 /** The stars of a track, of five: the server counts to ten. */
 const stars = (track: Item): number => Math.round((track.userRating ?? 0) / 2);
@@ -59,8 +69,8 @@ const stars = (track: Item): number => Math.round((track.userRating ?? 0) / 2);
         </div>
         <ol class="tracks" role="tabpanel">
             <li v-for="(track, index) in shown" :key="track.id" :class="{ now: player.current?.id === track.id }">
-                <!-- The whole line plays. -->
-                <div class="track" @click="player.play(track)">
+                <!-- The whole line plays, and the rest of the list after it. -->
+                <div class="track" @click="play(track)">
                     <button class="number" :aria-label="t('Play')">
                         <Play class="go" :size="14" fill="currentColor" />
                         <span class="digit">{{ index + 1 }}</span>
@@ -71,7 +81,7 @@ const stars = (track: Item): number => Math.round((track.userRating ?? 0) / 2);
                     <span class="names">
                         <span class="name">{{ track.title }}</span>
                         <span class="by">
-                            <span v-if="list.name === 'rated' && stars(track)" class="stars" :aria-label="`${stars(track)} / 5`">
+                            <span v-if="list.name === 'highestRated' && stars(track)" class="stars" :aria-label="`${stars(track)} / 5`">
                                 <Star v-for="star in 5" :key="star" :size="11" :fill="star <= stars(track) ? 'currentColor' : 'none'" />
                             </span>
                             <RouterLink v-if="track.parentId" class="to" :to="{ name: 'item', params: { id: track.parentId } }" @click.stop>
@@ -80,7 +90,7 @@ const stars = (track: Item): number => Math.round((track.userRating ?? 0) / 2);
                             <template v-else>{{ track.parentTitle }}</template>
                         </span>
                     </span>
-                    <span v-if="list.name === 'plays'" class="time plays"><Play :size="11" fill="currentColor" /> {{ track.viewCount }}</span>
+                    <span v-if="list.name === 'mostPlayed'" class="time plays"><Play :size="11" fill="currentColor" /> {{ track.viewCount }}</span>
                     <span v-else class="time">{{ track.durationMs ? clock(track.durationMs) : "" }}</span>
                 </div>
                 <DropdownMenuRoot>

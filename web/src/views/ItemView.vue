@@ -55,6 +55,9 @@ const ofArtist = useLoaded(
     [() => props.id, kind],
 );
 const rating = ref<number>();
+// On the page of the artist an album says when it came out, not once more
+// whose it is.
+const ownAlbums = computed(() => (children.value.value ?? []).map((album) => ({ ...album, parentTitle: undefined })));
 // A long text about the item shows its first lines, and the rest when asked.
 const summary = ref<HTMLElement>();
 const wholeSummary = ref(false);
@@ -400,6 +403,14 @@ async function deleteList(): Promise<void> {
             </div>
         </header>
 
+        <!-- What the user plays of an artist comes before all there is. -->
+        <ArtistTracks
+            v-if="kind === 'artist' && ofArtist.value.value"
+            :artist="props.id"
+            :found="ofArtist.value.value"
+            @changed="ofArtist.reload"
+        />
+
         <section v-if="children.value.value?.length" class="children">
             <ol v-if="rows" class="tracks">
                 <li v-for="(child, index) in children.value.value" :key="child.playlistEntry ?? child.id" :class="{ now: player.current?.id === child.id }">
@@ -455,15 +466,16 @@ async function deleteList(): Promise<void> {
             <EpisodeList v-else-if="kind === 'season'" :items="children.value.value" @changed="children.reload" />
             <template v-else>
                 <h2 class="sub">{{ kind === "artist" ? t("Albums") : "" }}</h2>
-                <ItemGrid :items="children.value.value" @changed="children.reload" />
+                <ItemGrid :items="kind === 'artist' ? ownAlbums : children.value.value" @changed="children.reload" />
             </template>
         </section>
         <PageState v-else-if="children.loading.value && many" loading />
 
-        <template v-if="kind === 'artist' && ofArtist.value.value">
-            <ArtistTracks :found="ofArtist.value.value" @changed="ofArtist.reload" />
-            <ItemShelf class="appears" :title="t('Appears on')" :items="ofArtist.value.value.appearsOn" />
-        </template>
+        <!-- The albums of others the artist is on, each saying whose it is. -->
+        <section v-if="kind === 'artist' && ofArtist.value.value?.appearsOn.length" class="children">
+            <h2 class="sub">{{ t("Appears on") }}</h2>
+            <ItemGrid :items="ofArtist.value.value.appearsOn" @changed="ofArtist.reload" />
+        </section>
 
         <section v-if="cast.value.value?.length" class="cast">
             <h2 class="sub">{{ t("Cast") }}</h2>
@@ -799,8 +811,7 @@ async function deleteList(): Promise<void> {
     background: var(--surface-2);
 }
 
-.related,
-.appears {
+.related {
     position: relative;
 }
 

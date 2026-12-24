@@ -52,8 +52,21 @@ test("an artist lists the tracks that were played and added under tabs", async (
     await expect(tracks.locator(".tracks li .by").first()).toHaveText(/Running|Howling/);
     await tracks.locator("button.more").click();
     await expect(tracks.locator(".tracks li")).toHaveCount(10);
-    await tracks.scrollIntoViewIfNeeded();
+    // The tracks come before the albums, which say when they came out.
+    const albums = page.locator(".children .tile");
+    await expect(albums.first().locator(".subtitle")).toHaveText(/^\s*\d{4}\s*$/);
+    const above = (await tracks.boundingBox())!.y < (await albums.first().boundingBox())!.y;
+    expect(above).toBe(true);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: "test-results/artist.png" });
+
+    // A track plays its list: the next one of the list follows it.
+    const lines = tracks.locator(".tracks li");
+    const second = await lines.nth(2).locator(".name").innerText();
+    await lines.nth(1).locator(".track").click();
+    await expect(lines.nth(1)).toHaveClass(/now/, { timeout: 30_000 });
+    await page.getByRole("button", { name: "Next", exact: true }).first().click();
+    await expect(lines.nth(2)).toHaveClass(/now/, { timeout: 30_000 });
+    expect(second.length).toBeGreaterThan(0);
     expect(errors).toEqual([]);
 });
