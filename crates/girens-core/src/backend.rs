@@ -377,7 +377,9 @@ impl Server {
         if self.person(id).is_some() {
             let people = PEOPLE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let known = people.as_ref().and_then(|people| people.get(&id)).cloned();
-            return known.ok_or(Error::NotFound(id));
+            // Not handed out since the program started, as after a page of
+            // the web is loaded again: the page still tells what they are in.
+            return Ok(known.unwrap_or_else(|| Item { rating_key: id, kind: ItemKind::Artist, ..Item::default() }));
         }
         each!(self, server => server.item(id).await)
     }
