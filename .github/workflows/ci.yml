@@ -360,7 +360,7 @@ jobs:
         run: |
           set -o pipefail
           ios/build-core.sh
-          ios/make-store-project.py
+          ios/make-store-project.py --watch
           (cd ios/store && xcodegen generate)
           archive="$RUNNER_TEMP/Girens.xcarchive"
           xcodebuild -project ios/store/Girens.xcodeproj -scheme Girens-iOS \
@@ -368,12 +368,44 @@ jobs:
             -archivePath "$archive" archive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tee "$RUNNER_TEMP/archive.log" | grep -E '^(error|\*\*|/.*error:)' || true
           [ -d "$archive/Products/Applications/Girens.app" ] || { tail -n 80 "$RUNNER_TEMP/archive.log"; exit 1; }
+          # It carries the app for an Apple Watch, as the store will get it.
+          ci/check-watch-package.sh "$archive/Products/Applications/Girens.app"
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           mkdir -p "$RUNNER_TEMP/unsigned/Payload"
           cp -R "$archive/Products/Applications/Girens.app" "$RUNNER_TEMP/unsigned/Payload/"
+          # Without the app for the watch: the tools that sign this file for
+          # whoever installs it do not sign a second app inside it.
+          rm -rf "$RUNNER_TEMP/unsigned/Payload/Girens.app/Watch"
           (cd "$RUNNER_TEMP/unsigned" && zip -qry "$GITHUB_WORKSPACE/Girens-${version}-ios-unsigned.ipa" Payload)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: girens-ios
           path: Girens-*-ios-unsigned.ipa
           if-no-files-found: error
+
+  # The app for an Apple Watch: what it and the iPhone say to each other, and
+  # its pages in the simulator of the smallest and of the largest watch, on
+  # a made-up iPhone. The pictures of the pages are kept with the run.
+  watch:
+    name: Apple Watch
+    if: ${{ !inputs.release && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')) }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Install Pillow and XcodeGen
+        run: |
+          python3 -m pip install --user --break-system-packages pillow
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Test
+        run: ci/watch-tests.sh "$RUNNER_TEMP/watch"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: girens-watch-pages
+          path: |
+            ${{ runner.temp }}/watch/*/*.png
+            ${{ runner.temp }}/watch/*.log
+          if-no-files-found: warn

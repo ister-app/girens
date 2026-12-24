@@ -8,6 +8,9 @@ The Android app holds the texts and their translations
 `Localizable.strings` the iOS app reads by the same names. The few texts
 only the iOS app has are in `ios/texts`, in the same form. A text that
 depends on a number becomes one per form: `name.one`, `name.other`.
+
+The app on an Apple Watch (`ios/Watch`) gets the few texts it shows, which
+`ios/Watch/texts` names, in a file of its own.
 """
 import pathlib
 import re
@@ -16,6 +19,8 @@ import xml.etree.ElementTree as ET
 root = pathlib.Path(__file__).resolve().parent.parent
 res = root / "android/app/src/main/res"
 out = root / "ios/Sources/Girens/Resources"
+watch = root / "ios/Watch/Resources"
+on_watch = (root / "ios/Watch/texts").read_text(encoding="utf-8").split()
 
 
 def unescaped(text):
@@ -73,4 +78,12 @@ for values in sorted(res.glob("values*")):
     folder = out / f"{language}.lproj"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "Localizable.strings").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"{language}: {len(lines)} texts")
+    missing = [name for name in on_watch if name not in texts]
+    if missing:
+        raise SystemExit(f"{language}: the watch shows texts there are none of: {' '.join(missing)}")
+    folder = watch / f"{language}.lproj"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "Localizable.strings").write_text(
+        "\n".join(f"{quoted(name)} = {quoted(texts[name])};" for name in on_watch) + "\n", encoding="utf-8"
+    )
+    print(f"{language}: {len(lines)} texts, {len(on_watch)} on the watch")

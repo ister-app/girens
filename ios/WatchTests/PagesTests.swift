@@ -1,0 +1,158 @@
+import XCTest
+
+/// The pages of the app on an Apple Watch, on a made-up iPhone (`Fixture`
+/// in `WatchLink`): each is opened, used as a user would and photographed.
+/// The pictures are kept with the results, for whoever wants to look.
+final class PagesTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch(_ fixture: String, dutch: Bool = false) {
+        app = XCUIApplication()
+        app.launchArguments = [
+            "-fixture", fixture,
+            "-AppleLanguages", dutch ? "(nl)" : "(en)",
+            "-AppleLocale", dutch ? "nl_NL" : "en_US",
+        ]
+        app.launch()
+    }
+
+    /// What the page names `id`, whatever kind of thing it is.
+    private func part(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    @discardableResult
+    private func shown(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let element = part(id)
+        XCTAssertTrue(element.waitForExistence(timeout: 15), "\(id) does not show", file: file, line: line)
+        return element
+    }
+
+    private func wait(_ what: String, _ holds: @escaping () -> Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let until = Date().addingTimeInterval(15)
+        while !holds(), Date() < until {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertTrue(holds(), what, file: file, line: line)
+    }
+
+    private func picture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func back() {
+        app.navigationBars.buttons.firstMatch.tap()
+    }
+
+    func testThePlayerPausesAndGoesOn() {
+        launch("playing")
+        XCTAssertEqual(shown("title").label, "Weather Systems")
+        picture("playing")
+        let button = shown("playPause")
+        XCTAssertEqual(button.label, "Pause")
+        button.tap()
+        wait("it shows as paused") { self.part("playPause").label == "Play" }
+        picture("paused")
+        part("playPause").tap()
+        wait("it shows as playing") { self.part("playPause").label == "Pause" }
+        part("next").tap()
+        wait("the next one shows") { self.part("title").label == "Harbour Lights" }
+        part("previous").tap()
+        wait("the one before shows") { self.part("title").label == "Weather Systems" }
+    }
+
+    func testAnEntryOfTheQueuePlays() {
+        launch("playing")
+        shown("queue").tap()
+        shown("queued-1")
+        picture("queue")
+        part("queued-0").tap()
+        back()
+        wait("what was chosen plays") { self.part("title").label == "Low Tide" }
+    }
+
+    func testWhatPlaysElsewhereIsChosenAndControlled() {
+        launch("two")
+        XCTAssertEqual(shown("title").label, "Weather Systems")
+        part("sessions").tap()
+        shown("session-queue-tv")
+        // What someone else plays and the user may not control is not offered.
+        XCTAssertFalse(part("session-queue-guest").exists)
+        picture("sessions")
+        part("session-queue-tv").tap()
+        wait("the film shows") { self.part("title").label == "The Long Way Round" }
+        // A film is moved through by seconds, and the watch turns its volume.
+        XCTAssertEqual(shown("next").label, "Forward 30 seconds")
+        shown("volume")
+        picture("elsewhere")
+        part("playPause").tap()
+        wait("it shows as paused") { self.part("playPause").label == "Play" }
+    }
+
+    func testSomethingToGoOnWithIsStartedOnAPlayer() {
+        launch("idle")
+        shown("entry-episode-7")
+        picture("deck")
+        part("entry-episode-7").tap()
+        let player = app.buttons["Living room"]
+        XCTAssertTrue(player.waitForExistence(timeout: 15))
+        picture("play-on")
+        player.tap()
+        wait("it plays there") { self.part("title").label == "The Crossing" }
+        picture("started")
+    }
+
+    func testWithoutOtherPlayersItStartsOnThePhone() {
+        launch("playing")
+        shown("deck").tap()
+        shown("entry-book-3")
+        launch("alone")
+        XCTAssertEqual(shown("empty").label, "Nothing is playing")
+        picture("alone")
+    }
+
+    func testWhyNothingShowsIsSaid() {
+        launch("signedOut")
+        XCTAssertEqual(shown("notice").label, "Open Girens on your iPhone and sign in.")
+        picture("signed-out")
+        launch("unreachable")
+        XCTAssertEqual(shown("notice").label, "Your iPhone is out of reach.")
+        picture("unreachable")
+        shown("retry").tap()
+        XCTAssertEqual(shown("notice").label, "Your iPhone is out of reach.")
+        launch("starting")
+        XCTAssertEqual(shown("notice").label, "Looking for your iPhone…")
+        picture("starting")
+    }
+
+    func testLongNamesFit() {
+        launch("long")
+        shown("title")
+        picture("long")
+        launch("paused")
+        XCTAssertEqual(shown("playPause").label, "Play")
+    }
+
+    func testInDutch() {
+        launch("playing", dutch: true)
+        XCTAssertEqual(shown("playPause").label, "Pauzeren")
+        picture("playing-nl")
+        launch("idle", dutch: true)
+        shown("entry-episode-7").tap()
+        XCTAssertTrue(app.buttons["Living room"].waitForExistence(timeout: 15))
+        picture("play-on-nl")
+        launch("signedOut", dutch: true)
+        XCTAssertEqual(shown("notice").label, "Open Girens op je iPhone en meld je aan.")
+        picture("signed-out-nl")
+        launch("unreachable", dutch: true)
+        XCTAssertEqual(shown("notice").label, "Je iPhone is buiten bereik.")
+        picture("unreachable-nl")
+    }
+}

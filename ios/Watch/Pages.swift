@@ -1,0 +1,526 @@
+import SwiftUI
+import WatchKit
+import WatchLink
+
+/// A page above the first one.
+enum Place: Hashable {
+    /// What plays where, to choose which of it to control.
+    case sessions
+    case queue(session: String)
+    /// What there is to go on with.
+    case deck
+}
+
+/// The watch: what plays, or why nothing shows.
+struct RootPage: View {
+    @EnvironmentObject private var store: WatchStore
+    @State private var path: [Place] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            first
+                .navigationDestination(for: Place.self) { place in
+                    switch place {
+                    case .sessions:
+                        SessionsPage { path.removeAll() }
+                    case .queue(let session):
+                        QueuePage(session: session)
+                    case .deck:
+                        DeckPage { path.removeAll() }
+                    }
+                }
+        }
+        .overlay(alignment: .bottom) { MessageBar() }
+    }
+
+    @ViewBuilder
+    private var first: some View {
+        let now = store.now
+        switch store.state.notice(at: now) {
+        case .nothingPlays:
+            // Nothing to control: something to start instead.
+            DeckPage(nothingPlays: true) {}
+        case .some(let notice):
+            NoticePage(notice: notice)
+        case nil:
+            if let session = store.state.current(at: now) {
+                PlayerPage(session: session)
+            }
+        }
+    }
+}
+
+/// A sentence for the user, for a few seconds over the bottom of the page.
+private struct MessageBar: View {
+    @EnvironmentObject private var store: WatchStore
+
+    var body: some View {
+        if let message = store.state.message {
+            Text(message)
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+                .background(Color(white: 0.2), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 4)
+                .onTapGesture { store.clearMessage() }
+                .accessibilityIdentifier("message")
+                .task(id: message) {
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    if !Task.isCancelled {
+                        store.clearMessage()
+                    }
+                }
+        }
+    }
+}
+
+/// Why there is nothing to show, and a way to ask again.
+private struct NoticePage: View {
+    @EnvironmentObject private var store: WatchStore
+    let notice: Notice
+
+    private var text: String {
+        switch notice {
+        case .waiting: return L("watch_waiting")
+        case .unreachable: return L("watch_unreachable")
+        case .notInstalled: return L("watch_not_installed")
+        case .signedOut: return L("watch_signed_out")
+        case .update: return L("watch_update")
+        case .nothingPlays: return L("nothing_plays")
+        }
+    }
+
+    private var symbol: String {
+        switch notice {
+        case .waiting, .nothingPlays: return "iphone"
+        case .unreachable: return "iphone.slash"
+        case .notInstalled: return "arrow.down.circle"
+        case .signedOut: return "person.crop.circle"
+        case .update: return "arrow.triangle.2.circlepath"
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                if notice == .waiting {
+                    ProgressView()
+                } else {
+                    Image(systemName: symbol).font(.title2).foregroundStyle(.secondary)
+                }
+                Text(text)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("notice")
+                if notice != .waiting {
+                    Button(L("retry")) {
+                        Task { await store.refresh() }
+                    }
+                    .accessibilityIdentifier("retry")
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
+        }
+    }
+}
+
+// MARK: The player
+
+/// What plays: its name, how far it is and the buttons of a player.
+private struct PlayerPage: View {
+    @EnvironmentObject private var store: WatchStore
+    let session: Session
+
+    var body: some View {
+        VStack(spacing: 4) {
+            VStack(spacing: 1) {
+                Text(session.title)
+                    .font(.headline)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("title")
+                if store.state.stale {
+                    Text(L("watch_out_of_reach"))
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("stale")
+                } else if let subtitle = session.subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            Spacer(minLength: 0)
+            Progress(session: session.id)
+            Buttons(session: session)
+            HStack {
+                NavigationLink(value: Place.queue(session: session.id)) {
+                    Image(systemName: "list.bullet").frame(width: 36, height: 30)
+                }
+                .disabled(!session.hasQueue)
+                .accessibilityLabel(L("queue"))
+                .accessibilityIdentifier("queue")
+                Spacer(minLength: 0)
+                Volume(session: session).frame(height: 30)
+                Spacer(minLength: 0)
+                NavigationLink(value: Place.deck) {
+                    Image(systemName: "play.square.stack").frame(width: 36, height: 30)
+                }
+                .accessibilityLabel(L("continue_watching"))
+                .accessibilityIdentifier("deck")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 6)
+        .background { Backdrop(session: session) }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink(value: Place.sessions) {
+                    Image(systemName: session.here ? "iphone" : "tv")
+                }
+                .accessibilityLabel(session.device ?? L("watch_phone"))
+                .accessibilityIdentifier("sessions")
+            }
+        }
+    }
+}
+
+/// The picture of what plays, dark and out of focus behind the page.
+private struct Backdrop: View {
+    let session: Session
+
+    var body: some View {
+        if let item = session.item, let picture = session.picture {
+            Picture(item: item, picture: picture, pixels: 200)
+                .blur(radius: 12)
+                .overlay(Color.black.opacity(0.6))
+                .ignoresSafeArea()
+        }
+    }
+}
+
+/// How far a session is, moving on by itself between the words of the phone.
+private struct Progress: View {
+    @EnvironmentObject private var store: WatchStore
+    let session: String
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { time in
+            let now = time.date.timeIntervalSince1970
+            if let session = store.state.sessions(at: now).first(where: { $0.id == session }) {
+                VStack(spacing: 1) {
+                    ProgressView(value: session.progress ?? 0)
+                        .progressViewStyle(.linear)
+                        .tint(girensYellow)
+                        .opacity(session.progress == nil ? 0.3 : 1)
+                    HStack {
+                        Text(clock(session.positionMs))
+                        Spacer()
+                        if let remaining = session.remaining {
+                            Text(remaining)
+                        }
+                    }
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// Back, play or pause, and on: by item for music, by seconds for a film.
+private struct Buttons: View {
+    @EnvironmentObject private var store: WatchStore
+    let session: Session
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if session.video {
+                side("gobackward.10", L("back_10"), "previous") { store.send(.seekBy, to: session, value: -10) }
+            } else {
+                side("backward.fill", L("previous"), "previous") { store.send(.previous, to: session) }
+                    .disabled(!session.hasPrevious)
+            }
+            Spacer(minLength: 0)
+            Button {
+                store.send(session.paused ? .play : .pause, to: session)
+            } label: {
+                ZStack {
+                    Circle().fill(girensYellow)
+                    if session.loading {
+                        ProgressView().tint(.black)
+                    } else {
+                        Image(systemName: session.paused ? "play.fill" : "pause.fill")
+                            .font(.title3)
+                            .foregroundStyle(.black)
+                    }
+                }
+                .frame(width: 46, height: 46)
+            }
+            .accessibilityLabel(session.paused ? L("play") : L("pause"))
+            .accessibilityIdentifier("playPause")
+            Spacer(minLength: 0)
+            if session.video {
+                side("goforward.30", L("forward_30"), "next") { store.send(.seekBy, to: session, value: 30) }
+            } else {
+                side("forward.fill", L("next"), "next") { store.send(.next, to: session) }
+                    .disabled(!session.hasNext)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(!session.controllable)
+    }
+
+    private func side(_ symbol: String, _ name: String, _ id: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.title3).frame(width: 52, height: 46)
+        }
+        .accessibilityLabel(name)
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// How loud it is, turned with the crown: the iPhone itself by the system,
+/// another player by telling it.
+private struct Volume: View {
+    @EnvironmentObject private var store: WatchStore
+    let session: Session
+
+    @State private var level = 0.0
+    @State private var turned = Date.distantPast
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        if session.here {
+            PhoneVolume().frame(width: 30, height: 30)
+        } else if let volume = session.volume {
+            HStack(spacing: 2) {
+                Image(systemName: level < 1 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                Text("\(Int(level))").monospacedDigit()
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(focused ? girensYellow : .secondary)
+            .focusable()
+            .focused($focused)
+            .digitalCrownRotation(
+                $level, from: 0, through: 100, by: 1, sensitivity: .low, isContinuous: false,
+                isHapticFeedbackEnabled: true
+            )
+            .accessibilityLabel(L("volume"))
+            .accessibilityValue("\(Int(level))")
+            .accessibilityIdentifier("volume")
+            .onAppear {
+                level = Double(volume)
+                focused = true
+            }
+            .onChange(of: level) { _, level in
+                guard Int(level) != volume else { return }
+                turned = Date()
+                store.turn(volume: Int(level), of: session)
+            }
+            .onChange(of: volume) { _, volume in
+                // What the player says, unless the crown is still being turned.
+                if Date().timeIntervalSince(turned) > 2 {
+                    level = Double(volume)
+                }
+            }
+        }
+    }
+}
+
+/// The volume of the iPhone, as the system shows and turns it.
+private struct PhoneVolume: WKInterfaceObjectRepresentable {
+    func makeWKInterfaceObject(context: Context) -> WKInterfaceVolumeControl {
+        let control = WKInterfaceVolumeControl(origin: .companion)
+        control.setTintColor(UIColor(girensYellow))
+        // The crown turns it once it has the focus.
+        DispatchQueue.main.async { control.focus() }
+        return control
+    }
+
+    func updateWKInterfaceObject(_ control: WKInterfaceVolumeControl, context: Context) {}
+}
+
+// MARK: Lists
+
+/// The picture of an item, asked of the phone.
+struct Picture: View {
+    @EnvironmentObject private var store: WatchStore
+    let item: String
+    let picture: String
+    let pixels: Int
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Color(white: 0.15)
+            if let image {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+            }
+        }
+        .task(id: "\(item)|\(picture)") {
+            image = await store.picture(item: item, picture: picture, pixels: pixels)
+        }
+    }
+}
+
+/// An item in a list: its picture, its name, and how far the user is in it.
+private struct EntryLine: View {
+    let entry: Entry
+    var marked = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let picture = entry.picture {
+                Picture(item: entry.id, picture: picture, pixels: 80)
+                    .frame(width: 34, height: 34)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(entry.title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(marked ? girensYellow : .primary)
+                    .lineLimit(2)
+                if let subtitle = entry.subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if let progress = entry.progress {
+                    ProgressView(value: progress).progressViewStyle(.linear).tint(girensYellow)
+                }
+            }
+            Spacer(minLength: 0)
+            if marked {
+                Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(girensYellow)
+            }
+        }
+    }
+}
+
+/// What the user was watching or listening to, to go on with: on the
+/// iPhone, or on another player when there is one.
+private struct DeckPage: View {
+    @EnvironmentObject private var store: WatchStore
+    var nothingPlays = false
+    /// Something was started.
+    let done: () -> Void
+
+    @State private var asked: Entry?
+
+    var body: some View {
+        Group {
+            if let deck = store.deck {
+                if deck.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "play.slash").font(.title2).foregroundStyle(.secondary)
+                        Text(nothingPlays ? L("nothing_plays") : L("watch_nothing_to_continue"))
+                            .font(.footnote)
+                            .multilineTextAlignment(.center)
+                            .accessibilityIdentifier("empty")
+                    }
+                } else {
+                    List(deck) { entry in
+                        Button {
+                            if store.state.devices.isEmpty {
+                                store.play(entry, on: nil, done: done)
+                            } else {
+                                asked = entry
+                            }
+                        } label: {
+                            EntryLine(entry: entry).opacity(store.starting == entry.id ? 0.4 : 1)
+                        }
+                        .accessibilityIdentifier("entry-\(entry.id)")
+                    }
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle(L("continue_watching"))
+        .onAppear { store.loadDeck() }
+        .confirmationDialog(L("play_on"), isPresented: Binding(
+            get: { asked != nil }, set: { if !$0 { asked = nil } }
+        ), titleVisibility: .visible) {
+            if let entry = asked {
+                Button(L("watch_phone")) { store.play(entry, on: nil, done: done) }
+                ForEach(store.state.devices) { device in
+                    Button(device.name) { store.play(entry, on: device, done: done) }
+                }
+            }
+        }
+    }
+}
+
+/// What plays where: the user chooses which of it the watch controls.
+private struct SessionsPage: View {
+    @EnvironmentObject private var store: WatchStore
+    let done: () -> Void
+
+    var body: some View {
+        let now = store.now
+        let current = store.state.current(at: now)?.id
+        List(store.state.choices(at: now)) { session in
+            Button {
+                store.choose(session.id)
+                done()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: session.here ? "iphone" : "tv")
+                        .foregroundStyle(session.id == current ? girensYellow : .secondary)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(session.device ?? L("watch_phone")).font(.footnote.weight(.semibold)).lineLimit(1)
+                        Text(session.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        if let user = session.user {
+                            Text(user).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if session.id == current {
+                        Image(systemName: "checkmark").font(.caption).foregroundStyle(girensYellow)
+                    }
+                }
+            }
+            .accessibilityIdentifier("session-\(session.id)")
+        }
+        .navigationTitle(L("now_playing"))
+    }
+}
+
+/// The queue of a player; an entry that is tapped plays.
+private struct QueuePage: View {
+    @EnvironmentObject private var store: WatchStore
+    let session: String
+
+    var body: some View {
+        Group {
+            if let queue = store.queue, store.queueOf == session {
+                ScrollViewReader { list in
+                    List(Array(queue.entries.enumerated()), id: \.offset) { index, entry in
+                        Button {
+                            store.skip(to: queue.place(of: index), in: session)
+                        } label: {
+                            EntryLine(entry: entry, marked: index == queue.playing)
+                        }
+                        .id(index)
+                        .accessibilityIdentifier("queued-\(index)")
+                    }
+                    .onAppear {
+                        if let playing = queue.playing {
+                            list.scrollTo(playing, anchor: .center)
+                        }
+                    }
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle(L("queue"))
+        .onAppear { store.loadQueue(of: session) }
+    }
+}

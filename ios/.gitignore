@@ -10,3 +10,5 @@
 macos
 .build-macos-app
 /store/
+/Watch/Resources/*.lproj/
+/WatchLink/.build/

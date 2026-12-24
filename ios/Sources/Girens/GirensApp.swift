@@ -14,6 +14,8 @@ struct GirensApp: App {
         // While the app starts: iOS wants to know then what it may start later.
         #if os(iOS)
         PhotoBackup.shared.start()
+        // And at once: a watch that asks something starts the app for it.
+        WatchHost.shared.start(AppModel.shared)
         #endif
         PlaybackFeed.start(AppModel.shared)
         MacProbe.start(AppModel.shared)

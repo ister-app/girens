@@ -43,6 +43,10 @@ let package = Package(
             ? .executable(name: "Girens", targets: ["Girens"])
             : .library(name: "Girens", targets: ["Girens"]),
     ],
+    dependencies: [
+        // What the app says to the one on an Apple Watch (`ios/Watch`).
+        .package(path: "WatchLink"),
+    ],
     targets: [
         // The header of girens-bridge, which `build-core.sh` writes.
         .target(
@@ -50,7 +54,10 @@ let package = Package(
         ),
         girens(
             name: "Girens",
-            dependencies: ["girens_bridgeFFI"],
+            dependencies: [
+                "girens_bridgeFFI",
+                .product(name: "WatchLink", package: "WatchLink", condition: .when(platforms: [.iOS])),
+            ],
             // The texts, which `make-strings.py` writes.
             resources: [.process("Resources")],
             swiftSettings: [

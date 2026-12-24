@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes what Xcode needs to build Girens for the App Store, into `ios/store`.
 
-    ios/make-store-project.py
+    ios/make-store-project.py [--watch]
     (cd ios/store && xcodegen generate)
 
 The applications are built from `Package.swift` with xtool and
@@ -12,10 +12,16 @@ the same package: `store/project.yml`, which XcodeGen turns into
 `Girens.xcodeproj`. Run `build-core.sh` (and `build-core.sh --macos`)
 before building it. Needs a Mac; the pipeline does this
 (`.github/workflows/deliver.yml`).
+
+The app for an Apple Watch (`ios/Watch`) is built by Xcode only: it is a
+target of this project, with the tests of its pages (`ios/WatchTests`).
+With `--watch` it goes into the app for the iPhone, which is how a watch
+gets it.
 """
 import importlib.util
 import json
 import plistlib
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -24,6 +30,9 @@ HERE = Path(__file__).resolve().parent
 STORE = HERE / "store"
 # Apple's team of Gerben Droogers, which the applications are signed for.
 TEAM = "68TXJMQZH4"
+PHONE_ID = "nl.g4d.Girens"
+# What Apple asks of the app on a watch: the name of the one on the iPhone, and more.
+WATCH_ID = PHONE_ID + ".watchkitapp"
 
 
 def mac_icon() -> Image.Image:
@@ -55,7 +64,15 @@ def icons() -> None:
             images.append({"filename": name, "idiom": "mac", "scale": f"{scale}x", "size": f"{points}x{points}"})
     (mac / "Contents.json").write_text(json.dumps(
         {"images": images, "info": {"author": "xcode", "version": 1}}, indent=2))
-    for catalog in (phone.parent, mac.parent):
+    # A watch cuts its icon round out of the same square.
+    watch = STORE / "watch/Assets.xcassets/AppIcon.appiconset"
+    watch.mkdir(parents=True, exist_ok=True)
+    Image.open(HERE / "Icon.png").convert("RGB").resize((1024, 1024), Image.LANCZOS).save(watch / "icon.png")
+    (watch / "Contents.json").write_text(json.dumps({
+        "images": [{"filename": "icon.png", "idiom": "universal", "platform": "watchos", "size": "1024x1024"}],
+        "info": {"author": "xcode", "version": 1},
+    }, indent=2))
+    for catalog in (phone.parent, mac.parent, watch.parent):
         (catalog / "Contents.json").write_text(json.dumps({"info": {"author": "xcode", "version": 1}}, indent=2))
 
 
@@ -81,6 +98,29 @@ def property_lists() -> None:
     with open(STORE / "ios/Info.plist", "wb") as file:
         plistlib.dump(phone, file)
 
+    # The app on the watch carries the version and the build of the one on
+    # the iPhone: Apple takes the two only when they are the same.
+    watch = {
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleDisplayName": "Girens",
+        "CFBundleExecutable": "$(EXECUTABLE_NAME)",
+        "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
+        "CFBundleInfoDictionaryVersion": "6.0",
+        "CFBundleName": "Girens",
+        "CFBundlePackageType": "APPL",
+        "CFBundleShortVersionString": phone["CFBundleShortVersionString"],
+        "CFBundleVersion": phone["CFBundleVersion"],
+        "CFBundleLocalizations": phone["CFBundleLocalizations"],
+        "CFBundleIconName": "AppIcon",
+        # An app of its own, not one with an extension as before watchOS 7.
+        "WKApplication": True,
+        "WKCompanionAppBundleIdentifier": PHONE_ID,
+        "ITSAppUsesNonExemptEncryption": False,
+    }
+    (STORE / "watch").mkdir(parents=True, exist_ok=True)
+    with open(STORE / "watch/Info.plist", "wb") as file:
+        plistlib.dump(watch, file)
+
     with open(HERE / "Info-macos.plist", "rb") as file:
         mac = plistlib.load(file)
     mac.pop("CFBundleIconFile", None)
@@ -102,13 +142,16 @@ options:
   deploymentTarget:
     iOS: "17.0"
     macOS: "15.0"
+    watchOS: "10.0"
 packages:
   Girens:
     path: ..
+  WatchLink:
+    path: ../WatchLink
 settings:
   base:
     DEVELOPMENT_TEAM: {TEAM}
-    PRODUCT_BUNDLE_IDENTIFIER: nl.g4d.Girens
+    PRODUCT_BUNDLE_IDENTIFIER: {PHONE_ID}
     PRODUCT_NAME: Girens
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     GENERATE_INFOPLIST_FILE: NO
@@ -127,7 +170,7 @@ targets:
     dependencies:
       - package: Girens
         product: Girens
-    settings:
+{{embedded}}    settings:
       base:
         INFOPLIST_FILE: ios/Info.plist
         CODE_SIGN_ENTITLEMENTS: ../Girens.entitlements
@@ -149,6 +192,59 @@ targets:
         CODE_SIGN_ENTITLEMENTS: ../Girens-macos-store.entitlements
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
     scheme: {{}}
+  # The app on an Apple Watch: pages of its own on what `WatchLink` tells.
+  Girens-watchOS:
+    type: application
+    platform: watchOS
+    sources:
+      - path: ../Watch
+        excludes:
+          - texts
+      - path: watch/Assets.xcassets
+    dependencies:
+      - package: WatchLink
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: {WATCH_ID}
+        PRODUCT_NAME: GirensWatch
+        INFOPLIST_FILE: watch/Info.plist
+        SDKROOT: watchos
+        TARGETED_DEVICE_FAMILY: "4"
+        # Every watch: the base names the one processor the core is built for.
+        ARCHS: "$(ARCHS_STANDARD)"
+        SWIFT_VERSION: "5.0"
+        # It is installed as a part of the app for the iPhone.
+        SKIP_INSTALL: YES
+    scheme:
+      testTargets:
+        - Girens-watchOS-Tests
+  Girens-watchOS-Tests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources:
+      - path: ../WatchTests
+    dependencies:
+      - target: Girens-watchOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: {WATCH_ID}.tests
+        PRODUCT_NAME: GirensWatchTests
+        GENERATE_INFOPLIST_FILE: YES
+        SDKROOT: watchos
+        TARGETED_DEVICE_FAMILY: "4"
+        ARCHS: "$(ARCHS_STANDARD)"
+        SWIFT_VERSION: "5.0"
+        TEST_TARGET_NAME: Girens-watchOS
+"""
+
+# How the app for the iPhone carries the one for the watch.
+EMBEDDED = """\
+      - target: Girens-watchOS
+        embed: true
+        codeSign: false
+        copy:
+          destination: productsDirectory
+          subpath: $(CONTENTS_FOLDER_PATH)/Watch
 """
 
 
@@ -157,7 +253,8 @@ def main() -> None:
     (STORE / "empty.c").write_text("// The application is the package `Girens`; this file is for Xcode.\n")
     icons()
     property_lists()
-    (STORE / "project.yml").write_text(PROJECT)
+    watch = "--watch" in sys.argv[1:]
+    (STORE / "project.yml").write_text(PROJECT.replace("{embedded}", EMBEDDED if watch else ""))
     print(f"What Xcode needs is in {STORE}; run `xcodegen generate` there")
 
 

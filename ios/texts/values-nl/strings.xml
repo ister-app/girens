@@ -216,4 +216,13 @@
     <string name="mini_player">Minispeler</string>
     <string name="nothing_plays">Er speelt niets</string>
     <string name="show_main_window">Hoofdvenster tonen</string>
+    <!-- The app on an Apple Watch. -->
+    <string name="watch_waiting">Je iPhone wordt gezocht…</string>
+    <string name="watch_unreachable">Je iPhone is buiten bereik.</string>
+    <string name="watch_not_installed">Installeer Girens op je iPhone.</string>
+    <string name="watch_signed_out">Open Girens op je iPhone en meld je aan.</string>
+    <string name="watch_update">Werk Girens bij op je iPhone en op deze watch.</string>
+    <string name="watch_nothing_to_continue">Niets om mee verder te gaan.</string>
+    <string name="watch_out_of_reach">iPhone buiten bereik</string>
+    <string name="watch_no_answer">Je iPhone gaf geen antwoord.</string>
 </resources>

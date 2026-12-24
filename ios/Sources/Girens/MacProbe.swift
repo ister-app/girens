@@ -6,6 +6,9 @@ import UIKit
 #endif
 import AVFoundation
 import SwiftUI
+#if os(iOS)
+import WatchLink
+#endif
 
 /// Tries the app without hands, for whoever builds it: started with
 /// `GIRENS_PROBE=<folder>` in its environment, the app does what is written
@@ -37,6 +40,14 @@ import SwiftUI
 ///     bring              has what plays elsewhere go on here
 ///     moveto <name>      has what plays here go on at that device
 ///     keep <id> <number|all|off>, kept [<show id>]
+///     watch <question>   asks what the app on an Apple Watch would ask, and
+///                        writes the answer to <folder>/watch.txt: `state`,
+///                        `deck`, `queue <session>`, `skipto <session> <index>`,
+///                        `control <session> <play|pause|next|previous|seekBy|
+///                        seekTo|volume> [<value>]`, `play <item> [<device>]`,
+///                        `cover <item> <picture> [<pixels>]` (the picture as
+///                        watch-cover.jpg) or `raw <json>`. The session of
+///                        the phone itself is `here`.
 ///     wait <seconds>
 ///
 /// On an iPhone the folder is `probe` in the documents of the app, whatever
@@ -408,6 +419,10 @@ enum MacProbe {
             if let device = try await bridge.remoteState().devices.first(where: { !$0.own && $0.online && $0.name == rest }) {
                 try await bridge.moveTo(deviceId: device.id)
             }
+        #if os(iOS)
+        case "watch":
+            try await watch(rest, into: folder)
+        #endif
         case "loud":
             PlayerEngine.shared.silenced = false
         case "silent":
@@ -421,6 +436,78 @@ enum MacProbe {
     }
 
     private enum ProbeError: Error { case unknown, noWindow }
+
+    #if os(iOS)
+    /// Asks `WatchHost` what a watch would, through the same bytes, and
+    /// writes what it answers so that it can be read.
+    private static func watch(_ asked: String, into folder: URL) async throws {
+        let words = asked.split(separator: " ").map(String.init)
+        let sent: Data
+        switch words.first {
+        case "state": sent = Wire.encode(Request.state)
+        case "deck": sent = Wire.encode(Request.deck)
+        case "queue" where words.count == 2: sent = Wire.encode(Request.queue(session: words[1]))
+        case "skipto" where words.count == 3:
+            sent = Wire.encode(Request.skipTo(session: words[1], index: Int(words[2]) ?? 0))
+        case "control" where words.count >= 3:
+            guard let control = Control(rawValue: words[2]) else { throw ProbeError.unknown }
+            sent = Wire.encode(Request.control(
+                control, session: words[1], value: words.count > 3 ? Int64(words[3]) : nil
+            ))
+        case "play" where words.count >= 2:
+            sent = Wire.encode(Request.play(item: words[1], device: words.count > 2 ? words[2] : nil))
+        case "cover" where words.count >= 3:
+            sent = Wire.encode(Request.cover(
+                item: words[1], picture: words[2], pixels: words.count > 3 ? Int(words[3]) ?? 200 : 200
+            ))
+        case "raw": sent = Data(asked.dropFirst(4).utf8)
+        default: throw ProbeError.unknown
+        }
+        let began = Date()
+        let answered = await WatchHost.shared.answer(sent)
+        let reply = Wire.reply(answered)
+        var lines = [
+            "asked \(asked)",
+            "took \(Int(Date().timeIntervalSince(began) * 1000)) ms, \(answered.count) bytes of \(messageLimit)",
+            "refusal \(reply.refusal.map { "\($0)" } ?? "-") message \(reply.message ?? "-")",
+        ]
+        if let snapshot = reply.snapshot {
+            lines.append("stage \(snapshot.stage) server \(snapshot.server ?? "-")")
+            for session in snapshot.sessions {
+                lines.append(
+                    "session \(session.id) here \(session.here) mine \(session.mine) paused \(session.paused) "
+                        + "loading \(session.loading) at \(session.positionMs) of \(session.durationMs.map(String.init) ?? "-") "
+                        + "volume \(session.volume.map(String.init) ?? "-") control \(session.controllable) "
+                        + "next \(session.hasNext) previous \(session.hasPrevious) queue \(session.hasQueue) "
+                        + "video \(session.video) item \(session.item ?? "-") picture \(session.picture ?? "-") "
+                        + "on \(session.device ?? "-") of \(session.user ?? "-"): \(session.title) | \(session.subtitle ?? "-")"
+                )
+            }
+            for device in snapshot.devices {
+                lines.append("device \(device.id) online \(device.online) \(device.platform) \(device.name)")
+            }
+        }
+        if let queue = reply.queue {
+            lines.append("queue of \(queue.entries.count) from \(queue.offset ?? 0) playing \(queue.playing.map(String.init) ?? "-")")
+            lines += queue.entries.enumerated().map { "  \(queue.place(of: $0.offset)) \($0.element.id) \($0.element.title) | \($0.element.subtitle ?? "-")" }
+        }
+        if let deck = reply.deck {
+            lines.append("deck of \(deck.count)")
+            lines += deck.map {
+                "  \($0.id) video \($0.video) progress \($0.progress.map { String(format: "%.2f", $0) } ?? "-") "
+                    + "picture \($0.picture ?? "-") \($0.title) | \($0.subtitle ?? "-")"
+            }
+        }
+        if let image = reply.image {
+            let size = UIImage(data: image)?.size ?? .zero
+            lines.append("image \(image.count) bytes \(Int(size.width))x\(Int(size.height))")
+            try image.write(to: folder.appendingPathComponent("watch-cover.jpg"))
+        }
+        try lines.joined(separator: "\n").write(
+            to: folder.appendingPathComponent("watch.txt"), atomically: true, encoding: .utf8
+        )
+    }
+    #endif
 
     #if os(iOS)
     private static func windows() -> [UIWindow] {
