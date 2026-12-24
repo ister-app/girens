@@ -43,8 +43,6 @@ internal abstract record Place
 internal abstract record Page
 {
     public sealed record Details(Item Item) : Page;
-    /// <summary>Someone of a cast, with what they are in.</summary>
-    public sealed record Person(CastMember Member) : Page;
     /// <summary>What plays elsewhere, to control from here.</summary>
     public sealed record Remote(string Session) : Page;
     /// <summary>Some of the photos: an album, a folder, a place, the favourites or the trash.</summary>

@@ -79,6 +79,15 @@ internal sealed class DetailsView : Grid
                 others.ItemsSource = Repeated.Places(found.AppearsOn);
                 column.Children.Add(others);
             }
+            if (found is { Credits.Length: > 0 })
+            {
+                // The films and series the artist is in: an artist is a
+                // person, as someone of a cast is.
+                column.Children.Add(Ui.Text(Texts.Get("appears_in"), "Subtitle"));
+                var credits = Repeated.Grid<Item>(172, 296, (credit, _) => new ItemTile(credit, 240, Open));
+                credits.ItemsSource = Repeated.Places(found.Credits);
+                column.Children.Add(credits);
+            }
             return;
         }
 
@@ -152,8 +161,11 @@ internal sealed class DetailsView : Grid
         }.Where(fact => !string.IsNullOrEmpty(fact)));
         if (facts.Length > 0) about.Children.Add(Ui.Text(facts, dim: true));
         if (Rates(item)) about.Children.Add(Stars());
-        // A book without chapters has nothing to play: it is read.
-        if (!item.Id.StartsWith("book-") || (item.LeafCount ?? 1) > 0) about.Children.Add(Actions());
+        // A book without chapters has nothing to play: it is read. Someone
+        // of a cast has the page of an artist, and without albums there is
+        // nothing of them to play either.
+        var nothing = item.Kind == Kind.Artist && item.ChildCount == 0;
+        if ((!item.Id.StartsWith("book-") || (item.LeafCount ?? 1) > 0) && !nothing) about.Children.Add(Actions());
         if (!string.IsNullOrWhiteSpace(item.Summary))
         {
             var summary = Ui.Text(item.Summary!);
@@ -398,7 +410,7 @@ internal sealed class DetailsView : Grid
             Background = Ui.Brush("SubtleFillColorTransparentBrush"),
             BorderThickness = new Thickness(0),
         };
-        card.Click += (_, _) => model.Open(new Page.Person(member));
+        card.Click += (_, _) => model.Open(new Page.Details(member.Page));
         return card;
     }
 
@@ -551,37 +563,5 @@ internal sealed class RankedLine : Button
         ContextFlyout = ItemMenu.For(model, track, this);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, $"{rank}. {track.Title}, {track.ParentTitle}");
         Click += (_, _) => pressed();
-    }
-}
-
-/// <summary>Someone of a cast: who they are, and what they are in.</summary>
-internal sealed class PersonView : Grid
-{
-    public PersonView(AppModel model, CastMember member)
-    {
-        var column = new StackPanel { Padding = new Thickness(36, 24, 36, 36), Spacing = 16 };
-        var picture = new Cover { Width = 140, Height = 140, CornerRadius = new CornerRadius(70) };
-        picture.Show(member.Id, member.Thumb);
-        var about = Ui.Column(8, Ui.Text(member.Name, "Title"));
-        column.Children.Add(Ui.Across(1, 24, picture, about));
-        Children.Add(new ScrollViewer { Content = column });
-        Loaded += async (_, _) =>
-        {
-            if (column.Children.Count > 1) return;
-            var known = await AppModel.Or<Item?>(async () => await Hub.Bridge.Item(member.Id), null);
-            if (!string.IsNullOrWhiteSpace(known?.Summary))
-            {
-                var summary = Ui.Text(known!.Summary!);
-                summary.MaxLines = 8;
-                summary.TextTrimming = TextTrimming.CharacterEllipsis;
-                about.Children.Add(summary);
-            }
-            var credits = await AppModel.Or(() => Hub.Bridge.PersonCredits(member.Id), []);
-            if (credits.Length == 0) return;
-            column.Children.Add(Ui.Text(Texts.Get("appears_in"), "Subtitle"));
-            var grid = Repeated.Grid<Item>(172, 296, (item, _) => new ItemTile(item, 240, one => model.Open(new Page.Details(one))));
-            grid.ItemsSource = Repeated.Places(credits);
-            column.Children.Add(grid);
-        };
     }
 }

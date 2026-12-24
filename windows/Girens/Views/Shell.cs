@@ -233,7 +233,6 @@ internal sealed class Shell : Grid
         Page.Details { Item: { Kind: Kind.Photo, PhotoAlbum: true } album } => new PlexAlbumView(model, album),
         Page.Details { Item.Kind: Kind.Photo } photo => new PlexPhotoView(photo.Item),
         Page.Details details => new DetailsView(model, details.Item),
-        Page.Person person => new PersonView(model, person.Member),
         _ => new Grid
         {
             Children =
