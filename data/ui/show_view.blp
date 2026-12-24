@@ -323,6 +323,34 @@ Box _footer {
     visible: false;
   }
 
+  Label _books_heading {
+    label: _("Books");
+    xalign: 0;
+    margin-top: 18;
+    margin-start: 12;
+    margin-bottom: 6;
+    visible: false;
+
+    styles [
+      "row-heading",
+    ]
+  }
+
+  // The books the artist wrote, in the same way.
+  FlowBox _books_box {
+    selection-mode: none;
+    homogeneous: false;
+    halign: start;
+    valign: start;
+    margin-start: 6;
+    margin-end: 6;
+    column-spacing: 4;
+    row-spacing: 8;
+    min-children-per-line: 2;
+    max-children-per-line: 12;
+    visible: false;
+  }
+
   Label _credits_heading {
     label: _("Appears in");
     xalign: 0;
@@ -336,18 +364,9 @@ Box _footer {
     ]
   }
 
-  // The films and series the artist is in, in the same way.
-  FlowBox _credits_box {
-    selection-mode: none;
-    homogeneous: false;
-    halign: start;
-    valign: start;
-    margin-start: 6;
-    margin-end: 6;
-    column-spacing: 4;
-    row-spacing: 8;
-    min-children-per-line: 2;
-    max-children-per-line: 12;
+  // The films and series the artist is in: a line for each, made in code.
+  Box _credits_box {
+    orientation: vertical;
     visible: false;
   }
 

@@ -86,7 +86,11 @@ mod imp {
         #[template_child]
         pub _credits_heading: TemplateChild<gtk::Label>,
         #[template_child]
-        pub _credits_box: TemplateChild<gtk::FlowBox>,
+        pub _credits_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _books_heading: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub _books_box: TemplateChild<gtk::FlowBox>,
         #[template_child]
         pub _tracks_box: TemplateChild<gtk::Box>,
         #[template_child]
@@ -288,7 +292,12 @@ impl ShowView {
         imp._appears_box.remove_all();
         imp._credits_heading.set_visible(false);
         imp._credits_box.set_visible(false);
-        imp._credits_box.remove_all();
+        while let Some(child) = imp._credits_box.first_child() {
+            imp._credits_box.remove(&child);
+        }
+        imp._books_heading.set_visible(false);
+        imp._books_box.set_visible(false);
+        imp._books_box.remove_all();
         self.show_tracks(Vec::new());
         imp._cover_image.set_paintable(gdk::Paintable::NONE);
         imp._backdrop.set_paintable(gdk::Paintable::NONE);
@@ -705,19 +714,101 @@ impl ShowView {
         fill(&imp._appears_heading, &imp._appears_box, &others, true);
     }
 
-    /// The films and series an artist is in, as tiles under the albums.
-    fn show_credits(&self, credits: &[Item]) {
+    /// The books an artist wrote, as tiles under the albums.
+    fn show_books(&self, books: &[Item]) {
         let imp = self.imp();
         let width = if imp.narrow.get() { 140 } else { super::COVER_WIDTH };
-        imp._credits_box.remove_all();
-        for item in credits {
+        imp._books_box.remove_all();
+        for book in books {
             let tile = super::CoverBox::new(false);
-            tile.set_item(item, width, false);
+            tile.set_item(book, width, false);
             let child = gtk::FlowBoxChild::builder().child(&tile).focusable(false).build();
-            imp._credits_box.append(&child);
+            imp._books_box.append(&child);
+        }
+        imp._books_heading.set_visible(!books.is_empty());
+        imp._books_box.set_visible(!books.is_empty());
+    }
+
+    /// The films and series an artist is in, a line for each: its poster,
+    /// its name, and under it the year, in how many episodes the artist is
+    /// and who the artist plays.
+    fn show_credits(&self, credits: &[girens_model::Credit]) {
+        let imp = self.imp();
+        while let Some(child) = imp._credits_box.first_child() {
+            imp._credits_box.remove(&child);
         }
         imp._credits_heading.set_visible(!credits.is_empty());
         imp._credits_box.set_visible(!credits.is_empty());
+        if credits.is_empty() {
+            return;
+        }
+        let rows = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .margin_start(6)
+            .margin_end(6)
+            .css_classes(["track-list"])
+            .build();
+        let server = Session::current().server();
+        for credit in credits {
+            let item = &credit.item;
+            let poster = gtk::Picture::builder()
+                .content_fit(gtk::ContentFit::Cover)
+                .width_request(44)
+                .height_request(66)
+                .can_shrink(true)
+                .overflow(gtk::Overflow::Hidden)
+                .valign(gtk::Align::Center)
+                .css_classes(["queue-cover", "album-cover"])
+                .build();
+            let title = gtk::Label::builder()
+                .label(&item.title)
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build();
+            let detail = util::detail_line([
+                item.year.map(|year| year.to_string()),
+                (credit.episodes > 0).then(|| ngettext_f("{} episode", "{} episodes", credit.episodes)),
+                credit.role.clone(),
+            ]);
+            let detail = gtk::Label::builder()
+                .label(&detail)
+                .visible(!detail.is_empty())
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["caption", "dim-label"])
+                .build();
+            let texts = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .valign(gtk::Align::Center)
+                .hexpand(true)
+                .spacing(2)
+                .build();
+            texts.append(&title);
+            texts.append(&detail);
+            let line = gtk::Box::builder().spacing(12).margin_start(4).margin_end(4).build();
+            line.append(&poster);
+            line.append(&texts);
+            // A film has a page as a series has.
+            let row = gtk::ListBoxRow::builder()
+                .child(&line)
+                .action_name("win.show-show-by-id")
+                .action_target(&item.rating_key.as_str().to_variant())
+                .build();
+            rows.append(&row);
+            if let (Some(thumb), Some(server)) = (item.thumb.clone(), server.clone()) {
+                let key = item.rating_key;
+                glib::spawn_future_local(glib::clone!(
+                    #[weak]
+                    poster,
+                    async move {
+                        if let Some(texture) = images::cover(&server, key, &thumb, (44, 66)).await {
+                            poster.set_paintable(Some(&texture));
+                        }
+                    }
+                ));
+            }
+        }
+        imp._credits_box.append(&rows);
     }
 
     /// The tracks of an artist above the albums: a tab for each of `lists`
@@ -959,6 +1050,7 @@ impl ShowView {
                         (crate::messages::highest_rated(), found.highest_rated),
                         (gettext("Recently added"), found.recently_added),
                     ]);
+                    view.show_books(&found.books);
                     view.show_credits(&found.credits);
                     return;
                 }
