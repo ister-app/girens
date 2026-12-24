@@ -1003,6 +1003,12 @@ internal sealed class AppModel : Observable
         }
     }
 
+    /// <summary>Plays one of the lists of tracks of an artist from a track of it on.</summary>
+    public void PlayArtistList(string artist, ArtistList list, Item track)
+    {
+        Act(() => Bridge.PlayArtistList(artist, list, track.Id));
+    }
+
     public void PlayFromPlaylist(Item playlist, Item item)
     {
         Act(() => Bridge.PlayPlaylistItem(playlist.Id, item.Id));

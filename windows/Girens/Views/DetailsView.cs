@@ -58,11 +58,27 @@ internal sealed class DetailsView : Grid
 
         if (IsMusic(item))
         {
+            // Of an artist also the tracks that were played, rated and
+            // added, and the albums of others the artist is on. The page is
+            // as good without those, so a failure of them is not told.
+            var discover = item.Kind == Kind.Artist
+                ? AppModel.Or<ArtistDiscover?>(async () => await bridge.ArtistDiscover(item.Id, 10), null)
+                : Task.FromResult<ArtistDiscover?>(null);
             var children = await AppModel.Or(async () => item.Kind == Kind.Playlist
                 ? (await bridge.PlaylistItems(item.Id, 0, 500)).Items
                 : await bridge.Children(item.Id), []);
+            var found = await discover;
             if (mine != shown) return;
+            if (found != null) ArtistTracks(found);
             Music(children);
+            if (found is { AppearsOn.Length: > 0 })
+            {
+                // Each says whose it is.
+                column.Children.Add(Ui.Text(Texts.Get("appears_on"), "Subtitle"));
+                var others = Repeated.Grid<Item>(172, 216, (album, _) => new ItemTile(album, 160, Open));
+                others.ItemsSource = Repeated.Places(found.AppearsOn);
+                column.Children.Add(others);
+            }
             return;
         }
 
@@ -386,6 +402,64 @@ internal sealed class DetailsView : Grid
         return card;
     }
 
+    /// <summary>How many tracks of an artist show before more are asked for.</summary>
+    private const int FewTracks = 5;
+
+    /// <summary>
+    /// The tracks of an artist the user played and rated and the newest
+    /// ones: a tab for each list that has any, the first lines of the
+    /// chosen one, and the rest when asked.
+    /// </summary>
+    private void ArtistTracks(ArtistDiscover found)
+    {
+        var lists = new (ArtistList Name, string Title, Item[] Tracks)[]
+        {
+            (ArtistList.MostPlayed, Texts.Get("most_played"), found.MostPlayed),
+            (ArtistList.RecentlyPlayed, Texts.Get("recently_played"), found.RecentlyPlayed),
+            (ArtistList.HighestRated, Texts.Get("highest_rated"), found.HighestRated),
+            (ArtistList.RecentlyAdded, Texts.Get("recently_added"), found.RecentlyAdded),
+        }.Where(list => list.Tracks.Length > 0).ToArray();
+        if (lists.Length == 0) return;
+
+        var artist = item.Id;
+        // The bar has room of its own before its first tab.
+        var tabs = new SelectorBar { Margin = new Thickness(-12, 0, 0, 0) };
+        var lines = new StackPanel { Spacing = 2 };
+        var whole = false;
+        void Fill()
+        {
+            var list = lists[Math.Max(0, tabs.Items.IndexOf(tabs.SelectedItem))];
+            lines.Children.Clear();
+            var some = whole ? list.Tracks : list.Tracks.Take(FewTracks).ToArray();
+            for (var at = 0; at < some.Length; at++)
+            {
+                var track = some[at];
+                // A track plays its list: the rest of it follows.
+                lines.Children.Add(new RankedLine(model, track, at + 1,
+                    plays: list.Name == ArtistList.MostPlayed,
+                    stars: list.Name == ArtistList.HighestRated,
+                    () => model.PlayArtistList(artist, list.Name, track)));
+            }
+            if (list.Tracks.Length > FewTracks)
+            {
+                lines.Children.Add(Ui.Link(Texts.Get(whole ? "less" : "more"), () =>
+                {
+                    whole = !whole;
+                    Fill();
+                }));
+            }
+        }
+        foreach (var list in lists) tabs.Items.Add(new SelectorBarItem { Text = list.Title });
+        tabs.SelectedItem = tabs.Items[0];
+        tabs.SelectionChanged += (_, _) =>
+        {
+            whole = false;
+            Fill();
+        };
+        Fill();
+        column.Children.Add(Ui.Column(4, tabs, lines));
+    }
+
     /// <summary>What an artist, an album or a playlist holds.</summary>
     private void Music(Item[] children)
     {
@@ -393,7 +467,8 @@ internal sealed class DetailsView : Grid
         if (item.Kind == Kind.Artist)
         {
             column.Children.Add(Ui.Text(Texts.Get("albums"), "Subtitle"));
-            var grid = Repeated.Grid<Item>(172, 216, (album, _) => new ItemTile(album, 160, Open));
+            // On the page of the artist an album says when it came out, not once more whose it is.
+            var grid = Repeated.Grid<Item>(172, 216, (album, _) => new ItemTile(album with { ParentTitle = null }, 160, _ => Open(album)));
             grid.ItemsSource = Repeated.Places(children);
             column.Children.Add(grid);
             return;
@@ -411,6 +486,71 @@ internal sealed class DetailsView : Grid
         }, playlist));
         lines.ItemsSource = Repeated.Places(children);
         column.Children.Add(lines);
+    }
+}
+
+/// <summary>
+/// A track as one of a list of its artist: where it stands in the list,
+/// its cover, its name over the album it is on, and how often it was
+/// played or how long it is. With stars its rating stands before the album.
+/// </summary>
+internal sealed class RankedLine : Button
+{
+    public RankedLine(AppModel model, Item track, int rank, bool plays, bool stars, Action pressed)
+    {
+        var number = Ui.Text(rank.ToString(), dim: true, wrap: false);
+        number.Width = 24;
+        number.TextAlignment = TextAlignment.Right;
+        var cover = new Cover { Height = 44, Width = 44, CornerRadius = new CornerRadius(4) };
+        cover.Show(track, still: true);
+
+        var under = Ui.Row(8);
+        var full = Math.Clamp((int)Math.Round((track.UserRating ?? 0) / 2.0), 0, 5);
+        if (stars && full > 0)
+        {
+            var rated = Ui.Text(new string('\u2605', full), "Caption", wrap: false);
+            rated.Foreground = Ui.Brush("AccentTextFillColorPrimaryBrush");
+            under.Children.Add(rated);
+        }
+        if (!string.IsNullOrEmpty(track.ParentTitle))
+        {
+            under.Children.Add(Ui.Links([(track.ParentTitle!, track.ParentId)], model.OpenItem, "Caption", dim: true));
+        }
+        var lines = Ui.Column(0, Ui.Text(track.Title, wrap: false), under);
+
+        FrameworkElement trail = new Border();
+        if (plays && track.ViewCount > 0)
+        {
+            var count = Ui.Text(track.ViewCount.ToString(), "Caption", dim: true, wrap: false);
+            var mark = Ui.Icon(Glyph.Play, 10);
+            mark.Foreground = Ui.Brush("TextFillColorSecondaryBrush");
+            trail = Ui.Row(4, mark, count);
+            ToolTipService.SetToolTip(trail, Texts.Get("most_played"));
+        }
+        else if (track.DurationMs is { } length)
+        {
+            trail = Ui.Text(Format.Clock((long)length), "Caption", dim: true, wrap: false);
+        }
+
+        var more = new Button
+        {
+            Content = Ui.Icon(Glyph.More, 14),
+            Background = Ui.Brush("SubtleFillColorTransparentBrush"),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(8),
+        };
+        Ui.Name(more, Texts.Get("more"));
+        more.Flyout = ItemMenu.For(model, track, this);
+
+        Content = Ui.Across(2, 12, number, cover, lines, trail, more);
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        Padding = new Thickness(6, 5, 4, 5);
+        Background = Ui.Brush("SubtleFillColorTransparentBrush");
+        BorderThickness = new Thickness(0);
+        ContextFlyout = ItemMenu.For(model, track, this);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, $"{rank}. {track.Title}, {track.ParentTitle}");
+        Click += (_, _) => pressed();
     }
 }
 
