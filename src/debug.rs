@@ -156,6 +156,32 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                         crate::views::sleep::set_seconds(key.parse().unwrap_or(5));
                         return;
                     }
+                    // `scroll <pixels>` scrolls the page in view that far down.
+                    if action == "scroll" {
+                        fn find(widget: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
+                            use gtk::prelude::*;
+                            if let Some(scrolled) = widget.downcast_ref::<gtk::ScrolledWindow>() {
+                                return Some(scrolled.clone());
+                            }
+                            let mut child = widget.first_child();
+                            while let Some(next) = child {
+                                if let Some(found) = find(&next) {
+                                    return Some(found);
+                                }
+                                child = next.next_sibling();
+                            }
+                            None
+                        }
+                        match window.page_content().as_ref().and_then(find) {
+                            Some(scrolled) => {
+                                let adjustment = scrolled.vadjustment();
+                                adjustment.set_value(key.parse().unwrap_or(0.0));
+                                eprintln!("scroll: at {}", adjustment.value());
+                            }
+                            None => eprintln!("scroll: nothing to scroll on this page"),
+                        }
+                        return;
+                    }
                     // `stack <name>` shows that page of the first view
                     // stack on the page in view.
                     if action == "stack" {
@@ -179,6 +205,29 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                         }
                         return;
                     }
+                    // `focus <class> <n>` gives the n-th widget with that
+                    // style class the keyboard, as a click on it does.
+                    if action == "focus" {
+                        let index = parts_after.as_deref().and_then(|n| n.parse().ok()).unwrap_or(0);
+                        let mut found = Vec::new();
+                        if let Some(content) = window.page_root() {
+                            with_class(&content, &key, &mut found);
+                        }
+                        match found.get(index) {
+                            Some(widget) => {
+                                let scrolled = widget.ancestor(gtk::ScrolledWindow::static_type());
+                                let scrolled = scrolled.and_downcast::<gtk::ScrolledWindow>();
+                                let at = |scrolled: &Option<gtk::ScrolledWindow>| {
+                                    scrolled.as_ref().map(|scrolled| scrolled.vadjustment().value())
+                                };
+                                let before = at(&scrolled);
+                                let taken = widget.grab_focus();
+                                eprintln!("focus: {taken}, page from {before:?} to {:?}", at(&scrolled));
+                            }
+                            None => eprintln!("focus: no {key} number {index} ({} found)", found.len()),
+                        }
+                        return;
+                    }
                     if action == "press" {
                         let index = parts_after.as_deref().and_then(|n| n.parse().ok()).unwrap_or(0);
                         let mut found = Vec::new();
@@ -188,6 +237,17 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                         match found.get(index) {
                             Some(widget) => {
                                 widget.activate();
+                                // Where the page is after it, for a press that should not move it.
+                                glib::timeout_add_local_once(Duration::from_millis(600), glib::clone!(
+                                    #[weak]
+                                    widget,
+                                    move || {
+                                        let scrolled = widget.ancestor(gtk::ScrolledWindow::static_type());
+                                        if let Some(scrolled) = scrolled.and_downcast::<gtk::ScrolledWindow>() {
+                                            eprintln!("press: page at {}", scrolled.vadjustment().value());
+                                        }
+                                    }
+                                ));
                             }
                             None => eprintln!("press: no {key} number {index} ({} found)", found.len()),
                         }

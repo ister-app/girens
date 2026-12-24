@@ -158,6 +158,10 @@ mod imp {
             self.parent_constructed();
             let view = self.obj();
             let header = self._header.get();
+            row_list::stay_on_focus(
+                &self._scrolled_window,
+                &[header.upcast_ref(), self._footer.upcast_ref()],
+            );
             self._whole_button.connect_clicked(glib::clone!(
                 #[weak(rename_to = label)]
                 self._description_label,

@@ -124,3 +124,94 @@ pub fn loading_row() -> RowWidget {
         .build();
     RowWidget::inert(&spinner)
 }
+
+/// Keeps a page where it is when something in one of `rows` takes the
+/// keyboard, as when a menu opens on it. Each is one row of the list in
+/// `scrolled`, and a list scrolls to the row that takes the keyboard: of a
+/// row that is higher than the window that is its edge, far from what the
+/// user was looking at.
+pub fn stay_on_focus(scrolled: &gtk::ScrolledWindow, rows: &[&gtk::Widget]) {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
+    let adjustment = scrolled.vadjustment();
+    // Where the page was before it last moved, where it is, and when it moved.
+    let moved = Rc::new(Cell::new((0.0_f64, 0.0_f64, Instant::now())));
+    // Where the page has to stay, and until when: set as the keyboard goes
+    // to the header, for the list may move the page only after that.
+    let held: Rc<Cell<Option<(f64, Instant)>>> = Rc::default();
+    adjustment.connect_value_changed(glib::clone!(
+        #[strong]
+        moved,
+        #[strong]
+        held,
+        move |adjustment| {
+            if let Some((place, until)) = held.get() {
+                if Instant::now() < until && (adjustment.value() - place).abs() > 0.5 {
+                    adjustment.set_value(place);
+                    return;
+                }
+            }
+            let (_, was, _) = moved.get();
+            moved.set((was, adjustment.value(), Instant::now()));
+        }
+    ));
+    let watching: Rc<RefCell<Option<(gtk::Root, glib::SignalHandlerId)>>> = Rc::default();
+    let rows: Vec<glib::WeakRef<gtk::Widget>> = rows.iter().map(|row| row.downgrade()).collect();
+    scrolled.connect_realize(glib::clone!(
+        #[strong]
+        watching,
+        #[weak]
+        adjustment,
+        move |scrolled| {
+            let Some(root) = scrolled.root() else {
+                return;
+            };
+            let scrolled = scrolled.clone();
+            let rows = rows.clone();
+            let moved = moved.clone();
+            let held = held.clone();
+            let handler = root.connect_notify_local(Some("focus-widget"), move |root, _| {
+                let Some(focus) = root.focus() else {
+                    return;
+                };
+                // The list moved the page in the same breath as the
+                // keyboard went to the row: that was not the user.
+                if !rows.iter().filter_map(|row| row.upgrade()).any(|row| focus.is_ancestor(&row)) {
+                    return;
+                }
+                let (before, now, when) = moved.get();
+                let just_now = when.elapsed() < Duration::from_millis(30);
+                let place = if just_now && (before - now).abs() > 0.5 { before } else { adjustment.value() };
+                // What took the keyboard has to be in view all the same,
+                // as when the user walks the page with the tab key.
+                let place = match focus.compute_bounds(&scrolled) {
+                    Some(bounds) => {
+                        let top = f64::from(bounds.y()) + adjustment.value();
+                        let bottom = top + f64::from(bounds.height());
+                        let page = adjustment.page_size();
+                        if top < place {
+                            (top - 12.0).max(adjustment.lower())
+                        } else if bottom > place + page {
+                            (bottom + 12.0 - page).min(adjustment.upper() - page)
+                        } else {
+                            place
+                        }
+                    }
+                    None => place,
+                };
+                held.set(Some((place, Instant::now() + Duration::from_millis(60))));
+                adjustment.set_value(place);
+            });
+            if let Some((root, handler)) = watching.replace(Some((root, handler))) {
+                root.disconnect(handler);
+            }
+        }
+    ));
+    scrolled.connect_unrealize(move |_| {
+        if let Some((root, handler)) = watching.take() {
+            root.disconnect(handler);
+        }
+    });
+}
