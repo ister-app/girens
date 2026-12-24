@@ -2040,6 +2040,11 @@ fn create_mpv() -> Result<Mpv, libmpv2::Error> {
             init.set_property("terminal", "yes")?;
             init.set_property("msg-level", format!("all={level}").as_str())?;
         }
+        // `GIRENS_MPV_LOG_FILE` has mpv write its log to that file, where
+        // there is no terminal to print it on.
+        if let Ok(file) = std::env::var("GIRENS_MPV_LOG_FILE") {
+            init.set_property("log-file", file.as_str())?;
+        }
         Ok(())
     })?;
     mpv.disable_deprecated_events()?;

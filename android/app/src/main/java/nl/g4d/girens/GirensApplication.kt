@@ -54,6 +54,13 @@ object Core {
     val events: SharedFlow<Event> = heard
 
     fun start(application: Application) {
+        // For finding out why something does not play: with a file
+        // `mpv-log` in the files of the application (`adb shell run-as
+        // nl.g4d.girens touch files/mpv-log`) mpv writes what it does to
+        // `files/mpv.log`. Addresses with a token are in it.
+        if (application.filesDir.resolve("mpv-log").exists()) {
+            android.system.Os.setenv("GIRENS_MPV_LOG_FILE", application.filesDir.resolve("mpv.log").path, true)
+        }
         Android.init(application)
         tv = application.isTelevision()
         val version = application.packageManager.getPackageInfo(application.packageName, 0).versionName
