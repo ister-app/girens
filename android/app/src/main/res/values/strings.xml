@@ -103,6 +103,7 @@
     <string name="seasons">Seasons</string>
     <string name="description">Description</string>
     <string name="appears_in">Appears in</string>
+    <string name="appears_on">Appears on</string>
     <string name="rate_stars">%1$d stars</string>
     <string name="watched">Watched</string>
     <string name="less">Less</string>

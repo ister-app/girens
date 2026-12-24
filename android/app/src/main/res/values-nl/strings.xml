@@ -102,6 +102,7 @@
     <string name="seasons">Seizoenen</string>
     <string name="description">Beschrijving</string>
     <string name="appears_in">Te zien in</string>
+    <string name="appears_on">Verschijnt op</string>
     <string name="rate_stars">%1$d sterren</string>
     <string name="watched">Bekeken</string>
     <string name="less">Minder</string>

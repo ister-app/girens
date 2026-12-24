@@ -91,6 +91,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.filled.Add
 import nl.g4d.girens.R
 import nl.g4d.girens.core.AccountKind
+import nl.g4d.girens.core.ArtistDiscover
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.CastMember
 import nl.g4d.girens.core.Item
@@ -948,6 +949,18 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
         }
     }
     val held = children
+    // Of an artist: tracks the user played and rated and the newest ones,
+    // and the albums of others the artist is on. The page is as good
+    // without them, so a failure is not told.
+    val ofArtist by produceState<ArtistDiscover?>(null, item.id, version) {
+        if (item.kind == Kind.ARTIST) {
+            try {
+                value = Core.bridge.artistDiscover(item.id, 12u)
+            } catch (err: BridgeException) {
+                // What was shown stays.
+            }
+        }
+    }
     // An episode the server was asked to fetch may be there when the user comes back.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (item.id.startsWith("podcast-")) model.fetchedSince()
@@ -1032,6 +1045,25 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
                             track.playable -> model.play(track)
                             else -> model.open(Page.Details(track))
                         }
+                    }
+                }
+            }
+        }
+        ofArtist?.let { found ->
+            // On the page of the artist a track says what album it is on,
+            // not once more whose it is.
+            fun byAlbum(tracks: List<Item>) = tracks.map { it.copy(grandparentTitle = null) }
+            val rows = listOf(
+                R.string.most_played to byAlbum(found.mostPlayed),
+                R.string.recently_played to byAlbum(found.recentlyPlayed),
+                R.string.highest_rated to byAlbum(found.highestRated),
+                R.string.recently_added to byAlbum(found.recentlyAdded),
+                R.string.appears_on to found.appearsOn,
+            )
+            rows.filter { it.second.isNotEmpty() }.forEach { (title, items) ->
+                item(key = "row-$title", span = { GridItemSpan(maxLineSpan) }) {
+                    ItemRow(stringResource(title), items) {
+                        if (it.kind == Kind.TRACK) model.play(it) else model.open(Page.Details(it))
                     }
                 }
             }
