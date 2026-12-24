@@ -1225,6 +1225,9 @@ private struct MusicDetails: View {
                 about
                 #endif
                 held
+                if item.kind == .artist {
+                    ofArtist
+                }
             }
             .padding(.bottom, 16)
         }
@@ -1362,6 +1365,49 @@ private struct MusicDetails: View {
                 }
             }
         }
+    }
+
+    /// Of an artist: the tracks the user played and rated and the newest
+    /// ones, a row each, and the albums of others the artist is on. The
+    /// page is as good without them, so a failure is not told.
+    private var ofArtist: some View {
+        let id = item.id
+        return Answered("artist-discover:\(id)", again: model.homeVersion) { () async throws -> [ArtistDiscover] in
+            [try await bridge.artistDiscover(id: id, size: 12)]
+        } content: { answer in
+            VStack(spacing: 0) {
+                if let found = answer?.first {
+                    ForEach(artistRows(found), id: \.title) { row in
+                        ItemRow(title: row.title, items: row.items) { chosen in
+                            if chosen.kind == .track {
+                                model.play(chosen)
+                            } else {
+                                model.open(.details(item: chosen))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func artistRows(_ found: ArtistDiscover) -> [(title: String, items: [Item])] {
+        // On the page of the artist a track says what album it is on, not
+        // once more whose it is.
+        func byAlbum(_ tracks: [Item]) -> [Item] {
+            tracks.map { track in
+                var shown = track
+                shown.grandparentTitle = nil
+                return shown
+            }
+        }
+        return [
+            (L("most_played"), byAlbum(found.mostPlayed)),
+            (L("recently_played"), byAlbum(found.recentlyPlayed)),
+            (L("highest_rated"), byAlbum(found.highestRated)),
+            (L("recently_added"), byAlbum(found.recentlyAdded)),
+            (L("appears_on"), found.appearsOn),
+        ].filter { !$0.items.isEmpty }
     }
 
     private var heading: String {
