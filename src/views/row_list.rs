@@ -188,7 +188,9 @@ pub fn stay_on_focus(scrolled: &gtk::ScrolledWindow, rows: &[&gtk::Widget]) {
                 // as when the user walks the page with the tab key.
                 let place = match focus.compute_bounds(&scrolled) {
                     Some(bounds) => {
-                        let top = f64::from(bounds.y()) + adjustment.value();
+                        // The page is still laid out as it was before the
+                        // list moved it: measured from there.
+                        let top = f64::from(bounds.y()) + place;
                         let bottom = top + f64::from(bounds.height());
                         let page = adjustment.page_size();
                         if top < place {

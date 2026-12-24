@@ -105,7 +105,11 @@ fn with_class(widget: &gtk::Widget, class: &str, found: &mut Vec<gtk::Widget>) {
         Some(icon) => widget
             .downcast_ref::<gtk::Button>()
             .is_some_and(|button| button.icon_name().as_deref() == Some(icon)),
-        None => widget.has_css_class(class),
+        // `node:<name>` stands for the widgets of that kind, as `toggle`.
+        None => match class.strip_prefix("node:") {
+            Some(node) => widget.css_name() == node,
+            None => widget.has_css_class(class),
+        },
     };
     if matches {
         found.push(widget.clone());
