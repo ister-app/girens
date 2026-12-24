@@ -582,6 +582,26 @@ impl CoverBox {
             shape.size(width)
         };
         imp._cover_frame.set_size_request(width, height);
+        self.place_menu_button();
+    }
+
+    /// Puts the button for the menu in the corner of the picture. Of a
+    /// round picture the corner is cut off, so there it moves inward until
+    /// the whole of it lies on the circle.
+    fn place_menu_button(&self) {
+        /// Half the width of the button.
+        const BUTTON: f64 = 17.0;
+        let imp = self.imp();
+        let margin = if imp._picture_frame.has_css_class("round") {
+            let radius = f64::from(imp._cover_frame.width_request()) / 2.0;
+            // On the diagonal the button is the furthest from the middle.
+            let inward = (radius - BUTTON) * (1.0 - std::f64::consts::FRAC_1_SQRT_2);
+            inward.ceil().max(0.0) as i32 + 2
+        } else {
+            6
+        };
+        imp._menu_button.set_margin_top(margin);
+        imp._menu_button.set_margin_end(margin);
     }
 
     /// Shows `item`. A tile can be reused for another item at any time. See
@@ -632,6 +652,7 @@ impl CoverBox {
         } else {
             imp._picture_frame.remove_css_class("round");
         }
+        self.place_menu_button();
         let align = if round { 0.5 } else { 0.0 };
         imp._title_label.set_xalign(align);
         imp._subtitle_label.set_xalign(align);
@@ -755,6 +776,7 @@ impl CoverBox {
         imp._menu_button.set_visible(false);
         imp._play_button.set_visible(false);
         imp._picture_frame.remove_css_class("round");
+        self.place_menu_button();
         imp._downloaded_image.set_visible(false);
         imp._cover_image.set_paintable(gdk::Paintable::NONE);
         imp._placeholder_image.set_visible(false);
