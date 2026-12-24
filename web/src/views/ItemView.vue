@@ -47,6 +47,25 @@ const children = useLoaded(async (): Promise<Item[]> => {
 }, sources);
 const cast = useLoaded(() => bridge().cast(props.id).catch(() => []), [() => props.id]);
 const related = useLoaded(() => bridge().related(props.id, 20).catch(() => []), [() => props.id]);
+// Of an artist: the tracks the user played and rated and the newest ones, a
+// row each, and the albums of others the artist is on.
+const ofArtist = useLoaded(
+    async () => (kind.value === "artist" ? bridge().artistDiscover(props.id, 20).catch(() => undefined) : undefined),
+    [() => props.id, kind],
+);
+// On the page of the artist a track says what album it is on, not once
+// more whose it is.
+const byAlbum = (tracks?: Item[]): Item[] => (tracks ?? []).map((track) => ({ ...track, grandparentTitle: undefined }));
+const artistRows = computed(() => {
+    const found = kind.value === "artist" ? ofArtist.value.value : undefined;
+    return [
+        { title: t("Most played"), items: byAlbum(found?.mostPlayed) },
+        { title: t("Recently played"), items: byAlbum(found?.recentlyPlayed) },
+        { title: t("Highest rated"), items: byAlbum(found?.highestRated) },
+        { title: t("Recently added"), items: byAlbum(found?.recentlyAdded) },
+        { title: t("Appears on"), items: found?.appearsOn ?? [] },
+    ];
+});
 const rating = ref<number>();
 // A long text about the item shows its first lines, and the rest when asked.
 const summary = ref<HTMLElement>();
@@ -453,6 +472,15 @@ async function deleteList(): Promise<void> {
         </section>
         <PageState v-else-if="children.loading.value && many" loading />
 
+        <ItemShelf
+            v-for="row in artistRows"
+            :key="row.title"
+            class="of-artist"
+            :title="row.title"
+            :items="row.items"
+            @changed="ofArtist.reload"
+        />
+
         <section v-if="cast.value.value?.length" class="cast">
             <h2 class="sub">{{ t("Cast") }}</h2>
             <div class="people">
@@ -787,7 +815,8 @@ async function deleteList(): Promise<void> {
     background: var(--surface-2);
 }
 
-.related {
+.related,
+.of-artist {
     position: relative;
 }
 
