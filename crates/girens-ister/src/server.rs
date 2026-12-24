@@ -62,7 +62,7 @@ fn sound_plays(part: &girens_model::model::Part, played: Option<&[String]>) -> b
     let chosen = sound.clone().find(|stream| stream.selected).or_else(|| sound.next());
     chosen.is_none_or(|stream| {
         let codec = stream.codec.as_deref().unwrap_or_default().to_ascii_lowercase();
-        played.iter().any(|format| *format == codec)
+        played.contains(&codec)
     })
 }
 
