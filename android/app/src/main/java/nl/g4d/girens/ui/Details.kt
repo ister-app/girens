@@ -992,7 +992,7 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // A book without chapters has nothing to play: it is read.
                 // Someone of a cast has the page of an artist: without albums there is nothing to play either.
-                val nothing = item.kind == Kind.ARTIST && held != null && held.isEmpty()
+                val nothing = item.kind == Kind.ARTIST && item.childCount == 0u
                 if ((!item.id.startsWith("book-") || (item.leafCount ?: 1u) > 0u) && !nothing) {
                     Actions(model, item, Modifier.fillMaxWidth())
                 }

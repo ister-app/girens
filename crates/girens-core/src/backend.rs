@@ -277,6 +277,8 @@ impl Server {
             kind: ItemKind::Artist,
             title: member.name.clone(),
             thumb: member.thumb.clone(),
+            // No albums: a page tells by this that there is nothing to play.
+            child_count: Some(0),
             ..Item::default()
         };
         if self.person(item.rating_key).is_some() {
@@ -379,7 +381,7 @@ impl Server {
             let known = people.as_ref().and_then(|people| people.get(&id)).cloned();
             // Not handed out since the program started, as after a page of
             // the web is loaded again: the page still tells what they are in.
-            return Ok(known.unwrap_or_else(|| Item { rating_key: id, kind: ItemKind::Artist, ..Item::default() }));
+            return Ok(known.unwrap_or_else(|| Item { rating_key: id, kind: ItemKind::Artist, child_count: Some(0), ..Item::default() }));
         }
         each!(self, server => server.item(id).await)
     }

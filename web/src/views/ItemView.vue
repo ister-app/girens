@@ -59,7 +59,7 @@ const rating = ref<number>();
 // Someone of a cast has the page of an artist. Without albums there is
 // nothing of them to play, and one the server has no item for cannot be
 // rated or put anywhere either.
-const nothingToPlay = computed(() => kind.value === "artist" && !children.loading.value && !children.value.value?.length);
+const nothingToPlay = computed(() => kind.value === "artist" && item.value?.childCount === 0);
 const onTheServer = computed(() => !props.id.startsWith("person-"));
 
 // On the page of the artist an album says when it came out, not once more

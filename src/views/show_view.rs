@@ -558,7 +558,7 @@ impl ShowView {
         // Someone of a cast has the page of an artist. Without albums
         // there is nothing of them to play, and one the server has no
         // item for cannot be rated or put anywhere either.
-        let plays = kind != ItemKind::Artist || !children.is_empty();
+        let plays = kind != ItemKind::Artist || show.child_count != Some(0);
         let known = !show.rating_key.as_str().starts_with(crate::backend::PERSON);
         imp._play_button.set_visible(plays);
         imp._shuffle_button.set_visible(
