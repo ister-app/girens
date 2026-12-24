@@ -10,6 +10,7 @@ description: "The preferences of Girens: how it looks, how it plays, and the acc
 
 - **Colour scheme**: light, dark, or what your system is set to.
 - **Play media as it is**: the server sends a file as it is, without converting it first. That is the best picture and sound, but not every browser or device plays every file; leave it off when something does not play.
+- **Play with the player of Android** (Android only): the player of the system plays instead of the one of Girens. It hands the video straight to the screen, which a television needs for 4K and HDR, so a television starts with it. What it cannot play, the player of Girens still plays.
 - **Prefer music clips**: where a track has a clip, play that.
 - **Account**: who is signed in. **Accounts** adds another account or goes to one, and **Sign out** forgets this one on this device.
 

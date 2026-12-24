@@ -10,6 +10,7 @@ description: "De voorkeuren van Girens: hoe het eruitziet, hoe het afspeelt en w
 
 - **Kleurenschema**: licht, donker, of wat je systeem gebruikt.
 - **Media afspelen zoals ze zijn**: de server stuurt een bestand zoals het is, zonder het eerst om te zetten. Dat geeft het beste beeld en geluid, maar niet elke browser of elk apparaat speelt elk bestand af; laat het uit als iets niet speelt.
+- **Afspelen met de speler van Android** (alleen Android): de speler van het systeem speelt in plaats van die van Girens. Die geeft het beeld rechtstreeks aan het scherm, wat een televisie nodig heeft voor 4K en HDR; een televisie begint er daarom mee. Wat die niet kan afspelen, speelt de speler van Girens alsnog.
 - **Voorkeur voor muziekclips**: heeft een nummer een clip, speel dan die.
 - **Account**: wie er aangemeld is. Met **Accounts** voeg je een account toe of ga je naar een ander, en **Afmelden** vergeet dit account op dit apparaat.
 

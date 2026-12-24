@@ -1,6 +1,6 @@
 # Girens for Android
 
-The same core as the desktop application (`crates/girens-core`, through `crates/girens-bridge`), with an interface in Kotlin and Jetpack Compose. mpv plays, and draws the video itself on a surface of the app.
+The same core as the desktop application (`crates/girens-core`, through `crates/girens-bridge`), with an interface in Kotlin and Jetpack Compose. mpv plays, and draws the video itself on a surface of the app; or the player of Android does, when that one is chosen (see below).
 
 ## Building
 
@@ -19,6 +19,14 @@ libmpv and FFmpeg come ready-made from [libmpv-android](https://github.com/jarne
 - `app/src/main/java/nl/g4d/girens/GirensApplication.kt` starts the core once for the process; `Stores.kt` is where its settings and tokens are kept (the tokens encrypted with a key of the Android Keystore).
 - `core/Android.kt` are the few calls that carry Java objects, which the generated bindings cannot: the context, and the surface for the video. Their other side is `crates/girens-bridge/src/android.rs`.
 - `ui/AppModel.kt` holds what the screens show and hears the events of the core; the other files in `ui/` are the screens.
+
+## Two players
+
+Beside mpv there is the player of Android (Media3, `ExoPage.kt`), which the core speaks to in the words of mpv, as it does to the player of iOS (`crates/girens-core/src/player/engine.rs`). Which of the two plays is chosen for every item (`player/motor.rs`), by the setting `system-player`: "Play with the player of Android" under Playback. A television starts with it, a phone with mpv.
+
+The player of Android hands the video of the decoder of the device straight to the screen, where mpv copies every picture back to draw it itself: a television needs that for 4K and HDR. It plays what the device can decode or hand on to a receiver, and says which formats of sound those are: other sound an Ister server converts, apart from the video. What it still cannot start, mpv plays. It shows the subtitles in text itself (`PlayerSubtitles` in `ui/Player.kt`).
+
+`adb logcat -s girens` tells what it loads, which tracks it found and which it chose.
 
 ## On a television
 
