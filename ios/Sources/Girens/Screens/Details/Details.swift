@@ -1063,6 +1063,43 @@ private struct ArtistTracks: View {
     }
 }
 
+/// A film or a series someone is in: its poster, its name, and under it
+/// the year, in how many episodes they are and who they play.
+private struct CreditLine: View {
+    let credit: Credit
+    let action: () -> Void
+
+    private var about: String {
+        let parts: [String?] = [
+            credit.item.year.map { String($0) },
+            credit.episodes > 0 ? LP("episode_count", Int(credit.episodes)) : nil,
+            credit.role,
+        ]
+        return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Cover(item: credit.item)
+                    .frame(width: 44, height: 66)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(credit.item.title).lineLimit(1)
+                    if !about.isEmpty {
+                        Text(about).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// A track as number `rank` of a list of its artist: its cover, its name
 /// over the album it is on, and how often it was played (`plays`) or how
 /// long it is. With `stars` its rating stands before the album.
@@ -1507,16 +1544,20 @@ private struct MusicDetails: View {
                     Heading(L("appears_on"))
                     albums(others, own: false)
                 }
+                if let books = answer?.first?.books, !books.isEmpty {
+                    // What the artist wrote.
+                    Heading(L("books"))
+                    albums(books, own: false)
+                }
                 if let credits = answer?.first?.credits, !credits.isEmpty {
-                    // The films and series the artist is in: an artist is
-                    // a person, as someone of a cast is.
+                    // The films and series the artist is in, each once: an
+                    // artist is a person, as someone of a cast is.
                     Heading(L("appears_in"))
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)], spacing: 12) {
-                        ForEach(credits, id: \.id) { credit in
-                            ItemCard(item: credit) { model.open(.details(item: credit)) }
+                    VStack(spacing: 0) {
+                        ForEach(credits, id: \.item.id) { credit in
+                            CreditLine(credit: credit) { model.open(.details(item: credit.item)) }
                         }
                     }
-                    .padding(.horizontal, 16)
                 }
             }
         }
