@@ -4,7 +4,10 @@
 # file to call it with. Run it before `xtool dev`. With `--macos` it
 # builds the library for the Mac, before `build-macos.sh`.
 #
-#     ios/build-core.sh [--macos] [--debug]
+#     ios/build-core.sh [--macos | --simulator] [--debug]
+#
+# With `--simulator` it builds the library for the simulator of an iPhone on
+# a Mac, in the place of the one for an iPhone itself.
 #
 # It needs cargo with the target `aarch64-apple-ios`, a clang that builds
 # for iOS (that of the Swift toolchain will do) in $CC_aarch64_apple_ios
@@ -24,6 +27,10 @@ for option in "$@"; do
         target=aarch64-apple-darwin
         platform=MacOSX
         lib=lib-macos
+        ;;
+    --simulator)
+        target=aarch64-apple-ios-sim
+        platform=iPhoneSimulator
         ;;
     esac
 done

@@ -38,3 +38,32 @@ the few only this app has from `ios/texts`. `L("name")` reads one.
 
 The screens are in `Sources/Girens/Screens`, one folder for each part of
 the app and one file for each file of `android/.../ui` it follows.
+
+## For the Apple Watch
+
+The app for the iPhone carries one for the Apple Watch: what plays on the
+iPhone and on the other players, to control it, and what there is to go on
+with. The watch knows no server and has no core: it asks the app on the
+iPhone, which answers from what it knows.
+
+- `WatchLink` is what the two say to each other, and what the watch makes
+  of it: plain Swift, with tests that run anywhere
+  (`cd ios/WatchLink && swift test`). It also holds made-up phones
+  (`Fixture`) to try the pages with.
+- `Sources/Girens/WatchHost.swift` answers on the iPhone.
+- `Watch` is the app on the watch: its pages (`Pages.swift`), what it knows
+  (`Store.swift`) and how it reaches the iPhone (`Phone.swift`). Its texts
+  are those named in `Watch/texts`.
+- `WatchTests` tries the pages in a simulator.
+
+xtool does not build for a watch: Xcode does, from the project
+`make-store-project.py` writes, so the watch gets its app from the App
+Store or TestFlight with the one for the iPhone. Without a watch at hand:
+
+- `ci/watch-tests.sh` (on a Mac; the pipeline runs it) tries the pages on a
+  made-up iPhone and keeps a picture of each.
+- `ci/watch-link-test.sh` has the simulator of a watch talk to Girens in the
+  simulator of an iPhone.
+- On an iPhone with the probe (`MacProbe.swift`), `watch <question>` asks
+  what the watch would ask, of the real server: `watch state`,
+  `watch control here pause`.

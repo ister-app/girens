@@ -1,4 +1,5 @@
 #if os(iOS)
+import Combine
 import ImageIO
 import UIKit
 import UniformTypeIdentifiers
@@ -22,7 +23,7 @@ final class WatchHost: NSObject {
     private static let here = "here"
 
     private var model: AppModel?
-    private var changes: Task<Void, Never>?
+    private var changes: AnyCancellable?
     /// What was told last, and when: what follows from it is not told again.
     private var told: (snapshot: Snapshot, at: Date)?
     /// What each session elsewhere plays, by the session and its title: it
@@ -42,13 +43,13 @@ final class WatchHost: NSObject {
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
-        // What the pages show changed: the watch may have to hear of it.
-        changes = Task { [weak self] in
-            for await _ in model.objectWillChange.values {
-                try? await Task.sleep(for: .milliseconds(400))
-                await self?.tell()
+        // What the pages show changed: the watch may have to hear of it. Not
+        // more often than twice a second: how far it plays changes all the time.
+        changes = model.objectWillChange
+            .throttle(for: .milliseconds(500), scheduler: DispatchQueue.main, latest: true)
+            .sink { [weak self] _ in
+                Task { @MainActor in await self?.tell() }
             }
-        }
     }
 
     // MARK: Answering
@@ -128,7 +129,11 @@ final class WatchHost: NSObject {
             try? await Task.sleep(for: .milliseconds(200))
             return Reply(snapshot: await snapshot())
         case .deck:
-            let deck = try await bridge.onDeck().prefix(20).map(entry)
+            // What can be played: not a comic, which is read, nor an episode
+            // the server has yet to fetch.
+            let deck = try await bridge.onDeck()
+                .filter { !$0.pending && ($0.isVideo || $0.kind == .track || ($0.durationMs ?? 0) > 0) }
+                .prefix(20).map(entry)
             return Reply(snapshot: await snapshot(), deck: Array(deck))
         case .play(let item, let device):
             if let device {
@@ -239,7 +244,8 @@ final class WatchHost: NSObject {
                     item: item?.id, picture: item?.cover
                 ))
             }
-            devices = remote.devices.filter { !$0.own }.map {
+            // Those that are on: nothing can be started on the others.
+            devices = remote.devices.filter { !$0.own && $0.online }.map {
                 WatchLink.Device(id: $0.id, name: $0.name, platform: $0.platform, online: $0.online)
             }
             let known = Set(remote.sessions.map { "\($0.id)|\($0.title ?? "")" })

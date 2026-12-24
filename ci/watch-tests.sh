@@ -47,6 +47,7 @@ echo "$watches" | while read -r udid size; do
     set +e
     xcodebuild test -project ios/store/Girens.xcodeproj -scheme Girens-watchOS \
         -destination "platform=watchOS Simulator,id=$udid" -resultBundlePath "$result" \
+        -skip-testing:Girens-watchOS-Tests/LinkTests \
         CODE_SIGNING_ALLOWED=NO > "$out/$size.log" 2>&1
     status=$?
     set -e

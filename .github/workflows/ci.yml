@@ -412,3 +412,36 @@ jobs:
             ${{ runner.temp }}/watch/*/*.png
             ${{ runner.temp }}/watch/*.log
           if-no-files-found: warn
+
+  # The watch and the iPhone for real: the simulator of a watch that belongs
+  # to that of an iPhone, on which Girens answers without a server. What
+  # carries their words is the system's own, which no other test reaches.
+  watch-link:
+    name: Apple Watch with an iPhone
+    if: ${{ !inputs.release && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')) }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - run: rustup target add aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: simulator
+      - name: Install Pillow and XcodeGen
+        run: |
+          python3 -m pip install --user --break-system-packages pillow
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Build the core for the simulator
+        run: ios/build-core.sh --simulator
+      - name: Test
+        run: ci/watch-link-test.sh "$RUNNER_TEMP/link"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: girens-watch-link
+          path: |
+            ${{ runner.temp }}/link/*/*.png
+            ${{ runner.temp }}/link/*.log
+          if-no-files-found: warn
