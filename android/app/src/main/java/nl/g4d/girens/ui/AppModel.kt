@@ -709,8 +709,9 @@ class AppModel : ViewModel() {
         viewer = null
         inComics = null
         reading = null
+        // Comics are only for reading, which a television is too far away for.
         comicLibraries = try {
-            bridge.comicLibraries()
+            if (Core.tv) emptyList() else bridge.comicLibraries()
         } catch (err: BridgeException) {
             emptyList()
         }

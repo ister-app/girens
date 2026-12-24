@@ -162,7 +162,8 @@ fun PhotosTab(model: AppModel) {
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (model.photoConfig?.canUpload == true) {
+                    // A television has no photos of its own to add.
+                    if (model.photoConfig?.canUpload == true && !Core.tv) {
                         item {
                             AssistChip(
                                 onClick = add,
@@ -219,7 +220,7 @@ fun PhotosPage(model: AppModel, page: Page.Photos, padding: PaddingValues) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (model.photoConfig?.canUpload == true && (album.isOwner || album.canContribute)) {
+                    if (model.photoConfig?.canUpload == true && !Core.tv && (album.isOwner || album.canContribute)) {
                         TextButton(onClick = add) { Text(stringResource(R.string.add_photos)) }
                     }
                     if (album.canManage || album.isOwner) {
@@ -449,7 +450,7 @@ fun PhotoGrid(model: AppModel, filter: PhotoFilter, album: PhotoAlbum?, header: 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PhotoTile(photo: Photo, picked: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Box(Modifier.aspectRatio(1f).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+    Box(Modifier.aspectRatio(1f).tvKey(photo.id).tvFocus(RectangleShape).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         PhotoPicture(photo, Modifier.fillMaxSize().padding(if (picked) 8.dp else 0.dp))
         if (photo.favorite) {
             Icon(
@@ -493,7 +494,7 @@ private fun PhotoTile(photo: Photo, picked: Boolean, onClick: () -> Unit, onLong
 /** A tile for something that holds photos: its cover, its name and how many there are. */
 @Composable
 private fun HolderCard(cover: Photo?, name: String, count: Int, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.tvKey(name).tvFocus(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
         val shape = RoundedCornerShape(12.dp)
         if (cover != null) {
             PhotoPicture(cover, Modifier.fillMaxWidth().aspectRatio(1f).clip(shape))

@@ -95,7 +95,8 @@ fun SettingsScreen(model: AppModel, stage: Stage.Connected, padding: PaddingValu
                     onClick = { model.open(Page.Settings(SettingsPart.Downloads)) },
                 )
             }
-            if (model.photoConfig?.canUpload == true) {
+            // A television takes no photos to keep.
+            if (model.photoConfig?.canUpload == true && !LocalTv.current) {
                 HorizontalDivider()
                 SettingsLine(
                     icon = { Icon(painterResource(R.drawable.ic_restore), null) },

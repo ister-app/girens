@@ -285,10 +285,12 @@ private fun TvPage(tv: Boolean, inPage: FocusRequester, covered: Boolean, conten
         if (covered) return@LaunchedEffect
         memory.arriving = true
         delay(if (memory.last == null) 300 else 600)
-        if (memory.arriving) {
-            memory.arriving = false
-            inPage.requestFocus()
+        // Until there is something on the page to take it.
+        repeat(40) {
+            if (!memory.arriving) return@LaunchedEffect
+            if (inPage.requestFocus()) memory.arriving = false else delay(150)
         }
+        memory.arriving = false
     }
     CompositionLocalProvider(LocalTvMemory provides memory) {
         Box(Modifier.fillMaxSize().focusRequester(inPage).focusGroup()) { content() }

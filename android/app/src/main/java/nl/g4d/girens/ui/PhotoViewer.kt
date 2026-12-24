@@ -1,5 +1,16 @@
 package nl.g4d.girens.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusable
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -101,7 +112,9 @@ fun PhotoViewerScreen(model: AppModel, viewer: PhotoViewer) {
         return
     }
     val pager = rememberPagerState(viewer.index.coerceIn(0, photos.lastIndex)) { photos.size }
-    var bars by remember { mutableStateOf(true) }
+    // On a television the photo comes first: its remote then goes through the photos.
+    val tv = LocalTv.current
+    var bars by remember { mutableStateOf(!tv) }
     var info by remember { mutableStateOf(false) }
     var picks by remember { mutableStateOf(false) }
     var trashes by remember { mutableStateOf(false) }
@@ -142,7 +155,42 @@ fun PhotoViewerScreen(model: AppModel, viewer: PhotoViewer) {
         model.viewer = if (rest.isEmpty()) null else viewer.copy(photos = rest, index = pager.currentPage.coerceAtMost(rest.lastIndex))
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // The remote of a television is on the photo while the bars are away:
+    // left and right go through the photos, anything else brings the bars,
+    // and then it is on the first button of those.
+    val picture = remember { FocusRequester() }
+    val first = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    val keys = if (!tv) Modifier else Modifier
+        .tvTrap()
+        .focusRequester(picture)
+        .focusable()
+        .onPreviewKeyEvent { event ->
+            if (bars || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.DirectionRight -> scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(photos.lastIndex)) }
+                Key.DirectionLeft -> scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) }
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.DirectionUp, Key.DirectionDown -> {
+                    slides = false
+                    bars = true
+                }
+                else -> return@onPreviewKeyEvent false
+            }
+            true
+        }
+    if (tv) {
+        LaunchedEffect(bars, playing) {
+            val to = if (bars) first else picture
+            repeat(10) {
+                if (to.requestFocus()) return@LaunchedEffect
+                delay(50)
+            }
+            picture.requestFocus()
+        }
+        // Back puts the bars away first.
+        BackHandler(bars) { bars = false }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black).then(keys)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !close, key = { photos[it].id }) { page ->
             val shown = photos[page]
             if (playing == shown.id && page == pager.currentPage) {
@@ -163,7 +211,7 @@ fun PhotoViewerScreen(model: AppModel, viewer: PhotoViewer) {
                             .padding(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { model.viewer = null }) {
+                        IconButton(onClick = { model.viewer = null }, Modifier.focusRequester(first)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                         }
                         Column(Modifier.weight(1f)) {

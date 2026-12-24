@@ -45,8 +45,8 @@ import nl.g4d.girens.core.ComicSeries
 import nl.g4d.girens.core.Item
 import kotlin.math.roundToInt
 
-/** Whether there is something of the book to read in the app. */
-fun BookInfo.reads() = files.any { it.format != BookFormat.OTHER }
+/** Whether there is something of the book to read in the app: not on a television, which is too far away to read from. */
+fun BookInfo.reads() = !Core.tv && files.any { it.format != BookFormat.OTHER }
 
 /** How far the user is, when that is somewhere between the covers. */
 private fun BookInfo.underway(): Float? = progress?.toFloat()?.takeIf { !finished && it > 0f && it < 1f }
@@ -223,6 +223,8 @@ fun BookReading(model: AppModel, item: Item) {
  */
 @Composable
 fun KeepBook(model: AppModel, book: BookInfo) {
+    // Nothing is read on a television, so nothing is kept to read there.
+    if (Core.tv) return
     val file = book.files.firstOrNull { it.format == BookFormat.EPUB }
         ?: book.files.firstOrNull { it.format == BookFormat.CBZ || it.format == BookFormat.PDF }
     if (file != null) {
