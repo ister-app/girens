@@ -19,6 +19,7 @@ import nl.g4d.girens.Core
 import nl.g4d.girens.DownloadPrefs
 import nl.g4d.girens.R
 import nl.g4d.girens.SleepPrefs
+import nl.g4d.girens.core.ArtistList
 import nl.g4d.girens.core.Account
 import nl.g4d.girens.core.AccountKind
 import nl.g4d.girens.core.SavedView
@@ -1057,6 +1058,11 @@ class AppModel : ViewModel() {
         if (!fetching) return
         fetching = false
         homeVersion++
+    }
+
+    /** Plays one of the lists of tracks of an artist from [track] on. */
+    fun playArtistList(artist: String, list: ArtistList, track: Item) {
+        act { bridge.playArtistList(artist, list, track.id) }
     }
 
     fun playFromPlaylist(playlist: Item, item: Item) {

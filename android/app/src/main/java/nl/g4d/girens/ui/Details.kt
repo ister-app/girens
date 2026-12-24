@@ -94,6 +94,7 @@ import androidx.compose.material.icons.filled.Add
 import nl.g4d.girens.R
 import nl.g4d.girens.core.AccountKind
 import nl.g4d.girens.core.ArtistDiscover
+import nl.g4d.girens.core.ArtistList
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.CastMember
 import nl.g4d.girens.core.Item
@@ -1008,13 +1009,18 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 }
             }
         }
+        // What the user plays of an artist comes before all there is.
+        ofArtist?.let { found ->
+            item(key = "artist-tracks", span = { GridItemSpan(maxLineSpan) }) { ArtistTracks(model, item.id, found) }
+        }
         when {
             held == null -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Loading() }
             held.isEmpty() -> {}
             item.kind == Kind.ARTIST -> {
                 item(key = "title", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(R.string.albums)) }
                 items(held, key = { it.id }) { album ->
-                    ItemCard(album, Modifier.padding(horizontal = 8.dp)) { model.open(Page.Details(album)) }
+                    // On the page of the artist an album says when it came out, not once more whose it is.
+                    ItemCard(album.copy(parentTitle = null), Modifier.padding(horizontal = 8.dp)) { model.open(Page.Details(album)) }
                 }
             }
             else -> {
@@ -1052,12 +1058,11 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 }
             }
         }
-        ofArtist?.let { found ->
-            item(key = "artist-tracks", span = { GridItemSpan(maxLineSpan) }) { ArtistTracks(model, found) }
-            if (found.appearsOn.isNotEmpty()) {
-                item(key = "appears-on", span = { GridItemSpan(maxLineSpan) }) {
-                    ItemRow(stringResource(R.string.appears_on), found.appearsOn) { model.open(Page.Details(it)) }
-                }
+        // The albums of others the artist is on, each saying whose it is.
+        ofArtist?.appearsOn?.takeIf { it.isNotEmpty() }?.let { others ->
+            item(key = "appears-on", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(R.string.appears_on)) }
+            items(others, key = { "appears-${it.id}" }) { album ->
+                ItemCard(album, Modifier.padding(horizontal = 8.dp)) { model.open(Page.Details(album)) }
             }
         }
     }
@@ -1071,19 +1076,19 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
  * few until more are asked for.
  */
 @Composable
-private fun ArtistTracks(model: AppModel, found: ArtistDiscover) {
+private fun ArtistTracks(model: AppModel, artist: String, found: ArtistDiscover) {
     val lists = listOf(
-        Triple("plays", R.string.most_played, found.mostPlayed),
-        Triple("recent", R.string.recently_played, found.recentlyPlayed),
-        Triple("rated", R.string.highest_rated, found.highestRated),
-        Triple("added", R.string.recently_added, found.recentlyAdded),
+        Triple(ArtistList.MOST_PLAYED, R.string.most_played, found.mostPlayed),
+        Triple(ArtistList.RECENTLY_PLAYED, R.string.recently_played, found.recentlyPlayed),
+        Triple(ArtistList.HIGHEST_RATED, R.string.highest_rated, found.highestRated),
+        Triple(ArtistList.RECENTLY_ADDED, R.string.recently_added, found.recentlyAdded),
     ).filter { it.third.isNotEmpty() }
     if (lists.isEmpty()) return
     var chosen by rememberSaveable { mutableStateOf(lists.first().first) }
     // The list that was chosen stays, unless it has nothing any more.
     val (name, _, tracks) = lists.firstOrNull { it.first == chosen } ?: lists.first()
     var whole by rememberSaveable(name) { mutableStateOf(false) }
-    Column(Modifier.padding(top = 12.dp)) {
+    Column(Modifier.padding(top = 4.dp)) {
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1093,7 +1098,10 @@ private fun ArtistTracks(model: AppModel, found: ArtistDiscover) {
             }
         }
         tracks.take(if (whole) tracks.size else FEW_TRACKS).forEachIndexed { index, track ->
-            RankedLine(model, track, index + 1, plays = name == "plays", stars = name == "rated")
+            RankedLine(track, index + 1, plays = name == ArtistList.MOST_PLAYED, stars = name == ArtistList.HIGHEST_RATED, menu = { LineMenu(model, track) }) {
+                // A track plays its list: the rest of it follows.
+                model.playArtistList(artist, name, track)
+            }
         }
         if (tracks.size > FEW_TRACKS) {
             TextButton(onClick = { whole = !whole }, Modifier.padding(horizontal = 8.dp)) {
@@ -1112,10 +1120,10 @@ private const val FEW_TRACKS = 5
  * long it is. With [stars] its rating stands before the album.
  */
 @Composable
-private fun RankedLine(model: AppModel, track: Item, rank: Int, plays: Boolean, stars: Boolean) {
+private fun RankedLine(track: Item, rank: Int, plays: Boolean, stars: Boolean, menu: @Composable () -> Unit, onClick: () -> Unit) {
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.fillMaxWidth().clickable { model.play(track) }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(rank.toString(), Modifier.width(28.dp), style = MaterialTheme.typography.bodyMedium, color = dim)
@@ -1150,7 +1158,7 @@ private fun RankedLine(model: AppModel, track: Item, rank: Int, plays: Boolean, 
                 Text(clock(it.toLong()), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodySmall, color = dim)
             }
         }
-        LineMenu(model, track)
+        menu()
     }
 }
 
