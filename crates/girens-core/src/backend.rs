@@ -10,7 +10,7 @@ use girens_model::model::{
     CastMember, Item, ItemKind, LibrarySection, Part, SmartPlaylist, SortOption,
 };
 use girens_model::subtitles::PictureSubtitles;
-use girens_model::{ArtistDiscover, Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
+use girens_model::{ArtistDiscover, ArtistList, Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
 use girens_plex::playback::TranscodeRequest;
 use girens_plex::PlexServer;
 
@@ -613,6 +613,24 @@ impl Server {
         shuffle: bool,
     ) -> Result<PlayQueue> {
         each!(self, server => server.create_section_play_queue(section, of, sort, shuffle).await)
+    }
+
+    /// A queue of the tracks of `artist` in the order of `list`, that
+    /// starts at `track`. `None` from a server that makes no such queue:
+    /// the track is played as any other then.
+    pub async fn create_artist_list_play_queue(
+        &self,
+        artist: ItemId,
+        list: ArtistList,
+        track: ItemId,
+    ) -> Result<Option<PlayQueue>> {
+        match self {
+            Server::Ister(server) => server
+                .create_artist_list_play_queue(artist, list, track)
+                .await
+                .map(Some),
+            Server::Plex(_) | Server::Jellyfin(_) => Ok(None),
+        }
     }
 
     pub async fn refresh_play_queue(&self, id: ItemId) -> Result<PlayQueue> {

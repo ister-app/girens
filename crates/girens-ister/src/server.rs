@@ -8,7 +8,7 @@ use girens_model::model::{
     CastMember, Item, ItemKind, LibrarySection, Part, SmartPlaylist, SortOption,
 };
 use girens_model::subtitles::PictureSubtitles;
-use girens_model::{ArtistDiscover, Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
+use girens_model::{ArtistDiscover, ArtistList, Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -2200,6 +2200,29 @@ impl IsterServer {
         _shuffle: bool,
     ) -> Result<PlayQueue> {
         let input = json!({ "sourceType": "LIBRARY", "sourceId": section.uuid, "shuffle": true });
+        self.new_play_queue(input).await
+    }
+
+    /// A queue of the tracks of the artist `artist` in the order of
+    /// `list`, the same as [`Self::artist_discover`] shows and going on
+    /// past it, that starts at `track`.
+    pub async fn create_artist_list_play_queue(
+        &self,
+        artist: ItemId,
+        list: ArtistList,
+        track: ItemId,
+    ) -> Result<PlayQueue> {
+        let (Some((Kind::Artist, artist)), Some((Kind::Track, start))) = (map::split(artist), map::split(track))
+        else {
+            return Err(Error::NotFound(track));
+        };
+        let rank = match list {
+            ArtistList::MostPlayed => "MOST_PLAYED",
+            ArtistList::RecentlyPlayed => "RECENTLY_PLAYED",
+            ArtistList::HighestRated => "HIGHEST_RATED",
+            ArtistList::RecentlyAdded => "RECENTLY_ADDED",
+        };
+        let input = json!({ "sourceType": "ARTIST", "sourceId": artist, "rankKind": rank, "startId": start });
         self.new_play_queue(input).await
     }
 

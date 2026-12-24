@@ -272,6 +272,27 @@ impl From<girens_model::Discover> for Discover {
     }
 }
 
+/// One of the lists of tracks on the page of an artist.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ArtistList {
+    MostPlayed,
+    RecentlyPlayed,
+    HighestRated,
+    RecentlyAdded,
+}
+
+impl From<ArtistList> for girens_model::ArtistList {
+    fn from(list: ArtistList) -> Self {
+        match list {
+            ArtistList::MostPlayed => Self::MostPlayed,
+            ArtistList::RecentlyPlayed => Self::RecentlyPlayed,
+            ArtistList::HighestRated => Self::HighestRated,
+            ArtistList::RecentlyAdded => Self::RecentlyAdded,
+        }
+    }
+}
+
 /// What an artist's page shows besides the artist's own albums: four
 /// lists of tracks, and the albums of others the artist is on.
 #[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]

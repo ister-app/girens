@@ -106,6 +106,17 @@ async fn browse_a_real_server() {
                 assert!(!discover.recently_added.is_empty());
                 assert!(discover.recently_added.iter().all(|track| track.kind == ItemKind::Track));
                 assert!(server.artist_discover(albums[0].rating_key, 10).await.unwrap().is_empty());
+                // A list plays as a queue in its own order, from the track that was chosen.
+                let second = &discover.recently_added[1];
+                let queue = server
+                    .create_artist_list_play_queue(item.rating_key, girens_model::ArtistList::RecentlyAdded, second.rating_key)
+                    .await
+                    .unwrap();
+                let at = queue.selected_index().unwrap();
+                assert_eq!(queue.items[at].rating_key, second.rating_key);
+                let order: Vec<_> = queue.items.iter().map(|track| track.rating_key).collect();
+                let listed: Vec<_> = discover.recently_added.iter().map(|track| track.rating_key).collect();
+                assert_eq!(order[..listed.len().min(order.len())], listed[..listed.len().min(order.len())]);
                 let track = server.item(tracks[0].rating_key).await.unwrap();
                 println!("  {} by {:?} on {:?}: {}", track.title, track.grandparent_title, track.parent_title,
                     server.stream_url(&track, true, false).unwrap().split("token=").next().unwrap());

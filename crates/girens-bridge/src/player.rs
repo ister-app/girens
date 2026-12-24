@@ -10,7 +10,7 @@ use girens_core::player::{self, Player, StartMode};
 use girens_model::model::{self, SegmentKind, StreamKind};
 use girens_model::ItemId;
 
-use crate::types::{items, Item, Kind};
+use crate::types::{items, ArtistList, Item, Kind};
 use crate::{Bridge, BridgeError, Event, Listener, STATE};
 
 /// Where to start an item.
@@ -326,6 +326,26 @@ impl Bridge {
             let target = player::PlayTarget::PlaylistItem {
                 playlist: ItemId::new(&playlist),
                 item: ItemId::new(&item),
+            };
+            player.play(target, false, StartMode::Ask);
+        })
+        .await
+    }
+
+    /// Plays one of the lists of tracks of an artist from one of its
+    /// tracks on: the rest of the list follows. A server that makes no
+    /// queue of such a list plays the track within its album.
+    pub async fn play_artist_list(
+        &self,
+        artist: String,
+        list: ArtistList,
+        track: String,
+    ) -> Result<(), BridgeError> {
+        self.player(move |player| {
+            let target = player::PlayTarget::ArtistList {
+                artist: ItemId::new(&artist),
+                list: list.into(),
+                track: ItemId::new(&track),
             };
             player.play(target, false, StartMode::Ask);
         })

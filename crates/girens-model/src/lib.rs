@@ -21,6 +21,15 @@ pub struct Discover {
     pub highest_rated: Vec<model::Item>,
 }
 
+/// One of the lists of tracks on the page of an artist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtistList {
+    MostPlayed,
+    RecentlyPlayed,
+    HighestRated,
+    RecentlyAdded,
+}
+
 /// What an artist's page shows besides the artist's own albums.
 #[derive(Debug, Clone, Default)]
 pub struct ArtistDiscover {

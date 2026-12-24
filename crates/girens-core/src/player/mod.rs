@@ -20,7 +20,7 @@ use girens_model::time::{Duration, Instant};
 
 use girens_model::model::{Item, ItemKind, LibrarySection, Segment, SegmentKind, StreamKind};
 use girens_model::subtitles::{Cue, PictureSubtitles};
-use girens_model::{PlayQueue, PlaybackState};
+use girens_model::{ArtistList, PlayQueue, PlaybackState};
 #[cfg(not(page_player))]
 use libmpv2::events::{Event as MpvEvent, PropertyData};
 #[cfg(not(page_player))]
@@ -66,6 +66,30 @@ pub enum StartMode {
     At(u64),
 }
 
+/// The queue for the item `key`, with what it is made of and the item.
+async fn item_queue(
+    server: &crate::backend::Server,
+    key: ItemId,
+    shuffle: bool,
+) -> girens_model::Result<(PlayQueue, Option<ItemId>, Option<Item>)> {
+    let item = server.item(key).await?;
+    // A track plays within its album, so that the rest of the album
+    // follows.
+    match (item.kind, item.parent_rating_key) {
+        (ItemKind::Track, Some(album)) => {
+            let album = server.item(album).await?;
+            server
+                .create_play_queue(&album, Some(&item), shuffle)
+                .await
+                .map(|queue| (queue, Some(album.rating_key), Some(item)))
+        }
+        _ => server
+            .create_play_queue(&item, None, shuffle)
+            .await
+            .map(|queue| (queue, Some(key), Some(item))),
+    }
+}
+
 /// What to play.
 #[derive(Debug, Clone)]
 pub enum PlayTarget {
@@ -79,6 +103,13 @@ pub enum PlayTarget {
         section: LibrarySection,
         of: Option<ItemKind>,
         sort: Option<String>,
+    },
+    /// One of the lists of tracks of an artist, starting at one of them;
+    /// artist and track by rating key.
+    ArtistList {
+        artist: ItemId,
+        list: ArtistList,
+        track: ItemId,
     },
 }
 
@@ -528,24 +559,15 @@ impl Player {
                             .await
                             .map(|queue| (queue, Some(playlist.rating_key), Some(item)))
                     }
-                    PlayTarget::Item(key) => {
-                        let item = server.item(key).await?;
-                        // A track plays within its album, so that the rest of
-                        // the album follows.
-                        match (item.kind, item.parent_rating_key) {
-                            (ItemKind::Track, Some(album)) => {
-                                let album = server.item(album).await?;
-                                server
-                                    .create_play_queue(&album, Some(&item), shuffle)
-                                    .await
-                                    .map(|queue| (queue, Some(album.rating_key), Some(item)))
-                            }
-                            _ => server
-                                .create_play_queue(&item, None, shuffle)
-                                .await
-                                .map(|queue| (queue, Some(key), Some(item))),
+                    PlayTarget::ArtistList { artist, list, track } => {
+                        match server.create_artist_list_play_queue(artist, list, track).await? {
+                            // As with a library: the queue tells what to open first.
+                            Some(queue) => Ok((queue, Some(artist), None)),
+                            // No such queue on this server: the track within its album.
+                            None => item_queue(&server, track, shuffle).await,
                         }
                     }
+                    PlayTarget::Item(key) => item_queue(&server, key, shuffle).await,
                 }
             })
             .await;
