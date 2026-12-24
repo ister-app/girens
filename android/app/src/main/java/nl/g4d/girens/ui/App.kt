@@ -75,7 +75,7 @@ fun App(model: AppModel, openBrowser: (String) -> Unit) {
     LaunchedEffect(Unit) { model.messages.collect { if (it.isNotBlank()) snackbar.showSnackbar(it) } }
     LaunchedEffect(Unit) { model.browse.collect(openBrowser) }
 
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize().tvFields()) {
         when (val stage = model.stage) {
             Stage.Starting -> StartingScreen()
             Stage.Servers -> ServersScreen(model)
@@ -208,7 +208,12 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
             ) { padding ->
                 // Each page keeps where it was scrolled to while another shows.
                 kept.SaveableStateProvider("${model.tab}/${model.pages.size}/${page.hashCode()}") {
-                  TvPage(tv, inPage, covered = model.playerOpen && playing != null || model.viewer != null || model.reading != null) {
+                  TvPage(
+                      tv,
+                      inPage,
+                      covered = model.playerOpen && playing != null || model.viewer != null || model.reading != null,
+                      claims = !(page == null && model.tab == Tab.Search && model.query.isEmpty()),
+                  ) {
                     when (page) {
                         is Page.Library -> LibraryScreen(model, page.section, padding)
                         is Page.Details -> DetailsScreen(model, page.item, padding)
@@ -270,7 +275,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
  * that opens, and back where it was when the page above it closes.
  */
 @Composable
-private fun TvPage(tv: Boolean, inPage: FocusRequester, covered: Boolean, content: @Composable () -> Unit) {
+private fun TvPage(tv: Boolean, inPage: FocusRequester, covered: Boolean, claims: Boolean, content: @Composable () -> Unit) {
     if (!tv) {
         content()
         return
@@ -283,6 +288,11 @@ private fun TvPage(tv: Boolean, inPage: FocusRequester, covered: Boolean, conten
     // The same when what lay over the page, like a film, has gone.
     LaunchedEffect(covered) {
         if (covered) return@LaunchedEffect
+        // Not from a field that waits to be typed in, above the page.
+        if (!claims && memory.last == null) {
+            memory.arriving = false
+            return@LaunchedEffect
+        }
         memory.arriving = true
         delay(if (memory.last == null) 300 else 600)
         // Until there is something on the page to take it.

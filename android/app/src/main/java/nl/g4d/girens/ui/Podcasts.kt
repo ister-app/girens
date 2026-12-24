@@ -112,7 +112,7 @@ fun AddPodcastSheet(model: AppModel, onClose: () -> Unit) {
     }
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().tvFields().padding(horizontal = 16.dp)) {
             Text(stringResource(R.string.add_podcast), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(

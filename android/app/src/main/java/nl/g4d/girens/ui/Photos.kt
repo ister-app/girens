@@ -688,7 +688,7 @@ fun NameDialog(
             OutlinedTextField(
                 field,
                 onValueChange = { field = it },
-                Modifier.focusRequester(focus),
+                Modifier.tvFields().focusRequester(focus),
                 singleLine = true,
                 label = { Text(label) },
             )

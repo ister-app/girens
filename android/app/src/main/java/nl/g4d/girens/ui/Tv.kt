@@ -9,7 +9,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
@@ -88,6 +95,25 @@ fun Modifier.tvFirst(): Modifier = composed {
 
 /** The name of what a page is mainly for, among those of [tvKey]. */
 private const val FIRST = "first"
+
+/**
+ * For what holds fields to type in: a field keeps up and down for moving
+ * within its text, which leaves the remote of a television stuck in it.
+ * Here those go on to what is above and below the field.
+ */
+fun Modifier.tvFields(): Modifier = composed {
+    if (!LocalTv.current) return@composed this
+    val focus = LocalFocusManager.current
+    onPreviewKeyEvent { event ->
+        val to = when (event.key) {
+            Key.DirectionDown -> FocusDirection.Down
+            Key.DirectionUp -> FocusDirection.Up
+            else -> return@onPreviewKeyEvent false
+        }
+        // The same way as without this, for all that is not a field.
+        event.type == KeyEventType.KeyDown && focus.moveFocus(to)
+    }
+}
 
 /**
  * For what lies over a page, like a player: the remote of a television

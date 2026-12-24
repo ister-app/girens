@@ -125,7 +125,7 @@ private fun LanguagePicker(taken: List<String>, onClose: () -> Unit, onChosen: (
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
         text = {
             Column {
-                OutlinedTextField(query, onValueChange = { query = it }, singleLine = true, label = { Text(stringResource(R.string.search_language)) })
+                OutlinedTextField(query, onValueChange = { query = it }, modifier = Modifier.tvFields(), singleLine = true, label = { Text(stringResource(R.string.search_language)) })
                 LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
                     items(shown, key = { it.first }) { (code, name) ->
                         Text(

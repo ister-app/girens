@@ -191,6 +191,7 @@ fun ViewSheet(model: AppModel, editing: ViewEditing) {
         Column(
             Modifier
                 .fillMaxWidth()
+                .tvFields()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
