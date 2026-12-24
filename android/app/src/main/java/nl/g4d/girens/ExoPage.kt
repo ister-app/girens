@@ -25,13 +25,25 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
+import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
+import androidx.media3.exoplayer.upstream.ParsingLoadable
 import nl.g4d.girens.core.Android
 import nl.g4d.girens.core.Bridge
 import nl.g4d.girens.core.PagePlayer
 import nl.g4d.girens.core.PlayerTold
 import nl.g4d.girens.core.PlayerValue
 import java.io.File
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -280,6 +292,7 @@ object ExoPage : PagePlayer {
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
         made.addListener(Listener)
+        made.addAnalyticsListener(Loads)
         player = made
         return made
     }
@@ -374,7 +387,16 @@ object ExoPage : PagePlayer {
         Log.i(TAG, "The player of Android loads ${address.substringBefore('?')}?${
             address.substringAfter('?', "").split('&').filter { !it.startsWith("token=") && !it.startsWith("api_key=") && !it.startsWith("X-Plex-Token=") }.joinToString("&")
         }")
-        player.setMediaItem(MediaItem.fromUri(uri))
+        if (address.substringBefore('?').endsWith(".m3u8")) {
+            player.setMediaSource(
+                HlsMediaSource.Factory(DefaultDataSource.Factory(context))
+                    .setPlaylistParserFactory(Playlists)
+                    .setAllowChunklessPreparation(false)
+                    .createMediaSource(MediaItem.fromUri(uri)),
+            )
+        } else {
+            player.setMediaItem(MediaItem.fromUri(uri))
+        }
         val (speed, paused) = synchronized(known) { known.speed to known.paused }
         player.setPlaybackSpeed(speed.toFloat())
         volume()
@@ -415,9 +437,30 @@ object ExoPage : PagePlayer {
         }
     }
 
+    /** Tells the log how fast what it plays arrives, which is where to look when it halts. */
+    private object Loads : AnalyticsListener {
+        override fun onLoadCompleted(time: AnalyticsListener.EventTime, load: LoadEventInfo, data: MediaLoadData) {
+            if (data.dataType != C.DATA_TYPE_MEDIA) return
+            val kind = when (data.trackType) {
+                C.TRACK_TYPE_VIDEO -> "video"
+                C.TRACK_TYPE_AUDIO -> "audio"
+                else -> "both"
+            }
+            Log.d(
+                TAG,
+                "Loaded $kind ${data.mediaStartTimeMs / 1000}-${data.mediaEndTimeMs / 1000} s: " +
+                    "${load.bytesLoaded / 1024} kB in ${load.loadDurationMs} ms, " +
+                    "${time.totalBufferedDurationMs} ms ahead",
+            )
+        }
+    }
+
     private object Listener : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             if (!loaded) return
+            if (state == Player.STATE_BUFFERING && ready && !seeking) {
+                Log.i(TAG, "The player of Android waits for more at ${(player?.currentPosition ?: 0) / 1000} s")
+            }
             when (state) {
                 Player.STATE_READY -> {
                     val player = player ?: return
@@ -656,4 +699,30 @@ object ExoPage : PagePlayer {
 
     /** Where the ids of subtitles beside the stream start. */
     private const val ADDED = 1000L
+}
+
+/**
+ * Reads a playlist without the codecs it names. A server that hands a file on
+ * as it is may name other codecs than the file has (Ister names H.264 and AAC
+ * for all of them), and the player would hold the stream to them and fail: now
+ * it looks at the stream itself.
+ */
+@OptIn(UnstableApi::class)
+private object Playlists : HlsPlaylistParserFactory {
+    private val usual = DefaultHlsPlaylistParserFactory()
+    private val codecs = Regex(""",?CODECS="[^"]*"""")
+
+    override fun createPlaylistParser(): ParsingLoadable.Parser<HlsPlaylist> = without(usual.createPlaylistParser())
+
+    override fun createPlaylistParser(
+        multivariantPlaylist: HlsMultivariantPlaylist,
+        previousMediaPlaylist: HlsMediaPlaylist?,
+    ): ParsingLoadable.Parser<HlsPlaylist> =
+        without(usual.createPlaylistParser(multivariantPlaylist, previousMediaPlaylist))
+
+    private fun without(parser: ParsingLoadable.Parser<HlsPlaylist>) =
+        ParsingLoadable.Parser<HlsPlaylist> { uri: Uri, input: InputStream ->
+            val text = input.readBytes().toString(Charsets.UTF_8).replace(codecs, "")
+            parser.parse(uri, text.byteInputStream())
+        }
 }
