@@ -89,6 +89,11 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     // Draws the code a television shows to sign in with on a phone.
     implementation("com.google.zxing:core:3.6.0")
+    // The player of Android, beside mpv: it hands the video of the decoder
+    // of the device straight to the screen.
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.2")
+    implementation("androidx.media3:media3-exoplayer-dash:1.11.2")
     // libmpv and FFmpeg; the same version as in `build-core.sh`.
     implementation("dev.jdtech.mpv:libmpv:1.1.0")
 }

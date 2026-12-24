@@ -15,10 +15,22 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** The settings of the core, in the preferences of the app. */
-class PreferenceSettings(context: Context) : SettingsStore {
+class PreferenceSettings(context: Context, private val tv: Boolean = false) : SettingsStore {
     private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    override fun read(key: String): String? = preferences.getString(key, null)
+    override fun read(key: String): String? = preferences.getString(key, null) ?: onTelevision(key)
+
+    /**
+     * What a television starts from, where that is not what a phone starts
+     * from: it is at home on the network of the server, so files play as
+     * they are, and with the player of Android, which hands the video of
+     * the decoder straight to the screen.
+     */
+    private fun onTelevision(key: String): String? = when {
+        !tv -> null
+        key == "play-media-direct" || key == "system-player" -> "true"
+        else -> null
+    }
 
     override fun write(key: String, value: String) {
         preferences.edit().putString(key, value).apply()

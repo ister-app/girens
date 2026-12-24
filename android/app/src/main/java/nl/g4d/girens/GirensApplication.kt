@@ -77,7 +77,7 @@ object Core {
                 deviceName = Build.MODEL,
                 languages = languages,
             ),
-            PreferenceSettings(application),
+            PreferenceSettings(application, tv),
             EncryptedKeys(application),
             Storage(),
             object : Listener {
@@ -86,6 +86,7 @@ object Core {
                 }
             },
         )
+        ExoPage.start(application, bridge)
     }
 }
 

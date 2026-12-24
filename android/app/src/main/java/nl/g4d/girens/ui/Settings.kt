@@ -249,12 +249,18 @@ fun PlaybackSettings(model: AppModel, stage: Stage.Connected, padding: PaddingVa
     var direct by rememberSetting("play-media-direct")
     var resolution by rememberSetting("transcode-media-to-resolution")
     var clips by rememberSetting("prefer-music-clips")
+    var system by rememberSetting("system-player")
     fun set(key: String, value: String) = model.act { Core.bridge.setSetting(key, value) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         SettingsGroup {
             SettingsSwitch(stringResource(R.string.play_direct), stringResource(R.string.play_direct_about), direct == "true") {
                 direct = it.toString()
                 set("play-media-direct", it.toString())
+            }
+            HorizontalDivider()
+            SettingsSwitch(stringResource(R.string.system_player), stringResource(R.string.system_player_about), system == "true") {
+                system = it.toString()
+                set("system-player", it.toString())
             }
             HorizontalDivider()
             SettingsSwitch(stringResource(R.string.prefer_clips), stringResource(R.string.prefer_clips_about), clips == "true") {

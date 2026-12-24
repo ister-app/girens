@@ -1,5 +1,15 @@
 package nl.g4d.girens.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import nl.g4d.girens.ExoPage
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import android.view.SurfaceHolder
@@ -117,29 +127,75 @@ import nl.g4d.girens.core.Skippable
 import nl.g4d.girens.core.Start
 import nl.g4d.girens.core.Stream
 
-/** Where mpv draws the video. */
+/**
+ * Where the video is drawn: by mpv, which fits it in itself, or by the
+ * player of Android, which fills what it gets, so that this is then given
+ * the shape of the video.
+ */
 @Composable
 fun VideoSurface(modifier: Modifier = Modifier) {
-    AndroidView(
-        factory = { context ->
-            SurfaceView(context).apply {
-                holder.addCallback(object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) {
-                        Android.setSurface(holder.surface)
-                    }
+    val aspect = ExoPage.aspect.takeIf { ExoPage.active }
+    BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
+        val shaped = when {
+            aspect == null || maxHeight.value <= 0f -> Modifier.fillMaxSize()
+            // Wider than the screen is tall: bars above and below, unless
+            // it is to fill the screen, with its sides cut off.
+            (aspect > maxWidth.value / maxHeight.value) != ExoPage.fills ->
+                Modifier.requiredWidth(maxWidth).requiredHeight(maxWidth / aspect)
+            else -> Modifier.requiredHeight(maxHeight).requiredWidth(maxHeight * aspect)
+        }
+        AndroidView(
+            factory = { context ->
+                SurfaceView(context).apply {
+                    holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: SurfaceHolder) {
+                            ExoPage.setSurface(holder.surface)
+                        }
 
-                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                        Android.setSurfaceSize(width, height)
-                    }
+                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                            ExoPage.setSurfaceSize(width, height)
+                        }
 
-                    override fun surfaceDestroyed(holder: SurfaceHolder) {
-                        Android.setSurface(null)
-                    }
-                })
+                        override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            ExoPage.setSurface(null)
+                        }
+                    })
+                }
+            },
+            modifier = shaped,
+        )
+    }
+}
+
+/** The subtitles the player of Android shows: mpv draws its own. */
+@Composable
+fun PlayerSubtitles(modifier: Modifier = Modifier) {
+    val lines = ExoPage.lines
+    if (!ExoPage.active || lines.isEmpty()) return
+    BoxWithConstraints(modifier) {
+        for (line in lines) {
+            val picture = line.picture
+            if (picture != null) {
+                Image(
+                    picture.bitmap.asImageBitmap(),
+                    null,
+                    Modifier
+                        .offset(maxWidth * picture.left, maxHeight * picture.top)
+                        .size(maxWidth * picture.width, maxHeight * picture.height),
+                )
             }
-        },
-        modifier = modifier,
-    )
+        }
+        val text = lines.mapNotNull { it.text }.joinToString("\n")
+        if (text.isNotEmpty()) {
+            val size = (maxHeight.value / 20f).coerceIn(16f, 44f).sp
+            val style = TextStyle(fontSize = size, lineHeight = size * 1.25f, textAlign = TextAlign.Center)
+            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp).padding(bottom = maxHeight / 14)) {
+                // An edge around the letters, so that they read on any picture.
+                Text(text, style = style.copy(drawStyle = Stroke(width = size.value / 4, join = StrokeJoin.Round)), color = Color.Black)
+                Text(text, style = style, color = Color.White)
+            }
+        }
+    }
 }
 
 /** The slider with the position, which follows the finger while it drags. */

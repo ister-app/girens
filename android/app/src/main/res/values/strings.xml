@@ -126,6 +126,8 @@
     <string name="now_playing">Now playing</string>
     <string name="play_direct">Play as it is</string>
     <string name="play_direct_about">Without the server converting it first. Uses more data.</string>
+    <string name="system_player">Play with the player of Android</string>
+    <string name="system_player_about">Hands the video straight to the screen, which a television needs for 4K and HDR. What it cannot play, mpv plays.</string>
     <string name="resolution">Convert video to</string>
     <string name="prefer_clips">Prefer music clips</string>
     <string name="prefer_clips_about">Play the clip of a track when it has one.</string>

@@ -233,6 +233,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
         // The picture of the item stays until the video has one of its own.
         if (playing.loading) Cover(playing.item, Modifier.fillMaxSize(), art = playing.item.kind == Kind.MOVIE)
         SubtitleOverlay(model.subtitles)
+        PlayerSubtitles(Modifier.fillMaxSize())
         Box(
             Modifier
                 .fillMaxSize()

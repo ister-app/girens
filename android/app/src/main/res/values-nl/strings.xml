@@ -125,6 +125,8 @@
     <string name="now_playing">Speelt nu</string>
     <string name="play_direct">Afspelen zoals het is</string>
     <string name="play_direct_about">Zonder dat de server het eerst omzet. Verbruikt meer data.</string>
+    <string name="system_player">Afspelen met de speler van Android</string>
+    <string name="system_player_about">Geeft het beeld rechtstreeks aan het scherm, wat een televisie nodig heeft voor 4K en HDR. Wat die niet kan afspelen, speelt mpv.</string>
     <string name="resolution">Video omzetten naar</string>
     <string name="prefer_clips">Voorkeur voor muziekclips</string>
     <string name="prefer_clips_about">Speel de clip van een nummer af als die er is.</string>
