@@ -4,6 +4,15 @@ import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -85,6 +94,7 @@ private sealed interface Feedback {
 
 /** How long the controls stay without a touch while it plays. */
 private const val HIDE_AFTER = 3000L
+private const val HIDE_AFTER_TV = 6000L
 
 /** How far a double tap on a side of the picture goes, in seconds. */
 private const val DOUBLE_TAP = 10
@@ -118,12 +128,38 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
     // Counts the touches of the controls: each postpones their leaving.
     var touched by remember { mutableStateOf(0) }
 
+    val tv = LocalTv.current
     val mayHide = !playing.paused && !playing.loading && !tracks && !sleeps && !seeking
     LaunchedEffect(controls, mayHide, touched) {
         if (controls && mayHide) {
-            delay(HIDE_AFTER)
+            // A remote takes longer to get somewhere than a finger.
+            delay(if (tv) HIDE_AFTER_TV else HIDE_AFTER)
             controls = false
         }
+    }
+    // The remote of a television is on the picture while the controls are
+    // away, and on the button to pause with when they come.
+    val picture = remember { FocusRequester() }
+    val pause = remember { FocusRequester() }
+    val skip = remember { FocusRequester() }
+    val skippable = playing.skippable != null
+    if (tv) {
+        LaunchedEffect(controls, playing.loading, skippable) {
+            val to = when {
+                controls && !playing.loading -> pause
+                skippable && !controls -> skip
+                else -> picture
+            }
+            // What takes it may not be on screen yet.
+            repeat(10) {
+                if (to.requestFocus()) return@LaunchedEffect
+                delay(50)
+            }
+            picture.requestFocus()
+        }
+        // Back puts the controls away first, and then ends the film: there
+        // is no small player to go on in behind a page on a television.
+        BackHandler { if (controls && mayHide) controls = false else model.stop() }
     }
     LaunchedEffect(playing.paused) { if (playing.paused) controls = true }
     // Also when a drag ends: what it showed last is still there then.
@@ -149,7 +185,43 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
     val duration by rememberUpdatedState(playing.item.durationMs?.toLong() ?: 0L)
     val guard = with(LocalDensity.current) { 24.dp.toPx() }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    val keys = if (!tv) Modifier else Modifier
+        .focusRequester(picture)
+        .focusable()
+        .onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            touched++
+            // The longer a button is held, the further each step goes.
+            val held = event.nativeKeyEvent.repeatCount
+            val step = when {
+                held < 5 -> 10
+                held < 15 -> 30
+                else -> 60
+            }
+            val go = { seconds: Int ->
+                model.act { Core.bridge.seekBy(seconds) }
+                feedback = Feedback.Words(if (seconds < 0) "−${-seconds} s" else "+$seconds s")
+            }
+            val key = event.key
+            when {
+                key == Key.MediaFastForward -> go(step.coerceAtLeast(30))
+                key == Key.MediaRewind -> go(-step.coerceAtLeast(30))
+                // With the controls there the buttons of the remote are for those.
+                controls -> return@onPreviewKeyEvent false
+                key == Key.DirectionRight -> go(step)
+                key == Key.DirectionLeft -> go(-step)
+                key == Key.DirectionUp || key == Key.DirectionDown -> controls = true
+                key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter -> if (skippable) {
+                    model.act { Core.bridge.skipPart() }
+                } else {
+                    controls = true
+                    model.act { Core.bridge.playPause() }
+                }
+                else -> return@onPreviewKeyEvent false
+            }
+            true
+        }
+    Box(Modifier.fillMaxSize().background(Color.Black).then(keys)) {
         VideoSurface(Modifier.fillMaxSize())
         // The picture of the item stays until the video has one of its own.
         if (playing.loading) Cover(playing.item, Modifier.fillMaxSize(), art = playing.item.kind == Kind.MOVIE)
@@ -282,7 +354,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
                                 ) { Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.previous), Modifier.size(36.dp)) }
                                 IconButton(
                                     onClick = { touched++; model.act { Core.bridge.playPause() } },
-                                    Modifier.size(76.dp),
+                                    Modifier.size(76.dp).focusRequester(pause),
                                 ) {
                                     Icon(
                                         painterResource(if (playing.paused) R.drawable.ic_play else R.drawable.ic_pause),
@@ -343,7 +415,11 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
             val onward = part == Skippable.CREDITS && model.player?.hasNext == true
             FilledTonalButton(
                 onClick = { model.act { Core.bridge.skipPart() } },
-                Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end = 24.dp, bottom = if (controls) 110.dp else 32.dp),
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .safeDrawingPadding()
+                    .padding(end = 24.dp, bottom = if (controls) 110.dp else 32.dp)
+                    .focusRequester(skip),
             ) {
                 Icon(painterResource(if (onward) R.drawable.ic_skip_next else R.drawable.ic_forward), null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))

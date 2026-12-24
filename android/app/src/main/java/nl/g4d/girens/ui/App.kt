@@ -30,6 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +41,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import kotlinx.coroutines.delay
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -113,9 +121,13 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
+        val tv = LocalTv.current
+        // On a television the remote is either among the tabs or in the
+        // page: up and down stay within the one it is in.
+        val inPage = remember { FocusRequester() }
         Row {
             if (wide) {
-                NavigationRail {
+                NavigationRail(Modifier.focusGroup()) {
                     for (tab in Tab.entries) {
                         NavigationRailItem(
                             selected = model.tab == tab,
@@ -127,8 +139,11 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                 }
             }
             Scaffold(
-                Modifier.weight(1f),
+                Modifier.weight(1f).focusGroup(),
                 topBar = {
+                  // The page lies under its bar too, so that the remote of a
+                  // television does not find it below by itself.
+                  Box(if (tv) Modifier.focusProperties { down = inPage } else Modifier) {
                     when {
                         page is Page.Library -> BackBar(model) {
                             Text(page.section.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -146,6 +161,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                         model.tab == Tab.Library -> LibraryTopBar(model)
                         else -> TopAppBar(title = { Text(tabName(model.tab)) })
                     }
+                  }
                 },
                 bottomBar = {
                     Column {
@@ -170,6 +186,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
             ) { padding ->
                 // Each page keeps where it was scrolled to while another shows.
                 kept.SaveableStateProvider("${model.tab}/${model.pages.size}/${page.hashCode()}") {
+                  TvPage(tv, inPage) {
                     when (page) {
                         is Page.Library -> LibraryScreen(model, page.section, padding)
                         is Page.Details -> DetailsScreen(model, page.item, padding)
@@ -208,6 +225,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                             Tab.Settings -> SettingsScreen(model, stage, padding)
                         }
                     }
+                  }
                 }
             }
         }
@@ -223,6 +241,33 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
     model.showsHistory?.let { HistorySheet(model, it) }
     model.choosesArtwork?.let { ArtworkSheet(model, it) }
     model.addsToSession?.let { SessionPicker(model, it) }
+}
+
+/**
+ * A page as the remote of a television finds it: it is on the page when
+ * that opens, and back where it was when the page above it closes.
+ */
+@Composable
+private fun TvPage(tv: Boolean, inPage: FocusRequester, content: @Composable () -> Unit) {
+    if (!tv) {
+        content()
+        return
+    }
+    val last = rememberSaveable { mutableStateOf<String?>(null) }
+    val memory = remember { TvMemory(last) }
+    // What the page shows may still be on its way: whatever it is mainly
+    // for, or what was pressed last time, takes the remote when it is
+    // there. A page that has neither gives it to the first thing it has.
+    LaunchedEffect(Unit) {
+        delay(if (memory.last == null) 300 else 600)
+        if (memory.arriving) {
+            memory.arriving = false
+            inPage.requestFocus()
+        }
+    }
+    CompositionLocalProvider(LocalTvMemory provides memory) {
+        Box(Modifier.fillMaxSize().focusRequester(inPage).focusGroup()) { content() }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

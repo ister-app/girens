@@ -193,7 +193,7 @@ private fun WideRow(
             if (items == null) {
                 items(4) { Box(Modifier.width(shape.width).height(ART + CAPTION).bone(wideCorner)) }
             } else {
-                items(items, key = { it.id }) { item -> WideCard(item) { onClick(item) } }
+                items(items, key = { it.id }) { item -> TvRow(title) { WideCard(item) { onClick(item) } } }
             }
         }
     }
@@ -239,7 +239,7 @@ private fun Section.shape(): Shape = when {
 private fun WideCard(item: Item, onClick: () -> Unit) {
     val shape = item.shape()
     Surface(
-        Modifier.width(shape.width).tvFocus(wideCorner).clip(wideCorner).clickable(onClick = onClick),
+        Modifier.width(shape.width).tvKey(item.id).tvFocus(wideCorner).clip(wideCorner).clickable(onClick = onClick),
         shape = wideCorner,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

@@ -133,7 +133,7 @@ fun MainButton(
 ) {
     Button(
         onClick,
-        modifier,
+        modifier.tvFirst(),
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,

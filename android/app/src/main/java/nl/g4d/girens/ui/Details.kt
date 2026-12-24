@@ -178,7 +178,9 @@ private fun DetailsBar(model: AppModel, title: String, top: Dp, solid: () -> Flo
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
+        // The remote of a television has a button to go back with, and
+        // would not find its way down from one that lies on the page.
+        if (!LocalTv.current) IconButton(
             onClick = { model.back() },
             colors = if (clear) {
                 IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.4f), contentColor = Color.White)

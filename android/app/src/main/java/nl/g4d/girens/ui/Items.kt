@@ -39,7 +39,7 @@ private val corner = RoundedCornerShape(8.dp)
 /** The cover of an item, or with `still` the picture of an episode itself, with its title under it. */
 @Composable
 fun ItemCard(item: Item, modifier: Modifier = Modifier, still: Boolean = false, onClick: () -> Unit) {
-    Column(modifier.tvFocus(corner).clip(corner).clickable(onClick = onClick)) {
+    Column(modifier.tvKey(item.id).tvFocus(corner).clip(corner).clickable(onClick = onClick)) {
         Box {
             Cover(
                 item,
@@ -105,7 +105,7 @@ fun ItemRow(title: String, items: List<Item>?, cardWidth: Dp = 116.dp, onClick: 
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(items, key = { it.id }) { item ->
-                ItemCard(item, Modifier.width(cardWidth)) { onClick(item) }
+                TvRow(title) { ItemCard(item, Modifier.width(cardWidth)) { onClick(item) } }
             }
         }
     }
@@ -124,7 +124,7 @@ fun Heading(title: String) {
 @Composable
 fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().tvKey(item.id).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (numbered) {
