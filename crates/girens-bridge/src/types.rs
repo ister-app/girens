@@ -95,6 +95,8 @@ pub struct Item {
     pub whole_progress: Option<f64>,
     /// Played at least once, or for shows, seasons and albums: completely.
     pub watched: bool,
+    /// How often the user played it, as far as the server counts that.
+    pub view_count: u32,
     /// 0–10; half of it are stars.
     pub user_rating: Option<f32>,
     /// `2020-01-02`.
@@ -159,6 +161,7 @@ impl From<&model::Item> for Item {
             pending: item.pending,
             whole_progress: item.progress,
             watched: item.is_watched(),
+            view_count: item.view_count,
             user_rating: item.user_rating,
             originally_available_at: item.originally_available_at.clone(),
             cover: item.cover().map(str::to_owned),

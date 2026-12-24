@@ -1,0 +1,259 @@
+<script setup lang="ts">
+// The tracks of an artist the user played and rated, and the newest ones:
+// tabs to choose a list with, and its tracks as numbered lines.
+import { computed, ref, watch } from "vue";
+import { EllipsisVertical, Play, Star } from "@lucide/vue";
+import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
+import type { ArtistDiscover, Item } from "@/core/bridge";
+import { clock } from "@/core/format";
+import { t } from "@/i18n";
+import { usePlayer } from "@/stores/player";
+import CoverImage from "./CoverImage.vue";
+import ItemMenu from "./ItemMenu.vue";
+
+const props = defineProps<{ found: ArtistDiscover }>();
+const emit = defineEmits<{ changed: [] }>();
+const player = usePlayer();
+
+/** How many lines show before more are asked for. */
+const few = 5;
+
+type Name = "plays" | "recent" | "rated" | "added";
+const lists = computed(() =>
+    (
+        [
+            { name: "plays", title: t("Most played"), tracks: props.found.mostPlayed },
+            { name: "recent", title: t("Recently played"), tracks: props.found.recentlyPlayed },
+            { name: "rated", title: t("Highest rated"), tracks: props.found.highestRated },
+            { name: "added", title: t("Recently added"), tracks: props.found.recentlyAdded },
+        ] satisfies { name: Name; title: string; tracks: Item[] }[]
+    ).filter((list) => list.tracks.length),
+);
+const chosen = ref<Name>();
+const whole = ref(false);
+// The list that was chosen stays, unless it has nothing any more.
+const list = computed(() => lists.value.find((one) => one.name === chosen.value) ?? lists.value[0]);
+const shown = computed(() => (whole.value ? list.value?.tracks : list.value?.tracks.slice(0, few)) ?? []);
+watch(
+    () => list.value?.name,
+    () => (whole.value = false),
+);
+
+/** The stars of a track, of five: the server counts to ten. */
+const stars = (track: Item): number => Math.round((track.userRating ?? 0) / 2);
+</script>
+
+<template>
+    <section v-if="list" class="of-artist">
+        <div class="kinds" role="tablist" :aria-label="t('Tracks')">
+            <button
+                v-for="one in lists"
+                :key="one.name"
+                class="kind"
+                role="tab"
+                :aria-selected="one.name === list.name"
+                @click="chosen = one.name"
+            >
+                {{ one.title }}
+            </button>
+        </div>
+        <ol class="tracks" role="tabpanel">
+            <li v-for="(track, index) in shown" :key="track.id" :class="{ now: player.current?.id === track.id }">
+                <!-- The whole line plays. -->
+                <div class="track" @click="player.play(track)">
+                    <button class="number" :aria-label="t('Play')">
+                        <Play class="go" :size="14" fill="currentColor" />
+                        <span class="digit">{{ index + 1 }}</span>
+                    </button>
+                    <span class="thumb">
+                        <CoverImage :id="track.parentId ?? track.id" :picture="track.cover" :blur="track.coverBlur" :ratio="1" :width="40" />
+                    </span>
+                    <span class="names">
+                        <span class="name">{{ track.title }}</span>
+                        <span class="by">
+                            <span v-if="list.name === 'rated' && stars(track)" class="stars" :aria-label="`${stars(track)} / 5`">
+                                <Star v-for="star in 5" :key="star" :size="11" :fill="star <= stars(track) ? 'currentColor' : 'none'" />
+                            </span>
+                            <RouterLink v-if="track.parentId" class="to" :to="{ name: 'item', params: { id: track.parentId } }" @click.stop>
+                                {{ track.parentTitle }}
+                            </RouterLink>
+                            <template v-else>{{ track.parentTitle }}</template>
+                        </span>
+                    </span>
+                    <span v-if="list.name === 'plays'" class="time plays"><Play :size="11" fill="currentColor" /> {{ track.viewCount }}</span>
+                    <span v-else class="time">{{ track.durationMs ? clock(track.durationMs) : "" }}</span>
+                </div>
+                <DropdownMenuRoot>
+                    <DropdownMenuTrigger class="icon-button" :aria-label="t('More')">
+                        <EllipsisVertical :size="16" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuPortal>
+                        <DropdownMenuContent class="menu" align="end" :side-offset="4">
+                            <ItemMenu :item="track" @changed="emit('changed')" />
+                        </DropdownMenuContent>
+                    </DropdownMenuPortal>
+                </DropdownMenuRoot>
+            </li>
+        </ol>
+        <button v-if="list.tracks.length > few" class="more" :aria-expanded="whole" @click="whole = !whole">
+            {{ whole ? t("Less") : t("More") }}
+        </button>
+    </section>
+</template>
+
+<style scoped>
+.of-artist {
+    margin-top: var(--gap-5);
+}
+
+.kinds {
+    display: flex;
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--page-pad));
+    margin: 0 var(--page-pad) var(--gap-3);
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    overflow-x: auto;
+}
+
+.kind {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding-inline: var(--gap-4);
+    border-radius: var(--radius-pill);
+    color: var(--text-dim);
+    font-weight: 600;
+    font-size: var(--text-s);
+    white-space: nowrap;
+    transition: background var(--quick) var(--ease), color var(--quick) var(--ease);
+}
+
+.kind:hover {
+    color: var(--text);
+}
+
+.kind[aria-selected="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.tracks {
+    list-style: none;
+    margin: 0;
+    padding: 0 calc(var(--page-pad) - var(--gap-2));
+}
+
+.tracks li {
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius);
+}
+
+.tracks li:hover {
+    background: var(--surface);
+}
+
+.track {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-3);
+    min-height: 48px;
+    padding: 4px var(--gap-2);
+    cursor: pointer;
+}
+
+.number {
+    flex: none;
+    width: 28px;
+    display: grid;
+    place-items: center;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-s);
+}
+
+.go {
+    display: none;
+    color: var(--text);
+}
+
+.tracks li:hover .go {
+    display: block;
+}
+
+.tracks li:hover .digit {
+    display: none;
+}
+
+.thumb {
+    flex: none;
+    width: 40px;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.names {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+}
+
+.name,
+.by {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.name {
+    font-weight: 600;
+}
+
+.now .name,
+.now .number {
+    color: var(--accent);
+}
+
+.by {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-2);
+    color: var(--text-dim);
+    font-size: var(--text-xs);
+}
+
+.to:hover {
+    color: var(--text);
+    text-decoration: underline;
+}
+
+.stars {
+    display: inline-flex;
+    gap: 1px;
+    color: var(--accent);
+}
+
+.time {
+    flex: none;
+    color: var(--text-dim);
+    font-size: var(--text-s);
+    font-variant-numeric: tabular-nums;
+}
+
+.plays {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.more {
+    margin: var(--gap-2) var(--page-pad) 0;
+    color: var(--accent);
+    font-weight: 600;
+    font-size: var(--text-s);
+}
+</style>
