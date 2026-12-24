@@ -7,10 +7,18 @@
 //!   trusts, which are in files the core has to be pointed to;
 //! - the video is drawn by mpv itself on a `Surface` of the interface.
 //!
+//! mpv answers a question only between two steps of its own work, and a
+//! decoder of the device that stalls keeps it in one step for good. What
+//! the interface asks of mpv is therefore done on a thread of its own, and
+//! the interface waits for it only so long (see [`ask`]).
+//!
 //! The Kotlin side is the object `nl.g4d.girens.core.Android`.
 
 use std::ffi::c_void;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{sync_channel, Sender, SyncSender};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JClass, JObject};
@@ -29,7 +37,62 @@ struct Video {
     /// The size of the surface, for an mpv that is made after it.
     size: Option<(i32, i32)>,
     /// What mpv draws on; kept for as long as mpv may use it.
-    surface: Option<Global<JObject<'static>>>,
+    surface: Option<Surface>,
+}
+
+type Surface = Arc<Global<JObject<'static>>>;
+
+/// How long the interface waits for mpv to take or leave a surface. Both
+/// take a fraction of a second; past this mpv is stuck, and an interface
+/// that waits on stops answering as well.
+const PATIENCE: Duration = Duration::from_secs(3);
+
+type Work = Box<dyn FnOnce() + Send>;
+
+/// Set while mpv let the patience run out and has not answered since:
+/// nobody waits for it a second time.
+static STUCK: AtomicBool = AtomicBool::new(false);
+
+/// The thread that asks mpv things for the interface, in the order they
+/// were asked.
+fn asker() -> &'static Sender<(Work, SyncSender<()>)> {
+    static ASKER: OnceLock<Sender<(Work, SyncSender<()>)>> = OnceLock::new();
+    ASKER.get_or_init(|| {
+        let (sender, receiver) = std::sync::mpsc::channel::<(Work, SyncSender<()>)>();
+        let spawned = std::thread::Builder::new()
+            .name("girens-surface".into())
+            .spawn(move || {
+                attach_core_thread();
+                for (work, done) in receiver {
+                    work();
+                    STUCK.store(false, Ordering::Relaxed);
+                    let _ = done.try_send(());
+                }
+            });
+        if let Err(err) = spawned {
+            log::warn!("No thread to ask mpv with: {err}");
+        }
+        sender
+    })
+}
+
+/// Puts `work` in the line of what mpv is asked. The answer says when it
+/// is done.
+fn queue(work: impl FnOnce() + Send + 'static) -> std::sync::mpsc::Receiver<()> {
+    let (done, answer) = sync_channel(1);
+    let _ = asker().send((Box::new(work), done));
+    answer
+}
+
+/// Waits until mpv did what was queued, but no longer than [`PATIENCE`].
+fn wait(answer: std::sync::mpsc::Receiver<()>, what: &str) {
+    if STUCK.load(Ordering::Relaxed) {
+        return;
+    }
+    if answer.recv_timeout(PATIENCE).is_err() {
+        STUCK.store(true, Ordering::Relaxed);
+        log::error!("mpv does not answer ({what}): the interface goes on without it");
+    }
 }
 
 static VIDEO: Mutex<Video> = Mutex::new(Video {
@@ -53,13 +116,24 @@ pub(crate) fn attach_core_thread() {
 /// Called when the player made mpv, which may be after the interface made
 /// its surface.
 pub(crate) fn mpv_created(mpv: Arc<Mpv>) {
-    let mut video = VIDEO.lock().unwrap_or_else(|err| err.into_inner());
-    if let Some(surface) = &video.surface {
-        attach(&mpv, surface);
-    }
-    if let Some((width, height)) = video.size {
-        set(&mpv, "android-surface-size", format!("{width}x{height}").as_str());
-    }
+    let answer = {
+        let mut video = VIDEO.lock().unwrap_or_else(|err| err.into_inner());
+        video.mpv = Some(mpv.clone());
+        let (surface, size) = (video.surface.clone(), video.size);
+        let mpv = mpv.clone();
+        // Queued while the lock is held, so that it comes before what a
+        // surface that changes right now asks.
+        queue(move || {
+            match &surface {
+                Some(surface) => attach(&mpv, surface),
+                None => set(&mpv, "vid", "no"),
+            }
+            if let Some((width, height)) = size {
+                set(&mpv, "android-surface-size", format!("{width}x{height}").as_str());
+            }
+        })
+    };
+    wait(answer, "a new player");
     match authorities() {
         Ok(file) => set(&mpv, "tls-ca-file", file.to_string_lossy().as_ref()),
         Err(err) => log::warn!("mpv has no certificate authorities to check with: {err}"),
@@ -69,7 +143,6 @@ pub(crate) fn mpv_created(mpv: Arc<Mpv>) {
         set(&mpv, "msg-level", "all=v");
         set(&mpv, "log-file", file.as_str());
     }
-    video.mpv = Some(mpv);
 }
 
 /// The certificate authorities Android trusts, in one file: mpv fetches
@@ -108,14 +181,20 @@ fn set(mpv: &Mpv, name: &str, value: impl libmpv2::SetData) {
     }
 }
 
-fn attach(mpv: &Mpv, surface: &Global<JObject<'static>>) {
+fn attach(mpv: &Mpv, surface: &Surface) {
     // mpv takes the surface as the address of a global reference to it.
     set(mpv, "wid", surface.as_raw() as i64);
     set(mpv, "force-window", "yes");
     set(mpv, "vo", "gpu");
+    // Last, so that the decoder is made once, for the output it gets.
+    set(mpv, "vid", "auto");
 }
 
+/// Without a surface nothing decodes the video: the sound plays on, and a
+/// decoder of the device does not sit in an application nobody looks at,
+/// where it was seen to stall and to take mpv with it.
 fn detach(mpv: &Mpv) {
+    set(mpv, "vid", "no");
     set(mpv, "vo", "null");
     set(mpv, "force-window", "no");
     set(mpv, "wid", 0i64);
@@ -162,23 +241,32 @@ pub extern "system" fn Java_nl_g4d_girens_core_Android_setSurface<'local>(
     surface: JObject<'local>,
 ) {
     env.with_env(|env| -> Result<(), jni::errors::Error> {
-        let surface = if surface.is_null() {
+        let surface: Option<Surface> = if surface.is_null() {
             None
         } else {
-            Some(env.new_global_ref(surface)?)
+            Some(Arc::new(env.new_global_ref(surface)?))
         };
-        let mut video = VIDEO.lock().unwrap_or_else(|err| err.into_inner());
-        if let Some(mpv) = &video.mpv {
-            // First away from the old one, which mpv may not touch after
-            // this call.
-            if video.surface.is_some() {
-                detach(mpv);
-            }
-            if let Some(surface) = &surface {
-                attach(mpv, surface);
-            }
+        let answer = {
+            let mut video = VIDEO.lock().unwrap_or_else(|err| err.into_inner());
+            let old = std::mem::replace(&mut video.surface, surface.clone());
+            video.mpv.clone().map(|mpv| {
+                queue(move || {
+                    // First away from the old one, which mpv may not touch
+                    // after this call. It is kept until mpv let go of it,
+                    // however long that takes.
+                    if old.is_some() {
+                        detach(&mpv);
+                    }
+                    if let Some(surface) = &surface {
+                        attach(&mpv, surface);
+                    }
+                    drop(old);
+                })
+            })
+        };
+        if let Some(answer) = answer {
+            wait(answer, "a surface");
         }
-        video.surface = surface;
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
@@ -193,9 +281,14 @@ pub extern "system" fn Java_nl_g4d_girens_core_Android_setSurfaceSize<'local>(
     width: i32,
     height: i32,
 ) {
-    let mut video = VIDEO.lock().unwrap_or_else(|err| err.into_inner());
-    video.size = Some((width, height));
-    if let Some(mpv) = &video.mpv {
-        set(mpv, "android-surface-size", format!("{width}x{height}").as_str());
+    let answer = {
+        let mut video = VIDEO.lock().unwrap_or_else(|err| err.into_inner());
+        video.size = Some((width, height));
+        video.mpv.clone().map(|mpv| {
+            queue(move || set(&mpv, "android-surface-size", format!("{width}x{height}").as_str()))
+        })
+    };
+    if let Some(answer) = answer {
+        wait(answer, "the size of a surface");
     }
 }
