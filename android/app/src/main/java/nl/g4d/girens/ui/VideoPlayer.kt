@@ -126,7 +126,8 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
         }
     }
     LaunchedEffect(playing.paused) { if (playing.paused) controls = true }
-    LaunchedEffect(feedback) {
+    // Also when a drag ends: what it showed last is still there then.
+    LaunchedEffect(feedback, seeking) {
         if (feedback != null && !seeking) {
             delay(600)
             feedback = null
