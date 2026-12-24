@@ -1289,19 +1289,6 @@ impl PlexWindow {
         plain("shortcuts", |window| window.show_shortcuts());
         plain("main-menu", |window| window.imp()._menu_button.popup());
 
-        // Someone of a cast: what the server knows them by, and their name.
-        let action = gio::SimpleAction::new("show-person", glib::VariantTy::new("(ss)").ok());
-        action.connect_activate(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |_, parameter| {
-                if let Some((id, name)) = parameter.and_then(|value| value.get::<(String, String)>()) {
-                    window.open(Location::Person(id, name));
-                }
-            }
-        ));
-        self.add_action(&action);
-
         let action = gio::SimpleAction::new("show-series", Some(glib::VariantTy::STRING));
         action.connect_activate(glib::clone!(
             #[weak(rename_to = window)]

@@ -4524,6 +4524,10 @@ msgid "Edit Dynamic Playlist"
 msgstr "Dynamische afspeellijst bewerken"
 
 #: data/ui/show_view.blp
+msgid "Appears in"
+msgstr "Te zien in"
+
+#: data/ui/show_view.blp
 msgid "Appears on"
 msgstr "Verschijnt op"
 

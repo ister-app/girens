@@ -70,7 +70,7 @@ pub fn stars(key: ItemId, rating: Option<f32>) -> gtk::Box {
 }
 
 /// Someone of the cast: their picture, their name and who they play.
-/// Leads to what else they are in.
+/// Leads to their page: that of an artist, with what else they are in.
 fn person(member: &CastMember) -> gtk::Widget {
     let avatar = adw::Avatar::new(96, Some(&member.name), true);
     let name = gtk::Label::builder()
@@ -95,9 +95,12 @@ fn person(member: &CastMember) -> gtk::Widget {
         .css_classes(["flat", "cover-tile"])
         .valign(gtk::Align::Start)
         .width_request(124)
-        .action_name("win.show-person")
-        .action_target(&(member.id.as_str(), member.name.as_str()).to_variant())
         .build();
+    if let Some(server) = Session::current().server() {
+        let page = server.person_page(member);
+        button.set_action_name(Some("win.show-artist-by-id"));
+        button.set_action_target_value(Some(&page.rating_key.as_str().to_variant()));
+    }
     if let (Some(thumb), Some(server)) = (member.thumb.clone(), Session::current().server()) {
         let key = ItemId::new(&member.id);
         glib::spawn_future_local(glib::clone!(

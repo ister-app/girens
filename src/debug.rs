@@ -138,7 +138,7 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
             ) else {
                 continue;
             };
-            // A second word makes a pair of the two, as `show-person` takes.
+            // A second word makes a pair of the two, for an action that takes one.
             let parts_after = parts.next().map(str::to_owned);
             let parameter = match &parts_after {
                 Some(second) => (key.as_str(), second.as_str()).to_variant(),

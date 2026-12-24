@@ -20,9 +20,6 @@ pub enum Location {
     /// What is in an album of photos.
     PhotoAlbum(ItemId),
     Photo(ItemId),
-    /// What someone of a cast is in: what the server knows them by, and
-    /// their name.
-    Person(String, String),
     /// What in a library fits rules.
     Filtered(Box<girens_model::model::SmartPlaylist>),
     /// A view the user keeps on an Ister server, by its id and name.
@@ -637,30 +634,6 @@ impl PlexWindow {
                 let view = views::reading::reader_page(*book, &title, &tools);
                 let (page, ..) = self.wrap(&view, Err(title), vec![tools.upcast()], false);
                 (page, PageView::Plain)
-            }
-            Location::Person(id, name) => {
-                let view = views::List::default();
-                view.set_grid_mode();
-                view.set_cover_width(self.cover_width(30));
-                view.set_placeholders(12, views::Shape::Poster);
-                if let Some(server) = imp_server(self) {
-                    let id = id.clone();
-                    glib::spawn_future_local(glib::clone!(
-                        #[weak]
-                        view,
-                        async move {
-                            match runtime::run(async move { server.person_credits(&id).await }).await {
-                                Ok(items) => view.set_items(items),
-                                Err(err) => {
-                                    view.clear();
-                                    crate::notify::failure(&crate::messages::load_item(), &err);
-                                }
-                            }
-                        }
-                    ));
-                }
-                let (page, ..) = self.wrap(&view, Ok(name.clone()), Vec::new(), true);
-                (page, PageView::Tiles(view))
             }
             Location::View(id, name) => {
                 let view = views::List::default();

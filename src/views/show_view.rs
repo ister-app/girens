@@ -84,6 +84,10 @@ mod imp {
         #[template_child]
         pub _appears_box: TemplateChild<gtk::FlowBox>,
         #[template_child]
+        pub _credits_heading: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub _credits_box: TemplateChild<gtk::FlowBox>,
+        #[template_child]
         pub _tracks_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub _title_label: TemplateChild<gtk::Label>,
@@ -282,6 +286,9 @@ impl ShowView {
         imp._appears_heading.set_visible(false);
         imp._appears_box.set_visible(false);
         imp._appears_box.remove_all();
+        imp._credits_heading.set_visible(false);
+        imp._credits_box.set_visible(false);
+        imp._credits_box.remove_all();
         self.show_tracks(Vec::new());
         imp._cover_image.set_paintable(gdk::Paintable::NONE);
         imp._backdrop.set_paintable(gdk::Paintable::NONE);
@@ -548,10 +555,17 @@ impl ShowView {
             "win.play-item"
         }));
         imp._restart_button.set_visible(resumes);
-        imp._shuffle_button.set_visible(matches!(
-            kind,
-            ItemKind::Show | ItemKind::Season | ItemKind::Artist
-        ));
+        // Someone of a cast has the page of an artist. Without albums
+        // there is nothing of them to play, and one the server has no
+        // item for cannot be rated or put anywhere either.
+        let plays = kind != ItemKind::Artist || !children.is_empty();
+        let known = !show.rating_key.as_str().starts_with(crate::backend::PERSON);
+        imp._play_button.set_visible(plays);
+        imp._shuffle_button.set_visible(
+            plays && matches!(kind, ItemKind::Show | ItemKind::Season | ItemKind::Artist),
+        );
+        imp._rating_bin.set_visible(known);
+        imp._more_button.set_visible(known);
 
         let summary = show.summary.as_deref().unwrap_or_default();
         if first || imp._description_label.text() != summary {
@@ -689,6 +703,21 @@ impl ShowView {
         };
         fill(&imp._albums_heading, &imp._albums_box, &mine, false);
         fill(&imp._appears_heading, &imp._appears_box, &others, true);
+    }
+
+    /// The films and series an artist is in, as tiles under the albums.
+    fn show_credits(&self, credits: &[Item]) {
+        let imp = self.imp();
+        let width = if imp.narrow.get() { 140 } else { super::COVER_WIDTH };
+        imp._credits_box.remove_all();
+        for item in credits {
+            let tile = super::CoverBox::new(false);
+            tile.set_item(item, width, false);
+            let child = gtk::FlowBoxChild::builder().child(&tile).focusable(false).build();
+            imp._credits_box.append(&child);
+        }
+        imp._credits_heading.set_visible(!credits.is_empty());
+        imp._credits_box.set_visible(!credits.is_empty());
     }
 
     /// The tracks of an artist above the albums: a tab for each of `lists`
@@ -930,6 +959,7 @@ impl ShowView {
                         (crate::messages::highest_rated(), found.highest_rated),
                         (gettext("Recently added"), found.recently_added),
                     ]);
+                    view.show_credits(&found.credits);
                     return;
                 }
                 let (cast, related) = runtime::run(async move {
