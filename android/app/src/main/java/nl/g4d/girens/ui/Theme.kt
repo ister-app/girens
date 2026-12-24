@@ -1,16 +1,23 @@
 package nl.g4d.girens.ui
 
+import android.app.UiModeManager
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -86,20 +93,34 @@ private val Dark = darkColorScheme(
     surfaceContainerHighest = Color(0xFF38352B),
 )
 
+/** Whether this device is a television: worked with a remote, watched from a couch. */
+fun Context.isTelevision(): Boolean {
+    val mode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    return mode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+}
+
+/** Whether the app shows on a television. */
+val LocalTv = staticCompositionLocalOf { false }
+
 /**
  * The colours of Girens, or those Android takes from the wallpaper when the
- * user wants that; light or dark as the system is.
+ * user wants that; light or dark as the system is. A television is dark.
  */
 @Composable
 fun GirensTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val colours = if (Build.VERSION.SDK_INT >= 31 && AppearancePrefs.dynamicColours) {
-        val context = LocalContext.current
+    val context = LocalContext.current
+    val tv = remember { context.isTelevision() }
+    val dark = tv || isSystemInDarkTheme()
+    val colours = if (Build.VERSION.SDK_INT >= 31 && AppearancePrefs.dynamicColours && !tv) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         if (dark) Dark else Light
     }
-    MaterialTheme(colorScheme = colours, content = content)
+    CompositionLocalProvider(LocalTv provides tv) {
+        MaterialTheme(colorScheme = colours) {
+            if (tv) CompositionLocalProvider(LocalRippleConfiguration provides TvRipple, content = content) else content()
+        }
+    }
 }
 
 /** The button for what a page is mainly for, in the main colour. */

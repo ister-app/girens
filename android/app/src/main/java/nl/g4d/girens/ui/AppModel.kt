@@ -785,7 +785,8 @@ class AppModel : ViewModel() {
             guarded {
                 val started = bridge.startPlexLogin()
                 stage = Stage.Waiting(started, plex = true)
-                browse.tryEmit(started.url)
+                // A television has no browser: the page is shown as a code to scan.
+                if (!Core.tv) browse.tryEmit(started.url)
                 while (!bridge.finishPlexLogin()) delay(2000)
                 chooseOrSignIn()
             }
@@ -824,10 +825,12 @@ class AppModel : ViewModel() {
         login = viewModelScope.launch {
             busy = true
             guarded {
-                val started = bridge.startIsterLogin(address.trim())
+                // A television has no browser for the provider to come back
+                // to: there the user signs in on another device, with a code.
+                val started = if (Core.tv) bridge.startIsterDeviceLogin(address.trim()) else bridge.startIsterLogin(address.trim())
                 busy = false
                 stage = Stage.Waiting(started, plex = false)
-                browse.tryEmit(started.url)
+                if (!Core.tv) browse.tryEmit(started.url)
                 bridge.finishIsterLogin()
                 connected()
             }

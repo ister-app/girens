@@ -8,6 +8,8 @@
     <string name="sign_in_ister">Aanmelden bij Ister</string>
     <string name="sign_in_ister_waiting">Wachten tot je in de browser bent aangemeld…</string>
     <string name="open_browser_again">Browser opnieuw openen</string>
+    <string name="sign_in_scan">Scan dit met je telefoon om je aan te melden</string>
+    <string name="link_code_about">Of ga op een ander apparaat naar %1$s en typ deze code:</string>
     <string name="cancel">Annuleren</string>
     <string name="choose_server">Kies een server</string>
     <string name="no_servers">Dit account heeft geen servers.</string>

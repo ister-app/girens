@@ -1,5 +1,14 @@
 package nl.g4d.girens.ui
 
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.EncodeHintType
+import com.google.zxing.BarcodeFormat
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -471,16 +480,53 @@ fun WaitingScreen(model: AppModel, stage: Stage.Waiting, openBrowser: (String) -
         CoreService.waitForSignIn(context)
         onDispose { CoreService.done(context) }
     }
+    val tv = LocalTv.current
     Centered {
-        CircularProgressIndicator()
-        Text(
-            stringResource(if (stage.plex) R.string.sign_in_plex_waiting else R.string.sign_in_ister_waiting),
-            textAlign = TextAlign.Center,
-        )
-        OutlinedButton(onClick = { openBrowser(stage.login.url) }) {
-            Text(stringResource(R.string.open_browser_again))
+        if (tv) {
+            // No browser here: the page goes to a phone, which scans it.
+            Text(stringResource(R.string.sign_in_scan), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            QrCode(stage.login.url, Modifier.size(220.dp))
+        } else {
+            CircularProgressIndicator()
+            Text(
+                stringResource(if (stage.plex) R.string.sign_in_plex_waiting else R.string.sign_in_ister_waiting),
+                textAlign = TextAlign.Center,
+            )
+        }
+        val code = stage.login.linkCode
+        val page = stage.login.linkPage
+        if (code != null && page != null) {
+            Text(
+                stringResource(R.string.link_code_about, page.substringAfter("://")),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Text(code, style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Monospace)
+        }
+        if (tv) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        } else {
+            OutlinedButton(onClick = { openBrowser(stage.login.url) }) {
+                Text(stringResource(R.string.open_browser_again))
+            }
         }
         TextButton(onClick = model::cancelSignIn) { Text(stringResource(R.string.cancel)) }
+    }
+}
+
+/** `text` as a QR code, dark on white whatever the theme: a camera reads it that way. */
+@Composable
+fun QrCode(text: String, modifier: Modifier = Modifier) {
+    val squares = remember(text) {
+        QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 2))
+    }
+    Canvas(modifier.clip(RoundedCornerShape(12.dp)).background(Color.White)) {
+        val side = size.minDimension / squares.width
+        for (y in 0 until squares.height) {
+            for (x in 0 until squares.width) {
+                if (squares[x, y]) drawRect(Color.Black, Offset(x * side, y * side), Size(side + 0.5f, side + 0.5f))
+            }
+        }
     }
 }
 

@@ -87,6 +87,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // The generated bindings call the core through JNA.
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // Draws the code a television shows to sign in with on a phone.
+    implementation("com.google.zxing:core:3.6.0")
     // libmpv and FFmpeg; the same version as in `build-core.sh`.
     implementation("dev.jdtech.mpv:libmpv:1.1.0")
 }

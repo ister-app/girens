@@ -13,11 +13,16 @@ import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.core.Config
 import nl.g4d.girens.core.Event
 import nl.g4d.girens.core.Listener
+import nl.g4d.girens.ui.isTelevision
 import java.util.Locale
 
 /** The core, which lives as long as the process. */
 object Core {
     lateinit var bridge: Bridge
+        private set
+
+    /** Whether this device is a television, which has no browser to sign in with. */
+    var tv = false
         private set
 
     private val heard = MutableSharedFlow<Event>(
@@ -50,6 +55,7 @@ object Core {
 
     fun start(application: Application) {
         Android.init(application)
+        tv = application.isTelevision()
         val version = application.packageManager.getPackageInfo(application.packageName, 0).versionName
         val languages = buildList {
             val locales = application.resources.configuration.locales

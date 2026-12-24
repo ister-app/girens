@@ -239,7 +239,7 @@ private fun Section.shape(): Shape = when {
 private fun WideCard(item: Item, onClick: () -> Unit) {
     val shape = item.shape()
     Surface(
-        Modifier.width(shape.width).clip(wideCorner).clickable(onClick = onClick),
+        Modifier.width(shape.width).tvFocus(wideCorner).clip(wideCorner).clickable(onClick = onClick),
         shape = wideCorner,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

@@ -39,7 +39,7 @@ private val corner = RoundedCornerShape(8.dp)
 /** The cover of an item, or with `still` the picture of an episode itself, with its title under it. */
 @Composable
 fun ItemCard(item: Item, modifier: Modifier = Modifier, still: Boolean = false, onClick: () -> Unit) {
-    Column(modifier.clip(corner).clickable(onClick = onClick)) {
+    Column(modifier.tvFocus(corner).clip(corner).clickable(onClick = onClick)) {
         Box {
             Cover(
                 item,

@@ -9,6 +9,8 @@
     <string name="sign_in_ister">Sign in to Ister</string>
     <string name="sign_in_ister_waiting">Waiting for you to sign in in the browser…</string>
     <string name="open_browser_again">Open the browser again</string>
+    <string name="sign_in_scan">Scan this with your phone to sign in</string>
+    <string name="link_code_about">Or go to %1$s on another device and type this code:</string>
     <string name="cancel">Cancel</string>
     <string name="choose_server">Choose a server</string>
     <string name="no_servers">This account has no servers.</string>
