@@ -213,7 +213,7 @@ private fun PlexSignIn(model: AppModel) {
             Column {
                 Text(stringResource(R.string.sign_in_plex_browser), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    stringResource(R.string.sign_in_plex_browser_about),
+                    stringResource(if (LocalTv.current) R.string.sign_in_plex_browser_about_tv else R.string.sign_in_plex_browser_about),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -326,7 +326,7 @@ private fun IsterSignIn(model: AppModel) {
             Text(
                 when {
                     looking -> stringResource(R.string.ister_looking)
-                    found != null -> stringResource(R.string.ister_found, found.orEmpty())
+                    found != null -> stringResource((if (LocalTv.current) R.string.ister_found_tv else R.string.ister_found), found.orEmpty())
                     missing -> stringResource(R.string.ister_not_found)
                     address.isBlank() -> stringResource(R.string.ister_address_about)
                     else -> stringResource(R.string.ister_opens_browser)

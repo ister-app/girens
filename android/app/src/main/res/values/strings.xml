@@ -544,6 +544,7 @@
     <string name="kind_ister_about">An Ister server, by its address</string>
     <string name="sign_in_plex_browser">Sign in on plex.tv</string>
     <string name="sign_in_plex_browser_about">Opens your browser; also for accounts with two-factor authentication</string>
+    <string name="sign_in_plex_browser_about_tv">With a code, on your phone or another device; also for accounts with two-factor authentication</string>
     <string name="sign_in_other_ways">Other ways to sign in</string>
     <string name="sign_in_password_title">Username and password</string>
     <string name="sign_in_password_about">Sign in here, without the browser</string>
@@ -560,6 +561,7 @@
     <string name="ister_address_about">Like ister.example.org</string>
     <string name="ister_looking">Looking up the server…</string>
     <string name="ister_found">Found %1$s. Opens your browser to sign in.</string>
+    <string name="ister_found_tv">Found %1$s. You sign in with a code, on your phone or another device.</string>
     <string name="ister_not_found">No Ister server answers at this address</string>
     <string name="ister_opens_browser">Opens your browser to sign in</string>
     <string name="other_servers">Other servers</string>

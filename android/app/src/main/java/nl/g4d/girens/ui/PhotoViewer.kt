@@ -166,6 +166,15 @@ fun PhotoViewerScreen(model: AppModel, viewer: PhotoViewer) {
         .focusRequester(picture)
         .focusable()
         .onPreviewKeyEvent { event ->
+            // Before Android 16 the button to go back comes here as a key,
+            // and would only take the remote off the bars: it puts them
+            // away first, and then the photo.
+            if (event.key == Key.Back) {
+                if (event.type == KeyEventType.KeyUp) {
+                    if (bars) bars = false else model.viewer = null
+                }
+                return@onPreviewKeyEvent true
+            }
             if (bars || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (event.key) {
                 Key.DirectionRight -> scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(photos.lastIndex)) }

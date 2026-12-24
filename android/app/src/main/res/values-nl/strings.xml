@@ -543,6 +543,7 @@
     <string name="kind_ister_about">Een Ister-server, op adres</string>
     <string name="sign_in_plex_browser">Aanmelden op plex.tv</string>
     <string name="sign_in_plex_browser_about">Opent je browser; ook voor accounts met tweestapsverificatie</string>
+    <string name="sign_in_plex_browser_about_tv">Met een code, op je telefoon of een ander apparaat; ook voor accounts met tweestapsverificatie</string>
     <string name="sign_in_other_ways">Andere manieren om aan te melden</string>
     <string name="sign_in_password_title">Gebruikersnaam en wachtwoord</string>
     <string name="sign_in_password_about">Hier aanmelden, zonder de browser</string>
@@ -559,6 +560,7 @@
     <string name="ister_address_about">Zoals ister.example.org</string>
     <string name="ister_looking">Server opzoeken…</string>
     <string name="ister_found">%1$s gevonden. Opent je browser om aan te melden.</string>
+    <string name="ister_found_tv">%1$s gevonden. Je meldt je aan met een code, op je telefoon of een ander apparaat.</string>
     <string name="ister_not_found">Op dit adres antwoordt geen Ister-server</string>
     <string name="ister_opens_browser">Opent je browser om aan te melden</string>
     <string name="other_servers">Andere servers</string>

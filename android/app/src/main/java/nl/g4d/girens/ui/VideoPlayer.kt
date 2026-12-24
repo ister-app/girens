@@ -143,6 +143,9 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
     val pause = remember { FocusRequester() }
     val skip = remember { FocusRequester() }
     val skippable = playing.skippable != null
+    // Back puts the controls away first, and then ends the film: there is
+    // no small player to go on in behind a page on a television.
+    val back = { if (controls && mayHide) controls = false else model.stop() }
     if (tv) {
         LaunchedEffect(controls, playing.loading, skippable) {
             val to = when {
@@ -157,9 +160,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
             }
             picture.requestFocus()
         }
-        // Back puts the controls away first, and then ends the film: there
-        // is no small player to go on in behind a page on a television.
-        BackHandler { if (controls && mayHide) controls = false else model.stop() }
+        BackHandler(onBack = back)
     }
     LaunchedEffect(playing.paused) { if (playing.paused) controls = true }
     // Also when a drag ends: what it showed last is still there then.
@@ -189,6 +190,12 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
         .focusRequester(picture)
         .focusable()
         .onPreviewKeyEvent { event ->
+            // Before Android 16 the button to go back comes here as a key,
+            // and would only take the remote off the controls.
+            if (event.key == Key.Back) {
+                if (event.type == KeyEventType.KeyUp) back()
+                return@onPreviewKeyEvent true
+            }
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             touched++
             // The longer a button is held, the further each step goes.
