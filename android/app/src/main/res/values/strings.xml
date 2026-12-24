@@ -77,6 +77,8 @@
     <string name="no_servers_yet">Add a server to begin.</string>
     <string name="server">Server</string>
     <string name="version">Version %1$s</string>
+    <string name="video_version">Version</string>
+    <string name="sound_and_subtitles">Sound and subtitles</string>
     <string name="all_of">Everything</string>
     <string name="servers_of_account">Other server of this account</string>
     <string name="discover">Discover</string>

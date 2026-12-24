@@ -82,7 +82,7 @@ fun ViewsSheet(model: AppModel, section: Section) {
             emptyList()
         }
     }
-    ModalBottomSheet(onDismissRequest = close) {
+    Sheet(onDismissRequest = close) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(
                 stringResource(R.string.views),
@@ -187,7 +187,7 @@ fun ViewSheet(model: AppModel, editing: ViewEditing) {
         }
     }
 
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    Sheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier
                 .fillMaxWidth()

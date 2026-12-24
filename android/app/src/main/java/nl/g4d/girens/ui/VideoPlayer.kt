@@ -410,7 +410,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
                                     )
                                 }
                                 IconButton(onClick = { tracks = true }) {
-                                    Icon(painterResource(R.drawable.ic_subtitles), stringResource(R.string.tracks))
+                                    Icon(painterResource(R.drawable.ic_subtitles), stringResource(R.string.sound_and_subtitles))
                                 }
                             }
                         }
@@ -545,20 +545,30 @@ fun TracksSheet(model: AppModel, onClose: () -> Unit) {
     val audio: List<Stream> = state?.audioStreams.orEmpty()
     val subtitles: List<Stream> = state?.subtitleStreams.orEmpty()
     val versions = state?.versions.orEmpty()
-    ModalBottomSheet(onDismissRequest = onClose) {
+    Sheet(onDismissRequest = onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             if (versions.size > 1) {
-                SheetHeading(null, stringResource(R.string.version))
+                SheetHeading(null, stringResource(R.string.video_version))
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    for (version in versions) {
+                    // The one that plays is the first.
+                    versions.forEachIndexed { index, version ->
                         val name = listOfNotNull(
                             version.resolution?.let { if (it.all(Char::isDigit)) "${it}p" else it.uppercase() },
                             version.container?.uppercase(),
                         ).joinToString(" · ").ifEmpty { version.id }
-                        TextButton(onClick = { onClose(); model.act { Core.bridge.setVersion(version.id) } }) { Text(name) }
+                        FilterChip(
+                            selected = index == 0,
+                            onClick = {
+                                if (index != 0) {
+                                    onClose()
+                                    model.act { Core.bridge.setVersion(version.id) }
+                                }
+                            },
+                            label = { Text(name) },
+                        )
                     }
                 }
             }

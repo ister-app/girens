@@ -586,7 +586,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
     }
     if (sleeps) SleepDialog(model) { sleeps = false }
     if (more) {
-        ModalBottomSheet(onDismissRequest = { more = false }) {
+        Sheet(onDismissRequest = { more = false }) {
             val track = item.kind == Kind.TRACK
             item.grandparentId?.let { id ->
                 ListItem(

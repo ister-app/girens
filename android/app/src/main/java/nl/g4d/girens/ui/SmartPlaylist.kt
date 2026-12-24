@@ -231,7 +231,7 @@ fun SmartPlaylistSheet(model: AppModel, editing: SmartEditing) {
         }
     }
 
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    Sheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier
                 .fillMaxWidth()

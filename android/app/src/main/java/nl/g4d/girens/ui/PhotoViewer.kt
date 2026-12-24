@@ -412,7 +412,7 @@ private fun PhotoInfoSheet(photo: Photo, onClose: () -> Unit) {
             null
         }
     }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    Sheet(onDismissRequest = onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text(photo.fileName, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
             InfoLine(stringResource(R.string.info_taken), moment(photo.takenAt))

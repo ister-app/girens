@@ -66,7 +66,7 @@ fun HistorySheet(model: AppModel, item: Item) {
     // There is no playing an album or an artist "just now": that is its tracks.
     val single = item.kind != Kind.ALBUM && item.kind != Kind.ARTIST || item.isBook()
     val format = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    ModalBottomSheet(onDismissRequest = { model.showsHistory = null }) {
+    Sheet(onDismissRequest = { model.showsHistory = null }) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

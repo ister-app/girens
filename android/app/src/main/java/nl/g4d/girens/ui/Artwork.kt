@@ -134,7 +134,7 @@ fun ArtworkSheet(model: AppModel, item: Item) {
         item.kind == Kind.ALBUM || item.kind == Kind.ARTIST || item.id.startsWith("podcast-") -> 1f
         else -> 2f / 3f
     }
-    ModalBottomSheet(onDismissRequest = { model.choosesArtwork = null }) {
+    Sheet(onDismissRequest = { model.choosesArtwork = null }) {
         Column(Modifier.fillMaxWidth()) {
             Text(
                 stringResource(R.string.choose_artwork),

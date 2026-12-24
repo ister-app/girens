@@ -614,7 +614,7 @@ fun AlbumMembersSheet(model: AppModel, album: PhotoAlbum, onClose: () -> Unit) {
             version++
         }
     }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    Sheet(onDismissRequest = onClose) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(stringResource(R.string.members), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
             Text(

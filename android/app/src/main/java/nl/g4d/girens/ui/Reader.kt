@@ -909,7 +909,7 @@ private fun EpubPages(model: AppModel, reading: Reading, book: EpubBook) {
     }
 
     if (contents) {
-        ModalBottomSheet(onDismissRequest = { contents = false }) {
+        Sheet(onDismissRequest = { contents = false }) {
             Text(
                 stringResource(R.string.contents),
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

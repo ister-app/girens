@@ -191,8 +191,14 @@ pub struct Stream {
     pub selected: bool,
 }
 
+/// The streams of the version of `item` that plays, which is its first.
 fn streams(item: &model::Item, kind: StreamKind) -> Vec<Stream> {
-    item.streams(kind)
+    item.media
+        .first()
+        .into_iter()
+        .flat_map(|media| media.parts.iter())
+        .flat_map(|part| part.streams.iter())
+        .filter(|stream| stream.kind() == kind)
         .map(|stream| Stream {
             id: stream.id.to_string(),
             title: stream
@@ -250,6 +256,7 @@ pub struct PlayerState {
     pub following: bool,
     pub audio_streams: Vec<Stream>,
     pub subtitle_streams: Vec<Stream>,
+    /// The files the item comes in: the one that plays is the first.
     pub versions: Vec<Version>,
     pub chapters: Vec<Chapter>,
 }

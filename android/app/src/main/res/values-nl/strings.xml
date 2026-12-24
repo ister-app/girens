@@ -76,6 +76,8 @@
     <string name="no_servers_yet">Voeg een server toe om te beginnen.</string>
     <string name="server">Server</string>
     <string name="version">Versie %1$s</string>
+    <string name="video_version">Versie</string>
+    <string name="sound_and_subtitles">Geluid en ondertiteling</string>
     <string name="all_of">Alles</string>
     <string name="servers_of_account">Andere server van dit account</string>
     <string name="discover">Ontdekken</string>

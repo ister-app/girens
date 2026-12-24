@@ -1,5 +1,11 @@
 package nl.g4d.girens.ui
 
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
@@ -134,4 +140,26 @@ fun Modifier.tvFocus(shape: Shape, colour: Color = Color.Unspecified): Modifier 
     val rim = colour.takeOrElse { MaterialTheme.colorScheme.primary }
     onFocusChanged { focused = it.hasFocus }
         .then(if (focused) Modifier.border(3.dp, rim, shape) else Modifier)
+}
+
+/**
+ * A sheet that comes up from below. With a remote it is open as far as it
+ * goes and cannot be dragged: moving up through what it lists would drag it
+ * down, out of sight, and its handle would be one more thing to pass.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Sheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val tv = LocalTv.current
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState ?: rememberModalBottomSheetState(skipPartiallyExpanded = tv),
+        sheetGesturesEnabled = !tv,
+        dragHandle = if (tv) null else ({ BottomSheetDefaults.DragHandle() }),
+        content = content,
+    )
 }
