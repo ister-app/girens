@@ -7,7 +7,7 @@ import { ArrowUpDown, BookOpen, Check, CloudDownload, Ellipsis, History, Image a
 import { useRoute, useRouter } from "vue-router";
 import { DropdownMenuItem, DropdownMenuSeparator } from "reka-ui";
 import { bridge, failureText } from "@/core/bridge";
-import type { Item, SmartPlaylist } from "@/core/bridge";
+import type { Credit, Item, SmartPlaylist } from "@/core/bridge";
 import { clock, length, progressOf } from "@/core/format";
 import { useLoaded } from "@/core/loading";
 import { n, t } from "@/i18n";
@@ -56,6 +56,17 @@ const ofArtist = useLoaded(
     [() => props.id, kind],
 );
 const rating = ref<number>();
+/** Under the name of what someone is in: the year, in how many episodes, and who they play. */
+function creditLine(credit: Credit): string {
+    return [
+        credit.item.year ? String(credit.item.year) : undefined,
+        credit.episodes ? n("{count} episode", "{count} episodes", credit.episodes) : undefined,
+        credit.role ?? undefined,
+    ]
+        .filter(Boolean)
+        .join(" · ");
+}
+
 // Someone of a cast has the page of an artist. Without albums there is
 // nothing of them to play, and one the server has no item for cannot be
 // rated or put anywhere either.
@@ -484,10 +495,34 @@ async function deleteList(): Promise<void> {
             <ItemGrid :items="ofArtist.value.value.appearsOn" @changed="ofArtist.reload" />
         </section>
 
-        <!-- The films and series the artist is in: an artist is a person, as someone of a cast is. -->
-        <section v-if="kind === 'artist' && ofArtist.value.value?.credits.length" class="children credits">
+        <!-- The books the artist wrote. -->
+        <section v-if="kind === 'artist' && ofArtist.value.value?.books.length" class="children books">
+            <h2 class="sub">{{ t("Books") }}</h2>
+            <ItemGrid :items="ofArtist.value.value.books" @changed="ofArtist.reload" />
+        </section>
+
+        <!-- The films and series the artist is in, each once: an artist is a person, as someone of a cast is. -->
+<section v-if="kind === 'artist' && ofArtist.value.value?.credits.length" class="children credits">
             <h2 class="sub">{{ t("Appears in") }}</h2>
-            <ItemGrid :items="ofArtist.value.value.credits" @changed="ofArtist.reload" />
+            <ul class="filmography">
+                <li v-for="credit in ofArtist.value.value.credits" :key="credit.item.id">
+                    <RouterLink :to="{ name: 'item', params: { id: credit.item.id } }">
+                        <span class="poster">
+                            <CoverImage
+                                :id="credit.item.id"
+                                :picture="credit.item.cover"
+                                :blur="credit.item.coverBlur"
+                                :ratio="2 / 3"
+                                :width="44"
+                            />
+                        </span>
+                        <span class="texts">
+                            <span class="name">{{ credit.item.title }}</span>
+                            <span class="by">{{ creditLine(credit) }}</span>
+                        </span>
+                    </RouterLink>
+                </li>
+            </ul>
         </section>
 
         <section v-if="cast.value.value?.length" class="cast">
@@ -822,6 +857,54 @@ async function deleteList(): Promise<void> {
     border-radius: 50%;
     overflow: hidden;
     background: var(--surface-2);
+}
+
+.filmography {
+    margin: 0;
+    padding: 0 calc(var(--page-pad) - var(--gap-2));
+    list-style: none;
+}
+
+.filmography a {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-3);
+    padding: 4px var(--gap-2);
+    border-radius: var(--radius);
+    color: inherit;
+    text-decoration: none;
+}
+
+.filmography a:hover {
+    background: var(--surface);
+}
+
+.filmography .poster {
+    flex: none;
+    width: 44px;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.filmography .texts {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.filmography .name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.filmography .by {
+    color: var(--text-dim);
+    font-size: var(--text-xs);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .related {

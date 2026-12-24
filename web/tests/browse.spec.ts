@@ -61,7 +61,7 @@ test("an artist lists the tracks that were played and added under tabs", async (
     await page.screenshot({ path: "test-results/artist.png" });
 
     // An artist is a person: the films and series the artist is in are on the page as well.
-    await expect(page.locator(".credits .tile").first()).toBeVisible();
+    await expect(page.locator(".credits .filmography li").first()).toBeVisible();
 
     // A track plays its list: the next one of the list follows it.
     const lines = tracks.locator(".tracks li");
@@ -85,7 +85,9 @@ test("someone of a cast has the page of an artist, with what else they are in", 
     await page.locator("a.person", { hasText: "Owl" }).click();
     await expect(page).toHaveURL(/\/item\/artist-/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Owl");
-    await expect(page.locator(".credits .tile").first()).toBeVisible();
+    await expect(page.locator(".credits .filmography")).toContainText("Tiger");
+    // Owl wrote books.
+    await expect(page.locator(".books .tile").first()).toBeVisible();
     // Nothing of Owl to play: no albums.
     await expect(page.getByRole("button", { name: "Shuffle" })).toHaveCount(0);
     await page.waitForTimeout(1000);
