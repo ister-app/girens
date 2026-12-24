@@ -38,6 +38,12 @@ impl PlexWindow {
                     }
                 }
             ));
+        // A bottom sheet lays its bar over the content; the sidebar and the
+        // page end where the bar starts, so that it hides nothing of them.
+        sheet
+            .bind_property("bottom-bar-height", &imp._split_view.get(), "margin-bottom")
+            .sync_create()
+            .build();
         let close = glib::clone!(
             #[weak]
             sheet,
