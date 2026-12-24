@@ -262,6 +262,10 @@ struct Playing {
     paused: bool,
     started: bool,
     pending_seek: Option<f64>,
+    /// Where it was to start, in seconds into the file: for the other
+    /// player to start at, when this one cannot.
+    #[cfg(chosen_player)]
+    from: f64,
     tracks_applied: bool,
     queue_refreshed: bool,
     end_action: EndAction,
@@ -1638,6 +1642,8 @@ impl Inner {
             paused: true,
             started: false,
             pending_seek: (offset > 0.0).then_some(offset),
+            #[cfg(chosen_player)]
+            from: offset,
             tracks_applied: false,
             queue_refreshed: false,
             end_action: EndAction::Advance,
@@ -1960,7 +1966,7 @@ impl Inner {
             let again = {
                 let mut state = self.state.borrow_mut();
                 let again = state.current.as_mut().filter(|playing| !playing.started).map(|playing| {
-                    let from = playing.pending_seek.map_or(0.0, |at| (at - playing.base).max(0.0));
+                    let from = (playing.from - playing.base).max(0.0);
                     playing.end_action = EndAction::Restart((from * 1000.0) as u64);
                     playing.loading.rating_key
                 });
