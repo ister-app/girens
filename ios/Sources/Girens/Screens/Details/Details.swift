@@ -1002,6 +1002,126 @@ private struct SeasonPicker: View {
     }
 }
 
+/// The tracks of an artist the user played and rated, and the newest ones:
+/// chips to choose a list with and its tracks as numbered lines, the first
+/// few until more are asked for.
+private struct ArtistTracks: View {
+    @EnvironmentObject private var model: AppModel
+    /// Whose tracks these are.
+    let artist: String
+    let found: ArtistDiscover
+
+    /// How many lines show before more are asked for.
+    private static let few = 5
+
+    @State private var chosen: ArtistList?
+    @State private var whole = false
+
+    private var lists: [(name: ArtistList, title: String, tracks: [Item])] {
+        [
+            (.mostPlayed, L("most_played"), found.mostPlayed),
+            (.recentlyPlayed, L("recently_played"), found.recentlyPlayed),
+            (.highestRated, L("highest_rated"), found.highestRated),
+            (.recentlyAdded, L("recently_added"), found.recentlyAdded),
+        ].filter { !$0.tracks.isEmpty }
+    }
+
+    var body: some View {
+        let lists = lists
+        // The list that was chosen stays, unless it has nothing any more.
+        if let list = lists.first(where: { $0.name == chosen }) ?? lists.first {
+            VStack(alignment: .leading, spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(lists, id: \.name) { one in
+                            Chip(title: one.title, selected: one.name == list.name) {
+                                chosen = one.name
+                                whole = false
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 4)
+                let shown = whole ? list.tracks : Array(list.tracks.prefix(Self.few))
+                ForEach(Array(shown.enumerated()), id: \.element.id) { rank, track in
+                    RankedLine(track: track, rank: rank + 1, plays: list.name == .mostPlayed, stars: list.name == .highestRated) {
+                        // A track plays its list: the rest of it follows.
+                        model.playArtistList(artist, list: list.name, track: track)
+                    }
+                }
+                if list.tracks.count > Self.few {
+                    Button(whole ? L("less") : L("more")) { whole.toggle() }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// A track as number `rank` of a list of its artist: its cover, its name
+/// over the album it is on, and how often it was played (`plays`) or how
+/// long it is. With `stars` its rating stands before the album.
+private struct RankedLine: View {
+    @EnvironmentObject private var model: AppModel
+    let track: Item
+    let rank: Int
+    let plays: Bool
+    let stars: Bool
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: action) {
+                HStack(spacing: 0) {
+                    Text(String(rank))
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, alignment: .leading)
+                    Cover(item: track)
+                        .frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .padding(.trailing, 12)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title).lineLimit(1)
+                        HStack(spacing: 6) {
+                            let full = min(5, max(0, Int(((track.userRating ?? 0) / 2).rounded())))
+                            if stars && full > 0 {
+                                Text(String(repeating: "★", count: full) + String(repeating: "☆", count: 5 - full))
+                                    .foregroundStyle(.tint)
+                            }
+                            Text(track.parentTitle ?? "").foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .font(.caption)
+                    }
+                    Spacer(minLength: 0)
+                    Group {
+                        if plays {
+                            Label(String(track.viewCount), systemImage: "play.fill").labelStyle(.titleAndIcon)
+                        } else if let duration = track.durationMs {
+                            Text(clock(Int64(duration)))
+                        }
+                    }
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 12)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            LineMenu(item: track)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+    }
+}
+
 /// One of a few choices that stand side by side.
 private struct Chip: View {
     let title: String
@@ -1224,9 +1344,10 @@ private struct MusicDetails: View {
                 MusicHead(item: item, top: top).background(HeadMark(top: top, away: $away))
                 about
                 #endif
-                held
                 if item.kind == .artist {
                     ofArtist
+                } else {
+                    held
                 }
             }
             .padding(.bottom, 16)
@@ -1346,12 +1467,7 @@ private struct MusicDetails: View {
                         EmptyView()
                     } else if item.kind == .artist {
                         Heading(L("albums"))
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 12, alignment: .top)], spacing: 12) {
-                            ForEach(held, id: \.id) { album in
-                                ItemCard(item: album) { model.open(.details(item: album)) }
-                            }
-                        }
-                        .padding(.horizontal, 16)
+                        albums(held, own: true)
                     } else {
                         Heading(heading)
                         LazyVStack(spacing: 0) {
@@ -1367,47 +1483,44 @@ private struct MusicDetails: View {
         }
     }
 
-    /// Of an artist: the tracks the user played and rated and the newest
-    /// ones, a row each, and the albums of others the artist is on. The
-    /// page is as good without them, so a failure is not told.
+    /// An artist: the tracks the user played and rated and the newest
+    /// ones, under chips to choose a list with, then the albums, then
+    /// those of others the artist is on. The page is as good without the
+    /// first and the last, so a failure of those is not told.
     private var ofArtist: some View {
         let id = item.id
         return Answered("artist-discover:\(id)", again: model.homeVersion) { () async throws -> [ArtistDiscover] in
-            [try await bridge.artistDiscover(id: id, size: 12)]
+            [try await bridge.artistDiscover(id: id, size: 10)]
         } content: { answer in
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 if let found = answer?.first {
-                    ForEach(artistRows(found), id: \.title) { row in
-                        ItemRow(title: row.title, items: row.items) { chosen in
-                            if chosen.kind == .track {
-                                model.play(chosen)
-                            } else {
-                                model.open(.details(item: chosen))
-                            }
-                        }
-                    }
+                    ArtistTracks(artist: id, found: found)
+                }
+                held
+                if let others = answer?.first?.appearsOn, !others.isEmpty {
+                    // Each says whose it is.
+                    Heading(L("appears_on"))
+                    albums(others, own: false)
                 }
             }
         }
     }
 
-    private func artistRows(_ found: ArtistDiscover) -> [(title: String, items: [Item])] {
-        // On the page of the artist a track says what album it is on, not
-        // once more whose it is.
-        func byAlbum(_ tracks: [Item]) -> [Item] {
-            tracks.map { track in
-                var shown = track
-                shown.grandparentTitle = nil
-                return shown
+    private func albums(_ albums: [Item], own: Bool) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 12, alignment: .top)], spacing: 12) {
+            ForEach(albums, id: \.id) { album in
+                ItemCard(item: own ? yearOnly(album) : album) { model.open(.details(item: album)) }
             }
         }
-        return [
-            (L("most_played"), byAlbum(found.mostPlayed)),
-            (L("recently_played"), byAlbum(found.recentlyPlayed)),
-            (L("highest_rated"), byAlbum(found.highestRated)),
-            (L("recently_added"), byAlbum(found.recentlyAdded)),
-            (L("appears_on"), found.appearsOn),
-        ].filter { !$0.items.isEmpty }
+        .padding(.horizontal, 16)
+    }
+
+    /// On the page of the artist an album says when it came out, not once
+    /// more whose it is.
+    private func yearOnly(_ album: Item) -> Item {
+        var shown = album
+        shown.parentTitle = nil
+        return shown
     }
 
     private var heading: String {

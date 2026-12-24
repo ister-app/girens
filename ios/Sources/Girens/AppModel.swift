@@ -1074,6 +1074,11 @@ final class AppModel: ObservableObject {
         act { try await bridge.play(id: item.id, shuffle: shuffle, start: start) }
     }
 
+    /// Plays one of the lists of tracks of an artist from `track` on.
+    func playArtistList(_ artist: String, list: ArtistList, track: Item) {
+        act { try await bridge.playArtistList(artist: artist, list: list, track: track.id) }
+    }
+
     func playFromPlaylist(_ playlist: Item, item: Item) {
         if item.pending {
             fetchPending(item)
