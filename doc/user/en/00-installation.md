@@ -29,6 +29,8 @@ Every release also has the file `nl.g4d.Girens.flatpak`, to install without Flat
 
 Download `Girens-<version>-android.apk` from the latest release and open it. Android asks once whether your browser may install applications.
 
+The same apk runs on a television or a box with Android TV or Google TV, where Girens is worked with the remote.
+
 ## Windows
 
 The zip needs nothing installed: unpack it anywhere and start `Girens.exe`.

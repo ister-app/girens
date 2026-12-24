@@ -29,6 +29,8 @@ Bij elke release zit ook het bestand `nl.g4d.Girens.flatpak`, om zonder Flathub 
 
 Download `Girens-<versie>-android.apk` van de nieuwste release en open het. Android vraagt één keer of je browser apps mag installeren.
 
+Hetzelfde apk draait op een televisie of kastje met Android TV of Google TV, waar je Girens met de afstandsbediening bedient.
+
 ## Windows
 
 Voor de zip hoeft niets geïnstalleerd te zijn: pak hem ergens uit en start `Girens.exe`.

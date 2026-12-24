@@ -16,6 +16,8 @@ The first time Girens opens, it asks where your media are. Choose the kind of se
 
 Type the address of your server, such as `media.example.com`. Your browser opens the page your server signs you in with; once that is done, Girens goes on by itself.
 
+A television has no browser. There Girens shows a QR code to scan with your phone, and a code to type on another device: for plex.tv at plex.tv/link, for an Ister server at the page it names. Girens goes on once you have signed in there.
+
 ## Jellyfin
 
 Type the address of your server, with your username and password. Where the server has Quick Connect switched on, Girens can show a code instead, to approve on a device that is signed in already.

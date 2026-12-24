@@ -16,6 +16,8 @@ De eerste keer dat Girens opent, vraagt het waar je media staan. Kies bovenaan h
 
 Vul het adres van je server in, zoals `media.example.com`. Je browser opent de pagina waarmee je server je aanmeldt; daarna gaat Girens vanzelf verder.
 
+Een televisie heeft geen browser. Daar toont Girens een QR-code om met je telefoon te scannen, en een code om op een ander apparaat in te vullen: voor plex.tv op plex.tv/link, voor een Ister-server op de pagina die erbij staat. Girens gaat verder zodra je je daar hebt aangemeld.
+
 ## Jellyfin
 
 Vul het adres van je server in, met je gebruikersnaam en wachtwoord. Staat Quick Connect aan op de server, dan kan Girens ook een code tonen, om goed te keuren op een apparaat dat al aangemeld is.
