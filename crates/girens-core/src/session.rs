@@ -84,15 +84,28 @@ pub struct JellyfinCode {
     pending: girens_jellyfin::auth::QuickConnect,
 }
 
-/// A sign-in to an Ister server that waits for the browser.
+/// A sign-in to an Ister server that waits for the browser, of this device
+/// or of another one.
 #[cfg(not(target_arch = "wasm32"))]
 pub struct IsterLogin {
     /// The page to sign in at.
     pub url: String,
+    /// For a device without a browser: the page to go to on another
+    /// device, and the code to type there. `url` then has both in one.
+    pub link: Option<(String, String)>,
     address: String,
     well_known: WellKnown,
     provider: Provider,
-    login: girens_ister::auth::Login,
+    login: IsterWay,
+}
+
+/// How a sign-in to an Ister server comes back.
+#[cfg(not(target_arch = "wasm32"))]
+enum IsterWay {
+    /// The browser of this device returns to a port of this program.
+    Browser(girens_ister::auth::Login),
+    /// The provider is asked until the user has typed the code elsewhere.
+    Device(girens_ister::auth::DeviceLogin),
 }
 
 pub struct Session {
@@ -593,10 +606,33 @@ impl Session {
             let login = girens_ister::auth::Login::start(provider.clone(), ask_again, pages).await?;
             Ok(IsterLogin {
                 url: login.url.clone(),
+                link: None,
                 address,
                 well_known,
                 provider,
-                login,
+                login: IsterWay::Browser(login),
+            })
+        })
+        .await
+    }
+
+    /// Like [`Self::start_ister_login`], for a device without a browser,
+    /// like a television: the user signs in on another device, with the
+    /// code in [`IsterLogin::link`].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn start_ister_device_login(&self, address: String) -> Result<IsterLogin> {
+        runtime::run(async move {
+            let http = Self::http();
+            let well_known = girens_ister::auth::discover(&http, &address).await?;
+            let provider = Provider::fetch(&http, &well_known.openid_url).await?;
+            let login = girens_ister::auth::DeviceLogin::start(&http, provider.clone()).await?;
+            Ok(IsterLogin {
+                url: login.url.clone(),
+                link: Some((login.page.clone(), login.code.clone())),
+                address,
+                well_known,
+                provider,
+                login: IsterWay::Device(login),
             })
         })
         .await
@@ -682,7 +718,13 @@ impl Session {
             login,
             ..
         } = pending;
-        let tokens = runtime::run(async move { login.finish(&Self::http()).await }).await?;
+        let tokens = runtime::run(async move {
+            match login {
+                IsterWay::Browser(login) => login.finish(&Self::http()).await,
+                IsterWay::Device(login) => login.finish(&Self::http()).await,
+            }
+        })
+        .await?;
         self.remember_ister(address, well_known, provider, tokens).await
     }
 

@@ -246,6 +246,80 @@ async fn the_browser_brings_the_sign_in_back() {
 }
 
 #[tokio::test]
+async fn a_device_without_a_browser_signs_in_with_a_code() {
+    let mock = serve(300).await;
+    let http = reqwest::Client::new();
+    let well_known = auth::discover(&http, &mock.uri()).await.unwrap();
+    let mut provider = Provider::fetch(&http, &well_known.openid_url).await.unwrap();
+    // A provider that does not offer it says so before anything is asked.
+    assert!(matches!(
+        auth::DeviceLogin::start(&http, provider.clone()).await,
+        Err(Error::Server(_))
+    ));
+
+    provider.device_authorization_endpoint = Some(format!("{}/device", mock.uri()));
+    // This one does not grant a session that lasts: it is asked without.
+    Mock::given(method("POST"))
+        .and(path("/device"))
+        .and(body_string_contains("offline_access"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({"error": "invalid_scope"})))
+        .with_priority(1)
+        .mount(&mock)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/device"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "device_code": "the-device",
+            "user_code": "ABCD-EFGH",
+            "verification_uri": "https://provider.example/device",
+            "verification_uri_complete": "https://provider.example/device?user_code=ABCD-EFGH",
+            "expires_in": 600,
+            "interval": 1,
+        })))
+        .mount(&mock)
+        .await;
+    // The user takes a moment to type the code on the other device.
+    let asked = Arc::new(Mutex::new(0));
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("device_code=the-device"))
+        .respond_with(move |_: &Request| {
+            let mut asked = asked.lock().unwrap();
+            *asked += 1;
+            if *asked == 1 {
+                return ResponseTemplate::new(400)
+                    .set_body_json(json!({"error": "authorization_pending"}));
+            }
+            ResponseTemplate::new(200).set_body_json(json!({
+                "access_token": "access-from-device",
+                "refresh_token": "refresh-from-device",
+                "expires_in": 300,
+            }))
+        })
+        .with_priority(1)
+        .mount(&mock)
+        .await;
+
+    let login = auth::DeviceLogin::start(&http, provider).await.unwrap();
+    assert_eq!(login.code, "ABCD-EFGH");
+    assert_eq!(login.page, "https://provider.example/device");
+    assert_eq!(login.url, "https://provider.example/device?user_code=ABCD-EFGH");
+    let tokens = login.finish(&http).await.unwrap();
+    assert_eq!(tokens.refresh, "refresh-from-device");
+
+    let exchange = mock
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|request| String::from_utf8_lossy(&request.body).contains("device_code="))
+        .unwrap();
+    let form = String::from_utf8_lossy(&exchange.body).into_owned();
+    assert!(form.contains("client_id=ister"));
+    assert!(form.contains("grant-type%3Adevice_code"));
+}
+
+#[tokio::test]
 async fn an_answer_to_another_question_is_refused() {
     let mock = serve(300).await;
     let http = reqwest::Client::new();

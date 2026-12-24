@@ -291,6 +291,26 @@ impl Bridge {
         .await
     }
 
+    /// Like [`Self::start_ister_login`], for a device without a browser,
+    /// like a television: show the code and the page to type it at on
+    /// another device (and the address as a QR code, which has the code in
+    /// it), and call [`Self::finish_ister_login`], which waits.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn start_ister_device_login(&self, address: String) -> Result<BrowserLogin, BridgeError> {
+        self.on_core(|| async {
+            let pending = Session::current().start_ister_device_login(address).await?;
+            let (link_page, link_code) = pending.link.clone().unzip();
+            let login = BrowserLogin {
+                url: pending.url.clone(),
+                link_code,
+                link_page,
+            };
+            STATE.with_borrow_mut(|state| state.ister_login = Some(pending));
+            Ok(login)
+        })
+        .await
+    }
+
     /// Waits until the user has signed in to the Ister server in the
     /// browser, then connects to it. [`Self::cancel_login`] ends the wait.
     #[cfg(not(target_arch = "wasm32"))]

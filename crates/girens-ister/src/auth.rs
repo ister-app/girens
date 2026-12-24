@@ -88,6 +88,10 @@ pub struct Provider {
     pub authorization_endpoint: String,
     pub token_endpoint: String,
     pub revocation_endpoint: Option<String>,
+    /// Where a device without a browser asks for a code to sign in with on
+    /// another one; a provider that has none does not offer that.
+    #[serde(default)]
+    pub device_authorization_endpoint: Option<String>,
 }
 
 impl Provider {
@@ -203,6 +207,150 @@ pub async fn revoke(http: &reqwest::Client, provider: &Provider, refresh: &str) 
         });
     }
     Ok(())
+}
+
+/// What the provider answers a device that asks to sign in with a code.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Deserialize)]
+struct DeviceAnswer {
+    device_code: String,
+    user_code: String,
+    verification_uri: String,
+    verification_uri_complete: Option<String>,
+    expires_in: Option<u64>,
+    interval: Option<u64>,
+}
+
+/// Why the provider refuses, in its own words.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Deserialize)]
+struct Refusal {
+    error: String,
+    error_description: Option<String>,
+}
+
+/// A sign-in on a device without a browser, like a television (RFC 8628):
+/// the user goes to [`DeviceLogin::page`] on another device and types
+/// [`DeviceLogin::code`] there, or opens [`DeviceLogin::url`], which has
+/// the code in it, from a QR code.
+#[cfg(not(target_arch = "wasm32"))]
+pub struct DeviceLogin {
+    /// The page with the code in it already.
+    pub url: String,
+    /// The page to type the code at.
+    pub page: String,
+    /// The code to type.
+    pub code: String,
+    provider: Provider,
+    device_code: String,
+    /// How long to wait between asking whether the user has signed in.
+    interval: Duration,
+    expires: Instant,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl DeviceLogin {
+    /// Asks the provider for a code. Like a sign-in in the browser it asks
+    /// for a session that lasts, and without when the provider refuses that.
+    pub async fn start(http: &reqwest::Client, provider: Provider) -> Result<Self> {
+        let Some(endpoint) = provider.device_authorization_endpoint.clone() else {
+            return Err(Error::Server(
+                "this server does not let a device sign in with a code".into(),
+            ));
+        };
+        let mut answer = None;
+        for scope in ["openid offline_access", "openid"] {
+            let form = [("client_id", CLIENT_ID), ("scope", scope)];
+            let response = http.post(&endpoint).form(&form).send().await?;
+            let status = response.status();
+            let text = response.text().await?;
+            if status.is_success() {
+                answer = Some(serde_json::from_str::<DeviceAnswer>(&text).map_err(|source| {
+                    Error::Decode {
+                        url: endpoint.clone(),
+                        source,
+                    }
+                })?);
+                break;
+            }
+            match serde_json::from_str::<Refusal>(&text) {
+                Ok(refusal) if refusal.error == "invalid_scope" && scope != "openid" => {}
+                Ok(refusal) => {
+                    return Err(Error::Server(
+                        refusal.error_description.unwrap_or(refusal.error),
+                    ))
+                }
+                Err(_) => {
+                    return Err(Error::Status {
+                        status,
+                        url: endpoint,
+                    })
+                }
+            }
+        }
+        let Some(answer) = answer else {
+            return Err(Error::Unauthorized);
+        };
+        Ok(Self {
+            url: answer
+                .verification_uri_complete
+                .unwrap_or_else(|| answer.verification_uri.clone()),
+            page: answer.verification_uri,
+            code: answer.user_code,
+            provider,
+            device_code: answer.device_code,
+            interval: Duration::from_secs(answer.interval.unwrap_or(5).max(1)),
+            expires: Instant::now() + Duration::from_secs(answer.expires_in.unwrap_or(600)),
+        })
+    }
+
+    /// Waits until the user has signed in on the other device, and gives
+    /// the tokens. Dropping the future gives up the sign-in.
+    pub async fn finish(mut self, http: &reqwest::Client) -> Result<Tokens> {
+        let form = [
+            ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+            ("client_id", CLIENT_ID),
+            ("device_code", self.device_code.as_str()),
+        ];
+        let endpoint = self.provider.token_endpoint.clone();
+        loop {
+            tokio::time::sleep(self.interval).await;
+            if Instant::now() >= self.expires {
+                return Err(Error::Server("the code to sign in with has expired".into()));
+            }
+            let response = http.post(&endpoint).form(&form).send().await?;
+            let status = response.status();
+            let text = response.text().await?;
+            if status.is_success() {
+                let response = serde_json::from_str(&text).map_err(|source| Error::Decode {
+                    url: endpoint.clone(),
+                    source,
+                })?;
+                return Tokens::new(response, None);
+            }
+            let Ok(refusal) = serde_json::from_str::<Refusal>(&text) else {
+                return Err(Error::Status {
+                    status,
+                    url: endpoint,
+                });
+            };
+            match refusal.error.as_str() {
+                // Not yet.
+                "authorization_pending" => {}
+                // Asked too often: the provider wants more time between.
+                "slow_down" => self.interval += Duration::from_secs(5),
+                "access_denied" => return Err(Error::Unauthorized),
+                "expired_token" => {
+                    return Err(Error::Server("the code to sign in with has expired".into()))
+                }
+                _ => {
+                    return Err(Error::Server(
+                        refusal.error_description.unwrap_or(refusal.error),
+                    ))
+                }
+            }
+        }
+    }
 }
 
 fn random_text(bytes: usize) -> Result<String> {
