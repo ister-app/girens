@@ -99,6 +99,13 @@ async fn browse_a_real_server() {
                 println!("  {}: {} albums, {} tracks on the first, {} in all", item.title, albums.len(), tracks.len(), all.len());
                 let every_album = server.section_albums(section.key).await.unwrap();
                 assert!(every_album.len() >= albums.len());
+                let discover = server.artist_discover(item.rating_key, 10).await.unwrap();
+                println!("  most played {}, last played {}, rated {}, added {}, appears on {}",
+                    discover.most_played.len(), discover.recently_played.len(), discover.highest_rated.len(),
+                    discover.recently_added.len(), discover.appears_on.len());
+                assert!(!discover.recently_added.is_empty());
+                assert!(discover.recently_added.iter().all(|track| track.kind == ItemKind::Track));
+                assert!(server.artist_discover(albums[0].rating_key, 10).await.unwrap().is_empty());
                 let track = server.item(tracks[0].rating_key).await.unwrap();
                 println!("  {} by {:?} on {:?}: {}", track.title, track.grandparent_title, track.parent_title,
                     server.stream_url(&track, true, false).unwrap().split("token=").next().unwrap());

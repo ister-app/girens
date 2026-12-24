@@ -10,7 +10,7 @@ use girens_model::model::{
     CastMember, Item, ItemKind, LibrarySection, Part, SmartPlaylist, SortOption,
 };
 use girens_model::subtitles::PictureSubtitles;
-use girens_model::{Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
+use girens_model::{ArtistDiscover, Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
 use girens_plex::playback::TranscodeRequest;
 use girens_plex::PlexServer;
 
@@ -286,6 +286,14 @@ impl Server {
             Server::Ister(server) => server.section_discover(section, size).await,
             Server::Jellyfin(server) => server.section_discover(section, size).await,
         }
+    }
+
+    /// What the page of the artist `id` shows besides the artist's own
+    /// albums: tracks the user played and rated, the ones that came
+    /// last, and the albums of others the artist is on; `size` of each
+    /// list of tracks.
+    pub async fn artist_discover(&self, id: ItemId, size: u32) -> Result<ArtistDiscover> {
+        each!(self, server => server.artist_discover(id, size).await)
     }
 
     /// What matches `query` in the library `section`, or on the whole

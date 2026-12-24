@@ -5,7 +5,7 @@ use girens_model::ItemId;
 use girens_core::session::Session;
 use girens_core::store;
 
-use crate::types::{items, CastMember, Discover, Item, ItemPage, Kind, Section, Sort};
+use crate::types::{items, ArtistDiscover, CastMember, Discover, Item, ItemPage, Kind, Section, Sort};
 use crate::{Bridge, BridgeError};
 
 #[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
@@ -110,6 +110,16 @@ impl Bridge {
     pub async fn related(&self, id: String, size: u32) -> Result<Vec<Item>, BridgeError> {
         self.ask(move |server| async move {
             Ok(items(&server.related(ItemId::new(&id), size).await?))
+        })
+        .await
+    }
+
+    /// What the page of the artist `id` shows besides the artist's own
+    /// albums: `size` tracks each of most played, last played, highest
+    /// rated and last added, and the albums of others the artist is on.
+    pub async fn artist_discover(&self, id: String, size: u32) -> Result<ArtistDiscover, BridgeError> {
+        self.ask(move |server| async move {
+            Ok(server.artist_discover(ItemId::new(&id), size).await?.into())
         })
         .await
     }

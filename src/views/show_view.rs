@@ -79,6 +79,8 @@ mod imp {
         #[template_child]
         pub _albums_box: TemplateChild<gtk::FlowBox>,
         #[template_child]
+        pub _tracks_box: TemplateChild<gtk::Box>,
+        #[template_child]
         pub _title_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub _subtitle_label: TemplateChild<gtk::Label>,
@@ -272,6 +274,7 @@ impl ShowView {
         imp._albums_heading.set_visible(false);
         imp._albums_box.set_visible(false);
         imp._albums_box.remove_all();
+        self.show_tracks(Vec::new());
         imp._cover_image.set_paintable(gdk::Paintable::NONE);
         imp._backdrop.set_paintable(gdk::Paintable::NONE);
         imp.episodes.borrow_mut().clear();
@@ -669,6 +672,40 @@ impl ShowView {
         imp._albums_box.set_visible(!albums.is_empty());
     }
 
+    /// The tracks of an artist, a row for each of `lists` that has any:
+    /// under the albums, as the rows of a library's Discover page.
+    fn show_tracks(&self, lists: Vec<(String, Vec<Item>)>) {
+        let imp = self.imp();
+        while let Some(child) = imp._tracks_box.first_child() {
+            imp._tracks_box.remove(&child);
+        }
+        let width = if imp.narrow.get() { 140 } else { super::COVER_WIDTH };
+        let mut any = false;
+        for (title, tracks) in lists {
+            if tracks.is_empty() {
+                continue;
+            }
+            any = true;
+            // On the page of the artist a track says what album it is on,
+            // not once more whose it is.
+            let tracks = tracks
+                .into_iter()
+                .map(|mut track| {
+                    track.grandparent_title = track.parent_title.clone();
+                    track.grandparent_rating_key = None;
+                    track
+                })
+                .collect();
+            let list = List::default();
+            list.set_margin_start(4);
+            list.set_cover_width(width);
+            list.set_items(tracks);
+            imp._tracks_box.append(&super::list::shelf_heading(&title, None, &list));
+            imp._tracks_box.append(&list);
+        }
+        imp._tracks_box.set_visible(any);
+    }
+
     /// Many seasons are chosen from a list, with a button to the one
     /// before and the one after: a row of buttons would fill the page.
     fn offer_seasons(&self, seasons: &[&Item], chosen: Option<ItemId>, quiet: bool) {
@@ -783,11 +820,23 @@ impl ShowView {
             return;
         };
         let key = show.rating_key;
+        let artist = show.kind == ItemKind::Artist;
         let task = glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
             async move {
                 // The page is as good without them: a failure is not told.
+                if artist {
+                    let found = runtime::run(async move { server.artist_discover(key, 16).await }).await;
+                    let found = found.unwrap_or_default();
+                    view.show_tracks(vec![
+                        (crate::messages::most_played(), found.most_played),
+                        (crate::messages::recently_played(), found.recently_played),
+                        (crate::messages::highest_rated(), found.highest_rated),
+                        (gettext("Recently added"), found.recently_added),
+                    ]);
+                    return;
+                }
                 let (cast, related) = runtime::run(async move {
                     tokio::join!(server.cast(key), server.related(key, 16))
                 })

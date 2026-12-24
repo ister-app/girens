@@ -21,6 +21,31 @@ pub struct Discover {
     pub highest_rated: Vec<model::Item>,
 }
 
+/// What an artist's page shows besides the artist's own albums.
+#[derive(Debug, Clone, Default)]
+pub struct ArtistDiscover {
+    /// Tracks, the ones the user played most first.
+    pub most_played: Vec<model::Item>,
+    /// Tracks, the one the user played last first.
+    pub recently_played: Vec<model::Item>,
+    /// Tracks, the one the user rated highest first.
+    pub highest_rated: Vec<model::Item>,
+    /// Tracks, the one that came to the library last first.
+    pub recently_added: Vec<model::Item>,
+    /// Albums of others the artist is on.
+    pub appears_on: Vec<model::Item>,
+}
+
+impl ArtistDiscover {
+    pub fn is_empty(&self) -> bool {
+        self.most_played.is_empty()
+            && self.recently_played.is_empty()
+            && self.highest_rated.is_empty()
+            && self.recently_added.is_empty()
+            && self.appears_on.is_empty()
+    }
+}
+
 /// A slice of a longer list.
 #[derive(Debug, Clone)]
 pub struct Page<T> {

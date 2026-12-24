@@ -56,6 +56,21 @@ async fn browse_a_real_server() {
             let children = server.children(item.rating_key).await.unwrap();
             println!("  first item has {} children", children.len());
         }
+        let discover = server.artist_discover(item.rating_key, 10).await.unwrap();
+        assert_eq!(discover.is_empty(), item.kind != ItemKind::Artist);
+        if item.kind == ItemKind::Artist {
+            println!(
+                "  most played {:?}, last played {}, rated {}, added {:?}",
+                discover.most_played.iter().map(|track| (&track.title, track.view_count)).collect::<Vec<_>>(),
+                discover.recently_played.len(),
+                discover.highest_rated.len(),
+                discover.recently_added.iter().map(|track| &track.title).collect::<Vec<_>>(),
+            );
+            let tracks = [&discover.most_played, &discover.recently_added];
+            assert!(tracks.iter().all(|list| list.iter().all(|track| track.kind == ItemKind::Track
+                && track.grandparent_rating_key == Some(item.rating_key))));
+            assert!(discover.most_played.iter().all(|track| track.view_count > 0));
+        }
         if let Some(thumb) = item.cover() {
             let image = reqwest::get(server.image_url(thumb, 300, 200))
                 .await

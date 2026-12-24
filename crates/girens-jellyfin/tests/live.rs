@@ -161,6 +161,16 @@ async fn browses() {
     assert_eq!(track.grandparent_title.as_deref(), Some("Wolves"));
     assert_eq!(server.all_leaves(wolves.rating_key).await.unwrap().len(), 28);
     assert_eq!(server.section_albums(music.key).await.unwrap().len(), 2);
+    let discover = server.artist_discover(wolves.rating_key, 5).await.unwrap();
+    println!(
+        "wolves: most played {}, last played {}, favourite {}, added {:?}, appears on {}",
+        discover.most_played.len(), discover.recently_played.len(), discover.highest_rated.len(),
+        discover.recently_added.iter().map(|track| &track.title).collect::<Vec<_>>(), discover.appears_on.len(),
+    );
+    assert_eq!(discover.recently_added.len(), 5);
+    assert!(discover.recently_added.iter().all(|track| track.kind == ItemKind::Track));
+    assert!(discover.most_played.iter().all(|track| track.view_count > 0));
+    assert!(server.artist_discover(albums[0].rating_key, 5).await.unwrap().is_empty());
     let by_album = server.section_items_of(music.key, Some(ItemKind::Album), 0, 10, None).await.unwrap();
     assert_eq!(by_album.total, 2);
     let by_track = server.section_items_of(music.key, Some(ItemKind::Track), 0, 10, None).await.unwrap();

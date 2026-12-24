@@ -8,7 +8,7 @@ use girens_model::model::{
     CastMember, Item, ItemKind, LibrarySection, Part, SmartPlaylist, SortOption,
 };
 use girens_model::subtitles::PictureSubtitles;
-use girens_model::{Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
+use girens_model::{ArtistDiscover, Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1538,6 +1538,52 @@ impl IsterServer {
         let context = self.context();
         let related = answer.show.map(|show| show.related).unwrap_or_default();
         Ok(related.iter().map(|show| context.show(show)).collect())
+    }
+
+    /// The tracks of the artist `id` the user played most, played last
+    /// and rated highest, and the ones that came last, `size` of each,
+    /// with the albums of others the artist is on. Nothing for anything
+    /// that is no artist.
+    pub async fn artist_discover(&self, id: ItemId, size: u32) -> Result<ArtistDiscover> {
+        let Some((Kind::Artist, uuid)) = map::split(id) else {
+            return Ok(ArtistDiscover::default());
+        };
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Person {
+            #[serde(default)]
+            top_played_tracks: Vec<wire::Track>,
+            #[serde(default)]
+            recently_played_tracks: Vec<wire::Track>,
+            #[serde(default)]
+            top_rated_tracks: Vec<wire::Track>,
+            #[serde(default)]
+            recently_added_tracks: Vec<wire::Track>,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            #[serde(rename = "personById")]
+            person: Option<Person>,
+            albums: Option<wire::Page<wire::Album>>,
+        }
+        let variables = json!({ "id": uuid, "limit": size });
+        let answer: Answer = self.query(queries::ARTIST_DISCOVER, variables).await?;
+        let Some(person) = answer.person else {
+            return Ok(ArtistDiscover::default());
+        };
+        let context = self.context();
+        let tracks =
+            |list: &[wire::Track]| list.iter().map(|track| context.track(track)).collect::<Vec<Item>>();
+        Ok(ArtistDiscover {
+            most_played: tracks(&person.top_played_tracks),
+            recently_played: tracks(&person.recently_played_tracks),
+            highest_rated: tracks(&person.top_rated_tracks),
+            recently_added: tracks(&person.recently_added_tracks),
+            appears_on: answer
+                .albums
+                .map(|albums| albums.content.iter().map(|album| context.album(album)).collect())
+                .unwrap_or_default(),
+        })
     }
 
     /// What the user played last, played most and rated highest of a

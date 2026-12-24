@@ -583,6 +583,19 @@ pub const DISCOVER_ALBUMS: &str = document!(
     image
 );
 
+pub const ARTIST_DISCOVER: &str = document!(
+    "query ArtistDiscover($id: ID, $limit: Int) { personById(id: $id) { id \
+     topPlayedTracks(limit: $limit) { ...TrackF } recentlyPlayedTracks(limit: $limit) { ...TrackF } \
+     topRatedTracks(limit: $limit) { ...TrackF } recentlyAddedTracks(limit: $limit) { ...TrackF } } \
+     albums(appearsOnArtistId: $id, sorting: DATE_CREATED, sortingOrder: DESCENDING, page: 0, size: 200) { \
+     totalElements content { ...AlbumF } } }",
+    track,
+    album,
+    image,
+    metadata,
+    file
+);
+
 pub const DISCOVER_PODCASTS: &str = document!(
     "query DiscoverPodcasts($library: ID!, $limit: Int) { libraryById(id: $library) { id \
      recentlyPlayedPodcasts(limit: $limit) { ...PodcastF } mostPlayedPodcasts(limit: $limit) { ...PodcastF } \

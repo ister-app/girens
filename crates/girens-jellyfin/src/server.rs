@@ -11,7 +11,7 @@ use url::Url;
 use girens_model::model::{
     CastMember, Item, ItemKind, LibrarySection, Part, Segment, SegmentKind, SortOption,
 };
-use girens_model::{Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
+use girens_model::{ArtistDiscover, Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
 
 use crate::client::{self, ClientInfo};
 use crate::map::{self, Chosen, TICKS_PER_MS};
@@ -443,6 +443,57 @@ impl JellyfinServer {
             recently_played,
             most_played,
             highest_rated,
+        })
+    }
+
+    /// The tracks of the artist `id` the user played most, played last
+    /// and marked as a favourite, and the ones that came last, `size` of
+    /// each, with the albums of others the artist is on. Nothing for
+    /// anything that is no artist.
+    pub async fn artist_discover(&self, id: ItemId, size: u32) -> Result<ArtistDiscover> {
+        if self.kind_of(id).await? != ItemKind::Artist {
+            return Ok(ArtistDiscover::default());
+        }
+        let size = size.to_string();
+        let row = |by: &'static str, filter: Option<&'static str>| {
+            let size = size.clone();
+            async move {
+                let mut params = vec![
+                    ("artistIds", id.as_str()),
+                    ("includeItemTypes", "Audio"),
+                    ("recursive", "true"),
+                    ("sortBy", by),
+                    ("sortOrder", "Descending"),
+                    ("limit", size.as_str()),
+                ];
+                if let Some(filter) = filter {
+                    params.push(("filters", filter));
+                }
+                self.items("/Items", &params).await
+            }
+        };
+        let most_played = row("PlayCount,DatePlayed", Some("IsPlayed")).await?;
+        let recently_played = row("DatePlayed", Some("IsPlayed")).await?;
+        let highest_rated = row("DatePlayed,SortName", Some("IsFavorite")).await?;
+        let recently_added = row("DateCreated", None).await?;
+        let appears_on = self
+            .items(
+                "/Items",
+                &[
+                    ("contributingArtistIds", id.as_str()),
+                    ("includeItemTypes", "MusicAlbum"),
+                    ("recursive", "true"),
+                    ("sortBy", "DateCreated"),
+                    ("sortOrder", "Descending"),
+                ],
+            )
+            .await?;
+        Ok(ArtistDiscover {
+            most_played,
+            recently_played,
+            highest_rated,
+            recently_added,
+            appears_on,
         })
     }
 

@@ -418,6 +418,22 @@ async fn music_runs_from_artist_to_album_to_track() {
 }
 
 #[tokio::test]
+async fn an_artist_has_lists_of_tracks_besides_the_albums() {
+    let mock = serve(300).await;
+    let (server, _) = connect(&mock).await;
+    let discover = server.artist_discover("artist-any".into(), 10).await.unwrap();
+    assert!(!discover.most_played.is_empty());
+    assert!(discover.most_played.windows(2).all(|pair| pair[0].view_count >= pair[1].view_count));
+    assert_eq!(discover.recently_added.len(), 10);
+    for track in discover.most_played.iter().chain(&discover.recently_played).chain(&discover.recently_added) {
+        assert_eq!(track.kind, ItemKind::Track);
+        assert!(track.parent_title.is_some() && track.parts().count() == 1);
+    }
+    // Only an artist has them, and the server is not asked for anything else.
+    assert!(server.artist_discover("album-any".into(), 10).await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn images_and_files_carry_the_token_for_media() {
     let mock = serve(300).await;
     let (server, _) = connect(&mock).await;

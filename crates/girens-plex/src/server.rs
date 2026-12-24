@@ -6,7 +6,7 @@ use url::Url;
 
 use crate::model::{CastMember, Item, ItemKind, LibrarySection, Part, SortOption};
 use crate::Page;
-use girens_model::{Discover, ItemId};
+use girens_model::{ArtistDiscover, Discover, ItemId};
 use crate::{Error, Result};
 
 pub(crate) const LIBRARY_IDENTIFIER: &str = "com.plexapp.plugins.library";
@@ -461,6 +461,34 @@ impl PlexServer {
             recently_played: recent?.items,
             most_played: most?.items,
             highest_rated: highest?.items,
+        })
+    }
+
+    /// The tracks of the artist the user played most, played last and
+    /// rated highest, and the ones that came last, `size` of each.
+    /// Nothing for anything that is no artist.
+    pub async fn artist_discover(&self, rating_key: ItemId, size: u32) -> Result<ArtistDiscover> {
+        let artist = self.item(rating_key).await?;
+        let (ItemKind::Artist, Some(section)) = (artist.kind, artist.library_section_id) else {
+            return Ok(ArtistDiscover::default());
+        };
+        let path = format!("/library/sections/{section}/all");
+        let of_artist = [("type", "10"), ("artist.id", rating_key.as_str())];
+        // As in `section_discover`: only what was played or rated at all.
+        let played = [&of_artist[..], &[("viewCount>>", "0")]].concat();
+        let rated = [&of_artist[..], &[("userRating>>", "0")]].concat();
+        let (most, recent, highest, added) = tokio::join!(
+            self.page_of(&path, 0, size, Some("viewCount:desc"), &played),
+            self.page_of(&path, 0, size, Some("lastViewedAt:desc"), &played),
+            self.page_of(&path, 0, size, Some("userRating:desc"), &rated),
+            self.page_of(&path, 0, size, Some("addedAt:desc"), &of_artist),
+        );
+        Ok(ArtistDiscover {
+            most_played: most?.items,
+            recently_played: recent?.items,
+            highest_rated: highest?.items,
+            recently_added: added?.items,
+            appears_on: Vec::new(),
         })
     }
 

@@ -269,6 +269,30 @@ impl From<girens_model::Discover> for Discover {
     }
 }
 
+/// What an artist's page shows besides the artist's own albums: four
+/// lists of tracks, and the albums of others the artist is on.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ArtistDiscover {
+    pub most_played: Vec<Item>,
+    pub recently_played: Vec<Item>,
+    pub highest_rated: Vec<Item>,
+    pub recently_added: Vec<Item>,
+    pub appears_on: Vec<Item>,
+}
+
+impl From<girens_model::ArtistDiscover> for ArtistDiscover {
+    fn from(discover: girens_model::ArtistDiscover) -> Self {
+        Self {
+            most_played: items(&discover.most_played),
+            recently_played: items(&discover.recently_played),
+            highest_rated: items(&discover.highest_rated),
+            recently_added: items(&discover.recently_added),
+            appears_on: items(&discover.appears_on),
+        }
+    }
+}
+
 impl From<&model::LibrarySection> for Section {
     fn from(section: &model::LibrarySection) -> Self {
         Self {
