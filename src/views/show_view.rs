@@ -158,6 +158,27 @@ mod imp {
             self.parent_constructed();
             let view = self.obj();
             let header = self._header.get();
+            // Moves the mark of the playing track among the tracks of an
+            // artist: the lines are told so themselves, as on an album.
+            crate::player::connect_now_playing(glib::clone!(
+                #[weak(rename_to = tracks)]
+                self._tracks_box,
+                move || {
+                    let mut child = tracks.first_child();
+                    while let Some(widget) = child {
+                        if let Some(rows) = widget.downcast_ref::<gtk::ListBox>() {
+                            let mut row = rows.first_child();
+                            while let Some(line) = row {
+                                if let Some(item) = line.first_child().and_downcast_ref::<super::super::AlbumItem>() {
+                                    item.mark_playing();
+                                }
+                                row = line.next_sibling();
+                            }
+                        }
+                        child = widget.next_sibling();
+                    }
+                }
+            ));
             row_list::stay_on_focus(
                 &self._scrolled_window,
                 &[header.upcast_ref(), self._footer.upcast_ref()],
