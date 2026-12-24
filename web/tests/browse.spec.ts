@@ -60,6 +60,9 @@ test("an artist lists the tracks that were played and added under tabs", async (
     await page.waitForTimeout(1500);
     await page.screenshot({ path: "test-results/artist.png" });
 
+    // An artist is a person: the films and series the artist is in are on the page as well.
+    await expect(page.locator(".credits .tile").first()).toBeVisible();
+
     // A track plays its list: the next one of the list follows it.
     const lines = tracks.locator(".tracks li");
     const second = await lines.nth(2).locator(".name").innerText();
@@ -68,5 +71,24 @@ test("an artist lists the tracks that were played and added under tabs", async (
     await page.getByRole("button", { name: "Next", exact: true }).first().click();
     await expect(lines.nth(2)).toHaveClass(/now/, { timeout: 30_000 });
     expect(second.length).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+});
+
+test("someone of a cast has the page of an artist, with what else they are in", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await expect(page.locator(".tile").first()).toBeVisible({ timeout: 30_000 });
+    // The film Tiger of the test library, which Owl is in.
+    await page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Movies" }).click();
+    await expect(page).toHaveURL(/\/s\/[^/]+\/library\//);
+    await page.goto(page.url().replace(/(\/s\/[^/]+\/).*/, "$1item/movie-d5ad5c6d-85f5-4bfc-b3fb-f6624722748d"));
+    await page.locator("a.person", { hasText: "Owl" }).click();
+    await expect(page).toHaveURL(/\/item\/artist-/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Owl");
+    await expect(page.locator(".credits .tile").first()).toBeVisible();
+    // Nothing of Owl to play: no albums.
+    await expect(page.getByRole("button", { name: "Shuffle" })).toHaveCount(0);
+    await page.waitForTimeout(1000);
+    await page.screenshot({ path: "test-results/person.png" });
     expect(errors).toEqual([]);
 });

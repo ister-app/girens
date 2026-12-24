@@ -4,7 +4,7 @@
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
 import { ArrowUpDown, BookOpen, Check, CloudDownload, Ellipsis, History, Image as ImageIcon, MonitorSmartphone, Pause, Play, Shuffle, Star, Stethoscope, Trash2, X } from "@lucide/vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { DropdownMenuItem, DropdownMenuSeparator } from "reka-ui";
 import { bridge, failureText } from "@/core/bridge";
 import type { Item, SmartPlaylist } from "@/core/bridge";
@@ -34,6 +34,7 @@ const session = useSession();
 const toasts = useToasts();
 const player = usePlayer();
 const router = useRouter();
+const route = useRoute();
 const sources = [() => props.id, () => session.version];
 
 const loaded = useLoaded(() => bridge().item(props.id), sources);
@@ -55,6 +56,12 @@ const ofArtist = useLoaded(
     [() => props.id, kind],
 );
 const rating = ref<number>();
+// Someone of a cast has the page of an artist. Without albums there is
+// nothing of them to play, and one the server has no item for cannot be
+// rated or put anywhere either.
+const nothingToPlay = computed(() => kind.value === "artist" && !children.loading.value && !children.value.value?.length);
+const onTheServer = computed(() => !props.id.startsWith("person-"));
+
 // On the page of the artist an album says when it came out, not once more
 // whose it is.
 const ownAlbums = computed(() => (children.value.value ?? []).map((album) => ({ ...album, parentTitle: undefined })));
@@ -299,7 +306,7 @@ async function deleteList(): Promise<void> {
                         {{ parent.title }}
                     </RouterLink>
                 </nav>
-                <h1>{{ item.title }}</h1>
+                <h1>{{ item.title || route.query.name }}</h1>
                 <ul class="facts">
                     <li v-for="fact in facts" :key="String(fact)">{{ fact }}</li>
                     <li v-if="item.watched" class="seen"><Check :size="14" :stroke-width="3" /> {{ t("Played") }}</li>
@@ -310,7 +317,7 @@ async function deleteList(): Promise<void> {
                         <BookOpen :size="20" />
                         {{ book.value.value?.progress && !book.value.value.finished ? t("Read on") : t("Read") }}
                     </RouterLink>
-                    <button v-if="!readable || book.value.value?.listens" class="button primary big" @click="player.play(item, false, resumes ? { type: 'resume' } : { type: 'ask' })">
+                    <button v-if="(!readable || book.value.value?.listens) && !nothingToPlay" class="button primary big" @click="player.play(item, false, resumes ? { type: 'resume' } : { type: 'ask' })">
                         <Play :size="20" fill="currentColor" /> {{ playLabel }}
                     </button>
                     <button
@@ -322,13 +329,13 @@ async function deleteList(): Promise<void> {
                     </button>
                     <!-- A book or a podcast is followed in its order; the server refuses to shuffle one. -->
                     <button
-                        v-if="!item.playable && !readable && !isPodcast && !props.id.startsWith('book-')"
+                        v-if="!item.playable && !readable && !isPodcast && !props.id.startsWith('book-') && !nothingToPlay"
                         class="button"
                         @click="player.play(item, true)"
                     >
                         <Shuffle :size="18" /> {{ t("Shuffle") }}
                     </button>
-                    <DropdownMenuRoot>
+                    <DropdownMenuRoot v-if="onTheServer">
                         <DropdownMenuTrigger class="icon-button" :aria-label="t('More')"><Ellipsis :size="20" /></DropdownMenuTrigger>
                         <DropdownMenuPortal>
                             <DropdownMenuContent class="menu" align="start" :side-offset="6">
@@ -382,7 +389,7 @@ async function deleteList(): Promise<void> {
                             </DropdownMenuContent>
                         </DropdownMenuPortal>
                     </DropdownMenuRoot>
-                    <div v-if="kind !== 'playlist'" class="stars" role="group" :aria-label="t('Rating')">
+                    <div v-if="kind !== 'playlist' && onTheServer" class="stars" role="group" :aria-label="t('Rating')">
                         <button
                             v-for="star in 5"
                             :key="star"
@@ -477,6 +484,12 @@ async function deleteList(): Promise<void> {
             <ItemGrid :items="ofArtist.value.value.appearsOn" @changed="ofArtist.reload" />
         </section>
 
+        <!-- The films and series the artist is in: an artist is a person, as someone of a cast is. -->
+        <section v-if="kind === 'artist' && ofArtist.value.value?.credits.length" class="children credits">
+            <h2 class="sub">{{ t("Appears in") }}</h2>
+            <ItemGrid :items="ofArtist.value.value.credits" @changed="ofArtist.reload" />
+        </section>
+
         <section v-if="cast.value.value?.length" class="cast">
             <h2 class="sub">{{ t("Cast") }}</h2>
             <div class="people">
@@ -484,7 +497,7 @@ async function deleteList(): Promise<void> {
                     v-for="person in cast.value.value"
                     :key="person.id"
                     class="person"
-                    :to="{ name: 'person', params: { id: person.id }, query: { name: person.name } }"
+                    :to="{ name: 'item', params: { id: person.page.id }, query: { name: person.name } }"
                 >
                     <span class="face">
                         <CoverImage :id="person.id" :picture="person.thumb" :ratio="1" :width="96" round />

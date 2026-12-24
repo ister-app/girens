@@ -34,8 +34,8 @@ export const router = createRouter({
         {
             path: "/s/:server/person/:id",
             name: "person",
-            component: () => import("./views/PersonView.vue"),
-            props: own,
+            // Someone of a cast has the page of an artist now; a link that was kept still leads there.
+            redirect: (to) => ({ name: "item", params: { server: to.params.server, id: to.params.id }, query: to.query }),
         },
         { path: "/s/:server/read/:id", name: "read", component: () => import("./views/ReaderView.vue"), props: own },
         {
