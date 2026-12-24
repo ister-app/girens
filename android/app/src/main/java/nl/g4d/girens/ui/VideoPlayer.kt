@@ -1,6 +1,7 @@
 package nl.g4d.girens.ui
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.content.Context
 import android.media.AudioManager
 import android.view.WindowManager
@@ -77,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import nl.g4d.girens.Core
+import nl.g4d.girens.PlaybackPrefs
 import nl.g4d.girens.R
 import nl.g4d.girens.core.Kind
 import nl.g4d.girens.core.Skippable
@@ -174,6 +176,14 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
     Immersive(hidden = !controls)
 
     val context = LocalContext.current
+    // A video lies on its side, either way up, unless the user has it
+    // turn with the device.
+    val rotates = tv || PlaybackPrefs.videoRotates
+    DisposableEffect(rotates) {
+        val activity = context as? Activity
+        if (!rotates) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose { if (!rotates) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
     // The light of the screen goes back to what the system chose.
     DisposableEffect(Unit) {
         onDispose {

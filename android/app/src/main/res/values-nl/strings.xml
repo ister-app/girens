@@ -132,6 +132,8 @@
     <string name="resolution">Video omzetten naar</string>
     <string name="prefer_clips">Voorkeur voor muziekclips</string>
     <string name="prefer_clips_about">Speel de clip van een nummer af als die er is.</string>
+    <string name="video_rotates">Video met het toestel mee draaien</string>
+    <string name="video_rotates_about">Staat dit uit, dan blijft een video liggend, hoe het toestel ook wordt gehouden.</string>
     <string name="dynamic_colours">Dynamische kleuren</string>
     <string name="dynamic_colours_about">Gebruik de kleuren van je achtergrond in plaats van het geel van Girens.</string>
     <string name="keep_offline">Bewaren voor offline</string>

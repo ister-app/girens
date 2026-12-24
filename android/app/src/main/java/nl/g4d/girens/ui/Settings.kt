@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import nl.g4d.girens.AppearancePrefs
 import nl.g4d.girens.Core
+import nl.g4d.girens.PlaybackPrefs
 import nl.g4d.girens.core.BridgeException
 import nl.g4d.girens.R
 
@@ -266,6 +267,15 @@ fun PlaybackSettings(model: AppModel, stage: Stage.Connected, padding: PaddingVa
             SettingsSwitch(stringResource(R.string.prefer_clips), stringResource(R.string.prefer_clips_about), clips == "true") {
                 clips = it.toString()
                 set("prefer-music-clips", it.toString())
+            }
+            // A television does not turn.
+            if (!LocalTv.current) {
+                HorizontalDivider()
+                SettingsSwitch(
+                    stringResource(R.string.video_rotates),
+                    stringResource(R.string.video_rotates_about),
+                    PlaybackPrefs.videoRotates,
+                ) { PlaybackPrefs.videoRotates = it }
             }
         }
         if (stage.server.canChooseResolution && direct != "true") {

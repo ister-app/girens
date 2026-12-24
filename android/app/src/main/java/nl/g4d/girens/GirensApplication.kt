@@ -95,6 +95,7 @@ class GirensApplication : Application() {
         super.onCreate()
         AppearancePrefs.start(this)
         SleepPrefs.start(this)
+        PlaybackPrefs.start(this)
         DownloadPrefs.start(this)
         Core.start(this)
         Playback.start(this)
