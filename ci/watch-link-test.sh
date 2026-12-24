@@ -62,6 +62,9 @@ for id, pair in json.load(sys.stdin).get("pairs", {}).items():
 }
 set -- $(pair_state)
 pair_id=$1
+# With its windows: simulators that run without them are on, but a watch
+# among them does not reach its iPhone.
+open -a Simulator || true
 xcrun simctl boot "$phone" 2>/dev/null || true
 xcrun simctl bootstatus "$phone" -b
 xcrun simctl boot "$watch" 2>/dev/null || true
@@ -76,6 +79,7 @@ until pair_state | grep -q "[(,]connected"; do
     waited=$((waited + 5))
 done
 echo "They found each other after $waited seconds: $(pair_state)"
+sleep 30
 
 echo "== Girens for the iPhone"
 built="$out/built"
