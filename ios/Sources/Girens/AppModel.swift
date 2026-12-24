@@ -47,8 +47,6 @@ enum Tab: Hashable, CaseIterable {
 enum Page: Hashable {
     case library(section: Section)
     case details(item: Item)
-    /// Someone of a cast, with what they are in.
-    case person(member: CastMember)
     /// One of the pages behind the settings.
     case settings(part: SettingsPart)
     /// What plays elsewhere, to control from here.

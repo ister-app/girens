@@ -918,7 +918,7 @@ private struct CastRow: View {
                     ShelfScroll {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(cast, id: \.self) { member in
-                                CastCard(member: member) { model.open(.person(member: member)) }
+                                CastCard(member: member) { model.open(.details(item: member.page)) }
                             }
                         }
                         .padding(.horizontal, 16)
@@ -1313,9 +1313,14 @@ private struct MusicDetails: View {
     @EnvironmentObject private var model: AppModel
     let item: Item
 
-    /// A book without chapters has nothing to play: it is read.
+    /// A book without chapters has nothing to play: it is read. Someone
+    /// of a cast has the page of an artist, and without albums there is
+    /// nothing of them to play either.
     private var plays: Bool {
-        !item.id.hasPrefix("book-") || (item.leafCount ?? 1) > 0
+        if item.kind == .artist && item.childCount == 0 {
+            return false
+        }
+        return !item.id.hasPrefix("book-") || (item.leafCount ?? 1) > 0
     }
 
     #if !os(macOS)
@@ -1502,6 +1507,17 @@ private struct MusicDetails: View {
                     Heading(L("appears_on"))
                     albums(others, own: false)
                 }
+                if let credits = answer?.first?.credits, !credits.isEmpty {
+                    // The films and series the artist is in: an artist is
+                    // a person, as someone of a cast is.
+                    Heading(L("appears_in"))
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)], spacing: 12) {
+                        ForEach(credits, id: \.id) { credit in
+                            ItemCard(item: credit) { model.open(.details(item: credit)) }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
             }
         }
     }
@@ -1632,60 +1648,6 @@ private struct MusicHead: View {
             Cover(item: item).frame(width: 75, height: 112).clipShape(RoundedRectangle(cornerRadius: 10))
         } else {
             Cover(item: item).frame(width: 112, height: 112).clipShape(RoundedRectangle(cornerRadius: 10))
-        }
-    }
-}
-
-/// Someone of a cast: who they are, and what of the server they are in.
-struct PersonScreen: View {
-    @EnvironmentObject private var model: AppModel
-    let member: CastMember
-
-    /// The server may tell more about a person than their name.
-    @State private var about: Item?
-
-    var body: some View {
-        let id = member.id
-        ScrollView {
-            VStack(spacing: 12) {
-                Picture(id: member.id, key: member.thumb)
-                    .frame(width: 144, height: 144)
-                    .clipShape(Circle())
-                Text(member.name).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
-                if let about {
-                    DetailsSummary(item: about).frame(maxWidth: 560)
-                }
-                Answered("credits:\(id)") {
-                    try await bridge.personCredits(id: id)
-                } content: { credits in
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let credits {
-                            if !credits.isEmpty {
-                                Text(L("appears_in"))
-                                    .font(.headline)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.top, 8)
-                                LazyVGrid(
-                                    columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)],
-                                    spacing: 12
-                                ) {
-                                    ForEach(credits, id: \.id) { item in
-                                        ItemCard(item: item) { model.open(.details(item: item)) }
-                                    }
-                                }
-                            }
-                        } else {
-                            LoadingLines().padding(.horizontal, -16)
-                        }
-                    }
-                }
-            }
-            .padding(16)
-        }
-        .navigationTitle(member.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .task(id: id) {
-            about = try? await bridge.item(id: id)
         }
     }
 }

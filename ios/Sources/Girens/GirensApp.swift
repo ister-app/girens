@@ -385,8 +385,6 @@ private struct Shell: View {
             LibraryScreen(section: section)
         case .details(let item):
             DetailsScreen(opened: item)
-        case .person(let member):
-            PersonScreen(member: member)
         case .settings(let part):
             switch part {
             case .playback: PlaybackSettings(server: server)
