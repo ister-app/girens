@@ -243,6 +243,9 @@ pub struct DeviceLogin {
     pub code: String,
     provider: Provider,
     device_code: String,
+    /// What proves that the one who trades the code is the one who asked
+    /// for it (PKCE), which a provider may demand of this client.
+    verifier: String,
     /// How long to wait between asking whether the user has signed in.
     interval: Duration,
     expires: Instant,
@@ -258,9 +261,16 @@ impl DeviceLogin {
                 "this server does not let a device sign in with a code".into(),
             ));
         };
+        let verifier = random_text(48)?;
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
         let mut answer = None;
         for scope in ["openid offline_access", "openid"] {
-            let form = [("client_id", CLIENT_ID), ("scope", scope)];
+            let form = [
+                ("client_id", CLIENT_ID),
+                ("scope", scope),
+                ("code_challenge", challenge.as_str()),
+                ("code_challenge_method", "S256"),
+            ];
             let response = http.post(&endpoint).form(&form).send().await?;
             let status = response.status();
             let text = response.text().await?;
@@ -299,6 +309,7 @@ impl DeviceLogin {
             code: answer.user_code,
             provider,
             device_code: answer.device_code,
+            verifier,
             interval: Duration::from_secs(answer.interval.unwrap_or(5).max(1)),
             expires: Instant::now() + Duration::from_secs(answer.expires_in.unwrap_or(600)),
         })
@@ -311,6 +322,7 @@ impl DeviceLogin {
             ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
             ("client_id", CLIENT_ID),
             ("device_code", self.device_code.as_str()),
+            ("code_verifier", self.verifier.as_str()),
         ];
         let endpoint = self.provider.token_endpoint.clone();
         loop {

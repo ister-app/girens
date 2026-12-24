@@ -317,6 +317,16 @@ async fn a_device_without_a_browser_signs_in_with_a_code() {
     let form = String::from_utf8_lossy(&exchange.body).into_owned();
     assert!(form.contains("client_id=ister"));
     assert!(form.contains("grant-type%3Adevice_code"));
+    // A provider may demand proof that the one who trades the code asked for it.
+    assert!(form.contains("code_verifier="));
+    let asked = mock
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|request| request.url.path() == "/device")
+        .unwrap();
+    assert!(String::from_utf8_lossy(&asked.body).contains("code_challenge_method=S256"));
 }
 
 #[tokio::test]
