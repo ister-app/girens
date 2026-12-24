@@ -43,8 +43,30 @@ pub struct ArtistDiscover {
     pub recently_added: Vec<model::Item>,
     /// Albums of others the artist is on.
     pub appears_on: Vec<model::Item>,
-    /// The films and series the artist is in, as a person of their cast.
-    pub credits: Vec<model::Item>,
+    /// The films and series the artist is in, as a person of their cast:
+    /// each once, the newest first.
+    pub credits: Vec<Credit>,
+    /// The books the artist wrote, the newest first.
+    pub books: Vec<model::Item>,
+}
+
+/// A film or a series someone is in.
+#[derive(Debug, Clone)]
+pub struct Credit {
+    pub item: model::Item,
+    /// Who the person plays in it.
+    pub role: Option<String>,
+    /// In how many episodes of a series the person is, when the server
+    /// tells them apart; `0` when it does not.
+    pub episodes: u32,
+}
+
+impl Credit {
+    /// The credits for `items` of a server that tells no more than that
+    /// the person is in them.
+    pub fn plain(items: Vec<model::Item>) -> Vec<Self> {
+        items.into_iter().map(|item| Self { item, role: None, episodes: 0 }).collect()
+    }
 }
 
 impl ArtistDiscover {
@@ -55,6 +77,7 @@ impl ArtistDiscover {
             && self.recently_added.is_empty()
             && self.appears_on.is_empty()
             && self.credits.is_empty()
+            && self.books.is_empty()
     }
 }
 

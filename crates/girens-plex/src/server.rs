@@ -491,6 +491,7 @@ impl PlexServer {
             appears_on: Vec::new(),
             // An artist is not a person of a cast here.
             credits: Vec::new(),
+            books: Vec::new(),
         })
     }
 

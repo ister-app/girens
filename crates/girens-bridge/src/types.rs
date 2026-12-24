@@ -308,8 +308,23 @@ pub struct ArtistDiscover {
     pub highest_rated: Vec<Item>,
     pub recently_added: Vec<Item>,
     pub appears_on: Vec<Item>,
-    /// The films and series the artist is in, as a person of their cast.
-    pub credits: Vec<Item>,
+    /// The films and series the artist is in, as a person of their cast:
+    /// each once, the newest first.
+    pub credits: Vec<Credit>,
+    /// The books the artist wrote, the newest first.
+    pub books: Vec<Item>,
+}
+
+/// A film or a series someone is in.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Credit {
+    pub item: Item,
+    /// Who the person plays in it.
+    pub role: Option<String>,
+    /// In how many episodes of a series the person is; `0` when the
+    /// server does not tell.
+    pub episodes: u32,
 }
 
 impl From<girens_model::ArtistDiscover> for ArtistDiscover {
@@ -320,7 +335,12 @@ impl From<girens_model::ArtistDiscover> for ArtistDiscover {
             highest_rated: items(&discover.highest_rated),
             recently_added: items(&discover.recently_added),
             appears_on: items(&discover.appears_on),
-            credits: items(&discover.credits),
+            credits: discover
+                .credits
+                .iter()
+                .map(|credit| Credit { item: Item::from(&credit.item), role: credit.role.clone(), episodes: credit.episodes })
+                .collect(),
+            books: items(&discover.books),
         }
     }
 }

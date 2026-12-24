@@ -8,7 +8,7 @@ use girens_model::model::{
     CastMember, Item, ItemKind, LibrarySection, Part, SmartPlaylist, SortOption,
 };
 use girens_model::subtitles::PictureSubtitles;
-use girens_model::{ArtistDiscover, ArtistList, Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
+use girens_model::{ArtistDiscover, ArtistList, Credit, Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1476,22 +1476,34 @@ impl IsterServer {
     /// The films and series the person `id` (an artist, as the server has
     /// people) is in, each once.
     pub async fn person_credits(&self, id: ItemId) -> Result<Vec<Item>> {
+        let credits = self.person_filmography(id).await?;
+        Ok(credits.into_iter().map(|credit| credit.item).collect())
+    }
+
+    /// The films and series the person `id` is in, each once and the
+    /// newest first: who they play in it, and in how many episodes of a
+    /// series. The server has a credit for the series and one for every
+    /// episode.
+    pub async fn person_filmography(&self, id: ItemId) -> Result<Vec<Credit>> {
         let Some((Kind::Artist, uuid)) = map::split(id) else {
             return Ok(Vec::new());
         };
         #[derive(Deserialize)]
         struct Episode {
+            id: String,
             show: Option<wire::Show>,
         }
         #[derive(Deserialize)]
-        struct Credit {
+        #[serde(rename_all = "camelCase")]
+        struct Told {
+            character_name: Option<String>,
             movie: Option<wire::Movie>,
             show: Option<wire::Show>,
             episode: Option<Episode>,
         }
         #[derive(Deserialize)]
         struct Person {
-            credits: Option<Vec<Credit>>,
+            credits: Option<Vec<Told>>,
         }
         #[derive(Deserialize)]
         struct Answer {
@@ -1502,19 +1514,40 @@ impl IsterServer {
             .query(queries::PERSON_CREDITS, json!({ "id": uuid }))
             .await?;
         let context = self.context();
-        let mut items: Vec<Item> = Vec::new();
-        for credit in answer.person.and_then(|person| person.credits).unwrap_or_default() {
-            let show = credit.show.or(credit.episode.and_then(|episode| episode.show));
-            let item = match (&credit.movie, &show) {
-                (Some(movie), _) => context.movie(movie),
-                (None, Some(show)) => context.show(show),
-                (None, None) => continue,
+        let mut credits: Vec<Credit> = Vec::new();
+        // The episodes that were counted, by the series they are of.
+        let mut counted: Vec<(ItemId, String)> = Vec::new();
+        for told in answer.person.and_then(|person| person.credits).unwrap_or_default() {
+            let role = told.character_name.filter(|role| !role.trim().is_empty());
+            let (item, episode, of_series) = match (told.movie, told.show, told.episode) {
+                (Some(movie), _, _) => (context.movie(&movie), None, false),
+                (None, Some(show), _) => (context.show(&show), None, true),
+                (None, None, Some(Episode { id, show: Some(show) })) => (context.show(&show), Some(id), false),
+                _ => continue,
             };
-            if !items.iter().any(|known| known.rating_key == item.rating_key) {
-                items.push(item);
+            let at = match credits.iter().position(|known| known.item.rating_key == item.rating_key) {
+                Some(at) => at,
+                None => {
+                    credits.push(Credit { item, role: None, episodes: 0 });
+                    credits.len() - 1
+                }
+            };
+            let credit = &mut credits[at];
+            // The role in the series itself goes before that in an episode.
+            if of_series || credit.role.is_none() {
+                credit.role = role.or(credit.role.take());
+            }
+            if let Some(episode) = episode {
+                let one = (credit.item.rating_key, episode);
+                if !counted.contains(&one) {
+                    counted.push(one);
+                    credit.episodes += 1;
+                }
             }
         }
-        Ok(items)
+        // Without a year: last.
+        credits.sort_by_key(|credit| std::cmp::Reverse(credit.item.year));
+        Ok(credits)
     }
 
     /// At most `size` series that are like the series `id`; nothing for
@@ -1565,12 +1598,13 @@ impl IsterServer {
             #[serde(rename = "personById")]
             person: Option<Person>,
             albums: Option<wire::Page<wire::Album>>,
+            books: Option<wire::Page<wire::Book>>,
         }
         let variables = json!({ "id": uuid, "limit": size });
         // An artist is a person, who can be in films and series as well.
         let (answer, credits) = tokio::try_join!(
             self.query::<Answer>(queries::ARTIST_DISCOVER, variables),
-            self.person_credits(id),
+            self.person_filmography(id),
         )?;
         let Some(person) = answer.person else {
             return Ok(ArtistDiscover::default());
@@ -1588,6 +1622,10 @@ impl IsterServer {
                 .map(|albums| albums.content.iter().map(|album| context.album(album)).collect())
                 .unwrap_or_default(),
             credits,
+            books: answer
+                .books
+                .map(|books| books.content.iter().map(|book| context.book(book)).collect())
+                .unwrap_or_default(),
         })
     }
 

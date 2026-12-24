@@ -588,9 +588,12 @@ pub const ARTIST_DISCOVER: &str = document!(
      topPlayedTracks(limit: $limit) { ...TrackF } recentlyPlayedTracks(limit: $limit) { ...TrackF } \
      topRatedTracks(limit: $limit) { ...TrackF } recentlyAddedTracks(limit: $limit) { ...TrackF } } \
      albums(appearsOnArtistId: $id, sorting: DATE_CREATED, sortingOrder: DESCENDING, page: 0, size: 200) { \
-     totalElements content { ...AlbumF } } }",
+     totalElements content { ...AlbumF } } \
+     books(authorId: $id, sorting: RELEASE_YEAR, sortingOrder: DESCENDING, page: 0, size: 200) { \
+     totalElements content { ...BookF } } }",
     track,
     album,
+    book,
     image,
     metadata,
     file
@@ -616,7 +619,7 @@ pub const CAST: &str = document!(
 
 /// The films and series a person is in.
 pub const PERSON_CREDITS: &str = document!(
-    "query PersonCredits($id: ID) { personById(id: $id) { id credits { id \
+    "query PersonCredits($id: ID) { personById(id: $id) { id credits { id characterName \
      movie { ...MovieF } show { ...ShowF } episode { id show { ...ShowF } } } } }",
     movie,
     show,

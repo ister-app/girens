@@ -431,7 +431,12 @@ async fn an_artist_has_lists_of_tracks_besides_the_albums() {
     }
     // The series the artist is in, once however many credits there are.
     assert_eq!(discover.credits.len(), 1);
-    assert_eq!(discover.credits[0].kind, ItemKind::Show);
+    assert_eq!(discover.credits[0].item.kind, ItemKind::Show);
+    // The role in the series, and each episode counted once.
+    assert_eq!(discover.credits[0].role.as_deref(), Some("Herself"));
+    assert_eq!(discover.credits[0].episodes, 2);
+    // What the artist wrote.
+    assert!(!discover.books.is_empty());
     // Only an artist has them, and the server is not asked for anything else.
     assert!(server.artist_discover("album-any".into(), 10).await.unwrap().is_empty());
 }

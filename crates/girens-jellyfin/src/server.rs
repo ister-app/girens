@@ -496,6 +496,7 @@ impl JellyfinServer {
             appears_on,
             // An artist is not a person of a cast here.
             credits: Vec::new(),
+            books: Vec::new(),
         })
     }
 

@@ -338,7 +338,7 @@ impl Server {
     /// list of tracks.
     pub async fn artist_discover(&self, id: ItemId, size: u32) -> Result<ArtistDiscover> {
         if let Some(person) = self.person(id) {
-            let credits = self.person_credits(&person).await?;
+            let credits = girens_model::Credit::plain(self.person_credits(&person).await?);
             return Ok(ArtistDiscover { credits, ..ArtistDiscover::default() });
         }
         each!(self, server => server.artist_discover(id, size).await)
