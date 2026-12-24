@@ -115,6 +115,10 @@ try() {
         tail -n 40 "$out/$name.log"
         xcrun simctl spawn "$phone" log show --last 3m --predicate 'process == "Girens" OR subsystem CONTAINS "WatchConnectivity"' \
             > "$out/$name-iphone.log" 2>&1 || true
+        xcrun simctl spawn "$watch" log show --last 3m --predicate 'process == "GirensWatch" OR subsystem CONTAINS "WatchConnectivity"' \
+            > "$out/$name-watch.log" 2>&1 || true
+        # What the watch itself said of it.
+        grep -E "girens: phone|WCSessionState|WCError|reachable" "$out/$name-watch.log" | cut -c1-400 | tail -n 15 || true
         return 1
     fi
 }

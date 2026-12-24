@@ -43,12 +43,16 @@ final class PairedPhone: NSObject, Phone {
             try? await Task.sleep(nanoseconds: 100_000_000)
             waited += 1
         }
-        guard session.activationState == .activated else { return nil }
+        guard session.activationState == .activated else {
+            NSLog("girens: phone: the session did not open")
+            return nil
+        }
         guard session.isCompanionAppInstalled else {
             reached?(.notInstalled)
             return nil
         }
         let data = Wire.encode(request)
+        NSLog("girens: phone: asks %@, reachable %d", request.what, session.isReachable ? 1 : 0)
         return await withCheckedContinuation { (answer: CheckedContinuation<Reply?, Never>) in
             let once = Once(answer)
             session.sendMessageData(data) { reply in

@@ -40,6 +40,17 @@ final class PagesTests: XCTestCase {
         XCTAssertTrue(holds(), what, file: file, line: line)
     }
 
+    /// Taps `button` until `id` shows: a tap on a page that is still
+    /// settling is sometimes lost in a simulator.
+    private func open(_ button: String, to id: String, file: StaticString = #filePath, line: UInt = #line) {
+        shown(button, file: file, line: line)
+        for _ in 0..<4 where !part(id).exists {
+            part(button).tap()
+            _ = part(id).waitForExistence(timeout: 8)
+        }
+        XCTAssertTrue(part(id).exists, "\(id) does not show", file: file, line: line)
+    }
+
     private func picture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -70,8 +81,7 @@ final class PagesTests: XCTestCase {
 
     func testAnEntryOfTheQueuePlays() {
         launch("playing")
-        shown("queue").tap()
-        shown("queued-1")
+        open("queue", to: "queued-1")
         picture("queue")
         part("queued-0").tap()
         back()
@@ -81,8 +91,7 @@ final class PagesTests: XCTestCase {
     func testWhatPlaysElsewhereIsChosenAndControlled() {
         launch("two")
         XCTAssertEqual(shown("title").label, "Weather Systems")
-        part("sessions").tap()
-        shown("session-queue-tv")
+        open("sessions", to: "session-queue-tv")
         // What someone else plays and the user may not control is not offered.
         XCTAssertFalse(part("session-queue-guest").exists)
         picture("sessions")
@@ -111,8 +120,7 @@ final class PagesTests: XCTestCase {
 
     func testWithoutOtherPlayersItStartsOnThePhone() {
         launch("playing")
-        shown("deck").tap()
-        shown("entry-book-3")
+        open("deck", to: "entry-book-3")
         launch("alone")
         XCTAssertEqual(shown("empty").label, "Nothing is playing")
         picture("alone")
