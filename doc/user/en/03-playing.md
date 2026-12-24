@@ -18,6 +18,12 @@ The button at the top lists what plays elsewhere on your account and the other d
 
 With an Ister server you can also play along with someone else: both see the same, at the same moment.
 
+## From an Apple Watch
+
+Girens for the iPhone brings an app for the Apple Watch. It shows what plays on your iPhone, with the buttons of a player; the crown turns the volume. The button at the top lists what plays on your other devices, to control one of those instead, and the list at the bottom right holds what you were watching or listening to, to start on your iPhone or on another device.
+
+The watch does all of this through Girens on your iPhone, which has to be near and signed in; it does not have to be open. Other devices can be controlled where the iPhone can: with Plex and Ister servers.
+
 ## Without a connection
 
 The applications (not a browser) can keep a copy of a film, a season or an album on the device. What you watch that way is told to the server when it can be reached again.

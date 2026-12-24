@@ -50,10 +50,32 @@ if [ "${3:-}" = new ]; then
     xcrun simctl pair "$watch" "$phone"
 fi
 echo "Watch $watch with iPhone $phone"
+
+# How the two stand to each other, and which pair they are.
+pair_state() {
+    xcrun simctl list pairs -j | python3 -c '
+import json, sys
+for id, pair in json.load(sys.stdin).get("pairs", {}).items():
+    if pair["watch"]["udid"] == sys.argv[1] and pair["phone"]["udid"] == sys.argv[2]:
+        print(id, pair.get("state", "").replace(" ", ""))
+' "$watch" "$phone"
+}
+set -- $(pair_state)
+pair_id=$1
 xcrun simctl boot "$phone" 2>/dev/null || true
-xcrun simctl boot "$watch" 2>/dev/null || true
 xcrun simctl bootstatus "$phone" -b
+xcrun simctl boot "$watch" 2>/dev/null || true
 xcrun simctl bootstatus "$watch" -b
+# An iPhone has one watch at a time: this one.
+xcrun simctl pair_activate "$pair_id" || true
+# The two find each other a while after both are on.
+waited=0
+until pair_state | grep -q "[(,]connected"; do
+    [ "$waited" -lt 300 ] || { echo "The watch and the iPhone did not find each other: $(pair_state)"; exit 1; }
+    sleep 5
+    waited=$((waited + 5))
+done
+echo "They found each other after $waited seconds: $(pair_state)"
 
 echo "== Girens for the iPhone"
 built="$out/built"

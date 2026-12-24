@@ -181,7 +181,8 @@ private struct PlayerPage: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink(value: Place.sessions) {
-                    Image(systemName: session.here ? "iphone" : "tv")
+                    // Dark on the yellow the system gives the button.
+                    Image(systemName: session.here ? "iphone" : "tv").foregroundStyle(.black)
                 }
                 .accessibilityLabel(session.device ?? L("watch_phone"))
                 .accessibilityIdentifier("sessions")

@@ -18,6 +18,12 @@ De knop bovenaan toont wat er elders op je account speelt en de andere apparaten
 
 Met een Ister-server kun je ook met iemand anders meekijken: allebei zien jullie hetzelfde, op hetzelfde moment.
 
+## Vanaf een Apple Watch
+
+Bij Girens voor de iPhone hoort een app voor de Apple Watch. Die toont wat er op je iPhone speelt, met de knoppen van een speler; met de kroon regel je het volume. De knop bovenaan toont wat er op je andere apparaten speelt, om een daarvan te bedienen, en de lijst rechtsonder bevat waar je mee bezig was, om op je iPhone of op een ander apparaat te starten.
+
+De watch doet dit allemaal via Girens op je iPhone, die in de buurt moet zijn en aangemeld; de app hoeft niet open te staan. Andere apparaten bedien je waar de iPhone dat ook kan: bij Plex- en Ister-servers.
+
 ## Zonder verbinding
 
 De apps (niet een browser) kunnen een kopie van een film, een seizoen of een album op het apparaat bewaren. Wat je zo bekijkt, hoort de server zodra die weer bereikbaar is.
