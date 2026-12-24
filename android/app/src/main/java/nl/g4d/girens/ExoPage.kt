@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
@@ -37,6 +38,7 @@ import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
 import androidx.media3.exoplayer.upstream.ParsingLoadable
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import nl.g4d.girens.core.Android
 import nl.g4d.girens.core.Bridge
 import nl.g4d.girens.core.PagePlayer
@@ -391,6 +393,10 @@ object ExoPage : PagePlayer {
             player.setMediaSource(
                 HlsMediaSource.Factory(DefaultDataSource.Factory(context))
                     .setPlaylistParserFactory(Playlists)
+                    // DTS as FFmpeg writes it in MPEG-TS, which the player leaves out unless asked.
+                    .setExtractorFactory(
+                        DefaultHlsExtractorFactory(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS, true),
+                    )
                     .setAllowChunklessPreparation(false)
                     .createMediaSource(MediaItem.fromUri(uri)),
             )
