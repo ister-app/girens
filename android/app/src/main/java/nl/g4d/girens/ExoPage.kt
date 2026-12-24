@@ -147,7 +147,9 @@ object ExoPage : PagePlayer {
     }
 
     override fun get(name: String): PlayerValue? {
-        if (name == "played-sound") return PlayerValue.Text(playedSound())
+        if (name == "played-sound") {
+            return PlayerValue.Text(playedSound().also { Log.i(TAG, "The device plays the sound of: $it") })
+        }
         synchronized(known) {
             when (name) {
                 "pause" -> return PlayerValue.Flag(known.paused)
@@ -368,6 +370,10 @@ object ExoPage : PagePlayer {
         val player = player()
         if (active) player.setVideoSurface(surface)
         val uri = if (address.startsWith("/")) Uri.fromFile(File(address)) else Uri.parse(address)
+        // Without what follows the question mark: the token is in it.
+        Log.i(TAG, "The player of Android loads ${address.substringBefore('?')}?${
+            address.substringAfter('?', "").split('&').filter { !it.startsWith("token=") && !it.startsWith("api_key=") && !it.startsWith("X-Plex-Token=") }.joinToString("&")
+        }")
         player.setMediaItem(MediaItem.fromUri(uri))
         val (speed, paused) = synchronized(known) { known.speed to known.paused }
         player.setPlaybackSpeed(speed.toFloat())
@@ -513,8 +519,15 @@ object ExoPage : PagePlayer {
                 )
             }
         }
+        Log.i(TAG, "Of the stream: " + found?.groups.orEmpty().joinToString { group ->
+            (0 until group.length).joinToString("/", "[", "]") {
+                val format = group.getTrackFormat(it)
+                "${format.id} ${format.sampleMimeType ?: format.containerMimeType} ${format.codecs ?: ""} ${format.language ?: ""} ${format.label ?: ""}${if (group.isTrackSelected(it)) " *" else ""}"
+            }
+        })
         for (subtitles in added) tracks += Track("sub", subtitles.id, subtitles.title, null, null)
         synchronized(known) { known.tracks = tracks }
+        Log.i(TAG, "Tracks: " + tracks.joinToString { "${it.type} ${it.id} ${it.language ?: "-"} ${it.title ?: "-"}" })
         tell(PlayerTold.Property("track-list/count", PlayerValue.Int(tracks.size.toLong())))
     }
 
@@ -522,6 +535,7 @@ object ExoPage : PagePlayer {
         val player = player ?: return
         val track = synchronized(known) { known.tracks }.firstOrNull { it.type == type && it.id == id }
         val group = track?.group ?: return
+        Log.i(TAG, "Chosen: $type $id (${track.language ?: "-"})")
         val kind = if (type == "audio") C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
         if (type == "sub") {
             selectedAdded = null
