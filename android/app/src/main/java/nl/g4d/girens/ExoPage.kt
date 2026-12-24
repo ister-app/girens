@@ -3,7 +3,9 @@ package nl.g4d.girens
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaCodecList
+import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -13,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -30,6 +33,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
@@ -47,6 +51,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /**
  * The player of Android (Media3), which the core speaks to in the words of
@@ -122,11 +127,14 @@ object ExoPage : PagePlayer {
     private var size: Pair<Int, Int>? = null
 
     /** Counts what was loaded, so that what comes late for the last one is dropped. */
-    private var generation = 0
+    @Volatile private var generation = 0
     private var loaded = false
     private var ready = false
     private var seeking = false
     private var subtitleDelay = 0.0
+
+    /** The pictures a second the screen was asked for, or zero. */
+    private var rate = 0f
 
     /** Subtitles that were added beside the stream. */
     private class Added(val id: Long, val title: String?, val cues: List<Cue>)
@@ -293,6 +301,10 @@ object ExoPage : PagePlayer {
             .build()
         made.addListener(Listener)
         made.addAnalyticsListener(Loads)
+        // The player asks for the rate of the video only where the screen follows without a
+        // blink; whether it may blink is for who watches to say, so it is asked for here.
+        made.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+        made.setVideoFrameMetadataListener(Frames)
         player = made
         return made
     }
@@ -347,6 +359,76 @@ object ExoPage : PagePlayer {
         this.surface = surface
         if (surface == null) size = null
         if (active) player?.setVideoSurface(surface) else Android.setSurface(surface)
+        if (active && rate > 0f) screen(rate)
+    }
+
+    /**
+     * Asks the screen to show `rate` pictures a second, or what it likes with
+     * zero. Android follows as far as the settings of the device let it: a
+     * television that has to blink to change does so only when told it may.
+     */
+    private fun screen(rate: Float) {
+        val surface = surface?.takeIf { it.isValid } ?: return
+        try {
+            val fixed = if (rate > 0f) Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE else Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                surface.setFrameRate(rate, fixed, Surface.CHANGE_FRAME_RATE_ALWAYS)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                surface.setFrameRate(rate, fixed)
+            }
+        } catch (err: RuntimeException) {
+            Log.w(TAG, "The screen does not take a rate: $err")
+        }
+    }
+
+    /** The video shows `found` pictures a second: have the screen follow. */
+    private fun paced(found: Float, of: Int) {
+        if (of != generation || !loaded || !active) return
+        rate = found
+        Log.i(TAG, "The video shows $found pictures a second")
+        screen(found)
+    }
+
+    /**
+     * Finds how many pictures a second the video shows: what the file says, or
+     * else what lies between the first pictures, which a stream in MPEG-TS has
+     * to go by.
+     */
+    private object Frames : VideoFrameMetadataListener {
+        private val times = ArrayList<Long>()
+        private var of = -1
+
+        override fun onVideoFrameAboutToBeRendered(
+            presentationTimeUs: Long,
+            releaseTimeNs: Long,
+            format: Format,
+            mediaFormat: MediaFormat?,
+        ) {
+            val now = generation
+            if (of != now) {
+                of = now
+                times.clear()
+                found = false
+            }
+            if (found) return
+            if (format.frameRate > 0f) {
+                found = true
+                main.post { paced(format.frameRate, now) }
+                return
+            }
+            times.add(presentationTimeUs)
+            if (times.size < COUNTED) return
+            found = true
+            val between = times.zipWithNext { a, b -> b - a }.filter { it > 0 }.sorted()
+            if (between.isEmpty()) return
+            val measured = 1_000_000f / between[between.size / 2]
+            val rate = USUAL.minByOrNull { abs(it - measured) }?.takeIf { abs(it - measured) < 0.5f } ?: measured
+            main.post { paced(rate, now) }
+        }
+
+        @Volatile private var found = false
+        private const val COUNTED = 24
+        private val USUAL = floatArrayOf(23.976f, 24f, 25f, 29.97f, 30f, 48f, 50f, 59.94f, 60f)
     }
 
     fun setSurfaceSize(width: Int, height: Int) {
@@ -362,6 +444,10 @@ object ExoPage : PagePlayer {
         aspect = null
         ready = false
         seeking = false
+        if (rate > 0f) {
+            rate = 0f
+            screen(0f)
+        }
         main.removeCallbacks(ticking)
         player?.let {
             it.stop()
