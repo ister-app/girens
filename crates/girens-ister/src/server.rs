@@ -1567,7 +1567,11 @@ impl IsterServer {
             albums: Option<wire::Page<wire::Album>>,
         }
         let variables = json!({ "id": uuid, "limit": size });
-        let answer: Answer = self.query(queries::ARTIST_DISCOVER, variables).await?;
+        // An artist is a person, who can be in films and series as well.
+        let (answer, credits) = tokio::try_join!(
+            self.query::<Answer>(queries::ARTIST_DISCOVER, variables),
+            self.person_credits(id),
+        )?;
         let Some(person) = answer.person else {
             return Ok(ArtistDiscover::default());
         };
@@ -1583,6 +1587,7 @@ impl IsterServer {
                 .albums
                 .map(|albums| albums.content.iter().map(|album| context.album(album)).collect())
                 .unwrap_or_default(),
+            credits,
         })
     }
 

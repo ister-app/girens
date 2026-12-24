@@ -429,6 +429,9 @@ async fn an_artist_has_lists_of_tracks_besides_the_albums() {
         assert_eq!(track.kind, ItemKind::Track);
         assert!(track.parent_title.is_some() && track.parts().count() == 1);
     }
+    // The series the artist is in, once however many credits there are.
+    assert_eq!(discover.credits.len(), 1);
+    assert_eq!(discover.credits[0].kind, ItemKind::Show);
     // Only an artist has them, and the server is not asked for anything else.
     assert!(server.artist_discover("album-any".into(), 10).await.unwrap().is_empty());
 }

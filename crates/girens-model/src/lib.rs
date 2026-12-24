@@ -43,6 +43,8 @@ pub struct ArtistDiscover {
     pub recently_added: Vec<model::Item>,
     /// Albums of others the artist is on.
     pub appears_on: Vec<model::Item>,
+    /// The films and series the artist is in, as a person of their cast.
+    pub credits: Vec<model::Item>,
 }
 
 impl ArtistDiscover {
@@ -52,6 +54,7 @@ impl ArtistDiscover {
             && self.highest_rated.is_empty()
             && self.recently_added.is_empty()
             && self.appears_on.is_empty()
+            && self.credits.is_empty()
     }
 }
 

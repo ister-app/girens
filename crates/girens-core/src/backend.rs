@@ -70,6 +70,13 @@ pub enum Server {
 }
 
 /// Calls the same method on whichever server this is.
+/// What the id of the page of someone of a cast starts with, on a server
+/// that has no item for such a person.
+pub const PERSON: &str = "person-";
+
+/// The people of a cast whose page was asked for, by the id of that page.
+static PEOPLE: std::sync::Mutex<Option<std::collections::HashMap<ItemId, Item>>> = std::sync::Mutex::new(None);
+
 macro_rules! each {
     ($self:ident, $server:ident => $call:expr) => {
         match $self {
@@ -255,6 +262,41 @@ impl Server {
         each!(self, server => server.cast(id).await)
     }
 
+    /// Someone of a cast as an item to open the page of: the same page as
+    /// that of an artist. On Ister a person is an artist. Elsewhere the
+    /// server has no such item, and the page shows what the server does
+    /// tell: the films and series the person is in.
+    pub fn person_page(&self, member: &CastMember) -> Item {
+        let key = match self {
+            // Both name the person already by what the page goes by.
+            Server::Ister(_) | Server::Plex(_) => member.id.clone(),
+            Server::Jellyfin(_) => format!("{PERSON}{}", member.id),
+        };
+        let item = Item {
+            rating_key: ItemId::new(&key),
+            kind: ItemKind::Artist,
+            title: member.name.clone(),
+            thumb: member.thumb.clone(),
+            ..Item::default()
+        };
+        if self.person(item.rating_key).is_some() {
+            // Kept, for the server cannot be asked for it again.
+            let mut people = PEOPLE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            people.get_or_insert_with(std::collections::HashMap::new).insert(item.rating_key, item.clone());
+        }
+        item
+    }
+
+    /// When `id` is the page of someone of a cast that the server has no
+    /// item for: what [`Self::person_credits`] knows the person by.
+    fn person(&self, id: ItemId) -> Option<String> {
+        match self {
+            Server::Ister(_) => None,
+            Server::Plex(_) => id.as_str().starts_with(PERSON).then(|| id.to_string()),
+            Server::Jellyfin(_) => id.as_str().strip_prefix(PERSON).map(str::to_owned),
+        }
+    }
+
     /// The films and series the person `id` of [`Self::cast`] is in.
     pub async fn person_credits(&self, id: &str) -> Result<Vec<Item>> {
         match self {
@@ -293,6 +335,10 @@ impl Server {
     /// last, and the albums of others the artist is on; `size` of each
     /// list of tracks.
     pub async fn artist_discover(&self, id: ItemId, size: u32) -> Result<ArtistDiscover> {
+        if let Some(person) = self.person(id) {
+            let credits = self.person_credits(&person).await?;
+            return Ok(ArtistDiscover { credits, ..ArtistDiscover::default() });
+        }
         each!(self, server => server.artist_discover(id, size).await)
     }
 
@@ -328,14 +374,25 @@ impl Server {
     // Items
 
     pub async fn item(&self, id: ItemId) -> Result<Item> {
+        if self.person(id).is_some() {
+            let people = PEOPLE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let known = people.as_ref().and_then(|people| people.get(&id)).cloned();
+            return known.ok_or(Error::NotFound(id));
+        }
         each!(self, server => server.item(id).await)
     }
 
     pub async fn children(&self, id: ItemId) -> Result<Vec<Item>> {
+        if self.person(id).is_some() {
+            return Ok(Vec::new());
+        }
         each!(self, server => server.children(id).await)
     }
 
     pub async fn children_page(&self, id: ItemId, offset: u32, size: u32) -> Result<Page<Item>> {
+        if self.person(id).is_some() {
+            return Ok(Page { items: Vec::new(), offset, total: 0 });
+        }
         each!(self, server => server.children_page(id, offset, size).await)
     }
 

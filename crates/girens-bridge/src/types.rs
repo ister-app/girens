@@ -240,11 +240,15 @@ pub struct CastMember {
     /// Who the person plays.
     pub role: Option<String>,
     pub thumb: Option<String>,
+    /// The person as an item, to open the page of: that of an artist,
+    /// which shows of the person what the server has.
+    pub page: Item,
 }
 
-impl From<model::CastMember> for CastMember {
-    fn from(member: model::CastMember) -> Self {
+impl CastMember {
+    pub(crate) fn of(server: &girens_core::backend::Server, member: model::CastMember) -> Self {
         Self {
+            page: Item::from(&server.person_page(&member)),
             id: member.id,
             name: member.name,
             role: member.role,
@@ -294,7 +298,8 @@ impl From<ArtistList> for girens_model::ArtistList {
 }
 
 /// What an artist's page shows besides the artist's own albums: four
-/// lists of tracks, and the albums of others the artist is on.
+/// lists of tracks, the albums of others the artist is on, and the films
+/// and series the artist is in.
 #[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ArtistDiscover {
@@ -303,6 +308,8 @@ pub struct ArtistDiscover {
     pub highest_rated: Vec<Item>,
     pub recently_added: Vec<Item>,
     pub appears_on: Vec<Item>,
+    /// The films and series the artist is in, as a person of their cast.
+    pub credits: Vec<Item>,
 }
 
 impl From<girens_model::ArtistDiscover> for ArtistDiscover {
@@ -313,6 +320,7 @@ impl From<girens_model::ArtistDiscover> for ArtistDiscover {
             highest_rated: items(&discover.highest_rated),
             recently_added: items(&discover.recently_added),
             appears_on: items(&discover.appears_on),
+            credits: items(&discover.credits),
         }
     }
 }

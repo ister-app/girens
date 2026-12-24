@@ -489,6 +489,8 @@ impl PlexServer {
             highest_rated: highest?.items,
             recently_added: added?.items,
             appears_on: Vec::new(),
+            // An artist is not a person of a cast here.
+            credits: Vec::new(),
         })
     }
 

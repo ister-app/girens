@@ -95,7 +95,7 @@ impl Bridge {
     pub async fn cast(&self, id: String) -> Result<Vec<CastMember>, BridgeError> {
         self.ask(move |server| async move {
             let cast = server.cast(ItemId::new(&id)).await?;
-            Ok(cast.into_iter().map(CastMember::from).collect())
+            Ok(cast.into_iter().map(|member| CastMember::of(&server, member)).collect())
         })
         .await
     }
