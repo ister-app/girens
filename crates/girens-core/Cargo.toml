@@ -26,6 +26,11 @@ tokio = { version = "1", features = ["rt-multi-thread", "fs", "time"] }
 libmpv2 = { version = "7", features = ["render"] }
 libmpv2-sys = "4"
 
+# The bindings libmpv2-sys comes with are those of a 64-bit machine: for a
+# 32-bit one, like many a television with Android, they are made anew.
+[target.'cfg(all(target_pointer_width = "32", not(target_arch = "wasm32")))'.dependencies]
+libmpv2-sys = { version = "4", features = ["use-bindgen"] }
+
 # In a browser the page plays, and the tasks and random numbers are the
 # browser's.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

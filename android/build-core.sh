@@ -54,6 +54,9 @@ for abi in ${GIRENS_ABIS:-arm64-v8a}; do
     export "CXX_$low_name=$bin/$clang$api-clang++"
     export "AR_$low_name=$bin/llvm-ar"
     export ANDROID_NDK_HOME="$ndk" ANDROID_NDK_ROOT="$ndk"
+    # For 32 bits the bindings of libmpv are made here, from its headers:
+    # those are read as the NDK would.
+    export "BINDGEN_EXTRA_CLANG_ARGS_$low_name=--target=$clang$api --sysroot=$(dirname "$bin")/sysroot"
     if [ "$profile" = release ]; then
         cargo build -p girens-bridge --target "$target" --release
     else

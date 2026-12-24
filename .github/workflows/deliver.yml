@@ -43,6 +43,10 @@ on:
         description: What to do, as words in a row (windows macos-dmg macos-store ios play web); empty = all
         type: string
         default: ''
+      dry:
+        description: For Apple's stores, stop once Apple has checked the package - nothing goes to TestFlight or the App Store
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       tag:
@@ -57,6 +61,10 @@ on:
         description: What to do, as words in a row (windows macos-dmg macos-store ios play web); empty = all
         type: string
         default: ''
+      dry:
+        description: For Apple's stores, stop once Apple has checked the package - nothing goes to TestFlight or the App Store
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -329,7 +337,7 @@ jobs:
       - name: Build the core and write the project
         run: |
           ios/build-core.sh ${{ matrix.core }}
-          ios/make-store-project.py
+          ios/make-store-project.py --watch
           cd ios/store
           xcodegen generate
 
@@ -346,6 +354,13 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tee "$RUNNER_TEMP/archive.log" | grep -E '^(error|warning: unre|\*\*|Archive|/.*error:)' || true
           [ -d "$ARCHIVE/Products/Applications/${{ matrix.app }}" ] || { tail -n 80 "$RUNNER_TEMP/archive.log"; exit 1; }
           app="$ARCHIVE/Products/Applications/${{ matrix.app }}"
+          # The app for an Apple Watch inside the one for the iPhone: checked
+          # here, where a mistake costs nothing, and signed first, as what
+          # is inside goes before what holds it.
+          if [ "${{ matrix.platform }}" = ios ]; then
+            ci/check-watch-package.sh "$app"
+            codesign --force --sign - "$app"/Watch/*.app
+          fi
           codesign --force --sign - --generate-entitlement-der --entitlements "${{ matrix.entitlements }}" "$app"
           codesign -d --entitlements - "$app"
           find "$app" -maxdepth 3 | head -n 40
@@ -360,6 +375,9 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/unsigned/Payload"
           cp -R "$ARCHIVE/Products/Applications/Girens.app" "$RUNNER_TEMP/unsigned/Payload/"
+          # Without the app for the watch: the tools that sign this file for
+          # whoever installs it do not sign a second app inside it.
+          rm -rf "$RUNNER_TEMP/unsigned/Payload/Girens.app/Watch"
           (cd "$RUNNER_TEMP/unsigned" && zip -qry "$GITHUB_WORKSPACE/Girens-${VERSION}-ios-unsigned.ipa" Payload)
           gh release upload "$TAG" --clobber "Girens-${VERSION}-ios-unsigned.ipa"
 
@@ -412,9 +430,28 @@ jobs:
             -authenticationKeyIssuerID "$ISSUER_ID"
           ls -la build/export
 
+      # What Apple would refuse is found out before anything is sent: the
+      # package as it was signed, with the app for the watch in it.
+      - name: Have Apple check the package
+        if: needs.plan.outputs.apple == 'true'
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          file=$(ls build/export/*.ipa build/export/*.pkg 2>/dev/null | head -n 1)
+          if [ "${{ matrix.platform }}" = ios ]; then
+            mkdir -p "$RUNNER_TEMP/signed"
+            unzip -q "$file" -d "$RUNNER_TEMP/signed"
+            ci/check-watch-package.sh "$RUNNER_TEMP/signed/Payload/Girens.app"
+            codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/signed/Payload/Girens.app"
+            codesign -d --verbose=2 "$RUNNER_TEMP"/signed/Payload/Girens.app/Watch/*.app 2>&1 | grep -E "Identifier|TeamIdentifier|Authority"
+          fi
+          xcrun altool --validate-app -f "$file" -t "${{ matrix.platform }}" \
+            --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID" --output-format json
+
       # A build of main: to TestFlight, for whoever tests.
       - name: Upload to TestFlight
-        if: needs.plan.outputs.apple == 'true' && needs.plan.outputs.release != 'true'
+        if: needs.plan.outputs.apple == 'true' && needs.plan.outputs.release != 'true' && !inputs.dry
         run: |
           command -v fastlane >/dev/null || brew install fastlane
           file=$(ls build/export/*.ipa build/export/*.pkg 2>/dev/null | head -n 1)
@@ -431,7 +468,7 @@ jobs:
       # A release: uploaded, handed in for review, and out by itself once
       # Apple approves. What is new is told with the words of the metainfo.
       - name: Upload to the App Store and hand in for review
-        if: needs.plan.outputs.apple == 'true' && needs.plan.outputs.release == 'true'
+        if: needs.plan.outputs.apple == 'true' && needs.plan.outputs.release == 'true' && !inputs.dry
         run: |
           command -v fastlane >/dev/null || brew install fastlane
           file=$(ls build/export/*.ipa build/export/*.pkg 2>/dev/null | head -n 1)
@@ -480,12 +517,15 @@ jobs:
         timeout-minutes: 45
         uses: ./.github/actions/apt-install
         with:
-          packages: libmpv-dev
-      - run: rustup target add aarch64-linux-android
+          # libclang makes the bindings of libmpv for 32 bits.
+          packages: libmpv-dev libclang-dev
+      # 32 bits too: many a television with Android runs its apps that way.
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build the bundle
         working-directory: android
         env:
+          GIRENS_ABIS: arm64-v8a armeabi-v7a
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           GIRENS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           GIRENS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
