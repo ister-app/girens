@@ -129,9 +129,7 @@ try() {
 
 failed=""
 xcrun simctl launch "$phone" "$phone_id"
-# Simulators that found each other need minutes more before an app on the
-# watch reaches one on the iPhone.
-sleep 240
+sleep 10
 try open "is open" || failed="$failed open"
 
 # Closed, and the made-up phone starts over: it plays again.

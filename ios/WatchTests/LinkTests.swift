@@ -45,8 +45,10 @@ final class LinkTests: XCTestCase {
     /// done on the iPhone. Whether Girens was running on the iPhone or has
     /// to be started for it is up to whoever runs this.
     func testTheWatchControlsWhatTheIPhoneTells() {
-        // A phone that has to start the app first takes a while.
-        wait("the iPhone told what plays", seconds: 240) {
+        // A phone that has to start the app first takes a while, and
+        // simulators that just found each other take minutes before an app
+        // on the one reaches an app on the other.
+        wait("the iPhone told what plays", seconds: 600) {
             self.part("title").exists && self.part("title").label == "Weather Systems"
         }
         picture("link")
@@ -62,8 +64,13 @@ final class LinkTests: XCTestCase {
         wait("the iPhone plays again") { self.part("playPause").label == "Pause" }
         part("previous").tap()
         wait("the iPhone went back") { self.part("title").label == "Weather Systems" }
-        part("queue").tap()
-        wait("the iPhone told its queue") { self.part("queued-4").exists }
+        // The first entries: those further down are not made until they show.
+        wait("the iPhone told its queue") {
+            if !self.part("queued-1").exists, self.part("queue").exists {
+                self.part("queue").tap()
+            }
+            return self.part("queued-1").waitForExistence(timeout: 8)
+        }
         picture("link-queue")
     }
 }
