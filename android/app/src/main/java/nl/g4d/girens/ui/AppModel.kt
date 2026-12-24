@@ -74,8 +74,6 @@ enum class Tab { Home, Search, Library, Settings }
 sealed interface Page {
     data class Library(val section: Section) : Page
     data class Details(val item: Item) : Page
-    /** Someone of a cast, with what they are in. */
-    data class Person(val member: CastMember) : Page
     /** One of the pages behind the settings. */
     data class Settings(val part: SettingsPart) : Page
     /** What plays elsewhere, to control from here. */

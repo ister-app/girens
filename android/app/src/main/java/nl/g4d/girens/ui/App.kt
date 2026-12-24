@@ -135,9 +135,6 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                         }
                         // The picture of an item runs to the top of the screen: its page brings its own bar.
                         page is Page.Details -> {}
-                        page is Page.Person -> BackBar(model) {
-                            Text(page.member.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
                         page is Page.Settings -> BackBar(model) { Text(page.part.title()) }
                         page is Page.FileOnServer -> BackBar(model) { Text(SettingsPart.ServerFile.title()) }
                         page is Page.View -> BackBar(model) { Text(page.view.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -176,7 +173,6 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                     when (page) {
                         is Page.Library -> LibraryScreen(model, page.section, padding)
                         is Page.Details -> DetailsScreen(model, page.item, padding)
-                        is Page.Person -> PersonScreen(model, page.member, padding)
                         is Page.Settings -> when (page.part) {
                             SettingsPart.Playback -> PlaybackSettings(model, stage, padding)
                             SettingsPart.Sleep -> SleepSettings(padding)

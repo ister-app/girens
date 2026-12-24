@@ -778,7 +778,7 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(cast, key = { it.id + it.role }) { member ->
-                            CastCard(member) { model.open(Page.Person(member)) }
+                            CastCard(member) { model.open(Page.Details(member.page)) }
                         }
                     }
                 }
@@ -991,7 +991,9 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
         item(key = "about", span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // A book without chapters has nothing to play: it is read.
-                if (!item.id.startsWith("book-") || (item.leafCount ?: 1u) > 0u) {
+                // Someone of a cast has the page of an artist: without albums there is nothing to play either.
+                val nothing = item.kind == Kind.ARTIST && held != null && held.isEmpty()
+                if ((!item.id.startsWith("book-") || (item.leafCount ?: 1u) > 0u) && !nothing) {
                     Actions(model, item, Modifier.fillMaxWidth())
                 }
                 BookReading(model, item)
@@ -1063,6 +1065,13 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             item(key = "appears-on", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(R.string.appears_on)) }
             items(others, key = { "appears-${it.id}" }) { album ->
                 ItemCard(album, Modifier.padding(horizontal = 8.dp)) { model.open(Page.Details(album)) }
+            }
+        }
+        // The films and series the artist is in: an artist is a person, as someone of a cast is.
+        ofArtist?.credits?.takeIf { it.isNotEmpty() }?.let { credits ->
+            item(key = "appears-in", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(R.string.appears_in)) }
+            items(credits, key = { "credit-${it.id}" }) { credit ->
+                ItemCard(credit, Modifier.padding(horizontal = 8.dp)) { model.open(Page.Details(credit)) }
             }
         }
     }
@@ -1211,46 +1220,6 @@ private fun MusicHead(model: AppModel, item: Item, top: Dp) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-        }
-    }
-}
-
-/** Someone of a cast: who they are, and what of the server they are in. */
-@Composable
-fun PersonScreen(model: AppModel, member: CastMember, padding: PaddingValues) {
-    // The server may tell more about a person than their name.
-    val about by produceState<Item?>(null, member.id) {
-        value = try {
-            Core.bridge.item(member.id)
-        } catch (err: BridgeException) {
-            null
-        }
-    }
-    val credits by answered("credits:${member.id}", member.id) { Core.bridge.personCredits(member.id) }
-    val shown = credits
-    LazyVerticalGrid(
-        GridCells.Adaptive(104.dp),
-        Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Picture(member.id, member.thumb, Modifier.size(144.dp).clip(CircleShape))
-                Text(member.name, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                about?.let { Summary(it, Modifier.widthIn(max = 560.dp)) }
-            }
-        }
-        when {
-            shown == null -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Loading() }
-            shown.isEmpty() -> {}
-            else -> {
-                item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(stringResource(R.string.appears_in), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
-                }
-                items(shown, key = { it.id }) { item -> ItemCard(item) { model.open(Page.Details(item)) } }
             }
         }
     }
