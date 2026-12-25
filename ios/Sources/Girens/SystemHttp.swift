@@ -100,6 +100,8 @@ final class SystemHttp: NSObject, HttpHost, URLSessionDataDelegate, @unchecked S
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        // An empty piece is how the core is told that all of it came.
+        guard !data.isEmpty else { return }
         asked(dataTask)?.answer.data(bytes: data)
     }
 

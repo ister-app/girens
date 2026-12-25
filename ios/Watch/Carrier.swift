@@ -81,6 +81,19 @@ final class Trunk {
         return folder.appendingPathComponent("cover-\(name).jpg")
     }
 
+    /// Keeps the picture of a group the watch plays without carrying it,
+    /// where it has none of it.
+    static func keep(cover: Data, of group: String) {
+        let file = Self.cover(of: group)
+        if !FileManager.default.fileExists(atPath: file.path) {
+            try? cover.write(to: file, options: .atomic)
+        }
+    }
+
+    static func hasCover(of group: String) -> Bool {
+        FileManager.default.fileExists(atPath: Self.cover(of: group).path)
+    }
+
     func cover(of group: String) -> UIImage? {
         kept ? UIImage(contentsOfFile: Self.cover(of: group).path) : nil
     }

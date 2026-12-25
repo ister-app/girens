@@ -28,7 +28,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 # An iPhone keeps its certificate authorities where only the system reads
 # them: there the system checks the certificate of a websocket, as it does
 # for reqwest.
-[target.'cfg(target_os = "ios")'.dependencies]
+[target.'cfg(any(target_os = "ios", target_os = "watchos"))'.dependencies]
 rustls = { version = "0.23", default-features = false, features = ["std"] }
 rustls-platform-verifier = "0.7"
 

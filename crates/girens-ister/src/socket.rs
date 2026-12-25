@@ -23,8 +23,10 @@ mod native {
 
     /// TLS whose certificates the system checks. An iPhone has no files with
     /// its certificate authorities to read, so the list tokio-tungstenite
-    /// would check against is empty there and no connection is trusted.
-    #[cfg(target_os = "ios")]
+    /// would check against is empty there and no connection is trusted. The
+    /// same on an Apple Watch, which allows such a connection only while it
+    /// plays sound from a server.
+    #[cfg(any(target_os = "ios", target_os = "watchos"))]
     fn checked_by_system() -> Result<tokio_tungstenite::Connector, String> {
         use rustls_platform_verifier::ConfigVerifierExt;
 
@@ -42,7 +44,7 @@ mod native {
             request
                 .headers_mut()
                 .insert("Sec-WebSocket-Protocol", HeaderValue::from_static(protocol));
-            #[cfg(target_os = "ios")]
+            #[cfg(any(target_os = "ios", target_os = "watchos"))]
             let connected = tokio_tungstenite::connect_async_tls_with_config(
                 request,
                 None,
@@ -50,7 +52,7 @@ mod native {
                 Some(checked_by_system()?),
             )
             .await;
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(not(any(target_os = "ios", target_os = "watchos")))]
             let connected = tokio_tungstenite::connect_async(request).await;
             match connected {
                 Ok((socket, _)) => Ok(Self(socket)),

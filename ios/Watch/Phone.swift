@@ -206,11 +206,10 @@ final class DirectPhone: Phone {
 
     func start() {
         paired.told = { [weak self] reply in
-            // What the iPhone tells of what the watch fetches itself is
-            // nothing: the watch knows better.
+            // What the watch fetches itself it knows better than the iPhone.
             var reply = reply
-            if self?.core.hasPassport == true {
-                reply.carrying = nil
+            if let own = self?.core.carrying, !own.isEmpty, reply.carrying != nil {
+                reply.carrying = own
             }
             self?.told?(reply)
         }
@@ -261,7 +260,9 @@ final class DirectPhone: Phone {
             break
         }
         if near, var reply = await paired.ask(request) {
-            reply.carrying = core.carrying.isEmpty ? reply.carrying : core.carrying
+            if !core.carrying.isEmpty, reply.carrying != nil {
+                reply.carrying = core.carrying
+            }
             return reply
         }
         return await core.answer(ask)

@@ -1,6 +1,7 @@
 #if CORE
 import AVFoundation
 import Foundation
+import MediaPlayer
 import WatchLink
 
 /// What the core plays on the watch: the player of the system, which the
@@ -357,6 +358,9 @@ final class StreamPlayer: OwnPlayer {
     private var reading = false
     private var again = false
     private var ticking: Timer?
+    /// The group whose picture was looked for last.
+    private var pictured: String?
+    private var commands = false
 
     /// The core says its player changed, or a second went by.
     func look() {
@@ -368,12 +372,78 @@ final class StreamPlayer: OwnPlayer {
         reading = true
         Task {
             let state = try? await bridge.playerState()
+            if let current = state?.current {
+                await self.picture(of: current, from: bridge)
+            }
             self.reading = false
             self.take(state)
             if self.again {
                 self.again = false
                 self.look()
             }
+        }
+    }
+
+    /// Has the picture of what plays where the pages look for it: with
+    /// those of what the watch carries.
+    private func picture(of item: Item, from bridge: Bridge) async {
+        let group = WatchBrowse.group(of: item).id
+        guard group != pictured else { return }
+        pictured = group
+        guard !Trunk.hasCover(of: group), let picture = item.cover,
+              let file = try? await bridge.cover(item: item.id, picture: picture, width: 160, height: 160),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: file)) else { return }
+        Trunk.keep(cover: data, of: group)
+    }
+
+    /// Tells the system what plays, for its own page of what is playing
+    /// and for the buttons of headphones.
+    private func show() {
+        guard let playing else { return }
+        let piece = playing.piece
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: piece.title,
+            MPMediaItemPropertyArtist: piece.subtitle ?? "",
+            MPMediaItemPropertyAlbumTitle: piece.groupTitle,
+            MPMediaItemPropertyPlaybackDuration: Double(piece.durationMs) / 1000,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(playing.positionMs) / 1000,
+            MPNowPlayingInfoPropertyPlaybackRate: playing.paused ? 0.0 : 1.0,
+        ]
+        guard !commands else { return }
+        commands = true
+        let centre = MPRemoteCommandCenter.shared()
+        centre.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.resume() }
+            return .success
+        }
+        centre.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.pause() }
+            return .success
+        }
+        centre.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let playing = self.playing else { return }
+                if playing.paused {
+                    self.resume()
+                } else {
+                    self.pause()
+                }
+            }
+            return .success
+        }
+        centre.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.playing != nil else { return }
+                self.next()
+            }
+            return .success
+        }
+        centre.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.playing != nil else { return }
+                self.previous()
+            }
+            return .success
         }
     }
 
@@ -392,8 +462,12 @@ final class StreamPlayer: OwnPlayer {
             )
         }
         if now != playing {
+            let shown = now?.piece.id != playing?.piece.id || now?.paused != playing?.paused
             playing = now
             changed?()
+            if shown {
+                show()
+            }
         }
         // While it plays, where it is is looked at every second.
         if let now, !now.paused {
