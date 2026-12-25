@@ -100,13 +100,14 @@ final class WatchHost: NSObject {
         case .control(let control, let session, let value):
             if session == Self.here {
                 try await controlHere(control, value: value)
+                // A moment for the player to do it, so that the answer shows it.
+                try? await Task.sleep(for: .milliseconds(200))
             } else {
-                try await bridge.remoteControl(
-                    sessionId: session, control: await remote(control, session: session, value: value)
-                )
+                let asked = await remote(control, session: session, value: value)
+                let before = try? await bridge.remoteState().sessions.first { $0.id == session }
+                try await bridge.remoteControl(sessionId: session, control: asked)
+                await shown(asked, by: session, since: before)
             }
-            // A moment for the player to do it, so that the answer shows it.
-            try? await Task.sleep(for: .milliseconds(200))
             return Reply(snapshot: await snapshot())
         case .queue(let session):
             let queue: QueueList
@@ -186,6 +187,30 @@ final class WatchHost: NSObject {
             let most = there?.durationMs.map(Int64.init) ?? .max
             return .seek(positionMs: UInt64(min(max(0, from + (value ?? 0) * 1000), most)))
         case .volume: return .volume(volume: Int32(min(max(0, value ?? 0), 100)))
+        }
+    }
+
+    /// Waits until a player elsewhere says it did what it was asked, but
+    /// no longer than the watch waits: what is asked goes by the server,
+    /// and an answer given before then would show how it was.
+    private func shown(_ asked: RemoteControl, by session: String, since before: RemoteSession?) async {
+        for _ in 0..<9 {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let now = try? await bridge.remoteState().sessions.first(where: { $0.id == session }) else {
+                // It is gone, which is an answer too.
+                return
+            }
+            let done: Bool
+            switch asked {
+            case .play: done = !now.paused
+            case .pause: done = now.paused
+            case .seek(let positionMs): done = abs(Int64(now.positionMs) - Int64(positionMs)) < 5000
+            case .volume(let volume): done = now.volume == volume
+            default: done = now.title != before?.title || now.positionMs < (before?.positionMs ?? 0)
+            }
+            if done {
+                return
+            }
         }
     }
 

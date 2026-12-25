@@ -205,29 +205,66 @@ private struct Backdrop: View {
     }
 }
 
-/// How far a session is, moving on by itself between the words of the phone.
+/// How far a session is, moving on by itself between the words of the
+/// phone. A finger on the bar, or drawn along it, goes to that place.
 private struct Progress: View {
     @EnvironmentObject private var store: WatchStore
     let session: String
+
+    /// Where the finger is along the bar, from 0 to 1, while it is on it.
+    @State private var finger: Double?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { time in
             let now = time.date.timeIntervalSince1970
             if let session = store.state.sessions(at: now).first(where: { $0.id == session }) {
+                let length = session.durationMs ?? 0
+                let seeks = length > 0 && session.controllable
+                let position = finger.map { Int64($0 * Double(length)) } ?? session.positionMs
                 VStack(spacing: 1) {
-                    ProgressView(value: session.progress ?? 0)
+                    ProgressView(value: finger ?? session.progress ?? 0)
                         .progressViewStyle(.linear)
                         .tint(girensYellow)
                         .opacity(session.progress == nil ? 0.3 : 1)
+                        .scaleEffect(y: finger == nil ? 1 : 2)
                     HStack {
-                        Text(clock(session.positionMs))
+                        Text(clock(position))
                         Spacer()
-                        if let remaining = session.remaining {
-                            Text(remaining)
+                        if length > 0 {
+                            Text("-" + clock(max(0, length - position)))
                         }
                     }
                     .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(finger == nil ? Color.secondary : girensYellow)
+                }
+                .overlay {
+                    GeometryReader { bar in
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 0)
+                                    .onChanged { drag in
+                                        finger = min(1, max(0, drag.location.x / max(1, bar.size.width)))
+                                    }
+                                    .onEnded { drag in
+                                        let to = min(1, max(0, drag.location.x / max(1, bar.size.width)))
+                                        finger = nil
+                                        store.send(.seekTo, to: session, value: Int64(to * Double(length)))
+                                    },
+                                including: seeks ? .all : .none
+                            )
+                    }
+                    // The bar is thin: the times under it and some room
+                    // above it take the finger too.
+                    .padding(.top, -8)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(L("timeline"))
+                .accessibilityValue(clock(position))
+                .accessibilityIdentifier("progress")
+                .accessibilityAdjustableAction { direction in
+                    guard seeks else { return }
+                    store.send(.seekBy, to: session, value: direction == .increment ? 30 : -10)
                 }
             }
         }
@@ -294,6 +331,8 @@ private struct Volume: View {
 
     @State private var level = 0.0
     @State private var turned = Date.distantPast
+    /// How loud it was before a tap took the sound away.
+    @State private var before: Double?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -312,9 +351,22 @@ private struct Volume: View {
                 $level, from: 0, through: 100, by: 1, sensitivity: .low, isContinuous: false,
                 isHapticFeedbackEnabled: true
             )
+            .frame(minWidth: 44, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                // A tap takes the sound away, and the next one gives it back.
+                focused = true
+                if level >= 1 {
+                    before = level
+                    level = 0
+                } else {
+                    level = before ?? 50
+                }
+            }
             .accessibilityLabel(L("volume"))
             .accessibilityValue("\(Int(level))")
             .accessibilityIdentifier("volume")
+            .accessibilityAddTraits(.isButton)
             .onAppear {
                 level = Double(volume)
                 focused = true

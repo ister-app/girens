@@ -103,6 +103,20 @@ final class PagesTests: XCTestCase {
         picture("elsewhere")
         part("playPause").tap()
         wait("it shows as paused") { self.part("playPause").label == "Play" }
+        // A finger on the bar goes to that place: three quarters of an hour
+        // and three quarters is 1:18:45.
+        XCTAssertEqual(shown("progress").value as? String, "30:00")
+        part("progress").coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
+        wait("it went to where the finger was") {
+            (self.part("progress").value as? String)?.hasPrefix("1:1") == true
+        }
+        // A tap on the volume takes the sound away, and the next gives it back.
+        XCTAssertEqual(part("volume").value as? String, "40")
+        part("volume").tap()
+        wait("the sound is off") { self.part("volume").value as? String == "0" }
+        picture("elsewhere-moved")
+        part("volume").tap()
+        wait("the sound is back") { self.part("volume").value as? String == "40" }
     }
 
     func testSomethingToGoOnWithIsStartedOnAPlayer() {
