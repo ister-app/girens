@@ -131,6 +131,9 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
     var touched by remember { mutableStateOf(0) }
 
     val tv = LocalTv.current
+    // In a small window above other apps there is the picture and nothing
+    // else: Android puts its own buttons over it.
+    val small = model.small
     val mayHide = !playing.paused && !playing.loading && !tracks && !sleeps && !seeking
     LaunchedEffect(controls, mayHide, touched) {
         if (controls && mayHide) {
@@ -176,6 +179,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
     Immersive(hidden = !controls)
 
     val context = LocalContext.current
+    val aspect = videoAspect(playing)
     // A video lies on its side, either way up, unless the user has it
     // turn with the device.
     val rotates = tv || PlaybackPrefs.videoRotates
@@ -246,7 +250,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
         }
         SubtitleOverlay(model.subtitles)
         PlayerSubtitles(Modifier.fillMaxSize())
-        Box(
+        if (!small) Box(
             Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
@@ -322,7 +326,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
         )
         if (playing.loading) CircularProgressIndicator(Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.primaryContainer)
 
-        AnimatedVisibility(controls, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) {
+        AnimatedVisibility(controls && !small, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) {
             CompositionLocalProvider(LocalContentColor provides Color.White) {
                 Box(Modifier.fillMaxSize()) {
                     Scrim(top = true, Modifier.align(Alignment.TopCenter))
@@ -357,6 +361,12 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
                                         .padding(horizontal = 10.dp, vertical = 4.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
+                            }
+                            val activity = context as? Activity
+                            if (activity != null && SmallWindow.can(activity, tv)) {
+                                IconButton(onClick = { SmallWindow.enter(activity, aspect) }) {
+                                    Icon(painterResource(R.drawable.ic_small_window), stringResource(R.string.to_small_window))
+                                }
                             }
                             IconButton(onClick = model::stop) { Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop)) }
                         }
@@ -431,7 +441,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
             }
         }
 
-        playing.skippable?.let { part ->
+        if (!small) playing.skippable?.let { part ->
             val onward = part == Skippable.CREDITS && model.player?.hasNext == true
             FilledTonalButton(
                 onClick = { model.act { Core.bridge.skipPart() } },
@@ -455,7 +465,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
             }
         }
 
-        feedback?.let { shown ->
+        if (!small) feedback?.let { shown ->
             Row(
                 Modifier
                     .align(Alignment.TopCenter)
@@ -481,8 +491,8 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
             }
         }
     }
-    if (tracks) TracksSheet(model) { tracks = false }
-    if (sleeps) SleepDialog(model) { sleeps = false }
+    if (tracks && !small) TracksSheet(model) { tracks = false }
+    if (sleeps && !small) SleepDialog(model) { sleeps = false }
 }
 
 /** Darkens the edge of the picture the controls are on, so that they can be read. */

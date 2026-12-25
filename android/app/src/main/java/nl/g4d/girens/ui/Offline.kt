@@ -91,7 +91,7 @@ fun OfflineScreen(model: AppModel, snackbar: SnackbarHostState) {
         }
     }
     model.reading?.let { ReaderScreen(model, it) }
-    if (playing != null && model.playerOpen) PlayerScreen(model, playing)
+    if (playing != null && (model.playerOpen || model.small && playing.video)) PlayerScreen(model, playing)
     ResumeDialog(model)
 }
 

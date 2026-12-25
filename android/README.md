@@ -26,6 +26,8 @@ Beside mpv there is the player of Android (Media3, `ExoPage.kt`), which the core
 
 The player of Android hands the video of the decoder of the device straight to the screen, where mpv copies every picture back to draw it itself: a television needs that for 4K and HDR. It plays what the device can decode or hand on to a receiver, and says which formats of sound those are: other sound an Ister server converts, apart from the video. What it still cannot start, mpv plays. It shows the subtitles in text itself (`PlayerSubtitles` in `ui/Player.kt`).
 
+A video that plays goes on in a small window above other apps (picture in picture) when the app is left, or at the press of the button for it in the player; not on a television. `ui/SmallWindow.kt` tells Android the shape of the video and where it is on the screen, and whether leaving the app leads to the window: only while a video plays, and while the user has it so (the setting `smallWindow`, on this device). In the window the app shows the video and its subtitles alone; the buttons over it are those Android makes from the media session.
+
 `adb logcat -s girens` tells what it loads, which tracks it found and which it chose.
 
 A swipe back from the edge of the screen shows where it leads before it is let go (`Shell` in `ui/App.kt`): the page shrinks under the finger over the one behind it, which is why the pages lie in layers there, each under its own bar. A book, a photo and the player of what sounds shrink the same way; a film does not.

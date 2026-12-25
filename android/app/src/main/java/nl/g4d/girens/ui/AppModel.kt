@@ -474,6 +474,9 @@ class AppModel : ViewModel() {
     /** Whether the player fills the screen. */
     var playerOpen by mutableStateOf(false)
 
+    /** Whether the app is a small window above other apps, with only the video in it. */
+    var small by mutableStateOf(false)
+
     /** Whether the app shows on a television; told by what shows it. */
     var television = false
 

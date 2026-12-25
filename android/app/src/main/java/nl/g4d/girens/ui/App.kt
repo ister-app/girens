@@ -345,7 +345,8 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
         Box(if (reader == null) Modifier.swipedBack(swipe) else Modifier, propagateMinConstraints = true) { PhotoViewerScreen(model, it) }
     }
     reader?.let { Box(Modifier.swipedBack(swipe), propagateMinConstraints = true) { ReaderScreen(model, it) } }
-    if (playing != null && model.playerOpen) {
+    // In a small window above other apps there is only the video, wherever the app was.
+    if (playing != null && (model.playerOpen || model.small && playing.video)) {
         val video = playing.video || (playing.loading && playing.item.isVideo())
         Box(if (reader == null && viewer == null && !video) Modifier.swipedBack(swipe) else Modifier, propagateMinConstraints = true) {
             PlayerScreen(model, playing)

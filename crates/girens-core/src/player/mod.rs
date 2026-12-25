@@ -1071,6 +1071,15 @@ impl Player {
         self.inner.set_mpv("panscan", if fill { 1.0 } else { 0.0 });
     }
 
+    /// Width by height of the picture that plays, once mpv knows it: for
+    /// what shows the video in a window of its own shape.
+    pub fn video_aspect(&self) -> Option<f64> {
+        let mpv = self.inner.mpv.get()?;
+        mpv.get_property::<f64>("video-params/aspect")
+            .ok()
+            .filter(|aspect| *aspect > 0.0)
+    }
+
     /// Whether the sound goes to the receiver as it is, see
     /// [`Event::PassedThrough`].
     pub fn sound_passed_through(&self) -> bool {

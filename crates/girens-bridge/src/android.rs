@@ -181,6 +181,26 @@ fn set(mpv: &Mpv, name: &str, value: impl libmpv2::SetData) {
     }
 }
 
+/// Has mpv draw the picture again a moment after the surface got another
+/// size. The first picture after that still lands in a buffer of the old
+/// size, and a video that is paused has no next one to put it right: it
+/// stayed blown up after a small window was made large again. Moving the
+/// picture by less than a pixel, and back, is what makes mpv draw.
+fn redraw_later(mpv: Arc<Mpv>) {
+    let spawned = std::thread::Builder::new()
+        .name("girens-redraw".into())
+        .spawn(move || {
+            for pan in [0.000_001, 0.0] {
+                std::thread::sleep(Duration::from_millis(150));
+                let mpv = mpv.clone();
+                queue(move || set(&mpv, "video-pan-x", pan));
+            }
+        });
+    if let Err(err) = spawned {
+        log::warn!("No thread to draw the picture again with: {err}");
+    }
+}
+
 fn attach(mpv: &Mpv, surface: &Surface) {
     // mpv takes the surface as the address of a global reference to it.
     set(mpv, "wid", surface.as_raw() as i64);
@@ -285,6 +305,7 @@ pub extern "system" fn Java_nl_g4d_girens_core_Android_setSurfaceSize<'local>(
         let mut video = VIDEO.lock().unwrap_or_else(|err| err.into_inner());
         video.size = Some((width, height));
         video.mpv.clone().map(|mpv| {
+            redraw_later(mpv.clone());
             queue(move || set(&mpv, "android-surface-size", format!("{width}x{height}").as_str()))
         })
     };

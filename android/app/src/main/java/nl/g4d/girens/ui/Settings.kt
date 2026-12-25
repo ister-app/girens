@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import android.app.Activity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -452,6 +453,15 @@ fun PlaybackSettings(model: AppModel, stage: Stage.Connected, padding: PaddingVa
                     stringResource(R.string.video_rotates_about),
                     PlaybackPrefs.videoRotates,
                 ) { PlaybackPrefs.videoRotates = it }
+            }
+            val activity = LocalContext.current as? Activity
+            if (activity != null && SmallWindow.can(activity, LocalTv.current)) {
+                HorizontalDivider()
+                SettingsSwitch(
+                    stringResource(R.string.small_window),
+                    stringResource(R.string.small_window_about),
+                    PlaybackPrefs.smallWindow,
+                ) { PlaybackPrefs.smallWindow = it }
             }
         }
         if (stage.server.canChooseResolution && direct != "true") {

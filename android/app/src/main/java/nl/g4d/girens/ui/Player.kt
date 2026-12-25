@@ -10,6 +10,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import nl.g4d.girens.ExoPage
+import android.graphics.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlin.math.roundToInt
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import android.view.SurfaceHolder
@@ -135,7 +139,14 @@ import nl.g4d.girens.core.Stream
 @Composable
 fun VideoSurface(modifier: Modifier = Modifier) {
     val aspect = ExoPage.aspect.takeIf { ExoPage.active }
-    BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
+    DisposableEffect(Unit) { onDispose { SmallWindow.from = null } }
+    // Where the video is on the screen: a small window grows out of there.
+    val placed = Modifier.onGloballyPositioned { at ->
+        val bounds = at.boundsInWindow()
+        val now = Rect(bounds.left.roundToInt(), bounds.top.roundToInt(), bounds.right.roundToInt(), bounds.bottom.roundToInt())
+        if (now != SmallWindow.from) SmallWindow.from = now
+    }
+    BoxWithConstraints(modifier.clipToBounds().then(placed), contentAlignment = Alignment.Center) {
         val shaped = when {
             aspect == null || maxHeight.value <= 0f -> Modifier.fillMaxSize()
             // Wider than the screen is tall: bars above and below, unless

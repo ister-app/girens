@@ -19,6 +19,9 @@ import androidx.browser.customtabs.CustomTabsIntent
 import nl.g4d.girens.ui.App
 import nl.g4d.girens.ui.AppModel
 import nl.g4d.girens.ui.GirensTheme
+import nl.g4d.girens.ui.SmallWindow
+import nl.g4d.girens.ui.SmallWindowKeeper
+import android.content.res.Configuration
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
@@ -33,6 +36,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             GirensTheme { App(model, ::openBrowser) }
+            SmallWindowKeeper(model)
             // What plays shows in a notification, with which it can also
             // be controlled; Android wants the user to agree to those.
             val plays = model.playing != null
@@ -52,9 +56,28 @@ class MainActivity : ComponentActivity() {
         notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        model.small = isInPictureInPictureMode
+    }
+
+    /** Before Android 12 the app goes small itself when it is left; later Android does it. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= 31) return
+        val leaving = SmallWindow.leaving ?: return
+        try {
+            enterPictureInPictureMode(leaving)
+        } catch (err: RuntimeException) {
+            // Switched off for this app in the settings of the device.
+        }
+    }
+
     override fun onStop() {
         super.onStop()
-        // Sound plays on behind the screen; a film nobody sees waits.
+        // Sound plays on behind the screen; a film nobody sees waits. One in
+        // a small window is seen: the app is not stopped then, until the
+        // window is closed.
         if (model.playing?.video == true && !isChangingConfigurations) {
             model.act { Core.bridge.pause() }
         }

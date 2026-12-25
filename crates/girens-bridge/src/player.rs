@@ -486,6 +486,11 @@ impl Bridge {
         self.player(move |player| player.set_fill(fill)).await
     }
 
+    /// Width by height of the picture that plays, when the player knows it.
+    pub async fn video_aspect(&self) -> Result<Option<f64>, BridgeError> {
+        self.player(|player| player.video_aspect()).await
+    }
+
     pub async fn set_muted(&self, muted: bool) -> Result<(), BridgeError> {
         self.player(move |player| player.set_muted(muted)).await
     }
