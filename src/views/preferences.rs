@@ -7,14 +7,7 @@ use gtk::{gio, glib};
 use crate::config;
 use crate::i18n::gettext;
 
-/// Stored value of `transcode-media-to-resolution` for each choice.
-const RESOLUTIONS: [(&str, &str); 5] = [
-    ("2160p", "3840x2160"),
-    ("1080p", "1920x1080"),
-    ("720p", "1280x720"),
-    ("480p", "854x480"),
-    ("240p", "427x240"),
-];
+use girens_core::player::TRANSCODE_RESOLUTIONS as RESOLUTIONS;
 
 pub fn present(parent: &impl IsA<gtk::Widget>) {
     present_page(parent, None);

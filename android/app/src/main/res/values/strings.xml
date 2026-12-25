@@ -475,6 +475,10 @@
     <string name="to_play">To play</string>
     <string name="photo_backup">Photo backup</string>
     <string name="on">On</string>
+    <string name="sharing_and_devices">Sharing and devices</string>
+    <string name="server_management">Server management</string>
+    <string name="converted_to">Converted to %1$s</string>
+    <string name="off">Off</string>
     <string name="backup_intro">Sends the photos and videos of this device to your photos on this server: what is new when the app starts, and now and then by itself. The server takes no photo twice.</string>
     <string name="backup_on">Back up the photos of this device</string>
     <string name="backup_elsewhere">The backup now goes to another server. Switching it on here moves it.</string>

@@ -474,6 +474,10 @@
     <string name="to_play">Om af te spelen</string>
     <string name="photo_backup">Back-up van foto\'s</string>
     <string name="on">Aan</string>
+    <string name="sharing_and_devices">Delen en apparaten</string>
+    <string name="server_management">Serverbeheer</string>
+    <string name="converted_to">Omgezet naar %1$s</string>
+    <string name="off">Uit</string>
     <string name="backup_intro">Stuurt de foto\'s en video\'s van dit apparaat naar je foto\'s op deze server: wat nieuw is als de app start, en af en toe vanzelf. De server neemt geen foto twee keer aan.</string>
     <string name="backup_on">Back-up maken van de foto\'s van dit apparaat</string>
     <string name="backup_elsewhere">De back-up gaat nu naar een andere server. Hier aanzetten verplaatst hem.</string>

@@ -209,6 +209,8 @@ impl Bridge {
                 can_remote: server.supports(Feature::Remote),
                 can_choose_resolution: server.supports(Feature::TranscodeResolution),
                 can_smart_playlists: server.supports(Feature::SmartPlaylists),
+                has_account_settings: server.as_ister().is_some(),
+                has_devices: server.as_ister().is_some(),
             }))
         })
         .await

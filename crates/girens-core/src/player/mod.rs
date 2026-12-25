@@ -4,6 +4,17 @@
 //! the main loop when it has events, and what happens when a file ends is
 //! decided by an explicit [`EndAction`] instead of a set of flags.
 
+/// The sizes a server can be asked to convert video to: what each is
+/// called, and what `transcode-media-to-resolution` holds for it. The same
+/// in every application.
+pub const TRANSCODE_RESOLUTIONS: [(&str, &str); 5] = [
+    ("2160p", "3840x2160"),
+    ("1080p", "1920x1080"),
+    ("720p", "1280x720"),
+    ("480p", "854x480"),
+    ("240p", "427x240"),
+];
+
 #[cfg(any(page_player, chosen_player))]
 pub mod engine;
 #[cfg(chosen_player)]

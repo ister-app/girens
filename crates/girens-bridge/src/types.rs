@@ -473,6 +473,21 @@ pub struct ServerInfo {
     pub can_choose_resolution: bool,
     /// Whether playlists can be made that hold whatever fits their rules.
     pub can_smart_playlists: bool,
+    /// Whether the server keeps settings with the account: the languages
+    /// to hear and read, and who sees and controls what plays.
+    pub has_account_settings: bool,
+    /// Whether the server lists the devices the user is signed in on.
+    pub has_devices: bool,
+}
+
+/// A size to convert video to.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Resolution {
+    /// What it is called: `1080p`.
+    pub name: String,
+    /// What the setting `transcode-media-to-resolution` holds for it.
+    pub value: String,
 }
 
 /// One thing a dynamic playlist asks of what is in it.

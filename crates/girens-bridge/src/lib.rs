@@ -234,6 +234,18 @@ impl Bridge {
             .await
     }
 
+    /// The sizes to convert video to that the settings offer, largest
+    /// first: the same in every application.
+    pub fn transcode_resolutions(&self) -> Vec<Resolution> {
+        girens_core::player::TRANSCODE_RESOLUTIONS
+            .iter()
+            .map(|(name, value)| Resolution {
+                name: (*name).to_owned(),
+                value: (*value).to_owned(),
+            })
+            .collect()
+    }
+
     /// Changes a setting; what depends on it follows at once.
     pub async fn set_setting(&self, key: String, value: String) -> Result<(), BridgeError> {
         self.on_core(move || async move {
