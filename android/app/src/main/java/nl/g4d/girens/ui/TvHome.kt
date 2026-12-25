@@ -31,12 +31,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -44,11 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -101,17 +96,7 @@ fun TvHomeScreen(model: AppModel, padding: PaddingValues) {
     // lies in the page: so it is there to the dot, whatever the card does.
     fun top(row: Int): () -> Unit = { scope.launch { tops[row]?.let { rows.animateScrollTo(it) } } }
     fun Modifier.row(index: Int) = onGloballyPositioned { tops[index] = it.positionInParent().y.roundToInt() }
-    // What the user is in the middle of may come after the libraries, when the
-    // remote is on one of those already: it goes to the first row then, the
-    // one the page begins with. Not once the user has pressed anything.
-    val waited = remember { onDeck == null }
-    var pressed by remember { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).onPreviewKeyEvent {
-            pressed = true
-            false
-        },
-    ) {
+    Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         TvFeatured(stage?.item, waits = onDeck == null, Modifier.fillMaxWidth().height(FEATURED))
         // All the rows are there from the start, not only those in view: the
         // remote can go on to the next one while the page still moves, however
@@ -126,18 +111,23 @@ fun TvHomeScreen(model: AppModel, padding: PaddingValues) {
                         wide = true,
                         bones = 16f / 9f,
                         onRow = top(0),
-                        claims = waited && !pressed,
                     ) { model.open(Page.Details(it)) }
                 }
+                // A row shows what it has once every row above it does: the remote
+                // starts on the first thing there is, so it starts at the top of the
+                // page, and not on a library that happened to answer first.
+                var above = onDeck != null
                 model.sections.forEachIndexed { index, section ->
                     key(section.id) {
                         val newest by answered("newest:${section.id}:$NEWEST", version) {
                             Core.bridge.sectionNewest(section.id, section.kind, NEWEST)
                         }
+                        val shown = newest.takeIf { above }
+                        above = above && newest != null
                         Box(Modifier.row(index + 1)) {
                             TvShelf(
                                 section.title,
-                                newest,
+                                shown,
                                 SHELF,
                                 wide = false,
                                 bones = section.ratio(),
@@ -160,7 +150,7 @@ fun TvHomeScreen(model: AppModel, padding: PaddingValues) {
                 Box(Modifier.row(model.sections.size + 1)) {
                     TvShelf(
                         stringResource(R.string.playlists),
-                        playlists,
+                        playlists.takeIf { above },
                         DECK,
                         wide = false,
                         bones = 1f,
@@ -271,7 +261,6 @@ private fun TvShelf(
     wide: Boolean,
     bones: Float,
     onRow: () -> Unit,
-    claims: Boolean = false,
     onMore: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
     onClick: (Item) -> Unit,
@@ -280,15 +269,6 @@ private fun TvShelf(
     // The card the remote comes on is the first of its row, as long as the
     // row goes on, and its row the first of the rows.
     val lead = rememberTvLead()
-    // The row takes the remote when it comes later than the rest and is to be the first.
-    if (claims && !items.isNullOrEmpty()) {
-        LaunchedEffect(Unit) {
-            repeat(10) {
-                if (runCatching { lead.enter.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-                delay(60)
-            }
-        }
-    }
     Column {
         Row(
             Modifier.fillMaxWidth().height(HEADING).padding(start = EDGE, end = 8.dp),
