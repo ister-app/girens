@@ -221,7 +221,7 @@ jobs:
     # At a release, or without one when it is asked for by name: then what is
     # made is kept with the run, to try the signing.
     if: ${{ (needs.plan.outputs.release == 'true' && inputs.only == '') || contains(format(' {0} ', inputs.only), ' macos-dmg ') }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     permissions:
       contents: write
@@ -310,7 +310,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.apple_matrix) }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     permissions:
       contents: write
