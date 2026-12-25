@@ -62,13 +62,13 @@ test("books, comics, photos, devices and the server can be opened", async ({ pag
         await page.waitForTimeout(800);
     }
 
-    for (const name of ["Devices", "Server", "Preferences", "Playlists"]) {
+    for (const name of ["Now playing", "Preferences", "Playlists"]) {
         const link = nav.getByRole("link", { name });
         if (!(await link.count())) continue;
         await link.click();
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await page.waitForTimeout(1200);
-        await page.screenshot({ path: `test-results/${name.toLowerCase()}.png` });
+        await page.screenshot({ path: `test-results/${name.toLowerCase().replace(" ", "-")}.png` });
     }
 
     await page.getByRole("searchbox").fill("bee");

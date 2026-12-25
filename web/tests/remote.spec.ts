@@ -24,7 +24,7 @@ test("what plays in one browser shows in another, which can pause it", async ({ 
     await expect(there.locator("video")).toBeVisible({ timeout: 30_000 });
     await there.waitForTimeout(4000);
 
-    await here.getByRole("navigation").getByRole("link", { name: "Devices" }).click();
+    await here.getByRole("navigation").getByRole("link", { name: "Now playing" }).click();
     await here.waitForTimeout(3000);
     await here.screenshot({ path: "test-results/remote.png" });
     console.log(said.join("\n"));

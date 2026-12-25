@@ -1,12 +1,11 @@
 <script setup lang="ts">
-// What plays on other devices, to steer it or to take it over, and the
-// devices the server knows of this user.
+// What plays on other devices, to steer it or to take it over. The devices
+// the server knows of this user are in the preferences.
 import { onMounted } from "vue";
-import { ArrowDownToLine, Eye, MonitorSmartphone, Pause, Pencil, Play, SkipBack, SkipForward, Square, Trash2 } from "@lucide/vue";
+import { ArrowDownToLine, Eye, MonitorSmartphone, Pause, Play, SkipBack, SkipForward, Square } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
 import type { RemoteControl, RemoteSession } from "@/core/bridge";
 import { clock } from "@/core/format";
-import { useLoaded } from "@/core/loading";
 import { t } from "@/i18n";
 import { useRemote } from "@/stores/remote";
 import { useSession } from "@/stores/session";
@@ -15,7 +14,6 @@ import SeekBar from "@/components/SeekBar.vue";
 
 const session = useSession();
 const remote = useRemote();
-const known = useLoaded(() => bridge().myDevices().catch(() => []), [() => session.version]);
 
 onMounted(() => void remote.refresh());
 
@@ -26,28 +24,13 @@ function tell(one: RemoteSession, control: RemoteControl): void {
 function act(work: () => Promise<unknown>): void {
     void session.guarded(work).then(() => remote.refresh());
 }
-
-async function rename(id: string, name: string): Promise<void> {
-    const to = prompt(t("Name of the device"), name);
-    if (to?.trim() && (await session.guarded(() => bridge().renameDevice(id, to.trim())))) session.changed();
-}
-
-async function remove(id: string, name: string): Promise<void> {
-    if (!confirm(t("Forget the device {name}?", { name }))) return;
-    if (await session.guarded(() => bridge().removeDevice(id))) session.changed();
-}
-
-function seen(at: number | undefined): string {
-    return at ? new Date(at * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
-}
 </script>
 
 <template>
     <div class="devices">
-        <h1>{{ t("Devices") }}</h1>
+        <h1>{{ t("Now playing") }}</h1>
 
         <section>
-            <h2>{{ t("Playing now") }}</h2>
             <PageState v-if="!remote.state?.sessions.length" :empty="t('Nothing is playing on another device')" />
             <article v-for="one in remote.state?.sessions ?? []" :key="one.id" class="card">
                 <header>
@@ -97,21 +80,6 @@ function seen(at: number | undefined): string {
                 </button>
             </div>
         </section>
-
-        <section v-if="known.value.value?.length">
-            <h2>{{ t("Your devices") }}</h2>
-            <ul class="list">
-                <li v-for="device in known.value.value" :key="device.id">
-                    <span class="dot" :class="{ on: device.online }" />
-                    <div class="names">
-                        <strong>{{ device.name }}</strong>
-                        <span>{{ [device.platform, device.own ? t("This device") : seen(device.lastSeen)].filter(Boolean).join(" · ") }}</span>
-                    </div>
-                    <button class="icon-button" :aria-label="t('Rename')" @click="rename(device.id, device.name)"><Pencil :size="18" /></button>
-                    <button v-if="!device.own" class="icon-button" :aria-label="t('Remove')" @click="remove(device.id, device.name)"><Trash2 :size="18" /></button>
-                </li>
-            </ul>
-        </section>
     </div>
 </template>
 
@@ -128,8 +96,7 @@ section {
     gap: var(--gap-3);
 }
 
-.card,
-.list li {
+.card {
     display: grid;
     gap: var(--gap-3);
     padding: var(--gap-4);
@@ -138,19 +105,10 @@ section {
 }
 
 .card header,
-.list li,
 .row {
     display: flex;
     align-items: center;
     gap: var(--gap-3);
-}
-
-.list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: var(--gap-2);
 }
 
 .names {
@@ -177,16 +135,5 @@ section {
     display: flex;
     flex-wrap: wrap;
     gap: var(--gap-2);
-}
-
-.dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--text-faint);
-}
-
-.dot.on {
-    background: var(--ok);
 }
 </style>

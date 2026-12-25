@@ -129,11 +129,8 @@ watch(
                     <ListMusic :size="20" /> {{ t("Playlists") }}
                 </RouterLink>
                 <RouterLink v-if="session.server?.canRemote" class="link" :to="{ name: 'devices' }">
-                    <MonitorSmartphone :size="20" /> {{ t("Devices") }}
+                    <MonitorSmartphone :size="20" /> {{ t("Now playing") }}
                     <span v-if="remote.others.length" class="badge">{{ remote.others.length }}</span>
-                </RouterLink>
-                <RouterLink v-if="session.admin" class="link" :to="{ name: 'server' }">
-                    <Server :size="20" /> {{ t("Server") }}
                 </RouterLink>
                 <RouterLink class="link" :to="{ name: 'settings' }">
                     <Settings :size="20" /> {{ t("Preferences") }}

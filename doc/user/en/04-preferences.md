@@ -4,23 +4,30 @@ description: "The preferences of Girens: how it looks, how it plays, and the acc
 
 # Preferences
 
-**Preferences**, at the bottom of the list on the left, is where Girens is set up for this device.
+**Preferences**, at the bottom of the list on the left, is where Girens is set up. Every application of Girens has the same groups, in the same order; each shows only what there is on that device and for that server.
 
 ![The preferences in a browser](../images/en/settings.png)
 
-- **Colour scheme**: light, dark, or what your system is set to.
-- **Play media as it is**: the server sends a file as it is, without converting it first. That is the best picture and sound, but not every browser or device plays every file; leave it off when something does not play.
-- **Play with the player of Android** (Android only): the player of the system plays instead of the one of Girens. It hands the video straight to the screen, which a television needs for 4K and HDR, so a television starts with it. What it cannot play, the player of Girens still plays.
-- **Prefer music clips**: where a track has a clip, play that.
-- **Account**: who is signed in. **Accounts** adds another account or goes to one, and **Sign out** forgets this one on this device.
+- **Playback**
+    - **Play media as it is**: the server sends a file as it is, without converting it first. That is the best picture and sound, but not every browser or device plays every file; leave it off when something does not play.
+    - **Resolution when converting**: how large the picture is that the server converts to, on a server that leaves the choice to you.
+    - **Play with the player of Android** (Android only): the player of the system plays instead of the one of Girens. It hands the video straight to the screen, which a television needs for 4K and HDR, so a television starts with it. What it cannot play, the player of Girens still plays.
+    - **Prefer music clips**: where a track has a clip, play that.
+    - **Skip intros**: go past the intro of an episode without asking.
+    - On Linux and Windows also whether surround sound goes to a receiver as it is in the file.
+- **Language and subtitles**: the languages you prefer to hear and to read, the most wanted first, and whether subtitles stay away when you understand what is spoken. An Ister server keeps these with your account, so they are the same on every device.
+- **Sleep timer** (the applications): pauses playback by itself, after a while or after what plays, also by itself at night.
+- **This device**: how Girens looks here: light, dark, or what your system is set to. On a phone also the backup of your photos.
+- **Sharing and devices**: who sees what you play and who may control it, and **Your devices**: where your account is signed in. A device can be renamed, and removing one signs it out.
+- **Account**: who is signed in. **Accounts** adds another account or goes to one, and **Sign out** forgets this one on this device, after asking whether you are sure.
+- **Server management**: for whoever manages an Ister server; see below.
+- **About**: the version of Girens, where to report a problem, and where the server gets what it knows from.
 
-The applications have more, each what fits its device: the languages you prefer for sound and subtitles, how many episodes of a show are kept for offline use, and on Linux whether surround sound goes to a receiver as it is in the file.
-
-**Devices** lists where your account is signed in, and **Server** is for whoever manages an Ister server.
+What plays on your other devices, to steer it or to take it over, is not in the preferences: it has a place of its own, **Now playing**. So have the downloads in the applications.
 
 ## Managing an Ister server
 
-Who manages an Ister server finds the libraries, the users and what the server is busy with under **Server**. The activity follows the server live: the work of each node, what is being converted and for how far, and what waits.
+Who manages an Ister server finds the libraries, the users and what the server is busy with under **Server management** in the preferences. The activity follows the server live: the work of each node, what is being converted and for how far, and what waits.
 
 A server that tells what went wrong on it also has **Diagnostics**:
 

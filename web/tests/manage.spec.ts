@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { signIn, watchErrors } from "./ister";
+import { signIn, watchErrors, toServer } from "./ister";
 
 // Needs an admin to sign in as, and for the upload a directory of films
 // the server may write to. `GIRENS_TEST_UPLOAD` is a folder with a film in
@@ -93,7 +93,7 @@ test("who runs the server chooses and adds artwork, and has details fetched agai
 test("who runs the server sends a folder into a library", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page);
-    await page.getByRole("navigation").getByRole("link", { name: "Server", exact: true }).click();
+    await toServer(page);
     await expect(page.getByRole("button", { name: "Look for new podcast episodes" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Photo folders" })).toBeVisible();
     await page.screenshot({ path: "test-results/server-folders.png", fullPage: true });
@@ -130,7 +130,7 @@ test("who runs the server sends a folder into a library", async ({ page }) => {
 test("a directory is checked for files that are gone", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page);
-    await page.getByRole("navigation").getByRole("link", { name: "Server", exact: true }).click();
+    await toServer(page);
     await page.getByRole("link", { name: "Diagnostics" }).click();
     await page.getByRole("button", { name: "What the Upkeep Found" }).click();
     const directories = page.getByRole("combobox", { name: "Directory to check" });
@@ -172,7 +172,7 @@ test("an album of photos gets members, and a folder of photos somebody it is for
     await dialog.getByRole("button", { name: "Close" }).click();
 
     // A folder of photos is given to everybody and back to who had it.
-    await page.getByRole("navigation").getByRole("link", { name: "Server", exact: true }).click();
+    await toServer(page);
     const folders = page.locator("section").filter({ has: page.getByRole("heading", { name: "Photo folders" }) });
     const owner = folders.getByRole("combobox").first();
     await expect(owner).toBeVisible();

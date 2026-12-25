@@ -2,7 +2,7 @@
 // For who runs an Ister server: its libraries, who may see them, and what
 // it is busy with.
 import { onBeforeUnmount, onMounted, shallowRef } from "vue";
-import { RefreshCw, Stethoscope, Upload } from "@lucide/vue";
+import { ChevronLeft, RefreshCw, Stethoscope, Upload } from "@lucide/vue";
 import type { ServerActivity } from "@/core/pkg/girens_bridge";
 import { bridge } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
@@ -76,6 +76,7 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
 
 <template>
     <div class="admin">
+        <RouterLink class="back" :to="{ name: 'settings' }"><ChevronLeft :size="18" /> {{ t("Preferences") }}</RouterLink>
         <header class="top">
             <h1>{{ details.value.value?.name ?? t("Server") }}</h1>
             <div class="actions">
@@ -212,6 +213,20 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
 </template>
 
 <style scoped>
+.back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-1);
+    justify-self: start;
+    color: var(--text-dim);
+    font-size: var(--text-s);
+    text-decoration: none;
+}
+
+.back:hover {
+    color: var(--text);
+}
+
 .admin {
     max-width: 820px;
     display: grid;

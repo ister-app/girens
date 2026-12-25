@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./ister";
+import { signIn, toPreferences } from "./ister";
 
 // Every run of the checks signs in as a new device; this forgets the ones
 // that are left over. Only run when asked: GIRENS_TEST_TIDY=1.
@@ -8,7 +8,7 @@ test("the devices the checks left behind are forgotten", async ({ page }) => {
     test.setTimeout(300_000);
     page.on("dialog", (dialog) => void dialog.accept());
     await signIn(page);
-    await page.getByRole("navigation").getByRole("link", { name: "Devices" }).click();
+    await toPreferences(page);
     const left = page.locator(".list li", { hasText: /^\s*Chrome \(Linux\)/ }).filter({ hasNotText: "This device" });
     await page.waitForTimeout(1500);
     let before = await left.count();

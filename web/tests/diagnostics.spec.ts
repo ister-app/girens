@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { signIn, watchErrors } from "./ister";
+import { signIn, watchErrors, toServer } from "./ister";
 
 // Needs a server from 6.6 on, and an admin to sign in as.
 test("who runs the server can find out what went wrong on it", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page);
-    await page.getByRole("navigation").getByRole("link", { name: "Server", exact: true }).click();
+    await toServer(page);
     // The activity comes over the live connection.
     await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: "test-results/server.png", fullPage: true });

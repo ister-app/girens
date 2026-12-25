@@ -25,3 +25,16 @@ export async function signIn(page: Page): Promise<void> {
     await page.locator("#kc-login").click();
     await expect(page.getByRole("navigation")).toBeVisible({ timeout: 30_000 });
 }
+
+/** To the preferences, where the devices and the server are since they left the menu. */
+export async function toPreferences(page: Page): Promise<void> {
+    await page.getByRole("navigation").locator("a[href$='/settings']").click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+/** To the page of who runs the server, by way of the preferences. */
+export async function toServer(page: Page): Promise<void> {
+    await toPreferences(page);
+    await page.locator("#settings-server a[href$='/server']").click();
+    await expect(page.locator(".admin")).toBeVisible();
+}

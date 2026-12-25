@@ -4,23 +4,30 @@ description: "De voorkeuren van Girens: hoe het eruitziet, hoe het afspeelt en w
 
 # Voorkeuren
 
-**Voorkeuren**, onderaan de lijst links, is waar je Girens voor dit apparaat instelt.
+**Voorkeuren**, onderaan de lijst links, is waar je Girens instelt. Elke app van Girens heeft dezelfde groepen, in dezelfde volgorde; elk toont alleen wat er op dat apparaat en bij die server is.
 
 ![De voorkeuren in een browser](../images/nl/settings.png)
 
-- **Kleurenschema**: licht, donker, of wat je systeem gebruikt.
-- **Media afspelen zoals ze zijn**: de server stuurt een bestand zoals het is, zonder het eerst om te zetten. Dat geeft het beste beeld en geluid, maar niet elke browser of elk apparaat speelt elk bestand af; laat het uit als iets niet speelt.
-- **Afspelen met de speler van Android** (alleen Android): de speler van het systeem speelt in plaats van die van Girens. Die geeft het beeld rechtstreeks aan het scherm, wat een televisie nodig heeft voor 4K en HDR; een televisie begint er daarom mee. Wat die niet kan afspelen, speelt de speler van Girens alsnog.
-- **Voorkeur voor muziekclips**: heeft een nummer een clip, speel dan die.
-- **Account**: wie er aangemeld is. Met **Accounts** voeg je een account toe of ga je naar een ander, en **Afmelden** vergeet dit account op dit apparaat.
+- **Afspelen**
+    - **Media afspelen zoals ze zijn**: de server stuurt een bestand zoals het is, zonder het eerst om te zetten. Dat geeft het beste beeld en geluid, maar niet elke browser of elk apparaat speelt elk bestand af; laat het uit als iets niet speelt.
+    - **Resolutie bij omzetten**: hoe groot het beeld is waarnaar de server omzet, bij een server die de keuze aan jou laat.
+    - **Afspelen met de speler van Android** (alleen Android): de speler van het systeem speelt in plaats van die van Girens. Die geeft het beeld rechtstreeks aan het scherm, wat een televisie nodig heeft voor 4K en HDR; een televisie begint er daarom mee. Wat die niet kan afspelen, speelt de speler van Girens alsnog.
+    - **Voorkeur voor muziekclips**: heeft een nummer een clip, speel dan die.
+    - **Intro’s overslaan**: ga zonder te vragen voorbij de intro van een aflevering.
+    - Op Linux en Windows ook of surroundgeluid onbewerkt naar een receiver gaat.
+- **Taal en ondertiteling**: de talen die je het liefst hoort en leest, de meest gewenste eerst, en of ondertiteling wegblijft als je verstaat wat er gesproken wordt. Een Ister-server bewaart dit bij je account, zodat het op elk apparaat hetzelfde is.
+- **Slaaptimer** (de apps): pauzeert het afspelen vanzelf, na een tijd of na wat er speelt, ook vanzelf 's nachts.
+- **Dit apparaat**: hoe Girens er hier uitziet: licht, donker, of wat je systeem gebruikt. Op een telefoon ook de back-up van je foto's.
+- **Delen en apparaten**: wie ziet wat je afspeelt en wie het mag bedienen, en **Je apparaten**: waar je account aangemeld is. Een apparaat kun je een andere naam geven, en een apparaat verwijderen meldt het af.
+- **Account**: wie er aangemeld is. Met **Accounts** voeg je een account toe of ga je naar een ander, en **Afmelden** vergeet dit account op dit apparaat, nadat gevraagd is of je het zeker weet.
+- **Serverbeheer**: voor wie een Ister-server beheert; zie hieronder.
+- **Over**: de versie van Girens, waar je een probleem meldt, en waar de server vandaan heeft wat hij weet.
 
-De apps hebben er meer, elk wat bij het apparaat past: de talen die je verkiest voor geluid en ondertiteling, hoeveel afleveringen van een serie bewaard blijven voor zonder verbinding, en op Linux of surroundgeluid onbewerkt naar een receiver gaat.
-
-**Apparaten** toont waar je account aangemeld is, en **Server** is voor wie een Ister-server beheert.
+Wat er op je andere apparaten speelt, om het te bedienen of over te nemen, staat niet bij de voorkeuren: dat heeft een eigen plek, **Nu aan het spelen**. In de apps geldt dat ook voor de downloads.
 
 ## Een Ister-server beheren
 
-Wie een Ister-server beheert, vindt onder **Server** de bibliotheken, de gebruikers en waar de server mee bezig is. De activiteit volgt de server live: het werk van elke node, wat er wordt omgezet en hoe ver dat is, en wat er wacht.
+Wie een Ister-server beheert, vindt onder **Serverbeheer** in de voorkeuren de bibliotheken, de gebruikers en waar de server mee bezig is. De activiteit volgt de server live: het werk van elke node, wat er wordt omgezet en hoe ver dat is, en wat er wacht.
 
 Een server die vertelt wat er misging heeft ook **Diagnose**:
 
