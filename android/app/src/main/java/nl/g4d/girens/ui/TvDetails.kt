@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -197,24 +199,19 @@ internal fun TvVideoDetails(model: AppModel, item: Item, padding: PaddingValues)
         // The head leaves the top of the screen to the picture, and a little
         // at the bottom to show that there is more.
         item(key = "head") { TvHead(model, item, Modifier.fillParentMaxHeight(0.86f)) }
-        if (item.kind == Kind.SHOW && children == null) item(key = "loading") { Loading() }
+        if (item.kind == Kind.SHOW && children == null) {
+            item(key = "loading") {
+                Column {
+                    TextBone(120.dp, 16.dp, Modifier.padding(start = 16.dp, top = 22.dp, bottom = 12.dp))
+                    TvEpisodeBones()
+                }
+            }
+        }
         if (seasons.size > 1) {
             item(key = "seasons") {
                 Column {
                     Heading(stringResource(R.string.seasons))
-                    val current = remember { FocusRequester() }
-                    TvRowPivot { LazyRow(
-                        Modifier.tvEnter(current),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(seasons, key = { it.id }) { one ->
-                            val here = one.id == season?.id
-                            TvRow("seasons") {
-                                TvSeason(one, here, if (here) Modifier.focusRequester(current) else Modifier) { chosen = one.id }
-                            }
-                        }
-                    } }
+                    SeasonPicker(seasons, season) { chosen = it.id }
                 }
             }
         }
@@ -224,7 +221,7 @@ internal fun TvVideoDetails(model: AppModel, item: Item, padding: PaddingValues)
                     Heading(season?.title?.takeIf { seasons.size > 1 } ?: stringResource(R.string.episodes))
                     val shown = episodes
                     if (shown == null) {
-                        Loading()
+                        TvEpisodeBones()
                     } else {
                         // The row begins at where the user is.
                         val next = shown.indexOfFirst { !it.watched }.coerceAtLeast(0)
@@ -348,38 +345,22 @@ private fun TvHead(model: AppModel, item: Item, modifier: Modifier = Modifier) {
     }
 }
 
-/** A season to choose, by its poster; the one whose episodes show has a line under it. */
+/** The place of a row of [TvEpisode]s that is being asked for. */
 @Composable
-private fun TvSeason(season: Item, chosen: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.width(96.dp).tvKey(season.id).tvCard(tvCorner).clip(tvCorner).clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun TvEpisodeBones() {
+    Row(
+        Modifier.fillMaxWidth().wrapContentWidth(Alignment.Start, unbounded = true).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(tvCorner).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-            Cover(season, Modifier.fillMaxSize())
-            if (season.watched) {
-                Icon(
-                    painterResource(R.drawable.ic_check_circle),
-                    contentDescription = stringResource(R.string.watched),
-                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+        repeat(5) {
+            Column(Modifier.requiredWidth(220.dp)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).bone(tvCorner))
+                TextBone(150.dp, 14.dp, Modifier.padding(top = 10.dp, start = 6.dp))
+                TextBone(90.dp, 10.dp, Modifier.padding(top = 8.dp, start = 6.dp))
+                TextBone(190.dp, 10.dp, Modifier.padding(top = 10.dp, start = 6.dp))
+                TextBone(170.dp, 10.dp, Modifier.padding(top = 6.dp, start = 6.dp, bottom = 8.dp))
             }
         }
-        Text(
-            season.title,
-            Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
-            style = MaterialTheme.typography.labelLarge,
-            color = if (chosen) MaterialTheme.colorScheme.primary else Color.Unspecified,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Box(
-            Modifier
-                .padding(top = 4.dp, bottom = 6.dp)
-                .size(28.dp, 3.dp)
-                .background(if (chosen) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
-        )
     }
 }
 

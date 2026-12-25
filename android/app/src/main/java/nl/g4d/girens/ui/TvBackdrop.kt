@@ -119,6 +119,19 @@ fun TvPivoted(lead: Dp = 0.dp, part: Float = 0f, settled: Boolean = false, conte
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
 
+/** A list that does not follow the remote by itself. */
+private object Still : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
+}
+
+/**
+ * What is in `content` is not moved for what the remote comes on: who
+ * shows it moves it, to a place that does not depend on how large a card
+ * is at that moment.
+ */
+@Composable
+fun TvStill(content: @Composable () -> Unit) = CompositionLocalProvider(LocalBringIntoViewSpec provides Still, content = content)
+
 /** A row of cards on a television: the card the remote is on is the first in view, as long as the row goes on. */
 @Composable
 fun TvRowPivot(content: @Composable () -> Unit) = TvPivoted(lead = 16.dp, content = content)

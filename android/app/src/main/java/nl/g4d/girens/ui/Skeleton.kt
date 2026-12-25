@@ -65,7 +65,7 @@ fun Modifier.bone(shape: Shape = boneCorner): Modifier = composed {
 
 /** A line of text that is not there yet. */
 @Composable
-private fun TextBone(width: Dp, height: Dp, modifier: Modifier = Modifier) {
+internal fun TextBone(width: Dp, height: Dp, modifier: Modifier = Modifier) {
     Box(modifier.width(width).height(height).bone())
 }
 

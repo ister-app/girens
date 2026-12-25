@@ -60,6 +60,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -809,9 +811,12 @@ private const val MANY_SEASONS = 6
  * the one after, so that nothing has to be scrolled sideways.
  */
 @Composable
-private fun SeasonPicker(seasons: List<Item>, chosen: Item?, choose: (Item) -> Unit) {
+internal fun SeasonPicker(seasons: List<Item>, chosen: Item?, choose: (Item) -> Unit) {
     if (seasons.size <= MANY_SEASONS) {
+        // The remote of a television comes among them at the one that shows.
+        val current = remember { FocusRequester() }
         LazyRow(
+            Modifier.tvEnter(current),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -820,6 +825,7 @@ private fun SeasonPicker(seasons: List<Item>, chosen: Item?, choose: (Item) -> U
                     selected = one.id == chosen?.id,
                     onClick = { choose(one) },
                     label = { Text(one.title) },
+                    modifier = if (one.id == chosen?.id) Modifier.focusRequester(current) else Modifier,
                 )
             }
         }
