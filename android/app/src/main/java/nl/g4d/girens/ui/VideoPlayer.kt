@@ -241,7 +241,9 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
     Box(Modifier.fillMaxSize().background(Color.Black).tvTrap().then(keys)) {
         VideoSurface(Modifier.fillMaxSize())
         // The picture of the item stays until the video has one of its own.
-        if (playing.loading) Cover(playing.item, Modifier.fillMaxSize(), art = playing.item.kind == Kind.MOVIE)
+        if (playing.loading) {
+            if (tv) TvLoading(playing.item) else Cover(playing.item, Modifier.fillMaxSize(), art = playing.item.kind == Kind.MOVIE)
+        }
         SubtitleOverlay(model.subtitles)
         PlayerSubtitles(Modifier.fillMaxSize())
         Box(
