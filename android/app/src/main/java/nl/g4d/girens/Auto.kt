@@ -296,7 +296,7 @@ object Shelf {
         val (what, rest) = id.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
         when (what) {
             // Nobody answers a question on the road: go on where it was left.
-            "play", "item" -> bridge.play(rest, false, Start.Resume)
+            "play", "item" -> bridge.play(rest, false, Start.Resume, false)
             "list" -> rest.split('|', limit = 2).takeIf { it.size == 2 }?.let { bridge.playPlaylistItem(it[0], it[1]) }
             "shuffle" -> bridge.playSection(rest, null, null, true)
         }
@@ -309,7 +309,7 @@ object Shelf {
         val wanted = query?.trim().orEmpty()
         val item = if (wanted.isEmpty()) null else found(wanted).firstOrNull()
         when {
-            item != null -> bridge.play(item.id, false, Start.Resume)
+            item != null -> bridge.play(item.id, false, Start.Resume, false)
             bridge.playerState().current != null -> bridge.resume()
             else -> bridge.sections().firstOrNull { it.isMusic() }?.let { bridge.playSection(it.id, null, null, true) }
         }

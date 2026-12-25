@@ -980,7 +980,17 @@ internal sealed class AppModel : Observable
             FetchPending(item);
             return;
         }
-        Act(() => Bridge.Play(item.Id, shuffle, start ?? new Start.Ask()));
+        // The page of a video opens at once: the server takes a moment to make the queue,
+        // and until then nothing would tell that the click was taken. Not when the core is
+        // to ask where to start first. The core tells when it does not start after all.
+        var shown = item.IsVideo() && Playing == null && (start is not (null or Core.Start.Ask) || item.ViewOffsetMs == 0);
+        if (shown)
+        {
+            Ended = null;
+            Playing = new Playing(item, Video: false, Loading: true);
+            PlayerOpen = true;
+        }
+        Act(() => Bridge.Play(item.Id, shuffle, start ?? new Start.Ask(), shown));
     }
 
     /// <summary>Has the server fetch an episode it only knows from the feed, and tells the user so.</summary>

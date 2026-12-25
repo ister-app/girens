@@ -92,7 +92,7 @@ func example(url: String, token: String) async throws {
         print("\(section.title) (\(section.kind))")
     }
     if let first = try await bridge.onDeck().first {
-        try await bridge.play(id: first.id, shuffle: false, start: .resume)
+        try await bridge.play(id: first.id, shuffle: false, start: .resume, shown: false)
         try await Task.sleep(nanoseconds: 10_000_000_000)
         let state = try await bridge.playerState()
         print("\(state.current?.title ?? "nothing") at \(state.positionMs) ms")

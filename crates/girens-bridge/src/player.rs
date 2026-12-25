@@ -315,9 +315,20 @@ impl Bridge {
 #[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web)]
 impl Bridge {
     /// Plays an item: itself, or what it holds (a show, an album, an
-    /// artist, a playlist). What happens next comes as events.
-    pub async fn play(&self, id: String, shuffle: bool, start: Start) -> Result<(), BridgeError> {
+    /// artist, a playlist). What happens next comes as events. With `shown`
+    /// the interface shows the page of the item already, as loading: it
+    /// hears [`PlayerEvent::Stopped`] when the item does not start.
+    pub async fn play(
+        &self,
+        id: String,
+        shuffle: bool,
+        start: Start,
+        shown: bool,
+    ) -> Result<(), BridgeError> {
         self.player(move |player| {
+            if shown {
+                player.shows_page();
+            }
             player.play(player::PlayTarget::Item(ItemId::new(&id)), shuffle, start.into());
         })
         .await

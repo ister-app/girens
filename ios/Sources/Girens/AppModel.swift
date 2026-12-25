@@ -1069,7 +1069,21 @@ final class AppModel: ObservableObject {
             fetchPending(item)
             return
         }
-        act { try await bridge.play(id: item.id, shuffle: shuffle, start: start) }
+        // The page of a video opens at once: the server takes a moment to make the queue,
+        // and until then nothing would tell that the tap was taken. Not when the core is
+        // to ask where to start first. The core tells when it does not start after all.
+        var asks = false
+        if case .ask = start {
+            asks = item.viewOffsetMs > 0
+        }
+        let shown = item.isVideo && playing == nil && !asks
+        if shown {
+            ended = nil
+            begins = true
+            playing = Playing(item: item, video: false, loading: true)
+            playerOpen = true
+        }
+        act { try await bridge.play(id: item.id, shuffle: shuffle, start: start, shown: shown) }
     }
 
     /// Plays one of the lists of tracks of an artist from `track` on.

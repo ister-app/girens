@@ -341,7 +341,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             switch what {
             case "play", "item":
                 // Nobody answers a question on the road: go on where it was left.
-                try await bridge.play(id: rest, shuffle: false, start: .resume)
+                try await bridge.play(id: rest, shuffle: false, start: .resume, shown: false)
             case "list":
                 let both = rest.split(separator: "|", maxSplits: 1).map(String.init)
                 guard both.count == 2 else { return }

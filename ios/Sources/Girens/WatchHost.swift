@@ -140,7 +140,7 @@ final class WatchHost: NSObject {
                 try await bridge.playOn(deviceId: device, itemId: item)
             } else {
                 // From where it was left: nobody is at the phone to be asked.
-                try await bridge.play(id: item, shuffle: false, start: .resume)
+                try await bridge.play(id: item, shuffle: false, start: .resume, shown: false)
             }
             // Until it shows as playing, but no longer than the watch waits.
             for _ in 0..<10 {

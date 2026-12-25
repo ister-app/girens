@@ -34,6 +34,33 @@ test("a film plays", async ({ page }) => {
     expect(errors).toEqual([]);
 });
 
+test("the player opens at the click, and stopping then starts nothing", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await page.getByRole("navigation").getByRole("link", { name: "Movies" }).click();
+    await page.getByRole("tab", { name: "Everything" }).click();
+    await page.locator(".grid .tile a.open").first().click();
+    await expect(page.locator("article.item h1")).toBeVisible();
+
+    // A server that takes its time: the page of the film does not wait for it.
+    let slow = true;
+    await page.route(/localhost:8080/, async (route) => {
+        if (slow) await new Promise((done) => setTimeout(done, 2000));
+        await route.continue();
+    });
+    await page.locator("article.item .actions .button.primary").click();
+    const player = page.getByRole("dialog", { name: "Player" });
+    await expect(player).toBeVisible({ timeout: 1000 });
+
+    await player.getByRole("button", { name: "Stop" }).click();
+    await expect(player).toBeHidden();
+    slow = false;
+    await page.waitForTimeout(5000);
+    await expect(player).toBeHidden();
+    await expect(page.locator("video.girens-video")).toHaveCount(0);
+    expect(errors).toEqual([]);
+});
+
 test("an album plays, one track after the other", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page);

@@ -130,7 +130,7 @@ async fn run(bridge: &Bridge, command: &str, rest: &[&str]) -> Result<(), Bridge
                 found.iter().for_each(|item| println!("{}", line(item)));
             }
         }
-        "play" => bridge.play(first, false, Start::Beginning).await?,
+        "play" => bridge.play(first, false, Start::Beginning, false).await?,
         "pause" => bridge.pause().await?,
         "resume" => bridge.resume().await?,
         "seek" => bridge.seek_to(first.parse().unwrap_or(0)).await?,

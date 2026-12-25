@@ -210,7 +210,17 @@ export const usePlayer = defineStore("player", () => {
 
     function play(item: Item | string, shuffle = false, start: Start = { type: "ask" }): void {
         const id = typeof item === "string" ? item : item.id;
-        act(() => bridge().play(id, shuffle, start));
+        // The page of a video opens at once: the server takes a moment to make the queue,
+        // and until then nothing would tell that the click was taken. Not when the core is
+        // to ask where to start first. The core tells when it does not start after all.
+        const shown =
+            typeof item !== "string" && isVideo(item) && !playing.value &&
+            (start.type !== "ask" || item.viewOffsetMs <= 0);
+        if (shown) {
+            playing.value = { item, video: false, loading: true, paused: false, positionMs: 0 };
+            open.value = true;
+        }
+        act(() => bridge().play(id, shuffle, start, shown));
     }
 
     function answerResume(start: Start | undefined): void {

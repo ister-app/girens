@@ -84,8 +84,12 @@ async fn item_queue(
     server: &crate::backend::Server,
     key: ItemId,
     shuffle: bool,
+    known: Option<Item>,
 ) -> girens_model::Result<(PlayQueue, Option<ItemId>, Option<Item>)> {
-    let item = server.item(key).await?;
+    let item = match known {
+        Some(item) => item,
+        None => server.item(key).await?,
+    };
     // A track plays within its album, so that the rest of the album
     // follows.
     match (item.kind, item.parent_rating_key) {
@@ -288,6 +292,9 @@ struct State {
     /// Incremented for every request to play something, so that the answer
     /// to an older one is dropped when the user chose something else since.
     request: u64,
+    /// The page of a video shows that it loads, while nothing was loaded
+    /// yet: when it does not come to that, the page is told to close.
+    ahead: bool,
     /// The item the user asked for, as fetched for making its queue, so
     /// that loading it does not fetch it again.
     preloaded: Option<Item>,
@@ -526,6 +533,16 @@ impl Player {
         self.inner.state.borrow().index > 0
     }
 
+    /// Tells that the interface shows the page of what [`Player::play`] is
+    /// asked to start next, as loading: it hears [`Event::Stopped`] when
+    /// that does not start after all.
+    pub fn shows_page(&self) {
+        let mut state = self.inner.state.borrow_mut();
+        if state.current.is_none() {
+            state.ahead = true;
+        }
+    }
+
     pub fn is_playing(&self) -> bool {
         self.inner.state.borrow().current.is_some()
     }
@@ -564,6 +581,20 @@ impl Player {
         // the click was taken.
         inner.set_busy(true);
         task::spawn_local(async move {
+            // What the item is comes first: a video then has its page while
+            // its queue is made.
+            let known = match &target {
+                PlayTarget::Item(key) => {
+                    let (server, key) = (server.clone(), *key);
+                    runtime::run(async move { server.item(key).await }).await.ok()
+                }
+                _ => None,
+            };
+            if let Some(item) = &known {
+                if inner.state.borrow().request == request {
+                    inner.show_ahead(item, mode);
+                }
+            }
             let queue = runtime::run(async move {
                 // Each with what the queue is made of, for the page of that
                 // to tell that it is playing.
@@ -585,10 +616,10 @@ impl Player {
                             // As with a library: the queue tells what to open first.
                             Some(queue) => Ok((queue, Some(artist), None)),
                             // No such queue on this server: the track within its album.
-                            None => item_queue(&server, track, shuffle).await,
+                            None => item_queue(&server, track, shuffle, None).await,
                         }
                     }
-                    PlayTarget::Item(key) => item_queue(&server, key, shuffle).await,
+                    PlayTarget::Item(key) => item_queue(&server, key, shuffle, known).await,
                 }
             })
             .await;
@@ -598,7 +629,7 @@ impl Player {
             }
             match queue {
                 Ok((queue, _, _)) if queue.items.is_empty() => {
-                    inner.set_busy(false);
+                    inner.give_up();
                     crate::notify::message(&crate::i18n::gettext("Nothing to play"))
                 }
                 Ok((queue, source, item)) => {
@@ -608,7 +639,7 @@ impl Player {
                     inner.start(index, mode);
                 }
                 Err(err) => {
-                    inner.set_busy(false);
+                    inner.give_up();
                     crate::notify::failure(
                         &crate::i18n::gettext("Could not create a play queue"),
                         &err,
@@ -909,11 +940,13 @@ impl Player {
     /// Ends playback here. What is played along with goes on where it is.
     pub fn stop(&self) {
         // What was asked for and has yet to start does not start any more.
-        if self.inner.busy.get() {
-            self.inner.state.borrow_mut().request += 1;
+        self.inner.state.borrow_mut().request += 1;
+        if self.is_playing() {
             self.inner.set_busy(false);
+            self.inner.end_with(EndAction::Stop);
+        } else {
+            self.inner.give_up();
         }
-        self.inner.end_with(EndAction::Stop);
     }
 
     pub fn next(&self) {
@@ -1248,6 +1281,32 @@ impl Inner {
     }
 
     /// Tells the listeners that the player is busy with a request, or done.
+    /// Shows the page of the video `item` as loading while its queue is
+    /// still to be made, unless the user is asked where to start first.
+    fn show_ahead(&self, item: &Item, mode: StartMode) {
+        {
+            let mut state = self.state.borrow_mut();
+            let asks = mode == StartMode::Ask && item.view_offset != 0 && !state.following;
+            let video = item.kind.is_playable() && !item.kind.is_audio();
+            if state.current.is_some() || asks || !video {
+                return;
+            }
+            if std::mem::replace(&mut state.ahead, true) {
+                // The interface showed it by itself.
+                return;
+            }
+        }
+        self.emit(Event::Loading(Box::new(item.clone())));
+    }
+
+    /// What was asked for does not start: a page that showed it loading closes.
+    fn give_up(&self) {
+        self.set_busy(false);
+        if std::mem::take(&mut self.state.borrow_mut().ahead) {
+            self.emit(Event::Stopped);
+        }
+    }
+
     fn set_busy(&self, busy: bool) {
         if self.busy.replace(busy) != busy {
             self.emit(Event::Busy(busy));
@@ -1501,6 +1560,8 @@ impl Inner {
 
         let generation = {
             let mut state = self.state.borrow_mut();
+            // From here on a failure tells by itself that nothing plays.
+            state.ahead = false;
             state.generation += 1;
             state.generation
         };
