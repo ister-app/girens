@@ -184,8 +184,8 @@ final class WatchHost: NSObject {
         case .previous: try await bridge.previous()
         case .seekBy: try await bridge.seekBy(seconds: Int32(clamping: value ?? 0))
         case .seekTo: try await bridge.seekTo(positionMs: UInt64(max(0, value ?? 0)))
-        // The buttons of the phone set how loud it is; the watch turns those.
-        case .volume: break
+        // How loud Girens plays, within what the buttons of the phone set.
+        case .volume: try await bridge.setVolume(volume: Int32(min(max(0, value ?? 0), 100)))
         }
     }
 
@@ -306,10 +306,11 @@ final class WatchHost: NSObject {
         var sessions: [Session] = []
         if let playing = model.playing {
             let player = model.player
+            let volume = (try? await bridge.playerState()).map { $0.muted ? 0 : Int($0.volume) }
             sessions.append(Session(
                 id: Self.here, title: playing.item.title, subtitle: playing.item.subtitle, here: true,
                 paused: playing.paused, loading: playing.loading, positionMs: playing.positionMs,
-                durationMs: playing.item.durationMs.map(Int64.init), hasNext: player?.hasNext ?? false,
+                durationMs: playing.item.durationMs.map(Int64.init), volume: volume, hasNext: player?.hasNext ?? false,
                 hasPrevious: player?.hasPrevious ?? false, hasQueue: (player?.queue.count ?? 0) > 1,
                 video: playing.video || playing.item.isVideo, item: playing.item.id, picture: playing.item.cover
             ))

@@ -36,9 +36,9 @@ struct RootPage: View {
                     case .carried:
                         CarriedPage { path.removeAll() }
                     case .shelf:
-                        ShelfPage()
+                        ShelfPage { path = [.carried] }
                     case .browse(let entry):
-                        BrowsePage(inside: entry) { path.removeAll() }
+                        BrowsePage(inside: entry, done: { path.removeAll() }, taken: { path = [.carried] })
                     }
                 }
         }
@@ -357,7 +357,8 @@ private struct Volume: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        if session.here {
+        if session.here, session.volume == nil {
+            // An iPhone with an older Girens does not tell how loud it is.
             PhoneVolume().frame(width: 30, height: 30)
         } else if let volume = session.volume {
             HStack(spacing: 2) {
@@ -634,6 +635,8 @@ private struct BrowsePage: View {
     let inside: Entry?
     /// Something was started.
     let done: () -> Void
+    /// Something was sent for, to be on the watch.
+    let taken: () -> Void
 
     @State private var asked: Entry?
 
@@ -707,7 +710,11 @@ private struct BrowsePage: View {
                 }
                 if entry.carries == true {
                     // It has to get there first: it shows under what the watch carries.
-                    Button(L("watch_this_watch")) { store.carry(entry) }
+                    Button(L("watch_this_watch")) {
+                        store.carry(entry)
+                        // To where it shows how far that is.
+                        taken()
+                    }
                 }
             }
         }
@@ -846,6 +853,8 @@ private struct CarryingLine: View {
 /// watch, which takes a while.
 private struct ShelfPage: View {
     @EnvironmentObject private var store: WatchStore
+    /// Something was sent for, to be on the watch.
+    let taken: () -> Void
 
     var body: some View {
         Group {
@@ -869,6 +878,7 @@ private struct ShelfPage: View {
                         }
                         Button {
                             store.carry(entry)
+                            taken()
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 EntryLine(entry: entry, carried: carried && busy == nil)

@@ -200,7 +200,6 @@ final class PagesTests: XCTestCase {
         open("shelf", to: "take-book-3")
         picture("shelf")
         part("take-book-3").tap()
-        back()
         // The phone sends its three parts, one after the other.
         shown("group-book-3")
         picture("taken-along")
