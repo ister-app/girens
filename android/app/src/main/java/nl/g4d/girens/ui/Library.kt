@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.key
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -409,11 +412,14 @@ private fun DiscoverScreen(model: AppModel, section: Section) {
     val newest by answered("newest:${section.id}:$ROW", shown) {
         Core.bridge.sectionNewest(section.id, section.kind, ROW)
     }
-    val own by produceState<Discover?>(null, shown) {
-        value = try {
-            Core.bridge.sectionDiscover(section.id, section.kind, ROW)
+    // What the server found last time shows at once: it takes its time over this
+    // one, and until it answers these rows are not there to go to.
+    val own by produceState(Answers.get<Discover>("discover:${section.id}"), shown) {
+        try {
+            value = Core.bridge.sectionDiscover(section.id, section.kind, ROW).also { Answers.put("discover:${section.id}", it) }
         } catch (err: BridgeException) {
-            Discover(emptyList(), emptyList(), emptyList())
+            // What was shown stays; without it there is nothing to wait for.
+            if (value == null) value = Discover(emptyList(), emptyList(), emptyList())
         }
     }
     val lists = own
@@ -427,6 +433,20 @@ private fun DiscoverScreen(model: AppModel, section: Section) {
     if (rows.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.nothing_to_discover))
+        }
+        return
+    }
+    if (LocalTv.current) {
+        // On a television all the rows are there, not only those in view: the
+        // remote can go on to the next one while the page still moves.
+        // Room below, so that the last row comes as high as the others.
+        // The row the remote comes in is the first in view.
+        TvPivoted {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 300.dp)) {
+                for ((title, items) in rows) key(title) {
+                    ItemRow(stringResource(title), items) { model.open(Page.Details(it)) }
+                }
+            }
         }
         return
     }

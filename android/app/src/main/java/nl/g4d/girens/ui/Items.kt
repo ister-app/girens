@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -99,7 +104,11 @@ fun ItemRow(title: String, items: List<Item>?, cardWidth: Dp = 116.dp, onClick: 
         return
     }
     if (items.isEmpty()) return
-    Column {
+    // On a television the whole row comes in view when the remote comes into
+    // it, heading and all: asked for the row, which does not grow as a card does.
+    val whole = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.bringIntoViewRequester(whole)) {
         Heading(title)
         if (LocalTv.current) {
             // On a television the card the remote is on is the first of the row, and larger than its place.
@@ -112,7 +121,7 @@ fun ItemRow(title: String, items: List<Item>?, cardWidth: Dp = 116.dp, onClick: 
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
-                        TvRow(title) { ItemCard(item, lead.at(index).width(cardWidth)) { onClick(item) } }
+                        TvRow(title) { ItemCard(item, lead.at(index) { scope.launch { whole.bringIntoView() } }.width(cardWidth)) { onClick(item) } }
                     }
                 }
             }
