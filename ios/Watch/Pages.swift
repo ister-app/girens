@@ -504,6 +504,9 @@ private struct DeckPage: View {
                     }
                 } else {
                     List {
+                        // First: a list shows what is far down only once
+                        // it is scrolled to.
+                        CarriedLink()
                         ForEach(deck) { entry in
                             Button {
                                 if store.state.devices.isEmpty {
@@ -516,7 +519,6 @@ private struct DeckPage: View {
                             }
                             .accessibilityIdentifier("entry-\(entry.id)")
                         }
-                        CarriedLink()
                     }
                 }
             } else {
