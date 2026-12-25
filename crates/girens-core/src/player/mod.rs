@@ -908,6 +908,11 @@ impl Player {
 
     /// Ends playback here. What is played along with goes on where it is.
     pub fn stop(&self) {
+        // What was asked for and has yet to start does not start any more.
+        if self.inner.busy.get() {
+            self.inner.state.borrow_mut().request += 1;
+            self.inner.set_busy(false);
+        }
         self.inner.end_with(EndAction::Stop);
     }
 

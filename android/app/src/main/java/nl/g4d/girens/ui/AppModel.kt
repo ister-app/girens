@@ -217,6 +217,9 @@ class AppModel : ViewModel() {
     /** Whether playback begins from nothing: then the timer may start by itself. */
     private var begins = false
 
+    /** The video whose page was opened before the core said that it loads. */
+    private var opened: String? = null
+
     /** The item that began to play last, to count the ones that follow it. */
     private var started: String? = null
 
@@ -1030,7 +1033,26 @@ class AppModel : ViewModel() {
     fun play(item: Item, shuffle: Boolean = false, start: Start = Start.Ask) {
         // What the server has yet to fetch cannot be played: it is asked for.
         if (item.pending) return fetchPending(item)
+        // The page of a video opens at once: the server takes a moment to make the queue,
+        // and until then nothing would tell that the tap was taken. Not when the core is
+        // to ask where to start first.
+        if (item.isVideo() && playing == null && (start != Start.Ask || item.viewOffsetMs <= 0u)) {
+            opened = item.id
+            ended = null
+            begins = true
+            playing = Playing(item, video = false, loading = true)
+            playerOpen = true
+        }
         act { bridge.play(item.id, shuffle, start) }
+    }
+
+    /** Closes the page of a video that was opened before the core said it loads. */
+    private fun unopen() {
+        if (opened == null) return
+        opened = null
+        begins = false
+        playing = null
+        playerOpen = false
     }
 
     /** Has the server fetch an episode it only knows from the feed, and says so. */
@@ -1077,6 +1099,7 @@ class AppModel : ViewModel() {
     }
 
     fun stop() {
+        unopen()
         playerOpen = false
         act { bridge.stop() }
     }
@@ -1101,15 +1124,31 @@ class AppModel : ViewModel() {
 
     private suspend fun hear(event: PlayerEvent) {
         when (event) {
-            is PlayerEvent.Busy -> busy = event.busy
+            is PlayerEvent.Busy -> {
+                busy = event.busy
+                // Done without anything to play: the page that was opened ahead closes. What
+                // does load is told right after this, so that is waited for.
+                val ahead = opened
+                if (!event.busy && ahead != null) {
+                    viewModelScope.launch {
+                        delay(200)
+                        if (opened == ahead) unopen()
+                    }
+                }
+            }
             is PlayerEvent.Loading -> {
+                opened = null
                 ended = null
                 if (playing == null) begins = true
                 playing = Playing(event.item, video = playing?.video ?: false, loading = true)
                 if (event.item.isVideo()) playerOpen = true
             }
-            is PlayerEvent.AskResume -> asksResume = event.item
+            is PlayerEvent.AskResume -> {
+                unopen()
+                asksResume = event.item
+            }
             is PlayerEvent.Started -> {
+                opened = null
                 // Another item began: one less to go before playback pauses.
                 val counted = sleepItems
                 if (counted != null && !begins && started != null && started != event.item.id) {
@@ -1137,6 +1176,7 @@ class AppModel : ViewModel() {
             is PlayerEvent.SpeedChanged -> speed = event.speed
             is PlayerEvent.Subtitles -> subtitles = event.pictures
             is PlayerEvent.Stopped -> {
+                opened = null
                 begins = false
                 started = null
                 // A queue of music that played to its end, and was not stopped: the
