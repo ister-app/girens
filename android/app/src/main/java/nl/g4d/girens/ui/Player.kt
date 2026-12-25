@@ -556,7 +556,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                             Spacer(Modifier.height(4.dp))
                             bar()
                         }
-                        LazyColumn(Modifier.weight(0.54f).fillMaxHeight(), state = list) { lists() }
+                        LazyColumn(Modifier.weight(0.54f).fillMaxHeight().tvEnterTop(), state = list) { lists() }
                     }
                 } else if (wide) {
                     Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {

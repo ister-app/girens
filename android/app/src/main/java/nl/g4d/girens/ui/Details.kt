@@ -1006,7 +1006,7 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
     Box(Modifier.weight(1f)) {
     LazyVerticalGrid(
         GridCells.Adaptive(132.dp),
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().tvEnterTop(),
         grid,
         contentPadding = PaddingValues(top = if (tv) top else 0.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

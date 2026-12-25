@@ -234,6 +234,9 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
         val backdrop = remember { if (tv) TvStage() else null }
         backdrop?.let { TvBackdrop(it) }
         CompositionLocalProvider(LocalTvStage provides backdrop) {
+        // Every list of a television brings what the remote comes on to a third of
+        // its height, and leaves it there while the card grows.
+        TvPivoted(part = 0.3f) {
         // Away from the edges, which a television may not show.
         Row(if (tv) Modifier.padding(horizontal = 24.dp, vertical = 14.dp) else Modifier) {
             if (wide) {
@@ -331,6 +334,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                     }
                 }
             }
+        }
         }
         }
     }

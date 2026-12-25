@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -100,15 +101,31 @@ fun ItemRow(title: String, items: List<Item>?, cardWidth: Dp = 116.dp, onClick: 
     if (items.isEmpty()) return
     Column {
         Heading(title)
-        TvRowPivot { LazyRow(
-            // On a television the card the remote is on is larger than its place.
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = if (LocalTv.current) 10.dp else 0.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(items, key = { it.id }) { item ->
-                TvRow(title) { ItemCard(item, Modifier.width(cardWidth)) { onClick(item) } }
+        if (LocalTv.current) {
+            // On a television the card the remote is on is the first of the row, and larger than its place.
+            val lead = rememberTvLead()
+            TvStill {
+                LazyRow(
+                    Modifier.tvEnter(lead.enter),
+                    lead.state,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
+                        TvRow(title) { ItemCard(item, lead.at(index).width(cardWidth)) { onClick(item) } }
+                    }
+                }
             }
-        } }
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(items, key = { it.id }) { item ->
+                    ItemCard(item, Modifier.width(cardWidth)) { onClick(item) }
+                }
+            }
+        }
     }
 }
 

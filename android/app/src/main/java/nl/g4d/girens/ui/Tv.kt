@@ -9,7 +9,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -141,6 +147,59 @@ fun Modifier.tvEnter(at: FocusRequester): Modifier = composed {
     // Not when the page puts the remote back where it was. What has `at`
     // may have scrolled out of the row: then the nearest takes it.
     focusProperties { onEnter = { if (memory?.arriving != true) runCatching { at.requestFocus() } } }.focusGroup()
+}
+
+/**
+ * For a list beside something else: the remote of a television comes into
+ * it at its beginning, the first thing in view, and not at what happens to
+ * lie level with where it came from.
+ */
+fun Modifier.tvEnterTop(): Modifier = composed {
+    if (!LocalTv.current) return@composed this
+    val memory = LocalTvMemory.current
+    val whole = remember { FocusRequester() }
+    // Asking the list itself to take the remote comes by here once more.
+    val asking = remember { booleanArrayOf(false) }
+    focusRequester(whole).focusProperties {
+        onEnter = {
+            if (!asking[0] && memory?.arriving != true) {
+                asking[0] = true
+                try {
+                    whole.requestFocus()
+                } finally {
+                    asking[0] = false
+                }
+            }
+        }
+    }.focusGroup()
+}
+
+/**
+ * A row of cards on a television, moved by the place of the card the
+ * remote is on: that card is the first in view, as long as the row goes
+ * on, and the remote comes into the row at its first card in view.
+ */
+@Stable
+class TvLead(val state: LazyListState, private val scope: CoroutineScope) {
+    /** For the row: where the remote comes into it. */
+    val enter = FocusRequester()
+    private val first by derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= 0 }?.index ?: 0 }
+
+    /** For the card at `index` of the row; `onRow` hears that the remote is in the row. */
+    fun at(index: Int, onRow: (() -> Unit)? = null): Modifier =
+        (if (index == first) Modifier.focusRequester(enter) else Modifier).onFocusChanged {
+            if (it.hasFocus) {
+                onRow?.invoke()
+                scope.launch { state.animateScrollToItem(index) }
+            }
+        }
+}
+
+@Composable
+fun rememberTvLead(): TvLead {
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    return remember(state, scope) { TvLead(state, scope) }
 }
 
 /**

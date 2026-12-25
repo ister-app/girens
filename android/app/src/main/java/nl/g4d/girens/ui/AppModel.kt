@@ -1044,11 +1044,15 @@ class AppModel : ViewModel() {
         // The page of a video opens at once: the server takes a moment to make the queue,
         // and until then nothing would tell that the tap was taken. Not when the core is
         // to ask where to start first. The core tells when it does not start after all.
-        val shown = item.isVideo() && playing == null && (start != Start.Ask || item.viewOffsetMs <= 0u)
+        // A television has no bar of what plays: there the player comes up for music too.
+        val shown = (item.isVideo() || television) && playing == null && (start != Start.Ask || item.viewOffsetMs <= 0u)
         if (shown) {
             ended = null
             begins = true
             playing = Playing(item, video = false, loading = true)
+            playerOpen = true
+        } else if (television && playing != null && !item.isVideo()) {
+            // Something plays already: the player shows it until this takes its place.
             playerOpen = true
         }
         act { bridge.play(item.id, shuffle, start, shown) }

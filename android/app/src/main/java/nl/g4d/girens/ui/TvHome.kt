@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,7 +31,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -37,7 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -82,50 +93,71 @@ fun TvHomeScreen(model: AppModel, padding: PaddingValues) {
     val onDeck by answered("deck", version) { Core.bridge.onDeck() }
     val playlists by answered("playlists", version) { Core.bridge.playlists() }
     val stage = LocalTvStage.current
-    val rows = rememberLazyListState()
+    val rows = rememberScrollState()
     val scope = rememberCoroutineScope()
-    // The row the remote comes in goes to the top of the rows, by its place
-    // in the list: so it lies there to the dot, whatever the card does.
-    fun top(row: Int): () -> Unit = { scope.launch { rows.animateScrollToItem(row) } }
-    Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+    // Where each row begins, as the page laid them out.
+    val tops = remember { mutableStateMapOf<Int, Int>() }
+    // The row the remote comes in goes to the top of the rows, by where it
+    // lies in the page: so it is there to the dot, whatever the card does.
+    fun top(row: Int): () -> Unit = { scope.launch { tops[row]?.let { rows.animateScrollTo(it) } } }
+    fun Modifier.row(index: Int) = onGloballyPositioned { tops[index] = it.positionInParent().y.roundToInt() }
+    // What the user is in the middle of may come after the libraries, when the
+    // remote is on one of those already: it goes to the first row then, the
+    // one the page begins with. Not once the user has pressed anything.
+    val waited = remember { onDeck == null }
+    var pressed by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).onPreviewKeyEvent {
+            pressed = true
+            false
+        },
+    ) {
         TvFeatured(stage?.item, waits = onDeck == null, Modifier.fillMaxWidth().height(FEATURED))
+        // All the rows are there from the start, not only those in view: the
+        // remote can go on to the next one while the page still moves, however
+        // fast it is pressed.
         TvStill {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                rows,
-                // Room for the last row to come to the top as well.
-                contentPadding = PaddingValues(bottom = 280.dp),
-            ) {
-                item(key = "deck") {
-                    TvShelf(stringResource(R.string.continue_watching), onDeck, DECK, wide = true, bones = 16f / 9f, onRow = top(0)) {
-                        model.open(Page.Details(it))
-                    }
-                }
-                itemsIndexed(model.sections, key = { _, it -> it.id }) { index, section ->
-                    val newest by answered("newest:${section.id}:$NEWEST", version) {
-                        Core.bridge.sectionNewest(section.id, section.kind, NEWEST)
-                    }
+            Column(Modifier.fillMaxSize().verticalScroll(rows)) {
+                Box(Modifier.row(0)) {
                     TvShelf(
-                        section.title,
-                        newest,
-                        SHELF,
-                        wide = false,
-                        bones = section.ratio(),
-                        onRow = top(index + 1),
-                        onMore = { model.showLibrary(section) },
+                        stringResource(R.string.continue_watching),
+                        onDeck,
+                        DECK,
+                        wide = true,
+                        bones = 16f / 9f,
+                        onRow = top(0),
+                        claims = waited && !pressed,
                     ) { model.open(Page.Details(it)) }
                 }
-                item(key = "playlists") {
-                    // A server that keeps playlists made by rules gets a button to make one.
-                    val makes: (@Composable () -> Unit)? = if (model.canSmartPlaylists) {
-                        {
-                            IconButton(onClick = { model.editsSmart = SmartEditing() }, Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Add, stringResource(R.string.smart_new))
-                            }
+                model.sections.forEachIndexed { index, section ->
+                    key(section.id) {
+                        val newest by answered("newest:${section.id}:$NEWEST", version) {
+                            Core.bridge.sectionNewest(section.id, section.kind, NEWEST)
                         }
-                    } else {
-                        null
+                        Box(Modifier.row(index + 1)) {
+                            TvShelf(
+                                section.title,
+                                newest,
+                                SHELF,
+                                wide = false,
+                                bones = section.ratio(),
+                                onRow = top(index + 1),
+                                onMore = { model.showLibrary(section) },
+                            ) { model.open(Page.Details(it)) }
+                        }
                     }
+                }
+                // A server that keeps playlists made by rules gets a button to make one.
+                val makes: (@Composable () -> Unit)? = if (model.canSmartPlaylists) {
+                    {
+                        IconButton(onClick = { model.editsSmart = SmartEditing() }, Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Add, stringResource(R.string.smart_new))
+                        }
+                    }
+                } else {
+                    null
+                }
+                Box(Modifier.row(model.sections.size + 1)) {
                     TvShelf(
                         stringResource(R.string.playlists),
                         playlists,
@@ -136,6 +168,8 @@ fun TvHomeScreen(model: AppModel, padding: PaddingValues) {
                         action = makes,
                     ) { model.open(Page.Details(it)) }
                 }
+                // Room for the last row to come to the top as well.
+                Spacer(Modifier.height(280.dp))
             }
         }
     }
@@ -237,22 +271,22 @@ private fun TvShelf(
     wide: Boolean,
     bones: Float,
     onRow: () -> Unit,
+    claims: Boolean = false,
     onMore: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
     onClick: (Item) -> Unit,
 ) {
     if (items != null && items.isEmpty() && action == null) return
-    val row = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    // The remote comes into the row at its first card in view, whatever lies above or below it.
-    val enter = remember { FocusRequester() }
-    val first by remember { derivedStateOf { row.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= 0 }?.index ?: 0 } }
     // The card the remote comes on is the first of its row, as long as the
     // row goes on, and its row the first of the rows.
-    fun Modifier.leads(index: Int) = (if (index == first) focusRequester(enter) else this).onFocusChanged {
-        if (it.hasFocus) {
-            onRow()
-            scope.launch { row.animateScrollToItem(index) }
+    val lead = rememberTvLead()
+    // The row takes the remote when it comes later than the rest and is to be the first.
+    if (claims && !items.isNullOrEmpty()) {
+        LaunchedEffect(Unit) {
+            repeat(10) {
+                if (runCatching { lead.enter.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                delay(60)
+            }
         }
     }
     Column {
@@ -265,8 +299,8 @@ private fun TvShelf(
         }
         TvStill {
             LazyRow(
-                Modifier.tvEnter(enter),
-                row,
+                Modifier.tvEnter(lead.enter),
+                lead.state,
                 // The card the remote is on is larger than its place.
                 contentPadding = PaddingValues(horizontal = EDGE, vertical = GROWS),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -276,14 +310,13 @@ private fun TvShelf(
                     items(8) { Box(Modifier.width(height * bones).height(height).bone(tvCorner)) }
                 } else {
                     itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
-                        TvRow(title) { TvCard(item, height, wide, Modifier.leads(index)) { onClick(item) } }
+                        TvRow(title) { TvCard(item, height, wide, lead.at(index, onRow)) { onClick(item) } }
                     }
                     if (onMore != null) {
                         item(key = "more") {
                             TvRow(title) {
                                 Column(
-                                    Modifier
-                                        .leads(items.size)
+                                    lead.at(items.size, onRow)
                                         .width(height * 2f / 3f)
                                         .height(height)
                                         .tvKey("more")
