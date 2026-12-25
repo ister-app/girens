@@ -40,28 +40,19 @@ final class WatchCarrier {
 
     /// Something with sound that plays by itself: a song, a chapter, a talk.
     static func piece(_ item: Item) -> Bool {
-        guard !item.isVideo, !item.pending else { return false }
-        switch item.kind {
-        case .track: return true
-        case .album, .artist, .playlist, .show, .season, .photo: return false
-        default: return (item.durationMs ?? 0) > 0
-        }
+        WatchBrowse.piece(item)
     }
 
     /// What a piece is taken along as: the album or the book it is of, or
     /// itself where that would be far too much, as with a talk of a podcast.
     static func group(of item: Item) -> (id: String, title: String, subtitle: String?) {
-        if !item.id.hasPrefix("podcastepisode-"), let parent = item.parentId {
-            return (parent, item.parentTitle ?? item.title, item.grandparentTitle)
-        }
-        return (item.id, item.title, item.parentTitle)
+        WatchBrowse.group(of: item)
     }
 
     /// Whether a piece goes on where it was left: a chapter or a talk does,
     /// a song starts over.
     static func resumes(_ item: Item) -> Bool {
-        item.kind != .track || item.id.hasPrefix("chapter-") || item.id.hasPrefix("podcastepisode-")
-            || (item.durationMs ?? 0) > 20 * 60_000
+        WatchBrowse.resumes(item)
     }
 
     /// What there is to take along: what the user is listening to, what the
@@ -141,18 +132,7 @@ final class WatchCarrier {
 
     /// The pieces of what is asked for, and what it is called.
     private func pieces(of id: String) async throws -> (title: String, items: [Item]) {
-        if let item = try? await bridge.item(id: id) {
-            if Self.piece(item) {
-                return (item.title, [item])
-            }
-            let inside = item.kind == .playlist
-                ? try await bridge.playlistItems(id: id, offset: 0, size: 300).items
-                : try await bridge.children(id: id)
-            return (item.title, inside.filter(Self.piece))
-        }
-        // Without the server: what the iPhone keeps of it.
-        let kept = ((try? await bridge.offlineItems()) ?? []).filter { Self.piece($0) && Self.group(of: $0).id == id }
-        return (kept.first.map { Self.group(of: $0).title } ?? "", kept)
+        try await WatchBrowse.pieces(bridge, of: id)
     }
 
     /// The watch files go to; refused where there is none with Girens.
@@ -169,28 +149,14 @@ final class WatchCarrier {
     }
 
     private func send(_ items: [Item], as group: String, title: String) async throws {
-        var missing = false
-        for item in items where !(try await bridge.isDownloaded(id: item.id)) {
-            missing = true
-            break
-        }
-        if missing {
-            try await bridge.keep(kept: Kept(
-                id: group, converted: false, onlyUnwatched: false, maxItems: nil, height: nil
-            ))
-            try await bridge.runDownloads()
-        }
+        try await WatchBrowse.fetch(bridge, items, as: group)
         let cover = await cover(of: items[0], group: group)
         for (index, item) in items.enumerated() {
             try await copied(item)
             let packed = try await pack(item)
-            let piece = Carried(
-                id: item.id, title: item.title,
-                subtitle: item.grandparentTitle ?? (group == item.id ? item.parentTitle : nil),
-                group: group, groupTitle: title, index: index,
-                durationMs: packed.durationMs ?? Int64(item.durationMs ?? 0),
-                file: Self.name(item.id) + "." + packed.ending, bytes: packed.bytes,
-                positionMs: Self.resumes(item) ? Int64(item.viewOffsetMs) : 0, resumes: Self.resumes(item)
+            let piece = WatchBrowse.carried(
+                item, group: group, title: title, index: index, ending: packed.ending, bytes: packed.bytes,
+                durationMs: packed.durationMs
             )
             try Task.checkCancellation()
             try watch().transferFile(packed.file, metadata: Parcel.label(piece, cover: cover))
@@ -204,63 +170,13 @@ final class WatchCarrier {
 
     /// Waits until the iPhone has its copy of `item`.
     private func copied(_ item: Item) async throws {
-        var idle = 0
-        while !(try await bridge.isDownloaded(id: item.id)) {
-            try await Task.sleep(for: .seconds(1))
-            if try await bridge.downloadsBusy() {
-                idle = 0
-                continue
-            }
-            idle += 1
-            // A run that ended without it: once more, and then it is not to be had.
-            if idle == 5 {
-                try await bridge.runDownloads()
-            }
-            if idle > 40 {
-                throw Refused(text: L("watch_no_copy"))
-            }
-        }
-    }
-
-    /// A name for a file that is safe whatever the server calls the item.
-    private static func name(_ id: String) -> String {
-        String(id.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" })
+        try await WatchBrowse.copied(bridge, item)
     }
 
     /// One file with the sound of the copy of `item`: the copy itself where
     /// it is a file a watch plays, or made of the pieces of a stream.
     func pack(_ item: Item) async throws -> (file: URL, ending: String, bytes: Int64, durationMs: Int64?, made: Bool) {
-        guard let path = try await bridge.copyPath(id: item.id) else {
-            throw Refused(text: L("watch_no_copy"))
-        }
-        let copy = URL(fileURLWithPath: path)
-        let target = folder.appendingPathComponent(Self.name(item.id))
-        let refused = Refused(text: L("watch_cannot_carry"))
-        return try await Task.detached(priority: .utility) {
-            var directory: ObjCBool = false
-            FileManager.default.fileExists(atPath: copy.path, isDirectory: &directory)
-            if directory.boolValue {
-                guard let master = try? String(contentsOf: copy.appendingPathComponent("master.m3u8"), encoding: .utf8)
-                else { throw refused }
-                let names = AudioCopy.parts(master: master) {
-                    try? String(contentsOf: copy.appendingPathComponent($0), encoding: .utf8)
-                }
-                guard !names.isEmpty else { throw refused }
-                do {
-                    let made = try AudioCopy.write(parts: names.map { copy.appendingPathComponent($0) }, to: target)
-                    return (made.file, made.written.kind.rawValue, made.written.bytes, made.written.durationMs, true)
-                } catch {
-                    NSLog("girens: watch: no file of %@: %@", copy.lastPathComponent, String(describing: error))
-                    throw refused
-                }
-            }
-            // A file as the server has it: what it is shows in how it begins.
-            guard let file = try? FileHandle(forReadingFrom: copy), let start = try? file.read(upToCount: 12),
-                  let ending = AudioCopy.ending(ofFileStarting: [UInt8](start)) else { throw refused }
-            try? file.close()
-            let size = (try? FileManager.default.attributesOfItem(atPath: copy.path)[.size] as? NSNumber)?.int64Value ?? 0
-            return (copy, ending, size, nil, false)
-        }.value
+        try await WatchBrowse.pack(bridge, item, in: folder)
     }
 
     /// The picture of what is sent along, small enough to go with a file.

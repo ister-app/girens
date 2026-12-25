@@ -28,7 +28,7 @@ public enum Control: String, Codable, Sendable, CaseIterable {
 public struct Request: Codable, Equatable, Sendable {
     public var version: Int
     /// `state`, `control`, `queue`, `skipTo`, `deck`, `play`, `cover`,
-    /// `shelf`, `carry`, `heard` or `browse`.
+    /// `shelf`, `carry`, `heard`, `browse` or `passport`.
     public var what: String
     /// The session it is about.
     public var session: String?
@@ -99,6 +99,10 @@ public struct Request: Codable, Equatable, Sendable {
     /// What there is to take along on the watch.
     public static var shelf: Request { Request(what: "shelf") }
 
+    /// What the watch needs to reach the server by itself, as the user of
+    /// the phone.
+    public static var passport: Request { Request(what: "passport") }
+
     /// What is in something of the library: an album, a show, a list. The
     /// libraries themselves without `item`.
     /// From `offset` on, where there is more than one answer holds.
@@ -137,6 +141,7 @@ public enum Ask: Equatable, Sendable {
     case cover(item: String, picture: String, pixels: Int)
     case shelf
     case browse(item: String?, offset: Int)
+    case passport
     case carry(item: String)
     case heard([Mark])
 }
@@ -168,6 +173,8 @@ extension Request {
             return .cover(item: item, picture: picture, pixels: min(max(pixels ?? 200, 40), 600))
         case "shelf":
             return .shelf
+        case "passport":
+            return .passport
         case "browse":
             return .browse(item: item, offset: Int(max(0, value ?? 0)))
         case "carry":
@@ -325,6 +332,29 @@ public struct Entry: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// What the phone knows of who the user is and which server they use, for
+/// a watch that reaches the server by itself: it signs in as the phone
+/// does, and is a device of its own to the server.
+public struct Passport: Codable, Equatable, Sendable {
+    /// What the core keeps in its settings of the account and the server.
+    public var settings: [String: String]
+    /// The tokens, by what the core looks them up with.
+    public var keys: [String: String]
+    /// The files in which the core keeps its accounts, by where they are
+    /// in its folder.
+    public var files: [String: Data]
+
+    public init(settings: [String: String], keys: [String: String], files: [String: Data]) {
+        self.settings = settings
+        self.keys = keys
+        self.files = files
+    }
+
+    /// The settings that tell one device from another: a watch keeps its
+    /// own of these.
+    public static let ownSettings: Set<String> = ["client-identifier", "name", "volume-level", "system-player"]
+}
+
 /// The queue of a player.
 public struct QueueList: Codable, Equatable, Sendable {
     public var entries: [Entry]
@@ -389,6 +419,8 @@ public struct Reply: Codable, Equatable, Sendable {
     public var found: [Entry]?
     /// Whether there is more of it after these.
     public var more: Bool?
+    /// What the watch needs to reach the server by itself.
+    public var passport: Passport?
     /// A picture, as a JPEG.
     public var image: Data?
     public var refusal: Refusal?
@@ -398,8 +430,9 @@ public struct Reply: Codable, Equatable, Sendable {
     public init(
         snapshot: Snapshot? = nil, queue: QueueList? = nil, deck: [Entry]? = nil, image: Data? = nil,
         refusal: Refusal? = nil, message: String? = nil, shelf: [Entry]? = nil, carrying: [Carrying]? = nil,
-        found: [Entry]? = nil, more: Bool? = nil
+        found: [Entry]? = nil, more: Bool? = nil, passport: Passport? = nil
     ) {
+        self.passport = passport
         self.found = found
         self.more = more
         self.shelf = shelf
@@ -450,7 +483,7 @@ public enum Wire {
         if let reply = try? JSONDecoder().decode(Reply.self, from: data) {
             if reply.version > linkVersion, reply.snapshot == nil, reply.refusal == nil,
                reply.queue == nil, reply.deck == nil, reply.image == nil, reply.shelf == nil,
-               reply.carrying == nil, reply.found == nil {
+               reply.carrying == nil, reply.found == nil, reply.passport == nil {
                 return Reply(refusal: .update)
             }
             return reply

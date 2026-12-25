@@ -20,6 +20,17 @@ protocol Phone: AnyObject {
     func start()
     /// The answer; `nil` when there is none.
     func ask(_ request: Request) async -> Reply?
+    /// Plays `item` on the watch itself as the server sends it, without a
+    /// copy of it; `false` where the watch does not reach the server.
+    func stream(_ item: String) async -> Bool
+    /// The iPhone is not there, and the watch answers by itself: what is
+    /// played plays on the watch.
+    var alone: Bool { get }
+}
+
+extension Phone {
+    func stream(_ item: String) async -> Bool { false }
+    var alone: Bool { false }
 }
 
 /// How long the watch waits for an answer. A phone that has to start the
@@ -179,3 +190,87 @@ final class MadeUpPhone: Phone {
         return Wire.reply(Wire.encode(reply))
     }
 }
+
+#if CORE
+/// The iPhone, and behind it the server itself: a watch that has the core
+/// asks the iPhone while it is near, and the server when it is not. What it
+/// downloads and what it streams it has from the server directly.
+@MainActor
+final class DirectPhone: Phone {
+    var told: ((Reply) -> Void)?
+    var reached: ((Reach) -> Void)?
+    var received: ((Carried, Data?) -> Void)?
+    private let paired = PairedPhone()
+    private let core = WatchCore.shared
+    private var near = false
+
+    func start() {
+        paired.told = { [weak self] reply in
+            // What the iPhone tells of what the watch fetches itself is
+            // nothing: the watch knows better.
+            var reply = reply
+            if self?.core.hasPassport == true {
+                reply.carrying = nil
+            }
+            self?.told?(reply)
+        }
+        paired.received = { [weak self] piece, cover in self?.received?(piece, cover) }
+        paired.reached = { [weak self] reach in
+            guard let self else { return }
+            self.near = reach == .near
+            if self.near {
+                Task { await self.askPassport() }
+            }
+            // Without the iPhone there is the server.
+            self.reached?(reach != .near && self.core.hasPassport ? .near : reach)
+        }
+        core.carried = { [weak self] piece, cover in self?.received?(piece, cover) }
+        core.carryingChanged = { [weak self] in
+            guard let self else { return }
+            self.told?(Reply(carrying: self.core.carrying))
+        }
+        paired.start()
+        if core.hasPassport {
+            reached?(.near)
+        }
+    }
+
+    /// Who the user is, as the iPhone knows it now.
+    private func askPassport() async {
+        if let passport = await paired.ask(.passport)?.passport {
+            core.take(passport)
+        }
+    }
+
+    func ask(_ request: Request) async -> Reply? {
+        guard core.hasPassport, let ask = request.ask else {
+            return await paired.ask(request)
+        }
+        switch ask {
+        case .carry(let item):
+            // From the server, which goes on with the iPhone asleep.
+            if let reply = await core.carry(item) {
+                return reply
+            }
+        case .heard(let marks):
+            // The watch has its own copies and the iPhone has its own.
+            let own = await core.heard(marks)
+            let theirs = near ? await paired.ask(request) : nil
+            return theirs ?? own
+        default:
+            break
+        }
+        if near, var reply = await paired.ask(request) {
+            reply.carrying = core.carrying.isEmpty ? reply.carrying : core.carrying
+            return reply
+        }
+        return await core.answer(ask)
+    }
+
+    func stream(_ item: String) async -> Bool {
+        await core.stream(item)
+    }
+
+    var alone: Bool { !near && core.hasPassport }
+}
+#endif

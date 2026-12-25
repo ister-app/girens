@@ -117,6 +117,9 @@ def property_lists() -> None:
         "WKCompanionAppBundleIdentifier": PHONE_ID,
         # What the watch carries goes on playing with the wrist down.
         "UIBackgroundModes": ["audio"],
+        # A newer watch reaches the server itself, which may be one at
+        # home that has no certificate: as the app on the iPhone.
+        "NSAppTransportSecurity": phone.get("NSAppTransportSecurity", {}),
         "ITSAppUsesNonExemptEncryption": False,
     }
     (STORE / "watch").mkdir(parents=True, exist_ok=True)
@@ -203,11 +206,11 @@ targets:
         excludes:
           - texts
       - path: watch/Assets.xcassets
-    dependencies:
+{{core_sources}}    dependencies:
       - package: WatchLink
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: {WATCH_ID}
+{{core_settings}}        PRODUCT_BUNDLE_IDENTIFIER: {WATCH_ID}
         PRODUCT_NAME: GirensWatch
         INFOPLIST_FILE: watch/Info.plist
         SDKROOT: watchos
@@ -239,6 +242,24 @@ targets:
         TEST_TARGET_NAME: Girens-watchOS
 """
 
+# The core of Girens in the app for the watch, for the watches it is built
+# for (`build-core.sh --watch`): the newer ones, which are `arm64`. They
+# reach a server by themselves. An older watch, and a simulator, get the
+# app without it and ask the iPhone everything.
+CORE_SOURCES = """\
+      - path: ../Sources/Girens/Generated/girens_bridge.swift
+      - path: ../Sources/Girens/SystemHttp.swift
+      - path: ../Sources/Girens/WatchBrowse.swift
+"""
+CORE_SETTINGS = """\
+        SWIFT_OBJC_BRIDGING_HEADER: ../Sources/girens_bridgeFFI/include/girens_bridgeFFI.h
+        EXCLUDED_SOURCE_FILE_NAMES: "girens_bridge.swift SystemHttp.swift WatchBrowse.swift"
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=watchos*][arch=arm64]": ""
+        "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=watchos*][arch=arm64]": "$(inherited) CORE"
+        "OTHER_LDFLAGS[sdk=watchos*][arch=arm64]": "$(inherited) -lgirens_bridge -liconv -framework Security -framework CoreFoundation"
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../.core/lib-watch"
+"""
+
 # How the app for the iPhone carries the one for the watch.
 EMBEDDED = """\
       - target: Girens-watchOS
@@ -256,7 +277,14 @@ def main() -> None:
     icons()
     property_lists()
     watch = "--watch" in sys.argv[1:]
-    (STORE / "project.yml").write_text(PROJECT.replace("{embedded}", EMBEDDED if watch else ""))
+    core = watch and (HERE / ".core/lib-watch/libgirens_bridge.a").exists()
+    (STORE / "project.yml").write_text(
+        PROJECT.replace("{embedded}", EMBEDDED if watch else "")
+        .replace("{core_sources}", CORE_SOURCES if core else "")
+        .replace("{core_settings}", CORE_SETTINGS if core else "")
+    )
+    if watch:
+        print("The app for the watch has the core" if core else "The app for the watch has no core: it was not built")
     print(f"What Xcode needs is in {STORE}; run `xcodegen generate` there")
 
 

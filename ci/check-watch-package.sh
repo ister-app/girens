@@ -3,10 +3,14 @@
 # Apple wants it, before it is handed in: what is wrong here is otherwise
 # only found by Apple, or by a watch that does not get the app.
 #
-#     ci/check-watch-package.sh <Girens.app>
+#     ci/check-watch-package.sh <Girens.app> [--core]
+#
+# With `--core` it also has to carry the core of Girens for the newer
+# watches, which reach a server by themselves.
 set -eu
 
-app=${1:?usage: ci/check-watch-package.sh <Girens.app>}
+app=${1:?usage: ci/check-watch-package.sh <Girens.app> [--core]}
+core=${2:-}
 fail() { echo "::error::watch: $*"; exit 1; }
 read_key() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Info.plist" 2>/dev/null || true; }
 
@@ -39,6 +43,18 @@ echo "Built for: $built_for"
 for arch in arm64 arm64_32; do
     case " $built_for " in *" $arch "*) ;; *) fail "it is not built for $arch" ;; esac
 done
+if [ "$core" = --core ]; then
+    # Something only the core says.
+    lipo "$program" -thin arm64 -output "${TMPDIR:-/tmp}/girens-watch-arm64"
+    strings -a "${TMPDIR:-/tmp}/girens-watch-arm64" | grep -q "the core was started before" \
+        || fail "it does not carry the core for arm64"
+    lipo "$program" -thin arm64_32 -output "${TMPDIR:-/tmp}/girens-watch-arm64_32"
+    if strings -a "${TMPDIR:-/tmp}/girens-watch-arm64_32" | grep -q "the core was started before"; then
+        fail "it carries the core for arm64_32, which there is none for"
+    fi
+    rm -f "${TMPDIR:-/tmp}/girens-watch-arm64" "${TMPDIR:-/tmp}/girens-watch-arm64_32"
+    echo "It carries the core for the newer watches."
+fi
 for language in en nl; do
     [ -f "$watch/$language.lproj/Localizable.strings" ] || fail "it has no texts in $language"
 done

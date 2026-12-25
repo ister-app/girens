@@ -240,7 +240,7 @@
     <string name="watch_fetching">Je iPhone haalt het op…</string>
     <string name="watch_coming">%1$d van %2$d op deze watch</string>
     <string name="watch_cannot_carry">Dit kan niet mee op een watch.</string>
-    <string name="watch_no_copy">Je iPhone kon geen kopie ophalen.</string>
+    <string name="watch_no_copy">Er kon geen kopie van worden opgehaald.</string>
     <string name="watch_no_watch">Er is geen Apple Watch met Girens gevonden.</string>
     <string name="watch_no_file">Het bestand staat niet meer op deze watch.</string>
     <string name="no_server_settings">De instellingen van een server zijn er zodra er een verbonden is.</string>

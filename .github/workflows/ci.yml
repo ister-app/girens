@@ -354,7 +354,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
-      - run: rustup target add aarch64-apple-ios
+      - run: rustup target add aarch64-apple-ios aarch64-apple-watchos
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Install Pillow and XcodeGen
         run: |
@@ -366,6 +366,8 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
+          # The core for the watch too: the newer ones reach a server themselves.
+          ios/build-core.sh --watch
           ios/build-core.sh
           ios/make-store-project.py --watch
           (cd ios/store && xcodegen generate)
@@ -376,7 +378,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tee "$RUNNER_TEMP/archive.log" | grep -E '^(error|\*\*|/.*error:)' || true
           [ -d "$archive/Products/Applications/Girens.app" ] || { tail -n 80 "$RUNNER_TEMP/archive.log"; exit 1; }
           # It carries the app for an Apple Watch, as the store will get it.
-          ci/check-watch-package.sh "$archive/Products/Applications/Girens.app"
+          ci/check-watch-package.sh "$archive/Products/Applications/Girens.app" --core
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           mkdir -p "$RUNNER_TEMP/unsigned/Payload"
           cp -R "$archive/Products/Applications/Girens.app" "$RUNNER_TEMP/unsigned/Payload/"

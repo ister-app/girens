@@ -87,11 +87,16 @@ final class Trunk {
 
     /// Puts a file that came from the iPhone where the watch keeps them.
     /// Called while the system still has the file: it takes it back after.
-    static func keep(_ file: URL, as piece: Carried) -> Bool {
+    static func keep(_ file: URL, as piece: Carried, linked: Bool = false) -> Bool {
         let target = folder.appendingPathComponent(piece.file)
         try? FileManager.default.removeItem(at: target)
         do {
-            try FileManager.default.moveItem(at: file, to: target)
+            if linked {
+                // The same file under a second name: it takes no room twice.
+                try FileManager.default.linkItem(at: file, to: target)
+            } else {
+                try FileManager.default.moveItem(at: file, to: target)
+            }
             return true
         } catch {
             NSLog("girens: trunk: %@ was not kept: %@", piece.file, String(describing: error))

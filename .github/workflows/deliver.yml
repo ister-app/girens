@@ -336,6 +336,11 @@ jobs:
 
       - name: Build the core and write the project
         run: |
+          # The core for the watch too: the newer ones reach a server themselves.
+          if [ "${{ matrix.platform }}" = ios ]; then
+            rustup target add aarch64-apple-watchos
+            ios/build-core.sh --watch
+          fi
           ios/build-core.sh ${{ matrix.core }}
           ios/make-store-project.py --watch
           cd ios/store
@@ -358,7 +363,7 @@ jobs:
           # here, where a mistake costs nothing, and signed first, as what
           # is inside goes before what holds it.
           if [ "${{ matrix.platform }}" = ios ]; then
-            ci/check-watch-package.sh "$app"
+            ci/check-watch-package.sh "$app" --core
             codesign --force --sign - "$app"/Watch/*.app
           fi
           codesign --force --sign - --generate-entitlement-der --entitlements "${{ matrix.entitlements }}" "$app"
@@ -442,7 +447,7 @@ jobs:
           if [ "${{ matrix.platform }}" = ios ]; then
             mkdir -p "$RUNNER_TEMP/signed"
             unzip -q "$file" -d "$RUNNER_TEMP/signed"
-            ci/check-watch-package.sh "$RUNNER_TEMP/signed/Payload/Girens.app"
+            ci/check-watch-package.sh "$RUNNER_TEMP/signed/Payload/Girens.app" --core
             codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/signed/Payload/Girens.app"
             codesign -d --verbose=2 "$RUNNER_TEMP"/signed/Payload/Girens.app/Watch/*.app 2>&1 | grep -E "Identifier|TeamIdentifier|Authority"
           fi

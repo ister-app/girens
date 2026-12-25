@@ -4,10 +4,15 @@
 # file to call it with. Run it before `xtool dev`. With `--macos` it
 # builds the library for the Mac, before `build-macos.sh`.
 #
-#     ios/build-core.sh [--macos | --simulator] [--debug] [--system-http]
+#     ios/build-core.sh [--macos | --simulator | --watch] [--debug] [--system-http]
 #
 # With `--simulator` it builds the library for the simulator of an iPhone on
 # a Mac, in the place of the one for an iPhone itself.
+#
+# With `--watch` it builds the library for an Apple Watch, for the app on
+# the watch to reach a server by itself: for the newer watches only (the
+# ones watchOS 26 runs on as `arm64`), there is no core for the older.
+# `make-store-project.py --watch` puts it in when it is there.
 #
 # It needs cargo with the target `aarch64-apple-ios`, a clang that builds
 # for iOS (that of the Swift toolchain will do) in $CC_aarch64_apple_ios
@@ -31,6 +36,11 @@ for option in "$@"; do
         platform=MacOSX
         lib=lib-macos
         ;;
+    --watch)
+        target=aarch64-apple-watchos
+        platform=WatchOS
+        lib=lib-watch
+        ;;
     --simulator)
         target=aarch64-apple-ios-sim
         platform=iPhoneSimulator
@@ -42,12 +52,22 @@ if [ "$(uname)" = Darwin ]; then
     # its own: one that is named here would also be used for what is built
     # for the Mac itself along the way.
     unset SDKROOT
+elif [ "$platform" = WatchOS ]; then
+    # There is no SDK of a watch but on a Mac. With that of an iPhone the
+    # core builds, which is enough to see that it does: nothing links it.
+    SDKROOT="$HOME/.swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
+    export SDKROOT
+    export CC_aarch64_apple_watchos="${CC_aarch64_apple_watchos:-${CC_aarch64_apple_ios:-clang}}"
+    export AR_aarch64_apple_watchos="${AR_aarch64_apple_watchos:-${AR_aarch64_apple_ios:-llvm-ar}}"
+    export CFLAGS_aarch64_apple_watchos="-isysroot $SDKROOT"
 else
     export SDKROOT="${SDKROOT:-$HOME/.swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/$platform.platform/Developer/SDKs/$platform.sdk}"
 fi
 # The oldest iOS and macOS the app runs on; the same as in `Package.swift`.
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
 export MACOSX_DEPLOYMENT_TARGET=15.0
+# The first watchOS with watches that are `arm64`.
+export WATCHOS_DEPLOYMENT_TARGET=26.0
 
 # Only the static library: the dynamic one would need a linker for Apple's systems.
 if [ "$profile" = release ]; then

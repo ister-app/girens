@@ -81,6 +81,30 @@ does the fetching:
   watch knows of them. The iPhone is told when it is near again, and tells
   the server.
 
+A newer watch reaches the server without the iPhone. These are the
+watches that are `arm64` (Series 9 and later, Ultra 2 and later, SE 3, with
+watchOS 26 or later); an older one asks the iPhone everything, as above.
+
+- `build-core.sh --watch` builds the core of Girens for them, and
+  `make-store-project.py --watch` puts it in the part of the app those
+  watches run (`CORE` is set there, and nowhere else).
+- A watch lets an application open no connection of its own: only what
+  goes through `URLSession` reaches a server. So the core hands every
+  request to the application (`girens_model::http`, `http.rs` in the
+  bridge), and `SystemHttp.swift` makes them. `build-core.sh --system-http`
+  builds the core for an iPhone the same way, to try it there.
+- `Watch/WatchCore.swift` starts the core. Who the user is it has from the
+  iPhone, once (`Passport` in `WatchLink`, `watch passport` in the probe):
+  nobody signs in on a watch.
+- `DirectPhone` in `Watch/Phone.swift` stands where the iPhone stood: it
+  asks the iPhone while it is near, and the core when it is not. What is
+  downloaded comes from the server directly (`WatchCore.carry`), and what
+  is played without a copy the core plays (`Watch/WatchPlayer.swift`), as
+  it does on the iPhone.
+- What does not work without the iPhone: the other players, and what a
+  server tells by itself over a connection that stays open, which a watch
+  does not allow.
+
 xtool does not build for a watch: Xcode does, from the project
 `make-store-project.py` writes, so the watch gets its app from the App
 Store or TestFlight with the one for the iPhone. Without a watch at hand:
@@ -91,6 +115,6 @@ Store or TestFlight with the one for the iPhone. Without a watch at hand:
   simulator of an iPhone.
 - On an iPhone with the probe (`MacProbe.swift`), `watch <question>` asks
   what the watch would ask, of the real server: `watch state`,
-  `watch control here pause`, `watch shelf`, `watch browse [<item> [<from>]]`. `watch pack <item>` makes the
+  `watch control here pause`, `watch shelf`, `watch passport`, `watch browse [<item> [<from>]]`. `watch pack <item>` makes the
   file a watch would get of an item the iPhone has a copy of, and leaves
   it with the answers of the probe.

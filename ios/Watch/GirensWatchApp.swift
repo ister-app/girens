@@ -3,9 +3,10 @@ import WatchLink
 
 /// Girens on an Apple Watch: what plays on the iPhone and on the other
 /// players, to pause it, turn it up or choose something else. The watch
-/// knows no server: it asks the app on the iPhone (`WatchHost` there), in
-/// the words of `WatchLink`. What the iPhone sent along it plays by
-/// itself, with the iPhone out of reach (`Carrier.swift`).
+/// asks the app on the iPhone (`WatchHost` there), in the words of
+/// `WatchLink`. What the iPhone sent along it plays by itself, with the
+/// iPhone out of reach (`Carrier.swift`). A newer watch also has the core
+/// of Girens, and reaches the server without the iPhone (`WatchCore`).
 @main
 struct GirensWatchApp: App {
     @StateObject private var store = GirensWatchApp.store()
@@ -32,7 +33,13 @@ struct GirensWatchApp: App {
                 phone: MadeUpPhone(fixture), trunk: Trunk(madeUp: fixture.luggage), player: MadeUpPlayer()
             )
         }
+        #if CORE
+        return WatchStore(
+            phone: DirectPhone(), trunk: Trunk(), player: BothPlayers(files: SoundPlayer(), stream: StreamPlayer.shared)
+        )
+        #else
         return WatchStore(phone: PairedPhone(), trunk: Trunk(), player: SoundPlayer())
+        #endif
     }
 }
 

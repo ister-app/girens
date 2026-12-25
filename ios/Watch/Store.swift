@@ -198,8 +198,16 @@ final class WatchStore: ObservableObject {
 
     /// Plays an item on a player, or on the phone itself; `done` is told
     /// once it plays.
-    func play(_ entry: Entry, on device: Device?, done: @escaping () -> Void) {
+    func play(_ entry: Entry, on device: WatchLink.Device?, done: @escaping () -> Void) {
         guard starting == nil else { return }
+        if device == nil, phone.alone, !entry.video {
+            // There is no iPhone to play it: the watch does.
+            if !playCarried(entry) {
+                carry(entry, thenPlay: true)
+            }
+            done()
+            return
+        }
         starting = entry.id
         Task {
             let reply = await phone.ask(.play(item: entry.id, device: device?.id))
@@ -345,6 +353,24 @@ final class WatchStore: ObservableObject {
     /// Has the phone send something along; with `thenPlay` it plays on the
     /// watch once there is something of it.
     func carry(_ entry: Entry, thenPlay: Bool = false) {
+        if thenPlay, starting == nil {
+            // A watch that reaches the server plays it at once, without a copy.
+            starting = entry.id
+            Task {
+                let streams = await phone.stream(entry.id)
+                starting = nil
+                if streams {
+                    state.choose(WatchState.ownSession)
+                } else {
+                    fetch(entry, thenPlay: true)
+                }
+            }
+            return
+        }
+        fetch(entry, thenPlay: thenPlay)
+    }
+
+    private func fetch(_ entry: Entry, thenPlay: Bool) {
         if thenPlay {
             wanted = entry.id
         }

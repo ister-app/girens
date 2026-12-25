@@ -461,6 +461,7 @@ enum MacProbe {
                 item: words[1], picture: words[2], pixels: words.count > 3 ? Int(words[3]) ?? 200 : 200
             ))
         case "shelf": sent = Wire.encode(Request.shelf)
+        case "passport": sent = Wire.encode(Request.passport)
         case "browse": sent = Wire.encode(Request.browse(
             item: words.count > 1 ? words[1] : nil, offset: words.count > 2 ? Int(words[2]) ?? 0 : 0
         ))
@@ -528,6 +529,13 @@ enum MacProbe {
                 "  \($0.id) video \($0.video) progress \($0.progress.map { String(format: "%.2f", $0) } ?? "-") "
                     + "picture \($0.picture ?? "-") \($0.title) | \($0.subtitle ?? "-")"
             }
+        }
+        if let passport = reply.passport {
+            // What it is made of, not what is in it: those are the keys.
+            lines.append(
+                "passport settings \(passport.settings.keys.sorted().joined(separator: ",")) keys \(passport.keys.count)"
+            )
+            lines += passport.files.sorted { $0.key < $1.key }.map { "file \($0.key) \($0.value.count) bytes" }
         }
         if let found = reply.found {
             lines.append("found \(found.count) more \(reply.more == true)")

@@ -39,3 +39,6 @@ watch_this_watch
 watch_unreachable
 watch_update
 watch_waiting
+watch_cannot_carry
+watch_no_copy
+playlists

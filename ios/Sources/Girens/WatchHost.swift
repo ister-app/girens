@@ -104,6 +104,11 @@ final class WatchHost: NSObject {
                 snapshot: await snapshot(), shelf: await WatchCarrier.shared.shelf(),
                 carrying: WatchCarrier.shared.carrying
             )
+        case .passport:
+            guard let passport = Self.passport() else {
+                return Reply(snapshot: await snapshot(), refusal: .failed, message: L("watch_signed_out"))
+            }
+            return Reply(snapshot: await snapshot(), passport: passport)
         case .browse(let item, let offset):
             let found = try await found(in: item, from: offset)
             return Reply(snapshot: await snapshot(), found: found.entries, more: found.more)
@@ -146,11 +151,7 @@ final class WatchHost: NSObject {
             try? await Task.sleep(for: .milliseconds(200))
             return Reply(snapshot: await snapshot())
         case .deck:
-            // What can be played: not a comic, which is read, nor an episode
-            // the server has yet to fetch.
-            let deck = try await bridge.onDeck()
-                .filter { !$0.pending && ($0.isVideo || $0.kind == .track || ($0.durationMs ?? 0) > 0) }
-                .prefix(20).map(entry)
+            let deck = try await WatchBrowse.deck(bridge)
             return Reply(snapshot: await snapshot(), deck: Array(deck))
         case .play(let item, let device):
             if let device {
@@ -230,56 +231,47 @@ final class WatchHost: NSObject {
         }
     }
 
-    /// What is in something of the library, for the watch to walk through:
-    /// the libraries and the lists first.
+    /// What is in something of the library, for the watch to walk through.
     private func found(in id: String?, from offset: Int) async throws -> (entries: [Entry], more: Bool) {
-        guard let id else {
-            let sections = try await bridge.sections().filter { $0.kind != .photo }
-            return (sections.map { Entry(id: "section:" + $0.id, title: $0.title, opens: true) }
-                + [Entry(id: "playlists", title: L("playlists"), opens: true)], false)
-        }
-        // As many as a watch shows without a long wait; the rest is asked for.
-        let size = 60
-        var items: [Item]
-        var more = false
-        if id == "playlists" {
-            items = offset == 0 ? try await bridge.playlists() : []
-        } else {
-            let page: ItemPage
-            if id.hasPrefix("section:") {
-                page = try await bridge.sectionItems(
-                    section: String(id.dropFirst("section:".count)), of: nil, offset: UInt32(offset),
-                    size: UInt32(size), sort: nil
-                )
-            } else if try await bridge.item(id: id).kind == .playlist {
-                page = try await bridge.playlistItems(id: id, offset: UInt32(offset), size: UInt32(size))
-            } else {
-                page = try await bridge.childrenPage(id: id, offset: UInt32(offset), size: UInt32(size))
-            }
-            items = page.items
-            more = items.count >= size
-        }
-        let entries = items.filter { !$0.pending && $0.kind != .photo }.map { item -> Entry in
-            var entry = entry(item)
-            let piece = WatchCarrier.piece(item)
-            let plays = piece || [.movie, .episode, .clip].contains(item.kind)
-            entry.opens = !plays
-            // A whole artist, show or podcast is too much for a watch.
-            entry.carries = piece || item.kind == .album
-                || (item.kind == .playlist && (item.playlistKind == nil || item.playlistKind == "audio"))
-                || (!plays && !item.isVideo && item.kind == .other && !item.id.hasPrefix("podcast-"))
-            return entry
-        }
-        return (entries, more)
+        try await WatchBrowse.found(bridge, in: id, from: offset, lists: L("playlists"))
     }
 
     private func entry(_ item: Item) -> Entry {
-        let length = Double(item.durationMs ?? 0)
-        let progress = length > 0 && item.viewOffsetMs > 0 ? min(1, Double(item.viewOffsetMs) / length) : nil
-        return Entry(
-            id: item.id, title: item.title, subtitle: item.subtitle, picture: item.cover, video: item.isVideo,
-            progress: progress
-        )
+        WatchBrowse.entry(item)
+    }
+
+    /// What a watch needs to reach the server by itself as this user: the
+    /// account as the core keeps it, and its tokens. `nil` when nobody is
+    /// signed in, or it is more than goes in one answer.
+    static func passport() -> Passport? {
+        // What the core keeps in its settings, but what tells this device
+        // from another.
+        var settings: [String: String] = [:]
+        for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.hasPrefix("setting.") {
+            let name = String(key.dropFirst("setting.".count))
+            if !Passport.ownSettings.contains(name), let value = value as? String {
+                settings[name] = value
+            }
+        }
+        let keys = KeychainKeys().all()
+        guard !keys.isEmpty else { return nil }
+        let folder = ownFolder(.applicationSupportDirectory).appendingPathComponent("config")
+        var files: [String: Data] = [:]
+        var size = 0
+        for name in (try? FileManager.default.subpathsOfDirectory(atPath: folder.path)) ?? [] {
+            let file = folder.appendingPathComponent(name)
+            var directory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &directory), !directory.boolValue,
+                  let data = try? Data(contentsOf: file) else { continue }
+            size += data.count
+            files[name] = data
+        }
+        // One answer to a watch holds some 60 kB.
+        guard size < 30000 else {
+            NSLog("girens: watch: the account is too large to hand on: %d bytes", size)
+            return nil
+        }
+        return Passport(settings: settings, keys: keys, files: files)
     }
 
     // MARK: How things stand

@@ -30,6 +30,29 @@ final class KeychainKeys: KeyStore, @unchecked Sendable {
         return HostError.Failed(reason: text)
     }
 
+    /// Every token there is, by its key: for a watch of the user that
+    /// reaches the server by itself.
+    func all() -> [String: String] {
+        let asked: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "nl.g4d.Girens",
+            kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecReturnAttributes as String: true,
+            kSecReturnData as String: true,
+        ]
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess,
+              let items = found as? [[String: Any]] else { return [:] }
+        var keys: [String: String] = [:]
+        for item in items {
+            if let key = item[kSecAttrAccount as String] as? String, let data = item[kSecValueData as String] as? Data,
+               let token = String(data: data, encoding: .utf8) {
+                keys[key] = token
+            }
+        }
+        return keys
+    }
+
     func lookup(key: String) throws -> String? {
         var asked = query(key)
         asked[kSecReturnData as String] = true

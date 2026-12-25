@@ -250,6 +250,9 @@ public enum Fixture: String, CaseIterable, Sendable {
             return Reply(snapshot: now)
         case .shelf:
             return Reply(snapshot: now, shelf: shelf)
+        case .passport:
+            // A made-up phone has no account to hand on.
+            return Reply(snapshot: now, refusal: .failed)
         case .browse(let item, let offset):
             return Reply(snapshot: now, found: offset == 0 ? found(in: item) : [], more: false)
         case .carry(let item):
