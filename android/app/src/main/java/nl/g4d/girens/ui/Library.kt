@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -133,14 +134,26 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, of:
         section.kind == Kind.PHOTO -> 1f
         else -> 2f / 3f
     }
+    val tv = LocalTv.current
+    // On a television the pictures stand alone, and what the remote is on is told above them.
+    val alone = tv && !lines && section.kind != Kind.PHOTO
+    Column(Modifier.fillMaxSize().padding(padding)) {
+    if (alone) TvFocusLine()
     LazyVerticalGrid(
         // Clips and episodes have wide pictures, which want more room than posters.
-        GridCells.Adaptive(if (lines) 340.dp else if (wide) 156.dp else 104.dp),
-        Modifier.fillMaxSize().padding(padding),
+        GridCells.Adaptive(
+            when {
+                lines -> 340.dp
+                alone -> if (wide) 180.dp else 118.dp
+                wide -> 156.dp
+                else -> 104.dp
+            },
+        ),
+        Modifier.fillMaxSize(),
         // A line keeps its own distance.
         contentPadding = PaddingValues(if (lines) 0.dp else 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (lines) 0.dp else 12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (lines) 0.dp else 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (lines) 0.dp else if (alone) 14.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (lines) 0.dp else if (alone) 14.dp else 12.dp),
         userScrollEnabled = all != null,
     ) {
         // Until the server told how many there are: a screen of bones.
@@ -150,6 +163,9 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, of:
             val item = held?.getOrNull(index % PAGE)
             when {
                 item != null && lines -> ItemLine(item, numbered = false, menu = { LineMenu(model, item) }) { model.play(item) }
+                item != null && alone -> TvPicture(item, wide, Modifier.fillMaxWidth().aspectRatio(item.tvRatio(wide))) {
+                    model.open(Page.Details(item))
+                }
                 item != null -> ItemCard(item, still = true) { model.open(Page.Details(item)) }
                 held == null -> {
                     // Not for places that only fly by.
@@ -157,10 +173,11 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, of:
                         delay(120)
                         want(page)
                     }
-                    if (lines) SkeletonLine() else SkeletonCard(ratio = ratio)
+                    if (lines) SkeletonLine() else if (alone) Box(Modifier.fillMaxWidth().aspectRatio(ratio).bone(tvCorner)) else SkeletonCard(ratio = ratio)
                 }
             }
         }
+    }
     }
 }
 
@@ -214,6 +231,7 @@ fun LibraryTopBar(model: AppModel) {
     }
     if (adds) AddPodcastSheet(model) { adds = false }
     TopAppBar(
+        colors = barColours(),
         title = { Text(stringResource(R.string.library)) },
         actions = {
             if (section == null || model.inPhotos || model.inComics != null) return@TopAppBar
