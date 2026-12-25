@@ -1,7 +1,5 @@
 package nl.g4d.girens.ui
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -145,8 +143,8 @@ fun Item.facts(year: Boolean = true): String = listOfNotNull(
  */
 @Composable
 private fun TvFeatured(item: Item?, modifier: Modifier = Modifier) {
-    Crossfade(item, modifier, animationSpec = tween(180), label = "featured") { shown ->
-        if (shown == null) return@Crossfade
+    TvCrossfade(item, modifier, millis = 160) { shown ->
+        if (shown == null) return@TvCrossfade
         Column(
             Modifier.fillMaxSize().padding(start = 16.dp, top = 6.dp, end = 16.dp).fillMaxWidth(0.6f),
             verticalArrangement = Arrangement.spacedBy(6.dp),

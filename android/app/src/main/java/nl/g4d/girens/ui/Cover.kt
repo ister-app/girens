@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -184,7 +185,11 @@ fun FetchedPicture(
             Image(
                 it,
                 contentDescription = null,
-                Modifier.fillMaxSize().graphicsLayer { alpha = shown.value },
+                // One picture, with nothing over itself: it needs no place of its own to fade in.
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = shown.value
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                },
                 contentScale = scale,
             )
         }

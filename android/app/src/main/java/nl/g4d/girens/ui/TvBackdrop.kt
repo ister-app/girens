@@ -3,7 +3,14 @@ package nl.g4d.girens.ui
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
-import androidx.compose.animation.Crossfade
+import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -28,8 +35,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -38,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import nl.g4d.girens.Core
 import nl.g4d.girens.core.Item
@@ -93,7 +101,10 @@ fun Modifier.tvCard(shape: Shape, item: Item? = null): Modifier = composed {
 class TvPivot(private val lead: Float, private val part: Float, private val settled: Boolean) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         if (settled && offset >= 0f && offset + size <= containerSize) return 0f
-        return offset - lead - part * containerSize
+        val far = offset - lead - part * containerSize
+        // A card grows while the remote is on it, and its edge moves with
+        // that: the list does not follow so little, or it would shake.
+        return if (abs(far) <= size * 0.08f + 2f) 0f else far
     }
 }
 
@@ -130,10 +141,16 @@ private fun Item.backdrop(): Backdrop? = when {
     else -> null
 }
 
-/** A box that plays with little memory gets its backgrounds smaller. */
+/**
+ * How large the pictures behind the pages are asked for, against the
+ * screen: a box with little memory, as most that hang behind a television
+ * are, gets them smaller. They lie under a veil, where that is not seen.
+ */
 private fun Context.backdropScale(): Float {
-    val memory = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-    return if (memory == null || memory.isLowRamDevice || memory.memoryClass < 192) 2f / 3f else 1f
+    val manager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return 2f / 3f
+    val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+    val small = manager.isLowRamDevice || manager.memoryClass < 192 || memory.totalMem < 3L * 1024 * 1024 * 1024
+    return if (small) 2f / 3f else 1f
 }
 
 /**
@@ -152,55 +169,106 @@ fun TvBackdrop(stage: TvStage) {
         shown = wanted
     }
     val veil by animateFloatAsState(stage.veil, tween(400), label = "veil")
-    val scale = LocalContext.current.backdropScale()
-    Box(Modifier.fillMaxSize().background(page)) {
-        Crossfade(shown, Modifier.fillMaxSize(), animationSpec = tween(500), label = "backdrop") { picture ->
-            if (picture != null) {
-                Box(Modifier.fillMaxSize()) {
-                    picture.blur?.let { BlurHash(it, Modifier.fillMaxSize()) }
-                    if (picture.key != null && picture.soft) {
-                        // A few dots of the cover, spread over the screen: its colours, and no more.
-                        val smooth = if (Build.VERSION.SDK_INT >= 31) Modifier.blur(48.dp) else Modifier
-                        FetchedPicture("${picture.id}|${picture.key}|soft", null, Modifier.fillMaxSize().then(smooth), ContentScale.Crop, plain = true) {
-                            Core.bridge.cover(picture.id, picture.key, 48u, 48u)
-                        }
-                        Box(Modifier.fillMaxSize().background(page.copy(alpha = 0.35f)))
-                    } else if (picture.key != null) {
-                        FetchedPicture("${picture.id}|${picture.key}|tv", null, Modifier.fillMaxSize(), ContentScale.Crop, plain = true) { size ->
-                            Core.bridge.cover(
-                                picture.id,
-                                picture.key,
-                                (size.width * scale).toInt().toUInt(),
-                                (size.height * scale).toInt().toUInt(),
-                            )
-                        }
+    val context = LocalContext.current
+    val scale = remember { context.backdropScale() }
+    val scrim = remember(page) { scrim(page) }
+    // Painted once and kept as one picture, veil and all: every frame of a
+    // card that grows would otherwise paint the screen several times over.
+    Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        TvCrossfade(shown, Modifier.fillMaxSize(), millis = 400, over = true) { picture ->
+            if (picture == null) {
+                Box(Modifier.fillMaxSize().background(page))
+                return@TvCrossfade
+            }
+            Box(Modifier.fillMaxSize().background(page)) {
+                picture.blur?.let { BlurHash(it, Modifier.fillMaxSize()) }
+                if (picture.key != null && picture.soft) {
+                    // A few dots of the cover, spread over the screen: its colours, and no more.
+                    val smooth = if (Build.VERSION.SDK_INT >= 31) Modifier.blur(48.dp) else Modifier
+                    FetchedPicture("${picture.id}|${picture.key}|soft", null, Modifier.fillMaxSize().then(smooth), ContentScale.Crop, plain = true) {
+                        Core.bridge.cover(picture.id, picture.key, 48u, 48u)
+                    }
+                    Box(Modifier.fillMaxSize().background(page.copy(alpha = 0.35f)))
+                } else if (picture.key != null) {
+                    FetchedPicture("${picture.id}|${picture.key}|tv", null, Modifier.fillMaxSize(), ContentScale.Crop, plain = true) { size ->
+                        Core.bridge.cover(
+                            picture.id,
+                            picture.key,
+                            (size.width * scale).toInt().toUInt(),
+                            (size.height * scale).toInt().toUInt(),
+                        )
                     }
                 }
             }
         }
-        Box(
-            Modifier.fillMaxSize().drawBehind {
-                // Dark where the words are, at the left; the picture is at its clearest top right.
-                drawRect(
-                    Brush.horizontalGradient(
-                        0f to page.copy(alpha = 0.94f),
-                        0.3f to page.copy(alpha = 0.72f),
-                        0.62f to page.copy(alpha = 0.18f),
-                        1f to Color.Transparent,
-                    ),
-                )
-                // And into the page below, where its rows are.
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to page.copy(alpha = 0.35f),
-                        0.14f to Color.Transparent,
-                        0.36f to Color.Transparent,
-                        0.62f to page.copy(alpha = 0.86f),
-                        1f to page,
-                    ),
-                )
-                if (veil > 0f) drawRect(page, alpha = veil)
-            },
-        )
+        Image(scrim, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.Low)
+        if (veil > 0f) Box(Modifier.fillMaxSize().drawBehind { drawRect(page, alpha = veil) })
+    }
+}
+
+/**
+ * What lies over the picture behind the pages, in the colour of the page:
+ * dark where the words are, at the left, and into the page below, where
+ * its rows are; the picture is at its clearest top right. Small, and
+ * stretched over the screen: so it is one layer of paint and not two.
+ */
+private fun scrim(page: Color): ImageBitmap {
+    val width = 96
+    val height = 54
+    fun between(at: Float, stops: List<Pair<Float, Float>>): Float {
+        val next = stops.indexOfFirst { it.first >= at }.coerceAtLeast(1)
+        val (from, low) = stops[next - 1]
+        val (to, high) = stops[next]
+        return low + (high - low) * ((at - from) / (to - from)).coerceIn(0f, 1f)
+    }
+    val across = listOf(0f to 0.94f, 0.3f to 0.72f, 0.62f to 0.18f, 1f to 0f)
+    val down = listOf(0f to 0.35f, 0.14f to 0f, 0.36f to 0f, 0.62f to 0.86f, 1f to 1f)
+    val colour = page.toArgb() and 0xFFFFFF
+    val pixels = IntArray(width * height) { index ->
+        val x = (index % width) / (width - 1f)
+        val y = (index / width) / (height - 1f)
+        // As two veils over each other.
+        val covered = 1f - (1f - between(x, across)) * (1f - between(y, down))
+        ((covered * 255 + 0.5f).toInt().coerceIn(0, 255) shl 24) or colour
+    }
+    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+/**
+ * Shows `content` for `target`, and lets it run into the next when that
+ * changes. Each is painted fainter as it is, without a place of its own to
+ * be painted in first: a small box cannot spare that for a whole screen.
+ * With `over` the new one comes over the old, which stays as it is under it.
+ */
+@Composable
+fun <T> TvCrossfade(target: T, modifier: Modifier = Modifier, millis: Int, over: Boolean = false, content: @Composable (T) -> Unit) {
+    var shown by remember { mutableStateOf(target) }
+    var leaving by remember { mutableStateOf<List<T>>(emptyList()) }
+    val there = remember { Animatable(1f) }
+    LaunchedEffect(target) {
+        if (target == shown) return@LaunchedEffect
+        leaving = listOf(shown)
+        there.snapTo(0f)
+        shown = target
+        there.animateTo(1f, tween(millis))
+        leaving = emptyList()
+    }
+    Box(modifier) {
+        for (old in leaving) key(old) {
+            Box(
+                Modifier.matchParentSize().graphicsLayer {
+                    alpha = if (over) 1f else 1f - there.value
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                },
+            ) { content(old) }
+        }
+        key(shown) {
+            Box(
+                Modifier.matchParentSize().graphicsLayer {
+                    alpha = there.value
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                },
+            ) { content(shown) }
+        }
     }
 }
