@@ -247,10 +247,10 @@ fun RatingStars(model: AppModel, item: Item, modifier: Modifier = Modifier, ligh
 }
 
 /** Whether the user can rate this kind of item. */
-private fun Item.rates() = kind in setOf(Kind.MOVIE, Kind.SHOW, Kind.EPISODE, Kind.ALBUM, Kind.TRACK)
+internal fun Item.rates() = kind in setOf(Kind.MOVIE, Kind.SHOW, Kind.EPISODE, Kind.ALBUM, Kind.TRACK)
 
 @Composable
-private fun Summary(item: Item, modifier: Modifier = Modifier) {
+internal fun Summary(item: Item, modifier: Modifier = Modifier) {
     val text = item.summary?.takeIf { it.isNotBlank() } ?: return
     var whole by rememberSaveable(item.id) { mutableStateOf(false) }
     Column(modifier) {
@@ -271,7 +271,7 @@ private fun Summary(item: Item, modifier: Modifier = Modifier) {
 
 /** The buttons to play an item with, and what else can be done with it. */
 @Composable
-private fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) {
+internal fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) {
     var menu by remember { mutableStateOf(false) }
     var elsewhere by remember { mutableStateOf(false) }
     var howMany by remember { mutableStateOf(false) }
@@ -661,7 +661,7 @@ fun LineMenu(
 }
 
 @Composable
-private fun Loading() {
+internal fun Loading() {
     SkeletonLines(4, ratio = 16f / 9f)
 }
 
@@ -671,6 +671,10 @@ private fun Loading() {
  */
 @Composable
 private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
+    if (LocalTv.current) {
+        TvVideoDetails(model, item, padding)
+        return
+    }
     val holds = item.kind == Kind.SHOW || item.kind == Kind.SEASON
     val version = model.homeVersion
     val children by answered("children:${item.id}", item.id, version) {
@@ -916,9 +920,9 @@ private fun Hero(model: AppModel, item: Item) {
 }
 
 @Composable
-private fun CastCard(member: CastMember, onClick: () -> Unit) {
+internal fun CastCard(member: CastMember, onClick: () -> Unit) {
     Column(
-        Modifier.width(88.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        Modifier.width(88.dp).tvCard(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Picture(member.id, member.thumb, Modifier.size(72.dp).clip(CircleShape))

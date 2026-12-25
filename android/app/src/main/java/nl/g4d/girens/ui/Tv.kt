@@ -131,6 +131,19 @@ fun Modifier.tvTrap(): Modifier = composed {
 }
 
 /**
+ * For a row of things to choose from: the remote of a television comes
+ * into it at what has `at`, the one that is chosen, and not at what
+ * happens to lie nearest to where it came from.
+ */
+fun Modifier.tvEnter(at: FocusRequester): Modifier = composed {
+    if (!LocalTv.current) return@composed this
+    val memory = LocalTvMemory.current
+    // Not when the page puts the remote back where it was. What has `at`
+    // may have scrolled out of the row: then the nearest takes it.
+    focusProperties { onEnter = { if (memory?.arriving != true) runCatching { at.requestFocus() } } }.focusGroup()
+}
+
+/**
  * For a card: a rim around it while the remote of a television is on it,
  * or on something inside it. Goes before what clips the card.
  */
