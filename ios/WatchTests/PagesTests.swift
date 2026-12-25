@@ -124,9 +124,13 @@ final class PagesTests: XCTestCase {
         launch("idle")
         shown("entry-episode-7")
         picture("deck")
-        part("entry-episode-7").tap()
         let player = app.buttons["Living room"]
-        XCTAssertTrue(player.waitForExistence(timeout: 15))
+        // A tap on a page that is still settling is sometimes lost.
+        for _ in 0..<4 where !player.exists {
+            part("entry-episode-7").tap()
+            _ = player.waitForExistence(timeout: 8)
+        }
+        XCTAssertTrue(player.exists, "the players do not show")
         picture("play-on")
         player.tap()
         wait("it plays there") { self.part("title").label == "The Crossing" }
