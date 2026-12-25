@@ -710,6 +710,13 @@ class AppModel : ViewModel() {
         stage = now
         homeVersion++
         refreshPlayer()
+        // Music goes on when the app is left with the back button: come back
+        // to, the app shows what plays, as it did.
+        val current = player?.current
+        if (playing == null && current != null && !current.isVideo()) {
+            val state = player
+            playing = Playing(current, video = false, loading = false, paused = state?.paused == true, positionMs = state?.positionMs?.toLong() ?: 0L)
+        }
         refreshRemote()
         inPhotos = false
         viewer = null
