@@ -1005,6 +1005,14 @@ class AppModel : ViewModel() {
     /** Whether there is something to go back to within the server. */
     val canGoBack get() = reading != null || viewer != null || playerOpen || pages.isNotEmpty() || tab != Tab.Home
 
+    /** Where going back from the page that shows leads: the tab and its pages then. */
+    val behind: Pair<Tab, List<Page>>?
+        get() = when {
+            pages.isNotEmpty() -> tab to pages.dropLast(1)
+            tab != Tab.Home -> Tab.Home to stacks.getValue(Tab.Home)
+            else -> null
+        }
+
     /** One page back; `false` when the first page of Home is showing. */
     fun back(): Boolean {
         if (reading != null) {

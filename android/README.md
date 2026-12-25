@@ -28,6 +28,8 @@ The player of Android hands the video of the decoder of the device straight to t
 
 `adb logcat -s girens` tells what it loads, which tracks it found and which it chose.
 
+A swipe back from the edge of the screen shows where it leads before it is let go (`Shell` in `ui/App.kt`): the page shrinks under the finger over the one behind it, which is why the pages lie in layers there, each under its own bar. A book, a photo and the player of what sounds shrink the same way; a film does not.
+
 ## On a television
 
 The same app runs on Android TV (`ui/Tv.kt`): it is among the apps there, shows where the remote is, keeps it in the tabs or in the page, and puts it back where it was when a page shows again. Signing in goes without a browser: the page as a QR code for a phone, with a code to type for plex.tv and for Ister (whose provider has to allow the client `ister` the device authorization grant). What needs a finger or a camera is left out there: reading, the backup of photos and adding them.

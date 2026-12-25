@@ -1,7 +1,25 @@
 package nl.g4d.girens.ui
 
 import android.app.Activity
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,6 +41,7 @@ import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -36,7 +55,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -112,17 +130,93 @@ private fun tabName(tab: Tab) = stringResource(
     },
 )
 
+/** A page of a tab: the tab, how many pages lie under it and the page itself, the first one of the tab when `null`. */
+private data class Layer(val tab: Tab, val depth: Int, val page: Page?)
+
+/**
+ * A swipe back from the edge of the screen: how far it is, and what it
+ * takes away. That shrinks under the finger, and shows what is behind it.
+ */
+private class BackSwipe {
+    val progress = Animatable(0f)
+
+    /** How far the page that was swiped away has gone. */
+    val out = Animatable(0f)
+    var fromRight by mutableStateOf(false)
+
+    /** Whether it takes a page away, and not what lies over the pages. */
+    var onPage by mutableStateOf(false)
+
+    /** The page that was swiped away, while it leaves. */
+    var leaving by mutableStateOf<Layer?>(null)
+}
+
+private val SwipeEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
+
+/** As a swipe back has it: smaller, rounded and to the side the finger goes; further and fainter when it `leaves`. */
+private fun Modifier.swipedBack(swipe: BackSwipe, leaves: Boolean = false): Modifier = graphicsLayer {
+    val far = SwipeEasing.transform(swipe.progress.value)
+    val gone = if (leaves) swipe.out.value else 0f
+    if (far == 0f && gone == 0f) return@graphicsLayer
+    val side = if (swipe.fromRight) -1f else 1f
+    scaleX = 1f - 0.1f * far
+    scaleY = scaleX
+    // Up to a small margin from the edge of the screen.
+    translationX = side * ((size.width * 0.05f - 8.dp.toPx()).coerceAtLeast(0f) * far + size.width * 0.2f * gone)
+    alpha = 1f - gone
+    shape = RoundedCornerShape(28.dp * far)
+    clip = true
+}
+
 /**
  * A server: its four tabs, in a bar at the bottom of a narrow screen and
  * in a rail at the side of a wide one, with what plays above the bar.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHostState) {
     val page = model.pages.lastOrNull()
     val playing = model.playing
     val kept = rememberSaveableStateHolder()
-    BackHandler(enabled = model.canGoBack) { model.back() }
+    val top = Layer(model.tab, model.pages.size, page)
+    val swipe = remember { BackSwipe() }
+    val scope = rememberCoroutineScope()
+    // A swipe from the edge shows where it leads before it is let go; the
+    // back button, and the remote of a television, go there at once.
+    PredictiveBackHandler(enabled = model.canGoBack) { events ->
+        val onPage = model.reading == null && model.viewer == null && !model.playerOpen
+        try {
+            events.collect { event ->
+                if (swipe.leaving != null) {
+                    swipe.leaving = null
+                    swipe.out.snapTo(0f)
+                }
+                swipe.fromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                swipe.onPage = onPage
+                swipe.progress.snapTo(event.progress)
+            }
+        } catch (stopped: CancellationException) {
+            // Let go without going back: all returns to where it was.
+            scope.launch {
+                swipe.progress.animateTo(0f)
+                swipe.onPage = false
+            }
+            throw stopped
+        }
+        if (onPage && swipe.progress.value > 0f) {
+            swipe.leaving = Layer(model.tab, model.pages.size, model.pages.lastOrNull())
+            model.back()
+            scope.launch {
+                swipe.out.animateTo(1f, tween(200))
+                swipe.leaving = null
+                swipe.onPage = false
+                swipe.progress.snapTo(0f)
+                swipe.out.snapTo(0f)
+            }
+        } else {
+            model.back()
+            swipe.progress.snapTo(0f)
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
@@ -162,29 +256,6 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
             }
             Scaffold(
                 Modifier.weight(1f).focusGroup(),
-                topBar = {
-                  // The page lies under its bar too, so that the remote of a
-                  // television does not find it below by itself.
-                  Box(if (tv) Modifier.focusProperties { down = inPage } else Modifier) {
-                    when {
-                        page is Page.Library -> BackBar(model) {
-                            Text(page.section.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        // The picture of an item runs to the top of the screen: its page brings its own bar.
-                        page is Page.Details -> {}
-                        page is Page.Settings -> BackBar(model) { Text(page.part.title()) }
-                        page is Page.FileOnServer -> BackBar(model) { Text(SettingsPart.ServerFile.title()) }
-                        page is Page.View -> BackBar(model) { Text(page.view.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        page is Page.Remote -> BackBar(model) { Text(stringResource(R.string.now_playing)) }
-                        page is Page.Photos -> BackBar(model) { Text(page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        page is Page.Series -> BackBar(model) { Text(page.series.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        model.tab == Tab.Home -> HomeTopBar(model, stage)
-                        model.tab == Tab.Search -> TopAppBar(title = { SearchField(model.query) { model.query = it } })
-                        model.tab == Tab.Library -> LibraryTopBar(model)
-                        else -> TopAppBar(title = { Text(tabName(model.tab)) })
-                    }
-                  }
-                },
                 bottomBar = {
                     Column {
                         if (playing != null && !model.playerOpen && !tv) MiniPlayer(model, playing, lowest = wide)
@@ -206,38 +277,45 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                 },
                 snackbarHost = { SnackbarHost(snackbar) },
             ) { padding ->
-                // Each page keeps where it was scrolled to while another shows.
-                kept.SaveableStateProvider("${model.tab}/${model.pages.size}/${page.hashCode()}") {
-                  TvPage(
-                      tv,
-                      inPage,
-                      covered = model.playerOpen && playing != null || model.viewer != null || model.reading != null,
-                      claims = !(page == null && model.tab == Tab.Search && model.query.isEmpty()),
-                  ) {
-                    when (page) {
-                        is Page.Library -> LibraryScreen(model, page.section, padding)
-                        is Page.Details -> DetailsScreen(model, page.item, padding)
-                        is Page.Settings -> SettingsPartPage(model, stage, page.part, padding)
-                        is Page.FileOnServer -> ServerFileScreen(model, padding, page.item)
-                        is Page.View -> ViewScreen(model, page.view, padding)
-                        is Page.Remote -> RemoteScreen(model, page.session, padding)
-                        is Page.Photos -> PhotosPage(model, page, padding)
-                        is Page.Series -> SeriesScreen(model, page.series, padding)
-                        null -> when (model.tab) {
-                            Tab.Home -> HomeScreen(model, padding)
-                            Tab.Search -> SearchScreen(model, model.query, padding)
-                            Tab.Library -> LibraryTab(model, stage.server.id, padding)
-                            Tab.Settings -> SettingsScreen(model, stage, padding)
-                        }
+                val covered = model.playerOpen && playing != null || model.viewer != null || model.reading != null
+                val leaving = swipe.leaving
+                // What a swipe back leads to lies under the page while the finger is on its way.
+                val behind = if (swipe.onPage && leaving == null) model.behind?.let { (tab, pages) -> Layer(tab, pages.size, pages.lastOrNull()) } else null
+                // The pages end where the bar below them begins: one that is swiped away does not come out from behind it.
+                Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()).clipToBounds()) {
+                    // Each page by what it is: the one behind stays as it is when it becomes the one that shows.
+                    if (behind != null) key(behind) { PageLayer(model, stage, behind, kept, tv, inPage, covered) }
+                    if (behind != null || leaving != null) {
+                        Box(
+                            Modifier.fillMaxSize().drawBehind {
+                                val far = SwipeEasing.transform(swipe.progress.value)
+                                drawRect(Color.Black, alpha = 0.3f * (1f - far) * (1f - swipe.out.value))
+                            },
+                        )
                     }
-                  }
+                    if (leaving == null) {
+                        key(top) { PageLayer(model, stage, top, kept, tv, inPage, covered, if (swipe.onPage) Modifier.swipedBack(swipe) else Modifier) }
+                    } else {
+                        key(top) { PageLayer(model, stage, top, kept, tv, inPage, covered) }
+                        if (leaving != top) key(leaving) { PageLayer(model, stage, leaving, kept, tv, inPage, covered, Modifier.swipedBack(swipe, leaves = true)) }
+                    }
                 }
             }
         }
     }
-    model.viewer?.let { PhotoViewerScreen(model, it) }
-    model.reading?.let { ReaderScreen(model, it) }
-    if (playing != null && model.playerOpen) PlayerScreen(model, playing)
+    // Only what going back closes follows the finger; a film stays as it is.
+    val reader = model.reading
+    val viewer = model.viewer
+    viewer?.let {
+        Box(if (reader == null) Modifier.swipedBack(swipe) else Modifier, propagateMinConstraints = true) { PhotoViewerScreen(model, it) }
+    }
+    reader?.let { Box(Modifier.swipedBack(swipe), propagateMinConstraints = true) { ReaderScreen(model, it) } }
+    if (playing != null && model.playerOpen) {
+        val video = playing.video || (playing.loading && playing.item.isVideo())
+        Box(if (reader == null && viewer == null && !video) Modifier.swipedBack(swipe) else Modifier, propagateMinConstraints = true) {
+            PlayerScreen(model, playing)
+        }
+    }
     ResumeDialog(model)
     model.picksPlaylist?.let { PlaylistPicker(model, it) }
     model.editsSmart?.let { SmartPlaylistSheet(model, it) }
@@ -246,6 +324,77 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
     model.showsHistory?.let { HistorySheet(model, it) }
     model.choosesArtwork?.let { ArtworkSheet(model, it) }
     model.addsToSession?.let { SessionPicker(model, it) }
+}
+
+/** A page of a tab under its own bar, over all of the room the pages have. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PageLayer(
+    model: AppModel,
+    stage: Stage.Connected,
+    layer: Layer,
+    kept: SaveableStateHolder,
+    tv: Boolean,
+    inPage: FocusRequester,
+    covered: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val page = layer.page
+    Scaffold(
+        modifier,
+        topBar = {
+            // The page lies under its bar too, so that the remote of a
+            // television does not find it below by itself.
+            // The picture of an item runs to the top of the screen: its page brings its own bar,
+            // and no bar at all here leaves it the room of the clock of the system to keep clear.
+            if (page !is Page.Details) Box(if (tv) Modifier.focusProperties { down = inPage } else Modifier) {
+                when {
+                    page is Page.Library -> BackBar(model) {
+                        Text(page.section.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    page is Page.Settings -> BackBar(model) { Text(page.part.title()) }
+                    page is Page.FileOnServer -> BackBar(model) { Text(SettingsPart.ServerFile.title()) }
+                    page is Page.View -> BackBar(model) { Text(page.view.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    page is Page.Remote -> BackBar(model) { Text(stringResource(R.string.now_playing)) }
+                    page is Page.Photos -> BackBar(model) { Text(page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    page is Page.Series -> BackBar(model) { Text(page.series.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    layer.tab == Tab.Home -> HomeTopBar(model, stage)
+                    layer.tab == Tab.Search -> TopAppBar(title = { SearchField(model.query) { model.query = it } })
+                    layer.tab == Tab.Library -> LibraryTopBar(model)
+                    else -> TopAppBar(title = { Text(tabName(layer.tab)) })
+                }
+            }
+        },
+        // The bar under the pages has the bottom of the screen.
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+    ) { padding ->
+        // Each page keeps where it was scrolled to while another shows.
+        kept.SaveableStateProvider("${layer.tab}/${layer.depth}/${page.hashCode()}") {
+            TvPage(
+                tv,
+                inPage,
+                covered = covered,
+                claims = !(page == null && layer.tab == Tab.Search && model.query.isEmpty()),
+            ) {
+                when (page) {
+                    is Page.Library -> LibraryScreen(model, page.section, padding)
+                    is Page.Details -> DetailsScreen(model, page.item, padding)
+                    is Page.Settings -> SettingsPartPage(model, stage, page.part, padding)
+                    is Page.FileOnServer -> ServerFileScreen(model, padding, page.item)
+                    is Page.View -> ViewScreen(model, page.view, padding)
+                    is Page.Remote -> RemoteScreen(model, page.session, padding)
+                    is Page.Photos -> PhotosPage(model, page, padding)
+                    is Page.Series -> SeriesScreen(model, page.series, padding)
+                    null -> when (layer.tab) {
+                        Tab.Home -> HomeScreen(model, padding)
+                        Tab.Search -> SearchScreen(model, model.query, padding)
+                        Tab.Library -> LibraryTab(model, stage.server.id, padding)
+                        Tab.Settings -> SettingsScreen(model, stage, padding)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
