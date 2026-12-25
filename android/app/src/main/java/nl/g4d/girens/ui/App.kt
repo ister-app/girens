@@ -283,21 +283,29 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                 val behind = if (swipe.onPage && leaving == null) model.behind?.let { (tab, pages) -> Layer(tab, pages.size, pages.lastOrNull()) } else null
                 // The pages end where the bar below them begins: one that is swiped away does not come out from behind it.
                 Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()).clipToBounds()) {
-                    // Each page by what it is: the one behind stays as it is when it becomes the one that shows.
-                    if (behind != null) key(behind) { PageLayer(model, stage, behind, kept, tv, inPage, covered) }
-                    if (behind != null || leaving != null) {
-                        Box(
-                            Modifier.fillMaxSize().drawBehind {
-                                val far = SwipeEasing.transform(swipe.progress.value)
-                                drawRect(Color.Black, alpha = 0.3f * (1f - far) * (1f - swipe.out.value))
-                            },
-                        )
+                    // Each page by what it is, all in one place: the one behind stays as it is,
+                    // scrolled to where it was, when it becomes the one that shows.
+                    val layers = buildList {
+                        behind?.let { add(it) }
+                        add(top)
+                        if (leaving != null && leaving != top) add(leaving)
                     }
-                    if (leaving == null) {
-                        key(top) { PageLayer(model, stage, top, kept, tv, inPage, covered, if (swipe.onPage) Modifier.swipedBack(swipe) else Modifier) }
-                    } else {
-                        key(top) { PageLayer(model, stage, top, kept, tv, inPage, covered) }
-                        if (leaving != top) key(leaving) { PageLayer(model, stage, leaving, kept, tv, inPage, covered, Modifier.swipedBack(swipe, leaves = true)) }
+                    for ((at, layer) in layers.withIndex()) key(layer) {
+                        val upper = at == layers.lastIndex
+                        if (upper && (behind != null || leaving != null)) {
+                            Box(
+                                Modifier.fillMaxSize().drawBehind {
+                                    val far = SwipeEasing.transform(swipe.progress.value)
+                                    drawRect(Color.Black, alpha = 0.3f * (1f - far) * (1f - swipe.out.value))
+                                },
+                            )
+                        }
+                        val moved = when {
+                            leaving != null -> if (layer == leaving && layer != top) Modifier.swipedBack(swipe, leaves = true) else Modifier
+                            layer == top && swipe.onPage -> Modifier.swipedBack(swipe)
+                            else -> Modifier
+                        }
+                        PageLayer(model, stage, layer, kept, tv, inPage, covered, moved)
                     }
                 }
             }
