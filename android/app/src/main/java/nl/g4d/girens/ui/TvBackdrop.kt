@@ -4,7 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.graphics.Bitmap
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.FilterQuality
@@ -174,13 +174,14 @@ fun TvBackdrop(stage: TvStage) {
     val scrim = remember(page) { scrim(page) }
     // Painted once and kept as one picture, veil and all: every frame of a
     // card that grows would otherwise paint the screen several times over.
-    Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+    Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.background(page)) {
         TvCrossfade(shown, Modifier.fillMaxSize(), millis = 400, over = true) { picture ->
             if (picture == null) {
                 Box(Modifier.fillMaxSize().background(page))
                 return@TvCrossfade
             }
-            Box(Modifier.fillMaxSize().background(page)) {
+            // Nothing of its own under it: until it is there, the one before it shows.
+            Box(Modifier.fillMaxSize()) {
                 picture.blur?.let { BlurHash(it, Modifier.fillMaxSize()) }
                 if (picture.key != null && picture.soft) {
                     // A few dots of the cover, spread over the screen: its colours, and no more.
@@ -242,33 +243,28 @@ private fun scrim(page: Color): ImageBitmap {
  */
 @Composable
 fun <T> TvCrossfade(target: T, modifier: Modifier = Modifier, millis: Int, over: Boolean = false, content: @Composable (T) -> Unit) {
-    var shown by remember { mutableStateOf(target) }
-    var leaving by remember { mutableStateOf<List<T>>(emptyList()) }
-    val there = remember { Animatable(1f) }
+    // What shows, the newest last: that one is on its way in, the others on their way out.
+    var shown by remember { mutableStateOf(listOf(target)) }
+    var there by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(target) {
-        if (target == shown) return@LaunchedEffect
-        leaving = listOf(shown)
-        there.snapTo(0f)
-        shown = target
-        there.animateTo(1f, tween(millis))
-        leaving = emptyList()
+        if (target == shown.last()) return@LaunchedEffect
+        // In one go, so that no frame shows the one without the other.
+        there = 0f
+        shown = (shown - target + target).takeLast(3)
+        animate(0f, 1f, animationSpec = tween(millis)) { value, _ -> there = value }
+        shown = listOf(target)
     }
     Box(modifier) {
-        for (old in leaving) key(old) {
+        // Each keeps its place while it goes from the newest to one that
+        // leaves: a picture that had to be read again would be gone a moment.
+        for (one in shown) key(one) {
+            val newest = one == shown.last()
             Box(
                 Modifier.matchParentSize().graphicsLayer {
-                    alpha = if (over) 1f else 1f - there.value
+                    alpha = if (newest) there else if (over) 1f else 1f - there
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 },
-            ) { content(old) }
-        }
-        key(shown) {
-            Box(
-                Modifier.matchParentSize().graphicsLayer {
-                    alpha = there.value
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                },
-            ) { content(shown) }
+            ) { content(one) }
         }
     }
 }
