@@ -227,6 +227,18 @@
     <string name="watch_nothing_to_continue">Nothing to continue with.</string>
     <string name="watch_out_of_reach">iPhone out of reach</string>
     <string name="watch_no_answer">Your iPhone did not answer.</string>
+    <string name="watch_on_watch">On this watch</string>
+    <string name="watch_this_watch">This watch</string>
+    <string name="watch_take_along">Take along</string>
+    <string name="watch_nothing_carried">Nothing on this watch yet.</string>
+    <string name="watch_nothing_to_take">Nothing to take along was found.</string>
+    <string name="watch_need_phone">Your iPhone has to be near to take something along.</string>
+    <string name="watch_fetching">Your iPhone is fetching it…</string>
+    <string name="watch_coming">%1$d of %2$d on its way</string>
+    <string name="watch_cannot_carry">This cannot be taken along on a watch.</string>
+    <string name="watch_no_copy">Your iPhone could not fetch a copy.</string>
+    <string name="watch_no_watch">No Apple Watch with Girens was found.</string>
+    <string name="watch_no_file">Its file is no longer on this watch.</string>
     <string name="no_server_settings">The settings of a server show once one is connected.</string>
     <string name="management_in_window">The pages to run the server with open in the main window.</string>
 </resources>

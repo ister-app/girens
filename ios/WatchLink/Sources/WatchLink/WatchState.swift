@@ -59,6 +59,13 @@ public struct WatchState: Equatable, Sendable {
     public private(set) var message: String?
     public private(set) var messageAt: Double?
     var expected: Expected?
+    /// What the watch plays itself, of what it carries, and when that was
+    /// so by the clock of the watch.
+    public private(set) var own: Session?
+    public private(set) var ownAt: Double?
+
+    /// The session of the watch itself, as it is named among the others.
+    public static let ownSession = "watch"
 
     public init() {}
 
@@ -70,7 +77,7 @@ public struct WatchState: Equatable, Sendable {
         receivedAt = now
         link = .connected
         outdated = false
-        if let chosen, !snapshot.sessions.contains(where: { $0.id == chosen }) {
+        if let chosen, chosen != Self.ownSession, !snapshot.sessions.contains(where: { $0.id == chosen }) {
             // What was chosen stopped: back to what the watch picks itself.
             self.chosen = nil
         }
@@ -120,6 +127,15 @@ public struct WatchState: Equatable, Sendable {
 
     public mutating func companionMissing() {
         link = .notInstalled
+    }
+
+    /// The watch itself plays this, or with `nil` nothing any more.
+    public mutating func plays(_ session: Session?, at now: Double) {
+        own = session
+        ownAt = session == nil ? nil : now
+        if session == nil, chosen == Self.ownSession {
+            chosen = nil
+        }
     }
 
     /// The user chose which session to control; `nil` leaves it to the watch.
@@ -177,8 +193,16 @@ public struct WatchState: Equatable, Sendable {
     /// The sessions as they are at `now`: each as far as it will have played
     /// since the phone told, and with what the watch just asked of it.
     public func sessions(at now: Double) -> [Session] {
-        guard let snapshot, let receivedAt else { return [] }
-        return snapshot.sessions.map { told in
+        var first: [Session] = []
+        if var own, let ownAt {
+            if !own.paused, !own.loading {
+                let passed = Int64(max(0, now - ownAt) * 1000)
+                own.positionMs = min(own.positionMs + passed, own.durationMs ?? .max)
+            }
+            first = [own]
+        }
+        guard let snapshot, let receivedAt else { return first }
+        return first + snapshot.sessions.map { told in
             var session = told
             var since = receivedAt
             if let expected, expected.session == session.id, expected.until > now {
@@ -209,6 +233,10 @@ public struct WatchState: Equatable, Sendable {
         if let chosen, let session = sessions.first(where: { $0.id == chosen }) {
             return session
         }
+        // What the watch plays is what its buttons are for.
+        if let own = sessions.first(where: { $0.id == Self.ownSession }), !own.paused {
+            return own
+        }
         let ranked = sessions.filter { $0.here || $0.controllable }.enumerated().min { one, other in
             let left = Self.rank(one.element), right = Self.rank(other.element)
             return left != right ? left < right : one.offset < other.offset
@@ -218,6 +246,9 @@ public struct WatchState: Equatable, Sendable {
 
     /// Lower is shown first.
     private static func rank(_ session: Session) -> Int {
+        if session.id == ownSession {
+            return 2
+        }
         switch (session.here, session.mine, session.paused) {
         case (true, _, false): return 0
         case (false, true, false): return 1
@@ -231,12 +262,21 @@ public struct WatchState: Equatable, Sendable {
     /// The sessions there are to choose from, the one of the phone first.
     public func choices(at now: Double) -> [Session] {
         sessions(at: now).filter { $0.here || $0.controllable }.sorted { one, other in
-            one.here && !other.here
+            Self.place(one) < Self.place(other)
         }
+    }
+
+    /// The watch first, then the phone, then the others.
+    private static func place(_ session: Session) -> Int {
+        session.id == ownSession ? 0 : session.here ? 1 : 2
     }
 
     /// What shows when there is no player to show; `nil` when there is one.
     public func notice(at now: Double) -> Notice? {
+        // What the watch plays itself needs no phone to show.
+        if own != nil, current(at: now)?.id == Self.ownSession {
+            return nil
+        }
         if outdated {
             return .update
         }
@@ -270,6 +310,11 @@ public struct WatchState: Equatable, Sendable {
     /// Whether what shows may be old: the phone does not answer.
     public var stale: Bool {
         link == .unreachable && snapshot != nil
+    }
+
+    /// Whether the phone can be asked for something now.
+    public var reachable: Bool {
+        link == .connected && !outdated && snapshot?.stage == .ready
     }
 
     /// The players something can be started on, besides the phone.

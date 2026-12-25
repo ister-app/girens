@@ -105,7 +105,8 @@ final class PagesTests: XCTestCase {
         wait("it shows as paused") { self.part("playPause").label == "Play" }
         // A finger on the bar goes to that place: three quarters of an hour
         // and three quarters is 1:18:45.
-        XCTAssertEqual(shown("progress").value as? String, "30:00")
+        // Half an hour in, give or take the seconds it played before the pause.
+        XCTAssertEqual((shown("progress").value as? String)?.hasPrefix("30:0"), true)
         part("progress").coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
         wait("it went to where the finger was") {
             (self.part("progress").value as? String)?.hasPrefix("1:1") == true
@@ -154,6 +155,51 @@ final class PagesTests: XCTestCase {
         picture("starting")
     }
 
+    func testWhatTheWatchCarriesPlaysWithoutThePhone() {
+        launch("carried")
+        // The phone is away: what the watch carries shows in its place.
+        XCTAssertEqual(shown("notice").label, "iPhone out of reach")
+        shown("group-album-1")
+        picture("carried")
+        part("group-book-3").tap()
+        // The book goes on in the chapter the user was in, where they were.
+        wait("the chapter plays") { self.part("title").label == "Chapter 12" }
+        XCTAssertEqual(shown("next").label, "Forward 30 seconds")
+        picture("carried-playing")
+        part("playPause").tap()
+        wait("it shows as paused") { self.part("playPause").label == "Play" }
+        // Nine minutes in, give or take the seconds it played before the pause.
+        XCTAssertEqual((shown("progress").value as? String)?.hasPrefix("9:0"), true)
+        part("next").tap()
+        wait("it went on half a minute") { (self.part("progress").value as? String)?.hasPrefix("9:3") == true }
+        // Its chapters are its queue.
+        open("queue", to: "queued-2")
+        part("queued-2").tap()
+        back()
+        wait("the next chapter plays") { self.part("title").label == "Chapter 13" }
+        // And back to what else the watch carries.
+        open("carried", to: "group-album-1")
+        part("group-album-1").tap()
+        wait("the album plays") { self.part("title").label == "Low Tide" }
+        XCTAssertEqual(shown("next").label, "Next")
+    }
+
+    func testSomethingIsTakenAlong() {
+        launch("idle")
+        open("carried", to: "empty")
+        XCTAssertEqual(part("empty").label, "Nothing on this watch yet.")
+        picture("carried-empty")
+        open("shelf", to: "take-book-3")
+        picture("shelf")
+        part("take-book-3").tap()
+        back()
+        // The phone sends its three parts, one after the other.
+        shown("group-book-3")
+        picture("taken-along")
+        part("group-book-3").tap()
+        wait("it plays on the watch") { self.part("title").label == "Part 1" }
+    }
+
     func testLongNamesFit() {
         launch("long")
         shown("title")
@@ -173,6 +219,9 @@ final class PagesTests: XCTestCase {
         launch("signedOut", dutch: true)
         XCTAssertEqual(shown("notice").label, "Open Girens op je iPhone en meld je aan.")
         picture("signed-out-nl")
+        launch("carried", dutch: true)
+        XCTAssertEqual(shown("notice").label, "iPhone buiten bereik")
+        picture("carried-nl")
         launch("unreachable", dutch: true)
         XCTAssertEqual(shown("notice").label, "Je iPhone is buiten bereik.")
         picture("unreachable-nl")

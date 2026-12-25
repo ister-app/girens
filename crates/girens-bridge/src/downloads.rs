@@ -236,6 +236,45 @@ impl Bridge {
             .await
     }
 
+    /// Where the copy the active user has of an item is on this device: a
+    /// file, or the folder of a stream, with the list it starts at in it.
+    /// None when there is no copy. For an interface that hands the copy on
+    /// to something that plays without it, like a watch.
+    pub async fn copy_path(&self, id: String) -> Result<Option<String>, BridgeError> {
+        self.on_core(move || async move {
+            let session = Session::current();
+            let (Some(machine), Some(user)) = (session.machine_identifier(), session.user_key()) else {
+                return Ok(None);
+            };
+            Ok(sync::local_file(&machine, &user, ItemId::new(&id)).map(|path| path.display().to_string()))
+        })
+        .await
+    }
+
+    /// Notes how far the active user got in a copy that played where this
+    /// device did not see it, like on a watch, and tells the server when
+    /// there is one. `duration_ms` tells when it was heard to the end.
+    /// Does nothing for an item the user has no copy of.
+    pub async fn copy_played(
+        &self,
+        id: String,
+        position_ms: u64,
+        duration_ms: Option<u64>,
+    ) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let session = Session::current();
+            let (Some(machine), Some(user)) = (session.machine_identifier(), session.user_key()) else {
+                return Ok(());
+            };
+            let noted = sync::record_progress(&machine, &user, ItemId::new(&id), position_ms, duration_ms);
+            if let (Some(_), Some(server)) = (noted, session.server()) {
+                girens_core::task::spawn_local(async move { sync::push_progress(&server, &user).await });
+            }
+            Ok(())
+        })
+        .await
+    }
+
     /// Plays the copy of an item, and the copies that follow it in
     /// [`Self::offline_items`] after it. Works without the server.
     pub async fn play_offline(&self, id: String) -> Result<(), BridgeError> {

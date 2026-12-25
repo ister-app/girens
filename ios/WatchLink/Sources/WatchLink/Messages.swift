@@ -27,7 +27,8 @@ public enum Control: String, Codable, Sendable, CaseIterable {
 /// not know a question can still read which one it is and refuse it.
 public struct Request: Codable, Equatable, Sendable {
     public var version: Int
-    /// `state`, `control`, `queue`, `skipTo`, `deck`, `play` or `cover`.
+    /// `state`, `control`, `queue`, `skipTo`, `deck`, `play`, `cover`,
+    /// `shelf`, `carry` or `heard`.
     public var what: String
     /// The session it is about.
     public var session: String?
@@ -42,6 +43,8 @@ public struct Request: Codable, Equatable, Sendable {
     public var device: String?
     /// How many pixels wide and high the picture is shown.
     public var pixels: Int?
+    /// How far the user got in what the watch carries.
+    public var marks: [Mark]?
 
     public init(what: String) {
         version = linkVersion
@@ -92,6 +95,25 @@ public struct Request: Codable, Equatable, Sendable {
         request.pixels = pixels
         return request
     }
+
+    /// What there is to take along on the watch.
+    public static var shelf: Request { Request(what: "shelf") }
+
+    /// Has the phone send something along: an album, a book, a list, or one
+    /// item.
+    public static func carry(item: String) -> Request {
+        var request = Request(what: "carry")
+        request.item = item
+        return request
+    }
+
+    /// How far the user got in what the watch carries, while the phone was
+    /// out of reach.
+    public static func heard(_ marks: [Mark]) -> Request {
+        var request = Request(what: "heard")
+        request.marks = marks
+        return request
+    }
 }
 
 /// A request as the phone handles it; `nil` for one it does not know.
@@ -103,6 +125,9 @@ public enum Ask: Equatable, Sendable {
     case deck
     case play(item: String, device: String?)
     case cover(item: String, picture: String, pixels: Int)
+    case shelf
+    case carry(item: String)
+    case heard([Mark])
 }
 
 extension Request {
@@ -130,6 +155,12 @@ extension Request {
             guard let item, let picture else { return nil }
             // A watch is some 200 points wide: no more than it can show.
             return .cover(item: item, picture: picture, pixels: min(max(pixels ?? 200, 40), 600))
+        case "shelf":
+            return .shelf
+        case "carry":
+            return item.map { .carry(item: $0) }
+        case "heard":
+            return marks.map { .heard($0) }
         default:
             return nil
         }
@@ -258,11 +289,14 @@ public struct Entry: Codable, Equatable, Sendable, Identifiable {
     public var video: Bool
     /// How far the user is in it, from 0 to 1.
     public var progress: Double?
+    /// How many pieces it holds, where it is more than one.
+    public var count: Int?
 
     public init(
         id: String, title: String, subtitle: String? = nil, picture: String? = nil, video: Bool = false,
-        progress: Double? = nil
+        progress: Double? = nil, count: Int? = nil
     ) {
+        self.count = count
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -328,6 +362,10 @@ public struct Reply: Codable, Equatable, Sendable {
     public var snapshot: Snapshot?
     public var queue: QueueList?
     public var deck: [Entry]?
+    /// What there is to take along on the watch.
+    public var shelf: [Entry]?
+    /// What the phone is sending along, or just did.
+    public var carrying: [Carrying]?
     /// A picture, as a JPEG.
     public var image: Data?
     public var refusal: Refusal?
@@ -336,8 +374,10 @@ public struct Reply: Codable, Equatable, Sendable {
 
     public init(
         snapshot: Snapshot? = nil, queue: QueueList? = nil, deck: [Entry]? = nil, image: Data? = nil,
-        refusal: Refusal? = nil, message: String? = nil
+        refusal: Refusal? = nil, message: String? = nil, shelf: [Entry]? = nil, carrying: [Carrying]? = nil
     ) {
+        self.shelf = shelf
+        self.carrying = carrying
         version = linkVersion
         self.snapshot = snapshot
         self.queue = queue
@@ -383,7 +423,8 @@ public enum Wire {
     public static func reply(_ data: Data) -> Reply {
         if let reply = try? JSONDecoder().decode(Reply.self, from: data) {
             if reply.version > linkVersion, reply.snapshot == nil, reply.refusal == nil,
-               reply.queue == nil, reply.deck == nil, reply.image == nil {
+               reply.queue == nil, reply.deck == nil, reply.image == nil, reply.shelf == nil,
+               reply.carrying == nil {
                 return Reply(refusal: .update)
             }
             return reply

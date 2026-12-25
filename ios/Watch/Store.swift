@@ -12,8 +12,18 @@ final class WatchStore: ObservableObject {
     @Published private(set) var deck: [Entry]?
     /// The item that is being started.
     @Published private(set) var starting: String?
+    /// What the watch carries, to play by itself.
+    @Published private(set) var luggage: Luggage
+    /// What there is to take along; `nil` until the phone told.
+    @Published private(set) var shelf: [Entry]?
+    /// What the phone is sending along, or just did.
+    @Published private(set) var carrying: [Carrying] = []
 
     private let phone: Phone
+    private let trunk: Trunk
+    private let player: OwnPlayer
+    /// What the phone is being told the user heard.
+    private var telling = false
     private var asking: Task<Void, Never>?
     private var turning: Task<Void, Never>?
     private let pictures = NSCache<NSString, UIImage>()
@@ -24,10 +34,30 @@ final class WatchStore: ObservableObject {
     /// The time, as `WatchState` is told it.
     var now: Double { Date().timeIntervalSince1970 }
 
-    init(phone: Phone) {
+    init(phone: Phone, trunk: Trunk, player: OwnPlayer) {
         self.phone = phone
+        self.trunk = trunk
+        self.player = player
+        luggage = trunk.luggage
         phone.told = { [weak self] reply in self?.take(reply) }
         phone.reached = { [weak self] reach in self?.reached(reach) }
+        phone.received = { [weak self] piece, cover in
+            guard let self else { return }
+            self.trunk.take(piece, cover: cover)
+            self.luggage = self.trunk.luggage
+            self.covers.removeObject(forKey: piece.group as NSString)
+        }
+        player.changed = { [weak self] in self?.ownChanged() }
+        player.heard = { [weak self] piece, position, ended in
+            guard let self else { return }
+            self.trunk.change { $0.played(piece.id, group: piece.group, positionMs: position, ended: ended) }
+            self.luggage = self.trunk.luggage
+            self.tellHeard()
+        }
+        player.failed = { [weak self] text in
+            guard let self else { return }
+            self.state.say(text, at: self.now)
+        }
         phone.start()
     }
 
@@ -60,6 +90,15 @@ final class WatchStore: ObservableObject {
         }
         if let deck = reply.deck {
             self.deck = deck
+        }
+        if let shelf = reply.shelf {
+            self.shelf = shelf
+        }
+        if let carrying = reply.carrying, carrying != self.carrying {
+            self.carrying = carrying
+        }
+        if reply.refusal == nil {
+            tellHeard()
         }
     }
 
@@ -94,6 +133,10 @@ final class WatchStore: ObservableObject {
     }
 
     func send(_ control: Control, to session: Session, value: Int64? = nil) {
+        if session.id == WatchState.ownSession {
+            own(control, value: value)
+            return
+        }
         state.sent(control, session: session.id, value: value, at: now)
         Task {
             takeAnswer(await phone.ask(.control(control, session: session.id, value: value)))
@@ -113,6 +156,11 @@ final class WatchStore: ObservableObject {
     }
 
     func loadQueue(of session: String) {
+        if session == WatchState.ownSession {
+            queueOf = session
+            queue = ownQueue
+            return
+        }
         if queueOf != session {
             queue = nil
         }
@@ -123,6 +171,10 @@ final class WatchStore: ObservableObject {
     }
 
     func skip(to index: Int, in session: String) {
+        if session == WatchState.ownSession {
+            player.skip(to: index)
+            return
+        }
         Task {
             takeAnswer(await phone.ask(.skipTo(session: session, index: index)))
             take(await phone.ask(.queue(session: session)))
@@ -156,8 +208,121 @@ final class WatchStore: ObservableObject {
         }
     }
 
+    // MARK: What the watch carries
+
+    /// The picture of something the watch carries, by this name among the
+    /// pictures: it is on the watch, not asked of the phone.
+    static let carriedPicture = "carried"
+
+    private let covers = NSCache<NSString, UIImage>()
+
+    private var ownQueue: QueueList? {
+        player.playing.map { playing in
+            QueueList(entries: playing.queue.map {
+                Entry(id: $0.group, title: $0.title, subtitle: $0.subtitle, picture: Self.carriedPicture)
+            }, playing: playing.index)
+        }
+    }
+
+    /// What the player of the watch does is what the pages show.
+    private func ownChanged() {
+        let session = player.playing.map { playing in
+            let piece = playing.piece
+            return Session(
+                id: WatchState.ownSession, title: piece.title,
+                subtitle: piece.group == piece.id ? piece.subtitle : piece.groupTitle,
+                paused: playing.paused, loading: playing.loading, positionMs: playing.positionMs,
+                durationMs: piece.durationMs, hasNext: playing.index + 1 < playing.queue.count,
+                hasPrevious: true, hasQueue: playing.queue.count > 1,
+                // A chapter or a talk is moved through by seconds, as a film is.
+                video: piece.resumes, item: piece.group, picture: Self.carriedPicture
+            )
+        }
+        state.plays(session, at: now)
+        if queueOf == WatchState.ownSession {
+            queue = ownQueue
+        }
+    }
+
+    private func own(_ control: Control, value: Int64?) {
+        switch control {
+        case .play: player.resume()
+        case .pause: player.pause()
+        case .next: player.next()
+        case .previous: player.previous()
+        case .seekTo: player.seek(to: value ?? 0)
+        case .seekBy: player.seek(to: (player.playing?.positionMs ?? 0) + (value ?? 0) * 1000)
+        // The crown and the system turn the sound of the watch.
+        case .volume: break
+        }
+    }
+
+    /// Plays a group the watch carries: from `piece`, or from where the
+    /// user was in it.
+    func play(group id: String, from piece: String? = nil) {
+        guard let group = luggage.group(id), let start = piece ?? group.next?.id,
+              let index = group.pieces.firstIndex(where: { $0.id == start }) else { return }
+        let trunk = trunk
+        player.play(group.pieces, at: index) { trunk.file(of: $0) }
+        state.choose(WatchState.ownSession)
+    }
+
+    func remove(group: String) {
+        if player.playing?.piece.group == group {
+            player.stop()
+        }
+        trunk.remove(group: group)
+        luggage = trunk.luggage
+    }
+
+    func loadShelf() {
+        Task {
+            take(await phone.ask(.shelf))
+        }
+    }
+
+    /// Has the phone send something along.
+    func carry(_ entry: Entry) {
+        // It shows at once, until the phone tells how far it is.
+        if !carrying.contains(where: { $0.id == entry.id && $0.stage != .failed && $0.stage != .done }) {
+            carrying.removeAll { $0.id == entry.id }
+            carrying.append(Carrying(id: entry.id, title: entry.title, stage: .fetching, count: entry.count ?? 1))
+        }
+        Task {
+            let reply = await phone.ask(.carry(item: entry.id))
+            takeAnswer(reply)
+            if reply == nil || reply?.refusal != nil {
+                carrying.removeAll { $0.id == entry.id }
+            }
+        }
+    }
+
+    /// Tells the phone how far the user got in what the watch carries,
+    /// when there is something to tell and the phone can be asked.
+    private func tellHeard() {
+        let marks = luggage.marks
+        guard !marks.isEmpty, !telling, state.reachable else { return }
+        telling = true
+        Task {
+            let reply = await phone.ask(.heard(marks))
+            telling = false
+            if let reply, reply.refusal == nil {
+                trunk.change { $0.told(marks) }
+                luggage = trunk.luggage
+            }
+        }
+    }
+
     /// The picture of an item, `pixels` wide; `nil` when there is none.
     func picture(item: String, picture: String, pixels: Int) async -> UIImage? {
+        if picture == Self.carriedPicture {
+            if let known = covers.object(forKey: item as NSString) {
+                return known
+            }
+            guard let image = trunk.cover(of: item) else { return nil }
+            covers.setObject(image, forKey: item as NSString)
+            return image
+        }
         let key = "\(item)|\(picture)|\(pixels)" as NSString
         if let known = pictures.object(forKey: key) {
             return known

@@ -4,10 +4,11 @@ import WatchLink
 /// Girens on an Apple Watch: what plays on the iPhone and on the other
 /// players, to pause it, turn it up or choose something else. The watch
 /// knows no server: it asks the app on the iPhone (`WatchHost` there), in
-/// the words of `WatchLink`.
+/// the words of `WatchLink`. What the iPhone sent along it plays by
+/// itself, with the iPhone out of reach (`Carrier.swift`).
 @main
 struct GirensWatchApp: App {
-    @StateObject private var store = WatchStore(phone: GirensWatchApp.phone())
+    @StateObject private var store = GirensWatchApp.store()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -21,14 +22,17 @@ struct GirensWatchApp: App {
         }
     }
 
-    /// The iPhone, or with `-fixture <name>` a made-up one: for whoever
+    /// What the watch knows, with the iPhone and what the watch carries
+    /// behind it; with `-fixture <name>` both are made up, for whoever
     /// tries the pages where there is no iPhone.
     @MainActor
-    private static func phone() -> Phone {
+    private static func store() -> WatchStore {
         if let name = UserDefaults.standard.string(forKey: "fixture"), let fixture = Fixture(rawValue: name) {
-            return MadeUpPhone(fixture)
+            return WatchStore(
+                phone: MadeUpPhone(fixture), trunk: Trunk(madeUp: fixture.luggage), player: MadeUpPlayer()
+            )
         }
-        return PairedPhone()
+        return WatchStore(phone: PairedPhone(), trunk: Trunk(), player: SoundPlayer())
     }
 }
 

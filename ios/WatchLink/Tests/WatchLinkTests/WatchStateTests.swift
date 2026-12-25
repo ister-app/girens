@@ -25,7 +25,7 @@ private func state(_ fixture: Fixture, at now: Double = 100) -> WatchState {
         let shown: [Fixture: Notice?] = [
             .playing: nil, .paused: nil, .elsewhere: nil, .two: nil, .long: nil,
             .idle: .nothingPlays, .alone: .nothingPlays, .signedOut: .signedOut, .starting: .waiting,
-            .unreachable: .unreachable,
+            .unreachable: .unreachable, .carried: .unreachable,
         ]
         for fixture in Fixture.allCases {
             #expect(state(fixture).notice(at: 100) == shown[fixture]!, "\(fixture)")

@@ -9,6 +9,10 @@ enum Place: Hashable {
     case queue(session: String)
     /// What there is to go on with.
     case deck
+    /// What the watch carries, to play by itself.
+    case carried
+    /// What there is to take along.
+    case shelf
 }
 
 /// The watch: what plays, or why nothing shows.
@@ -27,6 +31,10 @@ struct RootPage: View {
                         QueuePage(session: session)
                     case .deck:
                         DeckPage { path.removeAll() }
+                    case .carried:
+                        CarriedPage { path.removeAll() }
+                    case .shelf:
+                        ShelfPage()
                     }
                 }
         }
@@ -41,7 +49,12 @@ struct RootPage: View {
             // Nothing to control: something to start instead.
             DeckPage(nothingPlays: true) {}
         case .some(let notice):
-            NoticePage(notice: notice)
+            // Without the phone there is still what the watch carries.
+            if !store.luggage.isEmpty, notice != .update {
+                CarriedPage(notice: notice) {}
+            } else {
+                NoticePage(notice: notice)
+            }
         case nil:
             if let session = store.state.current(at: now) {
                 PlayerPage(session: session)
@@ -134,6 +147,9 @@ private struct PlayerPage: View {
     @EnvironmentObject private var store: WatchStore
     let session: Session
 
+    /// Whether it is the watch itself that plays.
+    private var own: Bool { session.id == WatchState.ownSession }
+
     var body: some View {
         VStack(spacing: 4) {
             VStack(spacing: 1) {
@@ -143,7 +159,7 @@ private struct PlayerPage: View {
                     .minimumScaleFactor(0.85)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("title")
-                if store.state.stale {
+                if store.state.stale, !own {
                     Text(L("watch_out_of_reach"))
                         .font(.caption2)
                         .foregroundStyle(.orange)
@@ -167,11 +183,12 @@ private struct PlayerPage: View {
                 Spacer(minLength: 0)
                 Volume(session: session).frame(height: 30)
                 Spacer(minLength: 0)
-                NavigationLink(value: Place.deck) {
-                    Image(systemName: "play.square.stack").frame(width: 36, height: 30)
+                // From what the watch plays to what else it carries.
+                NavigationLink(value: own ? Place.carried : Place.deck) {
+                    Image(systemName: own ? "applewatch" : "play.square.stack").frame(width: 36, height: 30)
                 }
-                .accessibilityLabel(L("continue_watching"))
-                .accessibilityIdentifier("deck")
+                .accessibilityLabel(own ? L("watch_on_watch") : L("continue_watching"))
+                .accessibilityIdentifier(own ? "carried" : "deck")
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
@@ -182,9 +199,9 @@ private struct PlayerPage: View {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink(value: Place.sessions) {
                     // Dark on the yellow the system gives the button.
-                    Image(systemName: session.here ? "iphone" : "tv").foregroundStyle(.black)
+                    Image(systemName: own ? "applewatch" : session.here ? "iphone" : "tv").foregroundStyle(.black)
                 }
-                .accessibilityLabel(session.device ?? L("watch_phone"))
+                .accessibilityLabel(own ? L("watch_this_watch") : session.device ?? L("watch_phone"))
                 .accessibilityIdentifier("sessions")
             }
         }
@@ -336,8 +353,8 @@ private struct Volume: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        if session.here {
-            PhoneVolume().frame(width: 30, height: 30)
+        if session.here || session.id == WatchState.ownSession {
+            PhoneVolume(ofPhone: session.here).frame(width: 30, height: 30)
         } else if let volume = session.volume {
             HStack(spacing: 2) {
                 Image(systemName: level < 1 ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -386,10 +403,13 @@ private struct Volume: View {
     }
 }
 
-/// The volume of the iPhone, as the system shows and turns it.
+/// The volume of the iPhone, or of the watch itself, as the system shows
+/// and turns it.
 private struct PhoneVolume: WKInterfaceObjectRepresentable {
+    let ofPhone: Bool
+
     func makeWKInterfaceObject(context: Context) -> WKInterfaceVolumeControl {
-        let control = WKInterfaceVolumeControl(origin: .companion)
+        let control = ofPhone ? WKInterfaceVolumeControl(origin: .companion) : WKInterfaceVolumeControl(origin: .local)
         control.setTintColor(UIColor(girensYellow))
         // The crown turns it once it has the focus.
         DispatchQueue.main.async { control.focus() }
@@ -427,6 +447,8 @@ struct Picture: View {
 private struct EntryLine: View {
     let entry: Entry
     var marked = false
+    /// Whether the watch carries it already.
+    var carried = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -450,6 +472,9 @@ private struct EntryLine: View {
             Spacer(minLength: 0)
             if marked {
                 Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(girensYellow)
+            }
+            if carried {
+                Image(systemName: "checkmark.circle.fill").font(.caption2).foregroundStyle(girensYellow)
             }
         }
     }
@@ -475,19 +500,23 @@ private struct DeckPage: View {
                             .font(.footnote)
                             .multilineTextAlignment(.center)
                             .accessibilityIdentifier("empty")
+                        CarriedLink().buttonStyle(.bordered)
                     }
                 } else {
-                    List(deck) { entry in
-                        Button {
-                            if store.state.devices.isEmpty {
-                                store.play(entry, on: nil, done: done)
-                            } else {
-                                asked = entry
+                    List {
+                        ForEach(deck) { entry in
+                            Button {
+                                if store.state.devices.isEmpty {
+                                    store.play(entry, on: nil, done: done)
+                                } else {
+                                    asked = entry
+                                }
+                            } label: {
+                                EntryLine(entry: entry).opacity(store.starting == entry.id ? 0.4 : 1)
                             }
-                        } label: {
-                            EntryLine(entry: entry).opacity(store.starting == entry.id ? 0.4 : 1)
+                            .accessibilityIdentifier("entry-\(entry.id)")
                         }
-                        .accessibilityIdentifier("entry-\(entry.id)")
+                        CarriedLink()
                     }
                 }
             } else {
@@ -575,5 +604,165 @@ private struct QueuePage: View {
         }
         .navigationTitle(L("queue"))
         .onAppear { store.loadQueue(of: session) }
+    }
+}
+
+// MARK: What the watch carries
+
+/// The way to what the watch carries and plays by itself.
+private struct CarriedLink: View {
+    var body: some View {
+        NavigationLink(value: Place.carried) {
+            Label(L("watch_on_watch"), systemImage: "applewatch").font(.footnote.weight(.semibold))
+        }
+        .accessibilityIdentifier("carried")
+    }
+}
+
+/// How much room something takes, as a watch says it.
+private func size(_ bytes: Int64) -> String {
+    ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+}
+
+/// What the watch carries: a group that is tapped plays, on the watch
+/// itself. It is also what shows when the phone is out of reach.
+private struct CarriedPage: View {
+    @EnvironmentObject private var store: WatchStore
+    /// Why the phone has nothing to show, where this page stands in for it.
+    var notice: Notice?
+    /// Something was started.
+    let done: () -> Void
+
+    private var why: String? {
+        switch notice {
+        case .waiting: return L("watch_waiting")
+        case .unreachable: return L("watch_out_of_reach")
+        case .notInstalled: return L("watch_not_installed")
+        case .signedOut: return L("watch_signed_out")
+        case .update, .nothingPlays, nil: return nil
+        }
+    }
+
+    var body: some View {
+        let playing = store.state.own?.item
+        List {
+            if let why {
+                Text(why)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("notice")
+            }
+            ForEach(store.carrying.filter { $0.stage == .fetching || $0.stage == .sending || $0.stage == .failed }) { state in
+                CarryingLine(state: state)
+            }
+            ForEach(store.luggage.groups) { group in
+                Button {
+                    store.play(group: group.id)
+                    done()
+                } label: {
+                    EntryLine(entry: Entry(
+                        id: group.id, title: group.title,
+                        subtitle: [group.subtitle, size(group.bytes)].compactMap { $0 }.joined(separator: " · "),
+                        picture: WatchStore.carriedPicture, progress: group.progress
+                    ), marked: group.id == playing)
+                }
+                .swipeActions {
+                    Button(role: .destructive) {
+                        store.remove(group: group.id)
+                    } label: {
+                        Label(L("remove"), systemImage: "trash")
+                    }
+                }
+                .accessibilityIdentifier("group-\(group.id)")
+            }
+            if store.luggage.isEmpty {
+                Text(L("watch_nothing_carried"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("empty")
+            }
+            if store.state.reachable {
+                NavigationLink(value: Place.shelf) {
+                    Label(L("watch_take_along"), systemImage: "plus").font(.footnote.weight(.semibold))
+                }
+                .accessibilityIdentifier("shelf")
+            } else if notice == nil {
+                Text(L("watch_need_phone"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
+            }
+        }
+        .navigationTitle(L("watch_on_watch"))
+    }
+}
+
+/// How far the phone is with something it sends along.
+private struct CarryingLine: View {
+    let state: Carrying
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(state.title).font(.footnote.weight(.semibold)).lineLimit(1)
+            switch state.stage {
+            case .failed:
+                Text(state.message ?? L("watch_no_answer")).font(.caption2).foregroundStyle(.orange).lineLimit(3)
+            case .fetching:
+                Text(L("watch_fetching")).font(.caption2).foregroundStyle(.secondary)
+                ProgressView().progressViewStyle(.linear).tint(girensYellow)
+            default:
+                Text(L("watch_coming", state.done, max(state.count, state.done)))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                ProgressView(value: Double(state.done), total: Double(max(state.count, state.done, 1)))
+                    .progressViewStyle(.linear)
+                    .tint(girensYellow)
+            }
+        }
+        .accessibilityIdentifier("carrying-\(state.id)")
+    }
+}
+
+/// What there is to take along: what is tapped the phone sends to the
+/// watch, which takes a while.
+private struct ShelfPage: View {
+    @EnvironmentObject private var store: WatchStore
+
+    var body: some View {
+        Group {
+            if let shelf = store.shelf {
+                if shelf.isEmpty {
+                    Text(L("watch_nothing_to_take"))
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("empty")
+                } else {
+                    List(shelf) { entry in
+                        let carried = store.luggage.group(entry.id) != nil
+                        let busy = store.carrying.first {
+                            $0.id == entry.id && ($0.stage == .fetching || $0.stage == .sending)
+                        }
+                        Button {
+                            store.carry(entry)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                EntryLine(entry: entry, carried: carried && busy == nil)
+                                if let busy {
+                                    CarryingLine(state: busy)
+                                }
+                            }
+                        }
+                        .disabled(busy != nil)
+                        .accessibilityIdentifier("take-\(entry.id)")
+                    }
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle(L("watch_take_along"))
+        .onAppear { store.loadShelf() }
     }
 }

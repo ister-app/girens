@@ -24,6 +24,8 @@ public enum Fixture: String, CaseIterable, Sendable {
     case unreachable
     /// A title and names that do not fit a line.
     case long
+    /// The phone does not answer, and the watch carries a book and an album.
+    case carried
 
     static let song = Session(
         id: "here", title: "Weather Systems", subtitle: "Marit Olsen", here: true, positionMs: 62_000,
@@ -71,7 +73,7 @@ public enum Fixture: String, CaseIterable, Sendable {
             return Snapshot(stage: .signedOut)
         case .starting:
             return Snapshot(stage: .starting)
-        case .unreachable:
+        case .unreachable, .carried:
             return nil
         case .long:
             var song = Self.song
@@ -109,6 +111,39 @@ public enum Fixture: String, CaseIterable, Sendable {
             Entry(id: "movie-1", title: "The Long Way Round", subtitle: "2019", picture: "cover", video: true,
                   progress: 0.28),
         ]
+    }
+
+    /// What there is to take along.
+    public var shelf: [Entry] {
+        [
+            Entry(id: "book-3", title: "A Year of Tides", subtitle: "Ines Varga", picture: "cover", progress: 0.72,
+                  count: 3),
+            Entry(id: "album-1", title: "Weather Systems", subtitle: "Marit Olsen", picture: "cover", count: 5),
+            Entry(id: "talk-9", title: "The Lighthouse Keepers", subtitle: "Shorelines", picture: "cover"),
+        ]
+    }
+
+    /// What a watch carries that was given `carried`: a book the user is
+    /// in the middle of, and an album.
+    public var luggage: Luggage {
+        var luggage = Luggage()
+        guard self == .carried else { return luggage }
+        for (index, minutes) in [31, 28, 34].enumerated() {
+            luggage.add(Carried(
+                id: "chapter-\(index + 1)", title: "Chapter \(index + 11)", subtitle: "Ines Varga", group: "book-3",
+                groupTitle: "A Year of Tides", index: index, durationMs: Int64(minutes) * 60_000,
+                file: "chapter-\(index + 1).m4a", bytes: Int64(minutes) * 900_000,
+                positionMs: index == 1 ? 540_000 : 0, resumes: true
+            ))
+        }
+        for (index, entry) in queue.entries.enumerated() {
+            luggage.add(Carried(
+                id: entry.id, title: entry.title, subtitle: entry.subtitle, group: "album-1",
+                groupTitle: "Weather Systems", index: index, durationMs: 245_000, file: "\(entry.id).m4a",
+                bytes: 5_900_000
+            ))
+        }
+        return luggage
     }
 
     /// What a phone that stands like this answers, and how it stands after:
@@ -178,6 +213,18 @@ public enum Fixture: String, CaseIterable, Sendable {
             return Reply(snapshot: now)
         case .cover:
             // No picture: the page shows what it shows without one.
+            return Reply(snapshot: now)
+        case .shelf:
+            return Reply(snapshot: now, shelf: shelf)
+        case .carry(let item):
+            guard let entry = shelf.first(where: { $0.id == item }) else {
+                return Reply(snapshot: now, refusal: .failed)
+            }
+            let count = entry.count ?? 1
+            return Reply(snapshot: now, carrying: [
+                Carrying(id: entry.id, title: entry.title, stage: .sending, count: count, done: 0),
+            ])
+        case .heard:
             return Reply(snapshot: now)
         }
     }

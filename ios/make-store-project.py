@@ -115,6 +115,8 @@ def property_lists() -> None:
         # An app of its own, not one with an extension as before watchOS 7.
         "WKApplication": True,
         "WKCompanionAppBundleIdentifier": PHONE_ID,
+        # What the watch carries goes on playing with the wrist down.
+        "UIBackgroundModes": ["audio"],
         "ITSAppUsesNonExemptEncryption": False,
     }
     (STORE / "watch").mkdir(parents=True, exist_ok=True)

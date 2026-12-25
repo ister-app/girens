@@ -14,6 +14,9 @@ protocol Phone: AnyObject {
     var told: ((Reply) -> Void)? { get set }
     /// The phone came near, went away, or has no Girens.
     var reached: ((Reach) -> Void)? { get set }
+    /// A piece to carry came, with the picture of its group: its file is
+    /// where the watch keeps them (`Trunk`).
+    var received: ((Carried, Data?) -> Void)? { get set }
     func start()
     /// The answer; `nil` when there is none.
     func ask(_ request: Request) async -> Reply?
@@ -28,6 +31,7 @@ private let patience = 12.0
 final class PairedPhone: NSObject, Phone {
     var told: ((Reply) -> Void)?
     var reached: ((Reach) -> Void)?
+    var received: ((Carried, Data?) -> Void)?
 
     func start() {
         guard WCSession.isSupported() else { return }
@@ -105,6 +109,19 @@ extension PairedPhone: WCSessionDelegate {
     }
 }
 
+extension PairedPhone {
+    /// A file the phone sent along. The system takes it back when this
+    /// returns, so it is put away here and now.
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard let parcel = Parcel.read(file.metadata) else {
+            NSLog("girens: phone: a file came that says not what it is")
+            return
+        }
+        guard Trunk.keep(file.fileURL, as: parcel.piece) else { return }
+        Task { @MainActor in self.received?(parcel.piece, parcel.cover) }
+    }
+}
+
 /// Gives a continuation its answer once, whoever comes first with one.
 private final class Once: @unchecked Sendable {
     private let lock = NSLock()
@@ -128,6 +145,7 @@ private final class Once: @unchecked Sendable {
 final class MadeUpPhone: Phone {
     var told: ((Reply) -> Void)?
     var reached: ((Reach) -> Void)?
+    var received: ((Carried, Data?) -> Void)?
     private let fixture: Fixture
     private var snapshot: Snapshot?
 
@@ -144,6 +162,20 @@ final class MadeUpPhone: Phone {
         // Through the same bytes as a real question and its answer.
         guard let read = Wire.request(Wire.encode(request)),
               let reply = fixture.answer(read, snapshot: &snapshot) else { return nil }
+        if case .carry(let item) = read.ask, let entry = fixture.shelf.first(where: { $0.id == item }) {
+            // What was asked for comes a moment later, piece by piece.
+            Task {
+                for index in 0..<(entry.count ?? 1) {
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    received?(Carried(
+                        id: "\(entry.id)-\(index + 1)", title: entry.count == nil ? entry.title : "Part \(index + 1)",
+                        subtitle: entry.subtitle, group: entry.id, groupTitle: entry.title, index: index,
+                        durationMs: 1_500_000, file: "\(entry.id)-\(index + 1).m4a", bytes: 12_000_000,
+                        resumes: entry.id.hasPrefix("book") || entry.id.hasPrefix("talk")
+                    ), nil)
+                }
+            }
+        }
         return Wire.reply(Wire.encode(reply))
     }
 }

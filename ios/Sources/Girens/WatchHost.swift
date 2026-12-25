@@ -96,6 +96,19 @@ final class WatchHost: NSObject {
     private func done(_ ask: Ask) async throws -> Reply {
         switch ask {
         case .state:
+            // With how far what is sent along is, while there is something to tell.
+            let carrying = WatchCarrier.shared.carrying
+            return Reply(snapshot: await snapshot(), carrying: carrying.isEmpty ? nil : carrying)
+        case .shelf:
+            return Reply(
+                snapshot: await snapshot(), shelf: await WatchCarrier.shared.shelf(),
+                carrying: WatchCarrier.shared.carrying
+            )
+        case .carry(let item):
+            try await WatchCarrier.shared.carry(item)
+            return Reply(snapshot: await snapshot(), carrying: WatchCarrier.shared.carrying)
+        case .heard(let marks):
+            await WatchCarrier.shared.heard(marks)
             return Reply(snapshot: await snapshot())
         case .control(let control, let session, let value):
             if session == Self.here {
@@ -390,6 +403,14 @@ extension WatchHost: WCSessionDelegate {
     ) {
         Task { @MainActor in
             replyHandler(await self.answer(data))
+        }
+    }
+
+    /// A file for the watch got there, or the system gave up on it.
+    nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        let file = fileTransfer.file.fileURL
+        Task { @MainActor in
+            WatchCarrier.shared.arrived(file, error: error)
         }
     }
 

@@ -56,6 +56,22 @@ iPhone, which answers from what it knows.
   are those named in `Watch/texts`.
 - `WatchTests` tries the pages in a simulator.
 
+The watch also plays by itself, with the iPhone out of reach, what the
+iPhone sent along: an album, a book, a list of music, a talk. A watch may
+open no connection of its own to a server (only the requests of the system
+for HTTP work there, not the sockets the core is built on), so the iPhone
+does the fetching:
+
+- `Sources/Girens/WatchCarrier.swift` keeps a copy on the iPhone as it does
+  for the iPhone itself, makes one file of it, and hands that to the system
+  to bring to the watch. A server that only streams gives a copy as a
+  folder of short files; `AudioCopy` in `WatchLink` takes the sound out of
+  them and writes it as one file, without converting it.
+- `Watch/Carrier.swift` keeps the files (`Trunk`), plays them (`SoundPlayer`)
+  and notes how far the user got; `Luggage` in `WatchLink` is what the
+  watch knows of them. The iPhone is told when it is near again, and tells
+  the server.
+
 xtool does not build for a watch: Xcode does, from the project
 `make-store-project.py` writes, so the watch gets its app from the App
 Store or TestFlight with the one for the iPhone. Without a watch at hand:
@@ -66,4 +82,6 @@ Store or TestFlight with the one for the iPhone. Without a watch at hand:
   simulator of an iPhone.
 - On an iPhone with the probe (`MacProbe.swift`), `watch <question>` asks
   what the watch would ask, of the real server: `watch state`,
-  `watch control here pause`.
+  `watch control here pause`, `watch shelf`. `watch pack <item>` makes the
+  file a watch would get of an item the iPhone has a copy of, and leaves
+  it with the answers of the probe.

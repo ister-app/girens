@@ -460,6 +460,34 @@ enum MacProbe {
             sent = Wire.encode(Request.cover(
                 item: words[1], picture: words[2], pixels: words.count > 3 ? Int(words[3]) ?? 200 : 200
             ))
+        case "shelf": sent = Wire.encode(Request.shelf)
+        case "carry" where words.count == 2: sent = Wire.encode(Request.carry(item: words[1]))
+        case "heard" where words.count >= 3:
+            sent = Wire.encode(Request.heard([Mark(
+                item: words[1], positionMs: Int64(words[2]) ?? 0, durationMs: words.count > 3 ? Int64(words[3]) : nil
+            )]))
+        case "pack" where words.count == 2:
+            // The file a watch would get of an item the iPhone has a copy of,
+            // left in `watch-pack` to fetch and listen to.
+            let item = try await bridge.item(id: words[1])
+            let began = Date()
+            let packed = try await WatchCarrier.shared.pack(item)
+            let kept = folder.appendingPathComponent("watch-pack.\(packed.ending)")
+            try? FileManager.default.removeItem(at: kept)
+            try FileManager.default.copyItem(at: packed.file, to: kept)
+            // Whether the player of Apple, which a watch has too, takes it.
+            let asset = AVURLAsset(url: kept)
+            let plays = (try? await asset.load(.isPlayable)) ?? false
+            let length = (try? await asset.load(.duration).seconds) ?? -1
+            try [
+                "the player: playable \(plays), \(Int(length * 1000)) ms",
+                "packed \(words[1]) as \(packed.ending), \(packed.bytes) bytes, "
+                    + "\(packed.durationMs.map(String.init) ?? "-") ms of \(item.durationMs.map(String.init) ?? "-"), "
+                    + "made \(packed.made), took \(Int(Date().timeIntervalSince(began) * 1000)) ms",
+            ].joined(separator: "\n").write(
+                to: folder.appendingPathComponent("watch.txt"), atomically: true, encoding: .utf8
+            )
+            return
         case "raw": sent = Data(asked.dropFirst(4).utf8)
         default: throw ProbeError.unknown
         }
@@ -497,6 +525,18 @@ enum MacProbe {
                 "  \($0.id) video \($0.video) progress \($0.progress.map { String(format: "%.2f", $0) } ?? "-") "
                     + "picture \($0.picture ?? "-") \($0.title) | \($0.subtitle ?? "-")"
             }
+        }
+        if let shelf = reply.shelf {
+            lines.append("shelf of \(shelf.count)")
+            lines += shelf.map {
+                "  \($0.id) count \($0.count.map(String.init) ?? "-") progress "
+                    + "\($0.progress.map { String(format: "%.2f", $0) } ?? "-") \($0.title) | \($0.subtitle ?? "-")"
+            }
+        }
+        for state in reply.carrying ?? [] {
+            lines.append(
+                "carrying \(state.id) \(state.stage) \(state.done) of \(state.count) \(state.title) | \(state.message ?? "-")"
+            )
         }
         if let image = reply.image {
             let size = UIImage(data: image)?.size ?? .zero
