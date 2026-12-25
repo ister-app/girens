@@ -50,12 +50,22 @@ echo "$watches" | while read -r udid size; do
     set +e
     # A test that failed is tried again: the simulator of a watch loses a
     # tap or a start now and then, on the machines of the pipeline.
-    xcodebuild test -project ios/store/Girens.xcodeproj -scheme Girens-watchOS \
-        -destination "platform=watchOS Simulator,id=$udid" -resultBundlePath "$result" \
-        -retry-tests-on-failure -test-iterations 3 \
-        -skip-testing:Girens-watchOS-Tests/LinkTests \
-        CODE_SIGNING_ALLOWED=NO > "$out/$size.log" 2>&1
-    status=$?
+    # And all of it once more when not one test ran: the program that runs
+    # them does not always get through to the simulator.
+    for attempt in 1 2 3; do
+        rm -rf "$result"
+        xcodebuild test -project ios/store/Girens.xcodeproj -scheme Girens-watchOS \
+            -destination "platform=watchOS Simulator,id=$udid" -resultBundlePath "$result" \
+            -retry-tests-on-failure -test-iterations 3 \
+            -skip-testing:Girens-watchOS-Tests/LinkTests \
+            CODE_SIGNING_ALLOWED=NO > "$out/$size.log" 2>&1
+        status=$?
+        [ $status -ne 0 ] || break
+        if grep -qE "Test Case .* (passed|failed)" "$out/$size.log"; then break; fi
+        echo "No test ran on the watch of $size (attempt $attempt)"
+        xcrun simctl shutdown "$udid" || true
+        xcrun simctl bootstatus "$udid" -b || true
+    done
     set -e
     grep -E "error:|Test Case .* (passed|failed)|\*\* TEST" "$out/$size.log" || true
     mkdir -p "$out/$size"
