@@ -844,7 +844,7 @@ impl PlexWindow {
         match dialog {
             "preferences" => views::preferences::present(self),
             "sleep" => views::sleep::present(self),
-            "devices" | "sharing" | "languages" | "server" | "diagnostics" => views::preferences::present_page(self, Some(dialog)),
+            "playback" | "devices" | "sharing" | "languages" | "account" | "server" | "diagnostics" => views::preferences::present_page(self, Some(dialog)),
             page if page.starts_with("diagnose ") => {
                 views::diagnostics::debug_present(self, page.trim_start_matches("diagnose "))
             }
@@ -1286,6 +1286,7 @@ impl PlexWindow {
             }
         });
         plain("preferences", views::preferences::present);
+        plain("accounts", |window| window.show_accounts());
         plain("shortcuts", |window| window.show_shortcuts());
         plain("main-menu", |window| window.imp()._menu_button.popup());
 

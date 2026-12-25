@@ -1187,13 +1187,24 @@ const SEEN_BY: [&str; 3] = ["EVERYONE", "ALLOWLIST", "PRIVATE"];
 /// And of who may control it.
 const CONTROLLED_BY: [&str; 4] = ["PRIVATE", "SAME_AS_NOW_PLAYING", "EVERYONE", "ALLOWLIST"];
 
-/// The pages of the preferences for the devices of the user and for who
-/// may see and control what plays; none without a server that has those.
-pub fn preferences_pages() -> Vec<adw::PreferencesPage> {
-    let Some(link) = Link::current().filter(|link| link.server().is_some()) else {
-        return Vec::new();
-    };
-    vec![devices_page(&link), sharing_page(&link)]
+/// The page of the preferences for who may see and control what plays
+/// and for the devices of the user; none without a server that has those.
+/// Who asked for the devices gets those above the rest.
+pub fn preferences_page(devices_first: bool) -> Option<adw::PreferencesPage> {
+    let link = Link::current().filter(|link| link.server().is_some())?;
+    let page = adw::PreferencesPage::builder()
+        .name("sharing")
+        .title(gettext("Sharing and Devices"))
+        .icon_name("system-users-symbolic")
+        .build();
+    if devices_first {
+        add_devices(&page, &link);
+        add_sharing(&page, &link);
+    } else {
+        add_sharing(&page, &link);
+        add_devices(&page, &link);
+    }
+    Some(page)
 }
 
 /// The day and the time of `stamp`, a moment as the server writes it,
@@ -1205,14 +1216,9 @@ fn last_seen(stamp: &str) -> Option<String> {
     when.format(format).ok().map(Into::into)
 }
 
-fn devices_page(link: &Link) -> adw::PreferencesPage {
-    let page = adw::PreferencesPage::builder()
-        .name("devices")
-        .title(gettext("Devices"))
-        .icon_name("tv-symbolic")
-        .build();
+fn add_devices(page: &adw::PreferencesPage, link: &Link) {
     let Some(server) = link.server() else {
-        return page;
+        return;
     };
     let own = link.own_device();
 
@@ -1324,17 +1330,11 @@ fn devices_page(link: &Link) -> adw::PreferencesPage {
             }
         }
     });
-    page
 }
 
-fn sharing_page(link: &Link) -> adw::PreferencesPage {
-    let page = adw::PreferencesPage::builder()
-        .name("sharing")
-        .title(gettext("Sharing"))
-        .icon_name("system-users-symbolic")
-        .build();
+fn add_sharing(page: &adw::PreferencesPage, link: &Link) {
     let Some(server) = link.server() else {
-        return page;
+        return;
     };
 
     let seen = adw::ComboRow::builder()
@@ -1504,7 +1504,6 @@ fn sharing_page(link: &Link) -> adw::PreferencesPage {
             scopes.set_sensitive(true);
         }
     });
-    page
 }
 
 #[cfg(debug_assertions)]

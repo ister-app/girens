@@ -64,18 +64,9 @@ fn languages_page(server: IsterServer) -> adw::PreferencesPage {
         .build();
     subtitles.add(&read);
     subtitles.add(&not_spoken);
-    let playing = adw::PreferencesGroup::builder()
-        .title(gettext("Playback"))
-        .build();
-    let skip = adw::SwitchRow::builder()
-        .title(gettext("Skip intros"))
-        .subtitle(gettext("Go past the intro of an episode without asking."))
-        .build();
-    playing.add(&skip);
     page.add(&sound);
     page.add(&subtitles);
-    page.add(&playing);
-    for group in [&sound, &subtitles, &playing] {
+    for group in [&sound, &subtitles] {
         group.set_sensitive(false);
     }
 
@@ -87,21 +78,18 @@ fn languages_page(server: IsterServer) -> adw::PreferencesPage {
         read,
         #[weak]
         not_spoken,
-        #[weak]
-        skip,
         #[strong]
         server,
         move || {
             let server = server.clone();
             let (audio, text) = (codes(&hear.text()), codes(&read.text()));
-            let (hide, skip) = (not_spoken.is_active(), skip.is_active());
+            let hide = not_spoken.is_active();
             glib::spawn_future_local(async move {
                 let saved = runtime::run(async move {
                     let mut kept = server.account_settings().await?;
                     kept.preferred_audio_languages = audio;
                     kept.preferred_subtitle_languages = text;
                     kept.hide_subtitles_matching_audio = hide;
-                    kept.auto_skip_intro = skip;
                     server.set_account_settings(&kept).await
                 })
                 .await;
@@ -120,13 +108,9 @@ fn languages_page(server: IsterServer) -> adw::PreferencesPage {
         #[weak]
         not_spoken,
         #[weak]
-        skip,
-        #[weak]
         sound,
         #[weak]
         subtitles,
-        #[weak]
-        playing,
         async move {
             let settings = runtime::run(async move { server.account_settings().await }).await;
             let settings = match settings {
@@ -139,8 +123,7 @@ fn languages_page(server: IsterServer) -> adw::PreferencesPage {
             hear.set_text(&settings.preferred_audio_languages.join(", "));
             read.set_text(&settings.preferred_subtitle_languages.join(", "));
             not_spoken.set_active(settings.hide_subtitles_matching_audio);
-            skip.set_active(settings.auto_skip_intro);
-            for group in [&sound, &subtitles, &playing] {
+            for group in [&sound, &subtitles] {
                 group.set_sensitive(true);
             }
             // From here on a change is the user's.
@@ -151,16 +134,60 @@ fn languages_page(server: IsterServer) -> adw::PreferencesPage {
                     move |_| save()
                 ));
             }
-            for row in [&not_spoken, &skip] {
-                row.connect_active_notify(glib::clone!(
-                    #[strong]
-                    save,
-                    move |_| save()
-                ));
-            }
+            not_spoken.connect_active_notify(glib::clone!(
+                #[strong]
+                save,
+                move |_| save()
+            ));
         }
     ));
     page
+}
+
+/// The switch to go past intros without asking, which the server keeps
+/// with the account; none for a server that keeps no settings there.
+pub fn skip_intros_row() -> Option<adw::SwitchRow> {
+    let server = super::ister::server()?;
+    let skip = adw::SwitchRow::builder()
+        .title(gettext("Skip intros"))
+        .subtitle(gettext("Go past the intro of an episode without asking."))
+        .sensitive(false)
+        .build();
+    let weak = skip.downgrade();
+    glib::spawn_future_local(async move {
+        let asked = {
+            let server = server.clone();
+            runtime::run(async move { server.account_settings().await }).await
+        };
+        let Some(skip) = weak.upgrade() else {
+            return;
+        };
+        match asked {
+            Ok(settings) => skip.set_active(settings.auto_skip_intro),
+            Err(err) => {
+                crate::notify::failure(&crate::messages::could_not_load_settings(), &err);
+                return;
+            }
+        }
+        skip.set_sensitive(true);
+        // From here on a change is the user's; what is not shown here
+        // stays as it is.
+        skip.connect_active_notify(move |row| {
+            let (server, on) = (server.clone(), row.is_active());
+            glib::spawn_future_local(async move {
+                let saved = runtime::run(async move {
+                    let mut kept = server.account_settings().await?;
+                    kept.auto_skip_intro = on;
+                    server.set_account_settings(&kept).await
+                })
+                .await;
+                if let Err(err) = saved {
+                    crate::notify::failure(&crate::messages::could_not_save_settings(), &err);
+                }
+            });
+        });
+    });
+    Some(skip)
 }
 
 /// A row that does something when it is clicked.

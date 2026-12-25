@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: girens\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 18:36+0100\n"
+"POT-Creation-Date: 2026-12-25 09:49+0100\n"
 "PO-Revision-Date: 2024-05-11 15:00+0000\n"
 "Last-Translator: Philip Goto <philip.goto@gmail.com>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/girens/girens/nl/"
@@ -71,7 +71,7 @@ msgstr "Het artiestenscherm"
 #: data/ui/section_view.blp:26 data/ui/show_view.blp:171
 #: src/views/album_view.rs:197 src/views/cover_box.rs:392
 #: src/views/now_playing.rs:316 src/views/remote.rs:429 src/views/remote.rs:677
-#: src/views/show_view.rs:532
+#: src/views/show_view.rs:584
 msgid "Play"
 msgstr "Afspelen"
 
@@ -84,9 +84,10 @@ msgstr "Shufflen"
 
 #: data/ui/album_header.blp:140 data/ui/album_item.blp:83
 #: data/ui/cover_box.blp:82 data/ui/show_view.blp:197 data/ui/show_view.blp:227
-#: src/views/search_view.rs:31 src/views/show_view.rs:552
-#: data/ui/show_view_item.blp:102 src/views/photos.rs:1182
-#: src/views/photos.rs:1309 src/views/photos.rs:1412 src/views/photos.rs:2309
+#: src/views/search_view.rs:31 src/views/show_view.rs:611
+#: src/views/show_view.rs:890 data/ui/show_view_item.blp:102
+#: src/views/photos.rs:1182 src/views/photos.rs:1309 src/views/photos.rs:1412
+#: src/views/photos.rs:2309
 msgid "More"
 msgstr "Meer"
 
@@ -94,8 +95,8 @@ msgstr "Meer"
 msgid "Play music clip"
 msgstr "Muziekclip afspelen"
 
-#: data/ui/cover_box.blp:71 src/messages.rs:321 src/views/show_view.rs:512
-#: src/views/show_view.rs:617 data/ui/show_view_item.blp:43
+#: data/ui/cover_box.blp:71 src/messages.rs:321 src/views/show_view.rs:564
+#: src/views/show_view.rs:676 data/ui/show_view_item.blp:43
 msgid "Played"
 msgstr "Afgespeeld"
 
@@ -105,13 +106,13 @@ msgstr "Offline beschikbaar"
 
 #: data/ui/list.blp:32 data/ui/media_box_music.blp:93
 #: data/ui/media_box_video_bottom.blp:120 src/views/now_playing.rs:308
-#: src/views/remote.rs:428 src/views/show_view.rs:685 src/views/photos.rs:2085
+#: src/views/remote.rs:428 src/views/show_view.rs:962 src/views/photos.rs:2085
 msgid "Previous"
 msgstr "Vorige"
 
 #: data/ui/list.blp:47 data/ui/media_box_music.blp:119
 #: data/ui/media_box_video_bottom.blp:169 src/views/now_playing.rs:321
-#: src/views/remote.rs:433 src/views/show_view.rs:689 src/views/photos.rs:2086
+#: src/views/remote.rs:433 src/views/show_view.rs:966 src/views/photos.rs:2086
 msgid "Next"
 msgstr "Volgende"
 
@@ -233,7 +234,8 @@ msgstr ""
 "Aanmelden met Quick Connect: keur een code goed op een apparaat dat al is "
 "aangemeld"
 
-#: data/ui/main_window.blp:49
+#: data/ui/main_window.blp:49 src/views/preferences.rs:156
+#: src/views/preferences.rs:164
 msgid "Account"
 msgstr "Account"
 
@@ -241,8 +243,8 @@ msgstr "Account"
 msgid "Main menu"
 msgstr "Hoofdmenu"
 
-#: data/ui/main_window.blp:65 src/window/navigation.rs:366
-#: src/window/navigation.rs:848 src/window/navigation.rs:868
+#: data/ui/main_window.blp:65 src/window/navigation.rs:363
+#: src/window/navigation.rs:821 src/window/navigation.rs:841
 msgid "Search"
 msgstr "Zoeken"
 
@@ -253,7 +255,7 @@ msgid "Sync"
 msgstr "Synchroniseren"
 
 #: data/ui/main_window.blp:98 src/views/sidebar_box.rs:208
-#: src/views/sidebar_box.rs:258 src/window/navigation.rs:473
+#: src/views/sidebar_box.rs:258 src/window/navigation.rs:470
 msgid "Downloads"
 msgstr "Downloads"
 
@@ -266,7 +268,7 @@ msgstr "Opnieuw proberen"
 msgid "Sleep Timer"
 msgstr "Slaaptimer"
 
-#: data/ui/main_window.blp:165 src/views/preferences.rs:124
+#: data/ui/main_window.blp:165 src/views/preferences.rs:119
 msgid "Preferences"
 msgstr "Voorkeuren"
 
@@ -347,7 +349,7 @@ msgstr ""
 "grafische stuurprogramma's van Flatpak, kan dit oplossen."
 
 #: data/ui/player_view.blp:148 src/views/cover_box.rs:403
-#: src/window/playback.rs:188
+#: src/window/playback.rs:194
 msgid "Start from the beginning"
 msgstr "Starten vanaf het begin"
 
@@ -589,13 +591,25 @@ msgstr "Vanaf het begin"
 msgid "Seasons"
 msgstr "Seizoenen"
 
-#: data/ui/show_view.blp:263 src/views/search_view.rs:26
+#: data/ui/show_view.blp:271 src/views/search_view.rs:26
 #: src/views/section_view.rs:40 src/views/photos.rs:1165
 #: src/views/photos.rs:1902 src/views/smart_playlist.rs:465
 msgid "Albums"
 msgstr "Albums"
 
-#: data/ui/show_view.blp:291
+#: data/ui/show_view.blp:299
+msgid "Appears on"
+msgstr "Verschijnt op"
+
+#: data/ui/show_view.blp:327 src/views/server_prefs.rs:226
+msgid "Books"
+msgstr "Boeken"
+
+#: data/ui/show_view.blp:355
+msgid "Appears in"
+msgstr "Te zien in"
+
+#: data/ui/show_view.blp:374
 msgid "Cast"
 msgstr "Rolverdeling"
 
@@ -985,7 +999,7 @@ msgstr "Laatst actief op {}"
 msgid "Continue listening"
 msgstr "Verder luisteren"
 
-#: src/messages.rs:313 src/views/show_view.rs:514
+#: src/messages.rs:313 src/views/show_view.rs:566
 #, rust-format
 msgid "{} left"
 msgstr "Nog {}"
@@ -1452,7 +1466,7 @@ msgstr "Afbeelding"
 msgid "Other file"
 msgstr "Ander bestand"
 
-#: crates/girens-core/src/diagnostics.rs:579 src/window/navigation.rs:585
+#: crates/girens-core/src/diagnostics.rs:579 src/window/navigation.rs:582
 msgid "Photo"
 msgstr "Foto"
 
@@ -1697,7 +1711,9 @@ msgstr "Weggelaten: de server kijkt niet in deze map"
 #: crates/girens-core/src/upload.rs:98
 msgid ""
 "Left out: the file that tells which game this is, is not among the files"
-msgstr "Weggelaten: het bestand dat zegt welk spel dit is, zit niet tussen de bestanden"
+msgstr ""
+"Weggelaten: het bestand dat zegt welk spel dit is, zit niet tussen de "
+"bestanden"
 
 #: crates/girens-core/src/upload.rs:100
 msgid "Left out: the server takes no such file here"
@@ -1817,33 +1833,33 @@ msgstr "{} vrij"
 msgid "{0} of {1} files · {2} of {3}"
 msgstr "{0} van {1} bestanden · {2} van {3}"
 
-#: crates/girens-core/src/player/mod.rs:559
-#: crates/girens-core/src/player/mod.rs:707
+#: crates/girens-core/src/player/mod.rs:644
+#: crates/girens-core/src/player/mod.rs:792
 msgid "Nothing to play"
 msgstr "Er is niets om af te spelen"
 
-#: crates/girens-core/src/player/mod.rs:570
+#: crates/girens-core/src/player/mod.rs:655
 msgid "Could not create a play queue"
 msgstr "De wachtrij kon niet worden aangemaakt"
 
-#: crates/girens-core/src/player/mod.rs:683
+#: crates/girens-core/src/player/mod.rs:768
 msgid "Plays next"
 msgstr "Wordt hierna afgespeeld"
 
-#: crates/girens-core/src/player/mod.rs:685 src/views/remote.rs:965
+#: crates/girens-core/src/player/mod.rs:770 src/views/remote.rs:965
 msgid "Added to the play queue"
 msgstr "Toegevoegd aan de wachtrij"
 
-#: crates/girens-core/src/player/mod.rs:689 src/views/remote.rs:967
+#: crates/girens-core/src/player/mod.rs:774 src/views/remote.rs:967
 msgid "Could not add to the play queue"
 msgstr "Kon niet aan de wachtrij toevoegen"
 
-#: crates/girens-core/src/player/mod.rs:1041
+#: crates/girens-core/src/player/mod.rs:1133
 msgid "Could not shuffle the play queue"
 msgstr "De wachtrij kon niet worden geschud"
 
-#: crates/girens-core/src/player/mod.rs:1412
-#: crates/girens-core/src/player/mod.rs:1830
+#: crates/girens-core/src/player/mod.rs:1583
+#: crates/girens-core/src/player/mod.rs:2072
 msgid "Could not start playback"
 msgstr "Het afspelen kon niet worden gestart"
 
@@ -1856,110 +1872,110 @@ msgid "Could not change the stream"
 msgstr "Het spoor kon niet worden gewijzigd"
 
 #. The list is whole: a session that is not in it has ended.
-#: crates/girens-core/src/remote/mod.rs:712
-#: crates/girens-core/src/remote/mod.rs:1084
-#: crates/girens-core/src/remote/mod.rs:1109
+#: crates/girens-core/src/remote/mod.rs:720
+#: crates/girens-core/src/remote/mod.rs:1107
+#: crates/girens-core/src/remote/mod.rs:1132
 msgid "What you played along with has stopped"
 msgstr "Waar je mee meekeek is gestopt"
 
-#: crates/girens-core/src/remote/mod.rs:722
+#: crates/girens-core/src/remote/mod.rs:730
 msgid "You were taken out of the session"
 msgstr "Je bent uit de sessie gehaald"
 
-#: crates/girens-core/src/remote/mod.rs:764
+#: crates/girens-core/src/remote/mod.rs:772
 msgid "You may not control this session"
 msgstr "Je mag deze sessie niet bedienen"
 
-#: crates/girens-core/src/remote/mod.rs:766
+#: crates/girens-core/src/remote/mod.rs:774
 #: crates/girens-core/src/remote/plex.rs:470
 msgid "Could not reach the other player"
 msgstr "Kon de andere speler niet bereiken"
 
 #. / Plays what a remote control asks for: an entry of a play queue, or
 #. / just an item.
-#: crates/girens-core/src/remote/mod.rs:810
+#: crates/girens-core/src/remote/mod.rs:833
 #: crates/girens-core/src/remote/plex.rs:267
 msgid "Could not play what another device asked for"
 msgstr "Kon niet afspelen wat een ander apparaat vroeg"
 
-#: crates/girens-core/src/remote/mod.rs:835
+#: crates/girens-core/src/remote/mod.rs:858
 #: crates/girens-core/src/remote/plex.rs:615
 msgid "Could not take over what played elsewhere"
 msgstr "Kon niet overnemen wat elders afspeelde"
 
-#: crates/girens-core/src/remote/mod.rs:886
+#: crates/girens-core/src/remote/mod.rs:909
 #: crates/girens-core/src/remote/plex.rs:545
 msgid "Plays on the other device"
 msgstr "Speelt af op het andere apparaat"
 
-#: crates/girens-core/src/remote/mod.rs:893
+#: crates/girens-core/src/remote/mod.rs:916
 #: crates/girens-core/src/remote/plex.rs:468
 msgid "The other device does not answer"
 msgstr "Het andere apparaat antwoordt niet"
 
-#: crates/girens-core/src/remote/mod.rs:894
+#: crates/girens-core/src/remote/mod.rs:917
 msgid "Could not reach the other device"
 msgstr "Kon het andere apparaat niet bereiken"
 
-#: crates/girens-core/src/remote/mod.rs:929
+#: crates/girens-core/src/remote/mod.rs:952
 #: crates/girens-core/src/remote/plex.rs:570
 msgid "Goes on at the other device"
 msgstr "Gaat verder op het andere apparaat"
 
-#: crates/girens-core/src/remote/mod.rs:980
+#: crates/girens-core/src/remote/mod.rs:1003
 msgid "You have no access to the library this plays from"
 msgstr "Je hebt geen toegang tot de bibliotheek waaruit dit wordt afgespeeld"
 
-#: crates/girens-core/src/remote/mod.rs:985
+#: crates/girens-core/src/remote/mod.rs:1008
 msgid "This session cannot be played along with"
 msgstr "Met deze sessie kan niet worden meegekeken"
 
-#: crates/girens-core/src/remote/mod.rs:989
+#: crates/girens-core/src/remote/mod.rs:1012
 msgid "Could not play along"
 msgstr "Kon niet meekijken"
 
-#: crates/girens-core/src/remote/mod.rs:1024
+#: crates/girens-core/src/remote/mod.rs:1047
 #, rust-format
 msgid "Playing along with {}"
 msgstr "Kijkt mee met {}"
 
-#: crates/girens-core/src/session.rs:584
+#: crates/girens-core/src/session.rs:597
 msgid "You are signed in. You can close this page and return to Girens."
 msgstr ""
 "Je bent aangemeld. Je kunt deze pagina sluiten en teruggaan naar Girens."
 
-#: crates/girens-core/src/session.rs:585
+#: crates/girens-core/src/session.rs:598
 msgid "Signing in did not work. Return to Girens to try again."
 msgstr ""
 "Aanmelden is niet gelukt. Ga terug naar Girens om het opnieuw te proberen."
 
-#: crates/girens-core/src/session.rs:754 src/util.rs:28
+#: crates/girens-core/src/session.rs:796 src/util.rs:28
 #, rust-format
 msgid "Season {}"
 msgstr "Seizoen {}"
 
-#: crates/girens-core/src/session.rs:755
+#: crates/girens-core/src/session.rs:797
 #, rust-format
 msgid "Episode {}"
 msgstr "Aflevering {}"
 
-#: crates/girens-core/src/session.rs:756
+#: crates/girens-core/src/session.rs:798
 #, rust-format
 msgid "Track {}"
 msgstr "Nummer {}"
 
-#: crates/girens-core/src/session.rs:757 src/views/player_view.rs:773
+#: crates/girens-core/src/session.rs:799 src/views/player_view.rs:773
 #, rust-format
 msgid "Chapter {}"
 msgstr "Hoofdstuk {}"
 
-#: crates/girens-core/src/session.rs:758 src/views/remote.rs:85
+#: crates/girens-core/src/session.rs:800 src/views/remote.rs:85
 #: src/views/remote.rs:1024 src/views/remote.rs:1131 src/views/remote.rs:1438
 msgid "Unknown"
 msgstr "Onbekend"
 
 #. Subtitles that are pictures rather than text; {} is their name.
-#: crates/girens-core/src/session.rs:760
+#: crates/girens-core/src/session.rs:802
 #, rust-format
 msgid "{} (pictures)"
 msgstr "{} (plaatjes)"
@@ -1980,47 +1996,47 @@ msgstr "Niet genoeg schijfruimte voor de download"
 msgid "Specials"
 msgstr "Specials"
 
-#: src/views/album_item.rs:239 src/views/cover_box.rs:409
+#: src/views/album_item.rs:276 src/views/cover_box.rs:409
 msgid "Play next"
 msgstr "Hierna afspelen"
 
-#: src/views/album_item.rs:240 src/views/cover_box.rs:412
+#: src/views/album_item.rs:277 src/views/cover_box.rs:412
 msgid "Add to play queue"
 msgstr "Aan wachtrij toevoegen"
 
-#: src/views/album_item.rs:245 src/views/cover_box.rs:473
+#: src/views/album_item.rs:282 src/views/cover_box.rs:473
 msgid "Add to playlist…"
 msgstr "Aan afspeellijst toevoegen…"
 
-#: src/views/album_item.rs:251 src/views/cover_box.rs:536
+#: src/views/album_item.rs:288 src/views/cover_box.rs:536
 msgid "Play on another device…"
 msgstr "Afspelen op ander apparaat…"
 
-#: src/views/album_item.rs:258 src/views/cover_box.rs:429
+#: src/views/album_item.rs:295 src/views/cover_box.rs:429
 msgid "Go to album view"
 msgstr "Album­weergave"
 
-#: src/views/album_item.rs:271 src/views/cover_box.rs:511
+#: src/views/album_item.rs:308 src/views/cover_box.rs:511
 msgid "Play history…"
 msgstr "Afspeelgeschiedenis…"
 
-#: src/views/album_item.rs:280
+#: src/views/album_item.rs:317
 msgid "Move up"
 msgstr "Omhoog verplaatsen"
 
-#: src/views/album_item.rs:281
+#: src/views/album_item.rs:318
 msgid "Move down"
 msgstr "Omlaag verplaatsen"
 
-#: src/views/album_item.rs:282
+#: src/views/album_item.rs:319
 msgid "Remove from playlist"
 msgstr "Uit de afspeellijst verwijderen"
 
-#: src/views/album_item.rs:289 src/views/cover_box.rs:458
+#: src/views/album_item.rs:326 src/views/cover_box.rs:458
 msgid "Mark as Played"
 msgstr "Markeren als afgespeeld"
 
-#: src/views/album_item.rs:291 src/views/cover_box.rs:466
+#: src/views/album_item.rs:328 src/views/cover_box.rs:466
 msgid "Mark as Unplayed"
 msgstr "Markeren als onafgespeeld"
 
@@ -2155,7 +2171,7 @@ msgstr ""
 
 #: src/views/diagnostics.rs:366 src/views/diagnostics.rs:586
 #: src/views/server_manage.rs:149 src/views/ister.rs:85
-#: src/views/server_prefs.rs:188
+#: src/views/server_prefs.rs:215
 msgid "The server could not start that"
 msgstr "De server kon dat niet starten"
 
@@ -2282,7 +2298,9 @@ msgstr "Een map controleren op verdwenen bestanden"
 msgid ""
 "Without waiting for the nightly job; what is found comes under what the "
 "upkeep found."
-msgstr "Zonder op de nachtelijke taak te wachten; wat er gevonden wordt komt bij wat het onderhoud vond."
+msgstr ""
+"Zonder op de nachtelijke taak te wachten; wat er gevonden wordt komt bij wat "
+"het onderhoud vond."
 
 #: src/views/diagnostics.rs:665
 msgid "Incomplete in the Libraries"
@@ -2319,7 +2337,7 @@ msgid "The Server Has No File for This"
 msgstr "De server heeft hier geen bestand voor"
 
 #: src/views/diagnostics.rs:754 src/views/server_manage.rs:468
-#: src/views/server_prefs.rs:277
+#: src/views/server_prefs.rs:304
 msgid "Files"
 msgstr "Bestanden"
 
@@ -2363,7 +2381,7 @@ msgid "Pause"
 msgstr "Pauzeren"
 
 #: src/views/album_view.rs:199 src/views/player_view.rs:1016
-#: src/window/playback.rs:189
+#: src/window/playback.rs:195
 msgid "Resume"
 msgstr "Hervatten"
 
@@ -2373,7 +2391,7 @@ msgid "Disc {}"
 msgstr "Schĳf {}"
 
 #: src/views/album_view.rs:364 src/views/section_view.rs:53
-#: src/views/show_view.rs:463
+#: src/views/show_view.rs:515 src/views/show_view.rs:795
 #, rust-format
 msgid "{} episode"
 msgid_plural "{} episodes"
@@ -2412,7 +2430,7 @@ msgstr "Bewerken…"
 msgid "Delete…"
 msgstr "Verwijderen…"
 
-#: src/views/album_view.rs:661 src/views/show_view.rs:174
+#: src/views/album_view.rs:661 src/views/show_view.rs:214
 msgid "More like this"
 msgstr "Meer zoals dit"
 
@@ -2629,7 +2647,7 @@ msgstr "Toegevoegd aan ‘{}’"
 msgid "Could not add to the playlist"
 msgstr "Kon niet aan de afspeellijst toevoegen"
 
-#: src/views/playlist_dialog.rs:151 src/views/remote.rs:1268
+#: src/views/playlist_dialog.rs:151 src/views/remote.rs:1274
 #: src/views/photos.rs:1853 src/views/smart_playlist.rs:558
 msgid "Name"
 msgstr "Naam"
@@ -2646,11 +2664,31 @@ msgstr "_Aanmaken"
 msgid "Could not make the playlist"
 msgstr "De afspeellijst kon niet worden gemaakt"
 
-#: src/views/preferences.rs:29
+#: src/views/preferences.rs:33
+msgid "Play media as it is"
+msgstr "Media afspelen zoals het is"
+
+#: src/views/preferences.rs:35
+msgid ""
+"The server sends the file without converting it first. Leave it off when "
+"something does not play."
+msgstr ""
+"De server stuurt het bestand zonder het eerst om te zetten. Laat dit uit "
+"als iets niet afspeelt."
+
+#: src/views/preferences.rs:42
+msgid "Resolution when converting"
+msgstr "Resolutie bij omzetten"
+
+#: src/views/preferences.rs:76
+msgid "The server in use decides this itself"
+msgstr "De server in gebruik bepaalt dit zelf"
+
+#: src/views/preferences.rs:80
 msgid "Prefer music clips"
 msgstr "Voorkeur voor muziekclips"
 
-#: src/views/preferences.rs:31
+#: src/views/preferences.rs:82
 msgid ""
 "When playing music and the track has a music clip, play that instead of the "
 "audio."
@@ -2658,31 +2696,11 @@ msgstr ""
 "Speel bij muziek de muziekclip af in plaats van de audio, als het nummer er "
 "een heeft."
 
-#: src/views/preferences.rs:39
-msgid "Transcode media"
-msgstr "Media transcoderen"
-
-#: src/views/preferences.rs:40
-msgid "Transcode media instead of playing directly."
-msgstr "Transcodeer media in plaats van direct af te spelen."
-
-#: src/views/preferences.rs:49
-msgid "Resolution"
-msgstr "Resolutie"
-
-#: src/views/preferences.rs:64
-msgid "The server in use decides this itself"
-msgstr "De server in gebruik bepaalt dit zelf"
-
-#: src/views/preferences.rs:85 src/views/server_prefs.rs:68
-msgid "Playback"
-msgstr "Afspelen"
-
-#: src/views/preferences.rs:92
+#: src/views/preferences.rs:90
 msgid "Pass surround sound through"
 msgstr "Surroundgeluid doorgeven"
 
-#: src/views/preferences.rs:94
+#: src/views/preferences.rs:92
 msgid ""
 "Send Dolby and DTS sound to the receiver as it is. The formats have to be "
 "enabled for the output in the sound settings of the system."
@@ -2690,11 +2708,25 @@ msgstr ""
 "Dolby- en DTS-geluid ongewijzigd naar de receiver sturen. De formaten moeten "
 "voor de uitvoer zijn aangezet in de geluidsinstellingen van het systeem."
 
-#: src/views/preferences.rs:103
+#: src/views/preferences.rs:100 src/views/preferences.rs:113
+msgid "Playback"
+msgstr "Afspelen"
+
+#: src/views/preferences.rs:182
+msgid "Accounts and Servers"
+msgstr "Accounts en servers"
+
+#: src/views/preferences.rs:184
+msgid "Go to another account, profile or server, add one, or sign out."
+msgstr ""
+"Ga naar een ander account, profiel of een andere server, voeg er een toe, "
+"of meld je af."
+
+#: src/views/preferences.rs:209
 msgid "Ask who is watching"
 msgstr "Vragen wie er kijkt"
 
-#: src/views/preferences.rs:105
+#: src/views/preferences.rs:211
 msgid ""
 "Choose the profile of the Plex Home at every start, instead of continuing as "
 "the one used last."
@@ -2702,15 +2734,11 @@ msgstr ""
 "Kies bij elke start het profiel van de Plex Home, in plaats van verder te "
 "gaan als het laatst gebruikte."
 
-#: src/views/preferences.rs:112
+#: src/views/preferences.rs:218
 msgid "Profiles"
 msgstr "Profielen"
 
-#: src/views/preferences.rs:117
-msgid "General"
-msgstr "Algemeen"
-
-#: src/views/remote.rs:63 src/views/remote.rs:1220
+#: src/views/remote.rs:63 src/views/remote.rs:1226
 msgid "This device"
 msgstr "Dit apparaat"
 
@@ -2730,7 +2758,7 @@ msgstr "Speelt af"
 msgid "Paused"
 msgstr "Gepauzeerd"
 
-#: src/views/remote.rs:119 src/views/remote.rs:215 src/views/remote.rs:1226
+#: src/views/remote.rs:119 src/views/remote.rs:215 src/views/remote.rs:1232
 msgid "Other devices"
 msgstr "Andere apparaten"
 
@@ -2818,7 +2846,7 @@ msgstr "Iedereen"
 msgid "People I choose"
 msgstr "Mensen die ik kies"
 
-#: src/views/remote.rs:1080 src/views/server_prefs.rs:265
+#: src/views/remote.rs:1080 src/views/server_prefs.rs:292
 msgid "People"
 msgstr "Mensen"
 
@@ -2831,48 +2859,44 @@ msgstr "Kon niet instellen wie mag bedienen"
 msgid "Playing {}"
 msgstr "{} speelt af"
 
-#: src/views/remote.rs:1211
-msgid "Devices"
-msgstr "Apparaten"
+#: src/views/remote.rs:1197
+msgid "Sharing and Devices"
+msgstr "Delen en apparaten"
 
-#: src/views/remote.rs:1222
+#: src/views/remote.rs:1228
 msgid ""
 "The name other devices show for this one, to play on it or to control it."
 msgstr ""
 "De naam die andere apparaten voor dit apparaat tonen, om erop af te spelen "
 "of het te bedienen."
 
-#: src/views/remote.rs:1242
+#: src/views/remote.rs:1248
 msgid "Could not rename the device"
 msgstr "Het apparaat kon niet worden hernoemd"
 
-#: src/views/remote.rs:1261
+#: src/views/remote.rs:1267
 msgid "Could not load the devices"
 msgstr "De apparaten konden niet worden geladen"
 
-#: src/views/remote.rs:1280
+#: src/views/remote.rs:1286
 msgid "On now"
 msgstr "Staat aan"
 
-#: src/views/remote.rs:1284
+#: src/views/remote.rs:1290
 msgid "Not on"
 msgstr "Staat uit"
 
-#: src/views/remote.rs:1294
+#: src/views/remote.rs:1300
 msgid "Forget this device"
 msgstr "Dit apparaat vergeten"
 
-#: src/views/remote.rs:1309
+#: src/views/remote.rs:1315
 msgid "Could not forget the device"
 msgstr "Het apparaat kon niet worden vergeten"
 
-#: src/views/remote.rs:1322
+#: src/views/remote.rs:1328
 msgid "No other device has signed in to this server yet."
 msgstr "Er is nog geen ander apparaat bij deze server aangemeld."
-
-#: src/views/remote.rs:1333
-msgid "Sharing"
-msgstr "Delen"
 
 #: src/views/remote.rs:1341
 msgid "Who sees what I play"
@@ -2954,7 +2978,7 @@ msgstr "Beveiligd met een pincode"
 msgid "Plex account"
 msgstr "Plex-account"
 
-#: src/views/profile_dialog.rs:247 src/views/server_prefs.rs:210
+#: src/views/profile_dialog.rs:247 src/views/server_prefs.rs:237
 msgid "Server"
 msgstr "Server"
 
@@ -2994,19 +3018,21 @@ msgstr "De weergave ‘{}’ verwijderen?"
 
 #: src/views/saved_views.rs:172
 msgid "What it shows stays in the library. Other devices lose the view too."
-msgstr "Wat ze toont blijft in de bibliotheek. Andere apparaten raken de weergave ook kwijt."
+msgstr ""
+"Wat ze toont blijft in de bibliotheek. Andere apparaten raken de weergave "
+"ook kwijt."
 
 #: src/views/saved_views.rs:178
 msgid "Could not delete the view"
 msgstr "De weergave kon niet worden verwijderd"
 
-#: src/views/search_view.rs:22 src/views/server_prefs.rs:196
+#: src/views/search_view.rs:22 src/views/server_prefs.rs:223
 #: src/views/smart_playlist.rs:468
 msgid "Movies"
 msgstr "Films"
 
 #: src/views/search_view.rs:23 src/views/section_view.rs:43
-#: src/views/server_prefs.rs:197 src/views/smart_playlist.rs:469
+#: src/views/server_prefs.rs:224 src/views/smart_playlist.rs:469
 msgid "Shows"
 msgstr "Series"
 
@@ -3026,7 +3052,7 @@ msgid "Tracks"
 msgstr "Nummers"
 
 #: src/views/search_view.rs:28 src/views/section_view.rs:713
-#: src/views/sidebar_box.rs:202 src/window/navigation.rs:456
+#: src/views/sidebar_box.rs:202 src/window/navigation.rs:453
 msgid "Playlists"
 msgstr "Afspeel­lĳsten"
 
@@ -3115,14 +3141,16 @@ msgstr "Iedereen"
 msgid ""
 "A folder belongs to one person, who then sees its photos as their own, to "
 "everybody, or to nobody: then only who runs the server sees it."
-msgstr "Een map is van één persoon, die de foto's dan als eigen foto's ziet, van iedereen, of van niemand: dan ziet alleen de beheerder van de server haar."
+msgstr ""
+"Een map is van één persoon, die de foto's dan als eigen foto's ziet, van "
+"iedereen, of van niemand: dan ziet alleen de beheerder van de server haar."
 
 #: src/views/server_manage.rs:113
 msgid "The Server Has No Photo Folders"
 msgstr "De server heeft geen fotomappen"
 
 #. / Who each folder at the top of a library of photos is for.
-#: src/views/server_manage.rs:125 src/views/server_prefs.rs:295
+#: src/views/server_manage.rs:125 src/views/server_prefs.rs:322
 msgid "Photo Folders"
 msgstr "Fotomappen"
 
@@ -3137,7 +3165,9 @@ msgstr "Een map controleren"
 msgid ""
 "The server looks in the directory for files it has on record that are gone. "
 "What it finds comes under what the upkeep found."
-msgstr "De server zoekt in de map naar bestanden die hij kent maar die verdwenen zijn. Wat hij vindt komt bij wat het onderhoud vond."
+msgstr ""
+"De server zoekt in de map naar bestanden die hij kent maar die verdwenen "
+"zijn. Wat hij vindt komt bij wat het onderhoud vond."
 
 #: src/views/server_manage.rs:249
 msgid "The upload is done; the server looks at the files now"
@@ -3182,7 +3212,7 @@ msgid "Failed: {}"
 msgstr "Mislukt: {}"
 
 #. / The page that sends a folder or files into a library.
-#: src/views/server_manage.rs:545 src/views/server_prefs.rs:284
+#: src/views/server_manage.rs:545 src/views/server_prefs.rs:311
 msgid "Upload Into a Library"
 msgstr "Naar een bibliotheek uploaden"
 
@@ -3226,7 +3256,9 @@ msgstr "Zonder de map zelf"
 msgid ""
 "What is in it lands right under the folder above: for a folder full of "
 "artists or shows."
-msgstr "Wat erin zit komt direct onder de map hierboven: voor een map vol artiesten of series."
+msgstr ""
+"Wat erin zit komt direct onder de map hierboven: voor een map vol artiesten "
+"of series."
 
 #: src/views/server_manage.rs:591
 msgid "Replace files that are there"
@@ -3255,7 +3287,9 @@ msgstr "De upload stoppen?"
 #: src/views/server_manage.rs:711
 msgid ""
 "The files that are complete stay. What was sent of the others is thrown away."
-msgstr "De bestanden die compleet zijn blijven. Wat van de andere verstuurd was, wordt weggegooid."
+msgstr ""
+"De bestanden die compleet zijn blijven. Wat van de andere verstuurd was, "
+"wordt weggegooid."
 
 #: src/views/server_manage.rs:712
 msgid "_Stop"
@@ -3265,19 +3299,19 @@ msgstr "_Stoppen"
 msgid "The server has no directory to send files to."
 msgstr "De server heeft geen map om bestanden naartoe te sturen."
 
-#: src/views/show_view.rs:458
+#: src/views/show_view.rs:510
 #, rust-format
 msgid "{} season"
 msgid_plural "{} seasons"
 msgstr[0] "{} seizoen"
 msgstr[1] "{} seizoenen"
 
-#: src/views/show_view.rs:519
+#: src/views/show_view.rs:571
 #, rust-format
 msgid "{0} of {1} played"
 msgstr "{0} van {1} afgespeeld"
 
-#: src/views/show_view.rs:530
+#: src/views/show_view.rs:582
 #, rust-format
 msgid "Resume from {}"
 msgstr "Hervatten vanaf {}"
@@ -3286,12 +3320,12 @@ msgstr "Hervatten vanaf {}"
 msgid "Player"
 msgstr "Speler"
 
-#: src/views/sidebar_box.rs:168 src/window/navigation.rs:439
+#: src/views/sidebar_box.rs:168 src/window/navigation.rs:436
 msgid "Home"
 msgstr "Thuis"
 
-#: src/views/sidebar_box.rs:195 src/window/navigation.rs:591
-#: src/views/server_prefs.rs:202
+#: src/views/sidebar_box.rs:195 src/window/navigation.rs:588
+#: src/views/server_prefs.rs:229
 msgid "Photos"
 msgstr "Foto’s"
 
@@ -3474,52 +3508,52 @@ msgstr "Help mee vertalen"
 msgid "Waiting for you to sign in in the browser…"
 msgstr "Wachten tot je bent aangemeld in de browser…"
 
-#: src/window/navigation.rs:350
+#: src/window/navigation.rs:347
 msgid "Toggle Sidebar"
 msgstr "Zijbalk tonen/verbergen"
 
-#: src/window/navigation.rs:451 src/views/smart_playlist.rs:654
+#: src/window/navigation.rs:448 src/views/smart_playlist.rs:654
 msgid "New Dynamic Playlist"
 msgstr "Nieuwe dynamische afspeellijst"
 
-#: src/window/navigation.rs:465
+#: src/window/navigation.rs:462
 msgid "Remove All Downloads"
 msgstr "Alle downloads verwijderen"
 
-#: src/window/navigation.rs:495 src/views/podcasts.rs:82
+#: src/window/navigation.rs:492 src/views/podcasts.rs:82
 #: src/views/podcasts.rs:115
 msgid "Follow a Podcast"
 msgstr "Een podcast volgen"
 
-#: src/window/navigation.rs:509 src/views/smart_playlist.rs:650
+#: src/window/navigation.rs:506 src/views/smart_playlist.rs:650
 msgid "Filter"
 msgstr "Filteren"
 
-#: src/window/navigation.rs:672
+#: src/window/navigation.rs:645
 msgid "Change the View"
 msgstr "De weergave wijzigen"
 
-#: src/window/navigation.rs:677
+#: src/window/navigation.rs:650
 msgid "Delete the View"
 msgstr "De weergave verwijderen"
 
-#: src/window/navigation.rs:783
+#: src/window/navigation.rs:756
 msgid "Save as Dynamic Playlist"
 msgstr "Opslaan als dynamische afspeellijst"
 
-#: src/window/navigation.rs:824
+#: src/window/navigation.rs:797
 msgid "Everywhere"
 msgstr "Overal"
 
-#: src/window/navigation.rs:878
+#: src/window/navigation.rs:851
 msgid "Where to search"
 msgstr "Waar er gezocht wordt"
 
-#: src/window/playback.rs:104
+#: src/window/playback.rs:110
 msgid "This is not available without a connection to the server"
 msgstr "Dit is niet beschikbaar zonder verbinding met de server"
 
-#: src/window/playback.rs:185
+#: src/window/playback.rs:191
 msgid "Do you want to resume watching or start from the beginning?"
 msgstr "Wilt u verder kĳken of vanaf het begin beginnen?"
 
@@ -3592,7 +3626,9 @@ msgstr "Deze afbeelding verwijderen?"
 msgid ""
 "The server throws it away. When it was the one that shows, the server "
 "chooses another."
-msgstr "De server gooit haar weg. Was het de afbeelding die getoond wordt, dan kiest de server een andere."
+msgstr ""
+"De server gooit haar weg. Was het de afbeelding die getoond wordt, dan kiest "
+"de server een andere."
 
 #: src/views/ister.rs:302
 msgid "_Remove"
@@ -4161,101 +4197,99 @@ msgstr "Niet in de taal die gesproken wordt"
 msgid "No subtitles when the sound is in a language you read."
 msgstr "Geen ondertiteling als het geluid in een taal is die je leest."
 
-#: src/views/server_prefs.rs:71
+#: src/views/server_prefs.rs:152
 msgid "Skip intros"
 msgstr "Intro’s overslaan"
 
-#: src/views/server_prefs.rs:72
+#: src/views/server_prefs.rs:153
 msgid "Go past the intro of an episode without asking."
 msgstr "De intro van een aflevering overslaan zonder te vragen."
 
-#: src/views/server_prefs.rs:198
+#: src/views/server_prefs.rs:225
 msgid "Music"
 msgstr "Muziek"
 
-#: src/views/server_prefs.rs:199
-msgid "Books"
-msgstr "Boeken"
-
-#: src/views/server_prefs.rs:200
+#: src/views/server_prefs.rs:227
 msgid "Podcasts"
 msgstr "Podcasts"
 
-#: src/views/server_prefs.rs:201
+#: src/views/server_prefs.rs:228
 msgid "Comics"
 msgstr "Strips"
 
-#: src/views/server_prefs.rs:219
+#: src/views/server_prefs.rs:246
 msgid "Attributions"
 msgstr "Bronvermelding"
 
-#: src/views/server_prefs.rs:220
+#: src/views/server_prefs.rs:247
 msgid "Where the server gets what it knows from."
 msgstr "Waar de server zijn gegevens vandaan haalt."
 
-#: src/views/server_prefs.rs:259
+#: src/views/server_prefs.rs:286
 msgid "Libraries"
 msgstr "Bibliotheken"
 
-#: src/views/server_prefs.rs:261
+#: src/views/server_prefs.rs:288
 msgid "A library everyone sees, or only the people it is opened to below."
 msgstr ""
 "Een bibliotheek die iedereen ziet, of alleen de mensen voor wie hij "
 "hieronder is opengezet."
 
-#: src/views/server_prefs.rs:268
+#: src/views/server_prefs.rs:295
 msgid "Upkeep"
 msgstr "Onderhoud"
 
-#: src/views/server_prefs.rs:271
+#: src/views/server_prefs.rs:298
 msgid "Activity"
 msgstr "Activiteit"
 
-#: src/views/server_prefs.rs:274
+#: src/views/server_prefs.rs:301
 msgid "About This Server"
 msgstr "Over deze server"
 
-#: src/views/server_prefs.rs:285
+#: src/views/server_prefs.rs:312
 msgid "Send a show, an album or a folder full of them to the server."
 msgstr "Stuur een serie, een album of een map vol daarvan naar de server."
 
-#: src/views/server_prefs.rs:296
+#: src/views/server_prefs.rs:323
 msgid "Who the folders of the photo libraries belong to."
 msgstr "Van wie de mappen van de fotobibliotheken zijn."
 
-#: src/views/server_prefs.rs:307
+#: src/views/server_prefs.rs:334
 msgid "Scan All Libraries"
 msgstr "Alle bibliotheken scannen"
 
-#: src/views/server_prefs.rs:308
+#: src/views/server_prefs.rs:335
 msgid "Look for files that were added, changed or removed."
 msgstr "Zoeken naar bestanden die zijn toegevoegd, gewijzigd of verwijderd."
 
-#: src/views/server_prefs.rs:318
+#: src/views/server_prefs.rs:345
 msgid "Fetch Missing Details"
 msgstr "Ontbrekende gegevens ophalen"
 
-#: src/views/server_prefs.rs:319
+#: src/views/server_prefs.rs:346
 msgid "Ask again for descriptions and pictures that are not there."
 msgstr "Opnieuw vragen om beschrijvingen en afbeeldingen die er niet zijn."
 
-#: src/views/server_prefs.rs:329
+#: src/views/server_prefs.rs:356
 msgid "Rebuild the Search Index"
 msgstr "Zoekindex opnieuw opbouwen"
 
-#: src/views/server_prefs.rs:330
+#: src/views/server_prefs.rs:357
 msgid "For when searching does not find what is there."
 msgstr "Voor als zoeken niet vindt wat er wel is."
 
-#: src/views/server_prefs.rs:341
+#: src/views/server_prefs.rs:368
 msgid "Look for New Podcast Episodes"
 msgstr "Naar nieuwe podcastafleveringen zoeken"
 
-#: src/views/server_prefs.rs:342
+#: src/views/server_prefs.rs:369
 msgid ""
 "Ask the feed of every podcast what is new, without waiting for the next "
 "round."
-msgstr "Vraag de feed van elke podcast wat er nieuw is, zonder op de volgende ronde te wachten."
+msgstr ""
+"Vraag de feed van elke podcast wat er nieuw is, zonder op de volgende ronde "
+"te wachten."
 
 #: src/views/sleep.rs:63
 msgid "The sleep timer paused playback"
@@ -4523,13 +4557,23 @@ msgstr "Nieuwe weergave"
 msgid "Edit Dynamic Playlist"
 msgstr "Dynamische afspeellijst bewerken"
 
-#: data/ui/show_view.blp
-msgid "Appears in"
-msgstr "Te zien in"
+#~ msgid "Transcode media"
+#~ msgstr "Media transcoderen"
 
-#: data/ui/show_view.blp
-msgid "Appears on"
-msgstr "Verschijnt op"
+#~ msgid "Transcode media instead of playing directly."
+#~ msgstr "Transcodeer media in plaats van direct af te spelen."
+
+#~ msgid "Resolution"
+#~ msgstr "Resolutie"
+
+#~ msgid "General"
+#~ msgstr "Algemeen"
+
+#~ msgid "Devices"
+#~ msgstr "Apparaten"
+
+#~ msgid "Sharing"
+#~ msgstr "Delen"
 
 #~ msgid "Look again"
 #~ msgstr "Opnieuw kijken"
