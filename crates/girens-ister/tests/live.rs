@@ -19,7 +19,7 @@ async fn connect() -> Option<IsterServer> {
     ) else {
         return None;
     };
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     let well_known = auth::discover(&http, &address).await.unwrap();
     let provider = Provider::fetch(&http, &well_known.openid_url).await.unwrap();
     let form = [

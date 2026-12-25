@@ -23,6 +23,11 @@ final class Core {
         )
         self.events = events
         DownloadPrefs.start()
+        // Before the first request: where the core may open no connection
+        // of its own, the system makes its requests.
+        if httpIsCarried() {
+            carryHttpBy(host: SystemHttp.shared)
+        }
         do {
             bridge = try Bridge.start(
                 config: Config(

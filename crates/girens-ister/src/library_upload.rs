@@ -204,16 +204,16 @@ impl IsterServer {
         node: Option<&str>,
         path: &str,
         body: Body,
-    ) -> std::result::Result<(reqwest::StatusCode, String, String), Error> {
+    ) -> std::result::Result<(girens_model::http::StatusCode, String, String), Error> {
         let base = node.unwrap_or(self.api_url()).trim_end_matches('/');
         let url = format!("{base}/library-upload{path}");
         let token = self.access_token(None).await?;
         let request = if post { self.http().post(&url) } else { self.http().get(&url) };
         let request = match body {
             Body::None => request,
-            Body::Json(text) => request.header(reqwest::header::CONTENT_TYPE, "application/json").body(text),
+            Body::Json(text) => request.header(girens_model::http::header::CONTENT_TYPE, "application/json").body(text),
             Body::Bytes(bytes) => request
-                .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+                .header(girens_model::http::header::CONTENT_TYPE, "application/octet-stream")
                 .body(bytes),
         };
         let response = request.bearer_auth(&token).send().await?;
@@ -290,15 +290,15 @@ impl IsterServer {
             return serde_json::from_str(&text).map_err(|source| Refused::Never(Error::Decode { url, source }));
         }
         let answer: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-        if status == reqwest::StatusCode::CONFLICT {
+        if status == girens_model::http::StatusCode::CONFLICT {
             if let Some(at) = answer.get("receivedBytes").and_then(Value::as_u64) {
                 return Err(Refused::ContinueAt(at));
             }
         }
         let error = refusal(status, &text, url);
         Err(
-            if status == reqwest::StatusCode::TOO_MANY_REQUESTS
-                || (status.is_server_error() && status != reqwest::StatusCode::INSUFFICIENT_STORAGE)
+            if status == girens_model::http::StatusCode::TOO_MANY_REQUESTS
+                || (status.is_server_error() && status != girens_model::http::StatusCode::INSUFFICIENT_STORAGE)
             {
                 Refused::Later(error)
             } else {
@@ -316,8 +316,8 @@ impl IsterServer {
 }
 
 /// Why the server refused, in its own words where it gave them.
-fn refusal(status: reqwest::StatusCode, text: &str, url: String) -> Error {
-    if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+fn refusal(status: girens_model::http::StatusCode, text: &str, url: String) -> Error {
+    if status == girens_model::http::StatusCode::UNAUTHORIZED || status == girens_model::http::StatusCode::FORBIDDEN {
         return Error::Unauthorized;
     }
     let said = serde_json::from_str::<Value>(text).ok().and_then(|answer| {

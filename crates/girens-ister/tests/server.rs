@@ -90,7 +90,7 @@ async fn serve(expires_in: u64) -> MockServer {
 type Kept = Arc<Mutex<Vec<String>>>;
 
 async fn connect(mock: &MockServer) -> (IsterServer, Kept) {
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     let well_known = auth::discover(&http, &mock.uri()).await.unwrap();
     let provider = Provider::fetch(&http, &well_known.openid_url).await.unwrap();
     let tokens = auth::refresh(&http, &provider, "refresh-0").await.unwrap();
@@ -163,7 +163,7 @@ async fn an_address_that_is_no_ister_server_is_refused() {
         .respond_with(ResponseTemplate::new(200).set_body_string("<html>hello</html>"))
         .mount(&mock)
         .await;
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     assert!(matches!(
         auth::discover(&http, &mock.uri()).await,
         Err(Error::Server(_))
@@ -186,7 +186,7 @@ async fn an_expired_token_is_renewed_and_the_new_one_kept() {
 #[tokio::test]
 async fn a_refresh_token_that_ran_out_means_signing_in_again() {
     let mock = serve(300).await;
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     let well_known = auth::discover(&http, &mock.uri()).await.unwrap();
     let provider = Provider::fetch(&http, &well_known.openid_url).await.unwrap();
     assert!(matches!(
@@ -198,7 +198,7 @@ async fn a_refresh_token_that_ran_out_means_signing_in_again() {
 #[tokio::test]
 async fn the_browser_brings_the_sign_in_back() {
     let mock = serve(300).await;
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     let well_known = auth::discover(&http, &mock.uri()).await.unwrap();
     let provider = Provider::fetch(&http, &well_known.openid_url).await.unwrap();
     let login = Login::start(provider, true, Default::default()).await.unwrap();
@@ -248,7 +248,7 @@ async fn the_browser_brings_the_sign_in_back() {
 #[tokio::test]
 async fn a_device_without_a_browser_signs_in_with_a_code() {
     let mock = serve(300).await;
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     let well_known = auth::discover(&http, &mock.uri()).await.unwrap();
     let mut provider = Provider::fetch(&http, &well_known.openid_url).await.unwrap();
     // A provider that does not offer it says so before anything is asked.
@@ -332,7 +332,7 @@ async fn a_device_without_a_browser_signs_in_with_a_code() {
 #[tokio::test]
 async fn an_answer_to_another_question_is_refused() {
     let mock = serve(300).await;
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     let well_known = auth::discover(&http, &mock.uri()).await.unwrap();
     let provider = Provider::fetch(&http, &well_known.openid_url).await.unwrap();
     let login = Login::start(provider, false, Default::default()).await.unwrap();
@@ -726,7 +726,7 @@ async fn subtitles_that_are_pictures_come_with_their_sheets() {
 #[tokio::test]
 async fn a_provider_that_gives_no_lasting_session_is_asked_without() {
     let mock = serve(300).await;
-    let http = reqwest::Client::builder()
+    let http = girens_model::http::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .unwrap();
@@ -772,7 +772,7 @@ async fn a_provider_that_gives_no_lasting_session_is_asked_without() {
 #[tokio::test]
 async fn a_provider_that_refuses_twice_has_another_reason() {
     let mock = serve(300).await;
-    let http = reqwest::Client::builder()
+    let http = girens_model::http::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .unwrap();

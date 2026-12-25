@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use reqwest::StatusCode;
+use girens_model::http::StatusCode;
 use serde::Deserialize;
 
 use crate::server::{Envelope, PlexServer};

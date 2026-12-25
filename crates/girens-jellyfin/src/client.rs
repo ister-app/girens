@@ -1,7 +1,7 @@
 //! Requests to a Jellyfin server.
 
-use reqwest::header::{HeaderValue, ACCEPT, AUTHORIZATION};
-use reqwest::{Method, StatusCode};
+use girens_model::http::header::{HeaderValue, ACCEPT, AUTHORIZATION};
+use girens_model::http::{Method, StatusCode};
 use serde::de::DeserializeOwned;
 use url::Url;
 
@@ -82,7 +82,7 @@ fn redact(url: &Url) -> String {
 }
 
 /// Sends `request` and reads the answer, which is empty for most commands.
-pub(crate) async fn send<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T> {
+pub(crate) async fn send<T: DeserializeOwned>(request: girens_model::http::RequestBuilder) -> Result<T> {
     let response = request.send().await?;
     let status = response.status();
     let url = redact(response.url());
@@ -99,13 +99,13 @@ pub(crate) async fn send<T: DeserializeOwned>(request: reqwest::RequestBuilder) 
 
 /// A request to `path` of the server at `base`.
 pub(crate) fn request(
-    http: &reqwest::Client,
+    http: &girens_model::http::Client,
     client: &ClientInfo,
     token: Option<&str>,
     method: Method,
     base: &Url,
     path: &str,
-) -> reqwest::RequestBuilder {
+) -> girens_model::http::RequestBuilder {
     let mut request = http
         .request(method, join(base, path))
         .header(ACCEPT, HeaderValue::from_static("application/json"));

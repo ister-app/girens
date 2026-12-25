@@ -1,4 +1,4 @@
-use reqwest::StatusCode;
+use crate::http::StatusCode;
 
 use crate::ItemId;
 
@@ -13,7 +13,7 @@ pub enum Error {
     Status { status: StatusCode, url: String },
     /// The server could not be reached or the connection broke.
     #[error("network error: {0}")]
-    Network(#[from] reqwest::Error),
+    Network(#[from] crate::http::Error),
     #[error("unexpected response from {url}: {source}")]
     Decode {
         url: String,

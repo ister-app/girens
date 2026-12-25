@@ -22,6 +22,9 @@ mod error;
 mod history;
 mod shelf;
 pub mod host;
+// Only Apple has a system that lets an application open no connection.
+#[cfg(target_vendor = "apple")]
+pub mod http;
 mod account;
 mod admin;
 mod books;

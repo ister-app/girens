@@ -21,7 +21,7 @@ fn setting(name: &str) -> String {
 }
 
 async fn connect() -> JellyfinServer {
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     let url = setting("JELLYFIN_URL");
     let found = auth::discover(&http, &client(), &url).await.unwrap();
     let signed_in = auth::sign_in(
@@ -51,7 +51,7 @@ async fn named(server: &JellyfinServer, title: &str, kind: ItemKind) -> Item {
 #[tokio::test]
 #[ignore]
 async fn refuses_a_wrong_password() {
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     let url = setting("JELLYFIN_URL");
     let refused = auth::sign_in(&http, &client(), &url, &setting("JELLYFIN_USER"), "wrong").await;
     assert!(matches!(refused, Err(girens_model::Error::Unauthorized)), "{refused:?}");
@@ -62,7 +62,7 @@ async fn refuses_a_wrong_password() {
 #[tokio::test]
 #[ignore]
 async fn signs_in_with_a_code() {
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     let url = setting("JELLYFIN_URL");
     assert!(auth::quick_connect_enabled(&http, &client(), &url).await);
     let pending = auth::QuickConnect::start(&http, &client(), &url).await.unwrap();
@@ -322,7 +322,7 @@ async fn queues() {
 #[ignore]
 async fn plays() {
     let server = connect().await;
-    let http = reqwest::Client::new();
+    let http = girens_model::http::Client::new();
     let tiger = named(&server, "Tiger", ItemKind::Movie).await;
     server.mark_unwatched(tiger.rating_key).await.unwrap();
     let tiger = server.item(tiger.rating_key).await.unwrap();
@@ -334,7 +334,7 @@ async fn plays() {
     assert_eq!(head.status().as_u16(), 206, "{url}");
     assert_eq!(head.bytes().await.unwrap().len(), 100);
     let other = server.download_url(&tiger.media[1].parts[0].key);
-    let length = |response: &reqwest::Response| {
+    let length = |response: &girens_model::http::Response| {
         response.headers()["content-range"].to_str().unwrap().rsplit('/').next().unwrap().to_owned()
     };
     let other = http.get(&other).header("Range", "bytes=0-0").send().await.unwrap();

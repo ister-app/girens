@@ -77,7 +77,7 @@ pub async fn sha256_of(path: &Path) -> Result<String> {
 }
 
 impl IsterServer {
-    async fn upload_call(&self, url: &str, body: reqwest::Body, json: bool) -> std::result::Result<State, Refused> {
+    async fn upload_call(&self, url: &str, body: girens_model::http::Body, json: bool) -> std::result::Result<State, Refused> {
         let hard = |error: Error| Refused {
             error,
             continue_at: None,
@@ -89,7 +89,7 @@ impl IsterServer {
             .http()
             .post(url)
             .bearer_auth(&token)
-            .header(reqwest::header::CONTENT_TYPE, kind)
+            .header(girens_model::http::header::CONTENT_TYPE, kind)
             .body(body)
             .send()
             .await
@@ -116,10 +116,10 @@ impl IsterServer {
                     url: url.to_owned(),
                 },
             },
-            continue_at: (status == reqwest::StatusCode::CONFLICT)
+            continue_at: (status == girens_model::http::StatusCode::CONFLICT)
                 .then(|| answer.get("receivedBytes").and_then(Value::as_u64))
                 .flatten(),
-            transient: status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS,
+            transient: status.is_server_error() || status == girens_model::http::StatusCode::TOO_MANY_REQUESTS,
         })
     }
 

@@ -561,8 +561,8 @@ impl Session {
 
     // Ister
 
-    fn http() -> reqwest::Client {
-        static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    fn http() -> girens_model::http::Client {
+        static CLIENT: std::sync::OnceLock<girens_model::http::Client> = std::sync::OnceLock::new();
         CLIENT
             .get_or_init(|| {
                 let builder = girens_model::net::client_builder();
@@ -892,8 +892,8 @@ impl Session {
 
     // Jellyfin
 
-    fn jellyfin_http() -> reqwest::Client {
-        static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    fn jellyfin_http() -> girens_model::http::Client {
+        static CLIENT: std::sync::OnceLock<girens_model::http::Client> = std::sync::OnceLock::new();
         CLIENT
             .get_or_init(|| girens_model::net::client_builder().build().unwrap_or_default())
             .clone()
@@ -1736,7 +1736,7 @@ mod tests {
     /// Does what the browser does once the user has signed in at the
     /// provider: returns to the port the sign-in listens on.
     async fn sign_in_in_the_browser(page: &str) {
-        let page = reqwest::Url::parse(page).unwrap();
+        let page = girens_model::http::Url::parse(page).unwrap();
         let asked = |name: &str| {
             page.query_pairs()
                 .find(|(key, _)| key == name)
@@ -1749,7 +1749,7 @@ mod tests {
             asked("state")
         );
         runtime::run(async move {
-            reqwest::get(back).await.unwrap();
+            girens_model::http::get(back).await.unwrap();
         })
         .await;
     }

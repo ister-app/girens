@@ -6,8 +6,15 @@ license.workspace = true
 repository.workspace = true
 description = "The media model Girens shows, shared by the servers it can talk to"
 
+[features]
+# Hands every request to something the application gives, as on an Apple
+# Watch, where an application may open no connection of its own.
+system-http = []
+
 [dependencies]
+bytes = "1"
 reqwest = { version = "0.13", features = ["json"] }
+serde_urlencoded = "0.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -17,7 +24,7 @@ url = "2"
 # its own.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { version = "0.13", features = ["gzip"] }
-tokio = { version = "1", features = ["fs", "io-util", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "sync", "time"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasmtimer = "0.4"

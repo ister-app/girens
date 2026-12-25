@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use reqwest::Method;
+use girens_model::http::Method;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::{json, Value};
 use url::Url;
@@ -38,7 +38,7 @@ pub struct User {
 }
 
 struct Inner {
-    http: reqwest::Client,
+    http: girens_model::http::Client,
     client: ClientInfo,
     base: Url,
     token: String,
@@ -96,7 +96,7 @@ fn order(sort: Option<&str>, default: &'static str) -> (&'static str, &'static s
 impl JellyfinServer {
     /// Connects to the server at `url` as whoever `token` belongs to.
     pub async fn connect(
-        http: reqwest::Client,
+        http: girens_model::http::Client,
         client: ClientInfo,
         url: &str,
         token: &str,
@@ -161,7 +161,7 @@ impl JellyfinServer {
 
     // Requests
 
-    fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
+    fn request(&self, method: Method, path: &str) -> girens_model::http::RequestBuilder {
         let inner = &self.inner;
         client::request(
             &inner.http,
@@ -186,7 +186,7 @@ impl JellyfinServer {
         let request = self.request(Method::POST, &with_query(path, params));
         client::send(match body {
             Some(body) => request.json(body),
-            None => request.header(reqwest::header::CONTENT_LENGTH, "0"),
+            None => request.header(girens_model::http::header::CONTENT_LENGTH, "0"),
         })
         .await
     }
@@ -507,7 +507,7 @@ impl JellyfinServer {
         let path = format!("/Items/{id}");
         let answer: wire::BaseItem = self.get(&path, &[("userId", user)]).await.map_err(|err| {
             match err {
-                Error::Status { status, .. } if status == reqwest::StatusCode::NOT_FOUND => {
+                Error::Status { status, .. } if status == girens_model::http::StatusCode::NOT_FOUND => {
                     Error::NotFound(id)
                 }
                 err => err,

@@ -63,7 +63,7 @@ pub fn with_scheme(address: &str) -> String {
 }
 
 /// Asks the server at `address` (as the user typed it) who it is.
-pub async fn discover(http: &reqwest::Client, address: &str) -> Result<WellKnown> {
+pub async fn discover(http: &girens_model::http::Client, address: &str) -> Result<WellKnown> {
     let url = format!("{}/.well-known/ister", with_scheme(address));
     let response = http.get(&url).send().await?;
     let status = response.status();
@@ -95,7 +95,7 @@ pub struct Provider {
 }
 
 impl Provider {
-    pub async fn fetch(http: &reqwest::Client, openid_url: &str) -> Result<Self> {
+    pub async fn fetch(http: &girens_model::http::Client, openid_url: &str) -> Result<Self> {
         let response = http.get(openid_url).send().await?;
         let status = response.status();
         if !status.is_success() {
@@ -148,7 +148,7 @@ impl Tokens {
 }
 
 async fn request_tokens(
-    http: &reqwest::Client,
+    http: &girens_model::http::Client,
     provider: &Provider,
     form: &[(&str, &str)],
     previous_refresh: Option<&str>,
@@ -161,7 +161,7 @@ async fn request_tokens(
     let status = response.status();
     // The provider refuses a code or refresh token it no longer accepts
     // with 400 `invalid_grant`.
-    if status == reqwest::StatusCode::BAD_REQUEST || status == reqwest::StatusCode::UNAUTHORIZED {
+    if status == girens_model::http::StatusCode::BAD_REQUEST || status == girens_model::http::StatusCode::UNAUTHORIZED {
         return Err(Error::Unauthorized);
     }
     if !status.is_success() {
@@ -180,7 +180,7 @@ async fn request_tokens(
 
 /// New tokens for a refresh token; [`Error::Unauthorized`] when the provider
 /// no longer accepts it, which means signing in again.
-pub async fn refresh(http: &reqwest::Client, provider: &Provider, refresh: &str) -> Result<Tokens> {
+pub async fn refresh(http: &girens_model::http::Client, provider: &Provider, refresh: &str) -> Result<Tokens> {
     let form = [
         ("grant_type", "refresh_token"),
         ("client_id", CLIENT_ID),
@@ -190,7 +190,7 @@ pub async fn refresh(http: &reqwest::Client, provider: &Provider, refresh: &str)
 }
 
 /// Makes the provider forget a refresh token, when signing out.
-pub async fn revoke(http: &reqwest::Client, provider: &Provider, refresh: &str) -> Result<()> {
+pub async fn revoke(http: &girens_model::http::Client, provider: &Provider, refresh: &str) -> Result<()> {
     let Some(endpoint) = &provider.revocation_endpoint else {
         return Ok(());
     };
@@ -255,7 +255,7 @@ pub struct DeviceLogin {
 impl DeviceLogin {
     /// Asks the provider for a code. Like a sign-in in the browser it asks
     /// for a session that lasts, and without when the provider refuses that.
-    pub async fn start(http: &reqwest::Client, provider: Provider) -> Result<Self> {
+    pub async fn start(http: &girens_model::http::Client, provider: Provider) -> Result<Self> {
         let Some(endpoint) = provider.device_authorization_endpoint.clone() else {
             return Err(Error::Server(
                 "this server does not let a device sign in with a code".into(),
@@ -317,7 +317,7 @@ impl DeviceLogin {
 
     /// Waits until the user has signed in on the other device, and gives
     /// the tokens. Dropping the future gives up the sign-in.
-    pub async fn finish(mut self, http: &reqwest::Client) -> Result<Tokens> {
+    pub async fn finish(mut self, http: &girens_model::http::Client) -> Result<Tokens> {
         let form = [
             ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
             ("client_id", CLIENT_ID),
@@ -455,7 +455,7 @@ impl Question {
         Some(Answer::Code(code))
     }
 
-    async fn trade(&self, http: &reqwest::Client, provider: &Provider, code: &str) -> Result<Tokens> {
+    async fn trade(&self, http: &girens_model::http::Client, provider: &Provider, code: &str) -> Result<Tokens> {
         let form = [
             ("grant_type", "authorization_code"),
             ("client_id", CLIENT_ID),
@@ -528,7 +528,7 @@ impl PageLogin {
 
     /// Trades what the provider sent along in `address` for tokens. When
     /// it says [`PageAnswer::Go`], keep this sign-in again before going.
-    pub async fn finish(&mut self, http: &reqwest::Client, address: &str) -> Result<PageAnswer> {
+    pub async fn finish(&mut self, http: &girens_model::http::Client, address: &str) -> Result<PageAnswer> {
         let url = Url::parse(address)?;
         match self.question.read_answer(&url, self.asked_plainly) {
             Some(Answer::Code(code)) => Ok(PageAnswer::Tokens(
@@ -615,7 +615,7 @@ impl Login {
 
     /// Waits for the browser to return from the provider and trades what it
     /// brings for tokens. Dropping the future gives up the sign-in.
-    pub async fn finish(self, http: &reqwest::Client) -> Result<Tokens> {
+    pub async fn finish(self, http: &girens_model::http::Client) -> Result<Tokens> {
         let code = loop {
             if let Some(answer) = self.next_answer().await? {
                 break answer?;

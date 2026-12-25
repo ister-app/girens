@@ -19,8 +19,8 @@ const KEEPALIVE: Duration = Duration::from_secs(30);
 /// forever. Answers may come compressed, which makes the lists of a server
 /// many times smaller.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn client_builder() -> reqwest::ClientBuilder {
-    let builder = reqwest::Client::builder()
+pub fn client_builder() -> crate::http::ClientBuilder {
+    let builder = crate::http::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT)
         // A connection that is kept for the next request can die unnoticed
@@ -35,8 +35,8 @@ pub fn client_builder() -> reqwest::ClientBuilder {
 /// In a browser the requests are the browser's own: it keeps the
 /// connections, and gives up on a server that does not answer.
 #[cfg(target_arch = "wasm32")]
-pub fn client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
+pub fn client_builder() -> crate::http::ClientBuilder {
+    crate::http::Client::builder()
 }
 
 /// The certificate authorities Android trusts, read once.
@@ -62,8 +62,8 @@ fn android_roots() -> &'static [reqwest::Certificate] {
     })
 }
 
-fn client() -> &'static reqwest::Client {
-    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+fn client() -> &'static crate::http::Client {
+    static CLIENT: std::sync::OnceLock<crate::http::Client> = std::sync::OnceLock::new();
     // Files as they are: a compressed answer has no length to tell the
     // progress by, and cannot be continued halfway.
     CLIENT.get_or_init(|| {
@@ -106,7 +106,7 @@ fn beside(path: &std::path::Path, suffix: &str) -> std::path::PathBuf {
 #[cfg(not(target_arch = "wasm32"))]
 /// What tells one version of a file on the server from the next, for
 /// `If-Range`: a strong `ETag`, or else when it was last changed.
-fn validator(response: &reqwest::Response) -> Option<String> {
+fn validator(response: &crate::http::Response) -> Option<String> {
     let header = |name| {
         response
             .headers()
@@ -114,17 +114,17 @@ fn validator(response: &reqwest::Response) -> Option<String> {
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned)
     };
-    header(reqwest::header::ETAG)
+    header(crate::http::header::ETAG)
         .filter(|tag| !tag.starts_with("W/"))
-        .or_else(|| header(reqwest::header::LAST_MODIFIED))
+        .or_else(|| header(crate::http::header::LAST_MODIFIED))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 /// The size in `Content-Range: bytes */<size>`, which comes with a 416.
-fn whole_size(response: &reqwest::Response) -> Option<u64> {
+fn whole_size(response: &crate::http::Response) -> Option<u64> {
     response
         .headers()
-        .get(reqwest::header::CONTENT_RANGE)?
+        .get(crate::http::header::CONTENT_RANGE)?
         .to_str()
         .ok()?
         .rsplit('/')
@@ -182,12 +182,12 @@ pub async fn download_to_file_with_progress(
         let mut request = client().get(url);
         if let (true, Some(version)) = (existing > 0, &version) {
             request = request
-                .header(reqwest::header::RANGE, format!("bytes={existing}-"))
-                .header(reqwest::header::IF_RANGE, version.trim());
+                .header(crate::http::header::RANGE, format!("bytes={existing}-"))
+                .header(crate::http::header::IF_RANGE, version.trim());
         }
         let response = request.send().await?;
         let status = response.status();
-        if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && existing > 0 {
+        if status == crate::http::StatusCode::RANGE_NOT_SATISFIABLE && existing > 0 {
             if whole_size(&response) == Some(existing) {
                 // Everything was there already; only the last step was
                 // missing.
@@ -211,7 +211,7 @@ pub async fn download_to_file_with_progress(
     };
     // 206 means the server continues after what is already there; anything
     // else is the whole file again.
-    let continued = existing > 0 && response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+    let continued = existing > 0 && response.status() == crate::http::StatusCode::PARTIAL_CONTENT;
     let mut received = if continued { existing } else { 0 };
     let total = response.content_length().map(|length| received + length);
 

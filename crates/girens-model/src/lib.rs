@@ -3,6 +3,7 @@
 mod de;
 mod error;
 mod id;
+pub mod http;
 pub mod model;
 pub mod net;
 mod queue;

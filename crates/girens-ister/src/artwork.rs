@@ -164,7 +164,7 @@ impl IsterServer {
             .http()
             .post(&url)
             .bearer_auth(&token)
-            .header(reqwest::header::CONTENT_TYPE, mime)
+            .header(girens_model::http::header::CONTENT_TYPE, mime)
             .body(bytes)
             .send()
             .await?;

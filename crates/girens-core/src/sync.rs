@@ -1184,7 +1184,7 @@ async fn copy_stream(
     let _ = tokio::fs::remove_dir_all(dir).await;
     tokio::fs::create_dir_all(dir).await.map_err(io(dir))?;
 
-    let master = reqwest::Url::parse(address)?;
+    let master = girens_model::http::Url::parse(address)?;
     let (local_master, lists) = localise_master(&text(download(address).await?), &master, None)?;
     let mut parts = Vec::new();
     for (name, list) in &lists {

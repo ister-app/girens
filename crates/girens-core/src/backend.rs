@@ -190,11 +190,11 @@ impl Server {
     pub fn host(&self) -> String {
         match self {
             Server::Plex(server) => server.base_url().host_str().unwrap_or_default().to_owned(),
-            Server::Ister(server) => reqwest::Url::parse(server.api_url())
+            Server::Ister(server) => girens_model::http::Url::parse(server.api_url())
                 .ok()
                 .and_then(|url| url.host_str().map(str::to_owned))
                 .unwrap_or_default(),
-            Server::Jellyfin(server) => reqwest::Url::parse(server.base_url())
+            Server::Jellyfin(server) => girens_model::http::Url::parse(server.base_url())
                 .ok()
                 .and_then(|url| url.host_str().map(str::to_owned))
                 .unwrap_or_default(),

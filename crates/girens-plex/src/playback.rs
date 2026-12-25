@@ -1,6 +1,6 @@
 //! Transcoding and progress reporting.
 
-use reqwest::Method;
+use girens_model::http::Method;
 use url::Url;
 
 use crate::model::Item;

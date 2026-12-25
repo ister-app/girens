@@ -1,5 +1,5 @@
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT};
-use reqwest::{Method, StatusCode};
+use girens_model::http::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT};
+use girens_model::http::{Method, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use url::Url;
@@ -74,7 +74,7 @@ struct Directories<T> {
     directory: Vec<T>,
 }
 
-pub(crate) async fn send<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T> {
+pub(crate) async fn send<T: DeserializeOwned>(request: girens_model::http::RequestBuilder) -> Result<T> {
     let response = request.send().await?;
     let status = response.status();
     let url = redact(response.url());
@@ -109,7 +109,7 @@ fn redact(url: &Url) -> String {
 /// A connection to one Plex Media Server.
 #[derive(Debug, Clone)]
 pub struct PlexServer {
-    http: reqwest::Client,
+    http: girens_model::http::Client,
     base: Url,
     token: String,
     machine_identifier: String,
@@ -135,7 +135,7 @@ impl PlexServer {
     }
 
     pub(crate) async fn connect_with(
-        http: reqwest::Client,
+        http: girens_model::http::Client,
         base_url: &str,
         token: &str,
     ) -> Result<Self> {
@@ -235,7 +235,7 @@ impl PlexServer {
         std::sync::Arc::ptr_eq(&self.commands, &other.commands)
     }
 
-    pub(crate) fn http(&self) -> &reqwest::Client {
+    pub(crate) fn http(&self) -> &girens_model::http::Client {
         &self.http
     }
 

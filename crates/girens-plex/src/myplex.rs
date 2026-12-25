@@ -3,7 +3,7 @@
 
 use futures_util::StreamExt;
 use girens_model::time::{timeout, Instant};
-use reqwest::StatusCode;
+use girens_model::http::StatusCode;
 use serde::Deserialize;
 
 use crate::server::{send, ClientInfo};
@@ -169,7 +169,7 @@ impl BrowserSignIn {
 /// A plex.tv session.
 #[derive(Debug, Clone)]
 pub struct MyPlex {
-    http: reqwest::Client,
+    http: girens_model::http::Client,
     client: ClientInfo,
     account: Account,
     /// `https://plex.tv`, or a stand-in under test.
@@ -203,7 +203,7 @@ impl MyPlex {
         let account: Account = send(
             http.post(SIGN_IN)
                 .header(
-                    reqwest::header::CONTENT_TYPE,
+                    girens_model::http::header::CONTENT_TYPE,
                     "application/x-www-form-urlencoded",
                 )
                 .body(body),

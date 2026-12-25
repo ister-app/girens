@@ -140,7 +140,7 @@ struct Opened {
 }
 
 struct Inner {
-    http: reqwest::Client,
+    http: girens_model::http::Client,
     well_known: WellKnown,
     machine: String,
     provider: Provider,
@@ -219,7 +219,7 @@ impl IsterServer {
     /// Connects with tokens from a sign-in or from an earlier session
     /// (see [`auth::refresh`]).
     pub async fn connect(
-        http: reqwest::Client,
+        http: girens_model::http::Client,
         well_known: WellKnown,
         provider: Provider,
         tokens: Tokens,
@@ -399,7 +399,7 @@ impl IsterServer {
                 .json(&body)
                 .send()
                 .await?;
-            if response.status() != reqwest::StatusCode::UNAUTHORIZED {
+            if response.status() != girens_model::http::StatusCode::UNAUTHORIZED {
                 break response;
             }
             // A token can be withdrawn before its time, and the clocks of
@@ -2015,7 +2015,7 @@ impl IsterServer {
         &self.inner.diagnostics
     }
 
-    pub(crate) fn http(&self) -> &reqwest::Client {
+    pub(crate) fn http(&self) -> &girens_model::http::Client {
         &self.inner.http
     }
 

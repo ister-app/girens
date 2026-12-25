@@ -1,6 +1,6 @@
 //! Play queues: the server-side list of what plays next.
 
-use reqwest::Method;
+use girens_model::http::Method;
 use crate::model::{Item, ItemKind, LibrarySection};
 pub use girens_model::PlayQueue;
 use girens_model::ItemId;

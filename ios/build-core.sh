@@ -4,7 +4,7 @@
 # file to call it with. Run it before `xtool dev`. With `--macos` it
 # builds the library for the Mac, before `build-macos.sh`.
 #
-#     ios/build-core.sh [--macos | --simulator] [--debug]
+#     ios/build-core.sh [--macos | --simulator] [--debug] [--system-http]
 #
 # With `--simulator` it builds the library for the simulator of an iPhone on
 # a Mac, in the place of the one for an iPhone itself.
@@ -20,9 +20,12 @@ profile=release
 target=aarch64-apple-ios
 platform=iPhoneOS
 lib=lib
+features=
 for option in "$@"; do
     case "$option" in
     --debug) profile=debug ;;
+    # The requests of the core through those of the system, as on a watch.
+    --system-http) features="--features system-http" ;;
     --macos)
         target=aarch64-apple-darwin
         platform=MacOSX
@@ -48,9 +51,9 @@ export MACOSX_DEPLOYMENT_TARGET=15.0
 
 # Only the static library: the dynamic one would need a linker for Apple's systems.
 if [ "$profile" = release ]; then
-    cargo rustc -p girens-bridge --lib --crate-type staticlib --target "$target" --release
+    cargo rustc -p girens-bridge $features --lib --crate-type staticlib --target "$target" --release
 else
-    cargo rustc -p girens-bridge --lib --crate-type staticlib --target "$target"
+    cargo rustc -p girens-bridge $features --lib --crate-type staticlib --target "$target"
 fi
 target_dir="${CARGO_TARGET_DIR:-target}"
 library="$target_dir/$target/$profile/libgirens_bridge.a"

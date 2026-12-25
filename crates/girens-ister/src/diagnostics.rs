@@ -552,7 +552,7 @@ impl IsterServer {
         let response = request.bearer_auth(&token).send().await?;
         let status = response.status();
         let text = response.text().await?;
-        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+        if status == girens_model::http::StatusCode::UNAUTHORIZED || status == girens_model::http::StatusCode::FORBIDDEN {
             return Err(Error::Unauthorized);
         }
         if !status.is_success() {

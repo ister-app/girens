@@ -19,6 +19,9 @@ required-features = ["cli"]
 # --bin uniffi-bindgen -- generate --library <the built library> --language
 # swift --out-dir <dir>`.
 cli = ["uniffi/cli"]
+# Hands every request to the application (`HttpHost`), as on an Apple Watch:
+# to try that on a system where the core could also reach a server itself.
+system-http = ["girens-model/system-http"]
 
 [dependencies]
 girens-core = { path = "../girens-core" }

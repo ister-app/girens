@@ -82,6 +82,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Once more with the requests of the core handed to something else,
+      # as on an Apple Watch: here to the usual client, to try what is in between.
+      - run: cargo test -p girens-model -p girens-plex -p girens-jellyfin -p girens-ister -p girens-core --features girens-model/system-http --locked
+      - run: cargo clippy -p girens-bridge --all-targets --features system-http --locked -- -D warnings
       # What other interfaces share stays free of GTK and GNOME.
       - run: build-aux/check-core.sh --locked
       # The Flatpak is built without the network, from the crates this file

@@ -1079,11 +1079,13 @@ dependencies = [
 name = "girens-model"
 version = "3.1.0"
 dependencies = [
+ "bytes",
  "log",
  "reqwest",
  "rustls-native-certs",
  "serde",
  "serde_json",
+ "serde_urlencoded",
  "thiserror 2.0.21",
  "tokio",
  "url",

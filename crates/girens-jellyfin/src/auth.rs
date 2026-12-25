@@ -2,7 +2,7 @@
 //! with a code that is approved on a device that is signed in already
 //! (Quick Connect).
 
-use reqwest::Method;
+use girens_model::http::Method;
 use serde::Deserialize;
 use serde_json::json;
 use url::Url;
@@ -85,7 +85,7 @@ struct QuickState {
 }
 
 /// Finds the Jellyfin server at `address`, as the user typed it.
-pub async fn discover(http: &reqwest::Client, client: &ClientInfo, address: &str) -> Result<Found> {
+pub async fn discover(http: &girens_model::http::Client, client: &ClientInfo, address: &str) -> Result<Found> {
     let base = client::base_url(address)?;
     let request = client::request(http, client, None, Method::GET, &base, "/System/Info/Public");
     let mut found: Found = client::send(request).await.map_err(|err| match err {
@@ -115,7 +115,7 @@ pub async fn discover(http: &reqwest::Client, client: &ClientInfo, address: &str
 /// Signs in with a name and a password. [`Error::Unauthorized`] means the
 /// server does not know that pair.
 pub async fn sign_in(
-    http: &reqwest::Client,
+    http: &girens_model::http::Client,
     client: &ClientInfo,
     url: &str,
     name: &str,
@@ -129,7 +129,7 @@ pub async fn sign_in(
 }
 
 /// Whether the server lets people sign in with a code.
-pub async fn quick_connect_enabled(http: &reqwest::Client, client: &ClientInfo, url: &str) -> bool {
+pub async fn quick_connect_enabled(http: &girens_model::http::Client, client: &ClientInfo, url: &str) -> bool {
     let Ok(base) = client::base_url(url) else {
         return false;
     };
@@ -139,7 +139,7 @@ pub async fn quick_connect_enabled(http: &reqwest::Client, client: &ClientInfo, 
 
 impl QuickConnect {
     /// Asks the server for a code to show.
-    pub async fn start(http: &reqwest::Client, client: &ClientInfo, url: &str) -> Result<Self> {
+    pub async fn start(http: &girens_model::http::Client, client: &ClientInfo, url: &str) -> Result<Self> {
         let base = client::base_url(url)?;
         let request =
             client::request(http, client, None, Method::POST, &base, "/QuickConnect/Initiate");
@@ -153,7 +153,7 @@ impl QuickConnect {
 
     /// Signs in when the code was approved; `None` while it waits for that.
     /// An error means the code is no longer good: start again.
-    pub async fn check(&self, http: &reqwest::Client, client: &ClientInfo) -> Result<Option<SignedIn>> {
+    pub async fn check(&self, http: &girens_model::http::Client, client: &ClientInfo) -> Result<Option<SignedIn>> {
         let path = format!(
             "/QuickConnect/Connect?secret={}",
             url::form_urlencoded::byte_serialize(self.secret.as_bytes()).collect::<String>()
@@ -178,7 +178,7 @@ impl QuickConnect {
 }
 
 /// Ends the session of `token` on the server.
-pub async fn sign_out(http: &reqwest::Client, client: &ClientInfo, url: &str, token: &str) -> Result<()> {
+pub async fn sign_out(http: &girens_model::http::Client, client: &ClientInfo, url: &str, token: &str) -> Result<()> {
     let base = client::base_url(url)?;
     let request =
         client::request(http, client, Some(token), Method::POST, &base, "/Sessions/Logout");
