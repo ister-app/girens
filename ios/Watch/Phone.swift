@@ -162,7 +162,7 @@ final class MadeUpPhone: Phone {
         // Through the same bytes as a real question and its answer.
         guard let read = Wire.request(Wire.encode(request)),
               let reply = fixture.answer(read, snapshot: &snapshot) else { return nil }
-        if case .carry(let item) = read.ask, let entry = fixture.shelf.first(where: { $0.id == item }) {
+        if case .carry(let item) = read.ask, let entry = fixture.known(item) {
             // What was asked for comes a moment later, piece by piece.
             Task {
                 for index in 0..<(entry.count ?? 1) {

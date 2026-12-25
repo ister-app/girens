@@ -104,6 +104,9 @@ final class WatchHost: NSObject {
                 snapshot: await snapshot(), shelf: await WatchCarrier.shared.shelf(),
                 carrying: WatchCarrier.shared.carrying
             )
+        case .browse(let item, let offset):
+            let found = try await found(in: item, from: offset)
+            return Reply(snapshot: await snapshot(), found: found.entries, more: found.more)
         case .carry(let item):
             try await WatchCarrier.shared.carry(item)
             return Reply(snapshot: await snapshot(), carrying: WatchCarrier.shared.carrying)
@@ -225,6 +228,49 @@ final class WatchHost: NSObject {
                 return
             }
         }
+    }
+
+    /// What is in something of the library, for the watch to walk through:
+    /// the libraries and the lists first.
+    private func found(in id: String?, from offset: Int) async throws -> (entries: [Entry], more: Bool) {
+        guard let id else {
+            let sections = try await bridge.sections().filter { $0.kind != .photo }
+            return (sections.map { Entry(id: "section:" + $0.id, title: $0.title, opens: true) }
+                + [Entry(id: "playlists", title: L("playlists"), opens: true)], false)
+        }
+        // As many as a watch shows without a long wait; the rest is asked for.
+        let size = 60
+        var items: [Item]
+        var more = false
+        if id == "playlists" {
+            items = offset == 0 ? try await bridge.playlists() : []
+        } else {
+            let page: ItemPage
+            if id.hasPrefix("section:") {
+                page = try await bridge.sectionItems(
+                    section: String(id.dropFirst("section:".count)), of: nil, offset: UInt32(offset),
+                    size: UInt32(size), sort: nil
+                )
+            } else if try await bridge.item(id: id).kind == .playlist {
+                page = try await bridge.playlistItems(id: id, offset: UInt32(offset), size: UInt32(size))
+            } else {
+                page = try await bridge.childrenPage(id: id, offset: UInt32(offset), size: UInt32(size))
+            }
+            items = page.items
+            more = items.count >= size
+        }
+        let entries = items.filter { !$0.pending && $0.kind != .photo }.map { item -> Entry in
+            var entry = entry(item)
+            let piece = WatchCarrier.piece(item)
+            let plays = piece || [.movie, .episode, .clip].contains(item.kind)
+            entry.opens = !plays
+            // A whole artist, show or podcast is too much for a watch.
+            entry.carries = piece || item.kind == .album
+                || (item.kind == .playlist && (item.playlistKind == nil || item.playlistKind == "audio"))
+                || (!plays && !item.isVideo && item.kind == .other && !item.id.hasPrefix("podcast-"))
+            return entry
+        }
+        return (entries, more)
     }
 
     private func entry(_ item: Item) -> Entry {

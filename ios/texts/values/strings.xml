@@ -230,12 +230,15 @@
     <string name="watch_on_watch">On this watch</string>
     <string name="watch_this_watch">This watch</string>
     <string name="watch_take_along">Add from iPhone</string>
+    <string name="watch_room">%1$s used on this watch. Swipe left to remove.</string>
+    <string name="watch_add_how">Your iPhone fetches what you pick and puts it on this watch. It then plays here without your iPhone.</string>
+    <string name="watch_nothing_found">Nothing in here.</string>
     <string name="watch_add">Add</string>
     <string name="watch_nothing_carried">Nothing on this watch yet.</string>
     <string name="watch_nothing_to_take">Nothing to take along was found.</string>
     <string name="watch_need_phone">Your iPhone has to be near to take something along.</string>
     <string name="watch_fetching">Your iPhone is fetching it…</string>
-    <string name="watch_coming">%1$d of %2$d on its way</string>
+    <string name="watch_coming">%1$d of %2$d on this watch</string>
     <string name="watch_cannot_carry">This cannot be taken along on a watch.</string>
     <string name="watch_no_copy">Your iPhone could not fetch a copy.</string>
     <string name="watch_no_watch">No Apple Watch with Girens was found.</string>

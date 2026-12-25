@@ -208,6 +208,26 @@ final class PagesTests: XCTestCase {
         wait("it plays on the watch") { self.part("title").label == "Part 1" }
     }
 
+    func testTheLibraryIsWalkedThroughAndPlayed() {
+        launch("idle")
+        open("library", to: "open-section:music")
+        picture("library")
+        open("open-section:music", to: "open-album-1")
+        open("open-album-1", to: "found-song-1")
+        picture("album")
+        // A song of it plays where the user says: the watch itself is one
+        // of the places.
+        let watch = app.buttons["This watch"]
+        for _ in 0..<4 where !watch.exists {
+            part("found-song-2").tap()
+            _ = watch.waitForExistence(timeout: 8)
+        }
+        XCTAssertTrue(watch.exists, "where to play does not show")
+        picture("play-where")
+        app.buttons["Living room"].tap()
+        wait("it plays there") { self.part("playPause").exists }
+    }
+
     func testLongNamesFit() {
         launch("long")
         shown("title")

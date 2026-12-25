@@ -279,6 +279,37 @@ final class WatchStore: ObservableObject {
         luggage = trunk.luggage
     }
 
+    /// What was found in what was browsed, by what it was; the libraries
+    /// under "".
+    @Published private(set) var found: [String: [Entry]] = [:]
+    /// Of which of them the phone has more to tell.
+    @Published private(set) var hasMore: Set<String> = []
+    private var browsing: Set<String> = []
+
+    /// Asks what is in `item`; with `more`, what comes after what is known.
+    func browse(_ item: String?, more: Bool = false) {
+        let key = item ?? ""
+        guard browsing.insert(key).inserted else { return }
+        let known = more ? found[key] ?? [] : []
+        Task {
+            let reply = await phone.ask(.browse(item: item, offset: known.count))
+            browsing.remove(key)
+            takeAnswer(reply)
+            if let entries = reply?.found {
+                let ids = Set(known.map(\.id))
+                found[key] = known + entries.filter { !ids.contains($0.id) }
+                if reply?.more == true, !entries.isEmpty {
+                    hasMore.insert(key)
+                } else {
+                    hasMore.remove(key)
+                }
+            } else if found[item ?? ""] == nil, reply != nil {
+                // A phone that does not know the question, or could not tell.
+                found[item ?? ""] = []
+            }
+        }
+    }
+
     func loadShelf() {
         Task {
             take(await phone.ask(.shelf))
@@ -292,6 +323,7 @@ final class WatchStore: ObservableObject {
             carrying.removeAll { $0.id == entry.id }
             carrying.append(Carrying(id: entry.id, title: entry.title, stage: .fetching, count: entry.count ?? 1))
         }
+        state.say(L("watch_fetching"), at: now)
         Task {
             let reply = await phone.ask(.carry(item: entry.id))
             takeAnswer(reply)

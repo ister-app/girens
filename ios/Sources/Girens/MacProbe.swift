@@ -461,6 +461,9 @@ enum MacProbe {
                 item: words[1], picture: words[2], pixels: words.count > 3 ? Int(words[3]) ?? 200 : 200
             ))
         case "shelf": sent = Wire.encode(Request.shelf)
+        case "browse": sent = Wire.encode(Request.browse(
+            item: words.count > 1 ? words[1] : nil, offset: words.count > 2 ? Int(words[2]) ?? 0 : 0
+        ))
         case "carry" where words.count == 2: sent = Wire.encode(Request.carry(item: words[1]))
         case "heard" where words.count >= 3:
             sent = Wire.encode(Request.heard([Mark(
@@ -524,6 +527,12 @@ enum MacProbe {
             lines += deck.map {
                 "  \($0.id) video \($0.video) progress \($0.progress.map { String(format: "%.2f", $0) } ?? "-") "
                     + "picture \($0.picture ?? "-") \($0.title) | \($0.subtitle ?? "-")"
+            }
+        }
+        if let found = reply.found {
+            lines.append("found \(found.count) more \(reply.more == true)")
+            lines += found.map {
+                "found \($0.id) | \($0.title) | \($0.subtitle ?? "-") | opens \($0.opens == true) carries \($0.carries == true)"
             }
         }
         if let shelf = reply.shelf {

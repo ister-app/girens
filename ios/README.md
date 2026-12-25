@@ -56,6 +56,10 @@ iPhone, which answers from what it knows.
   are those named in `Watch/texts`.
 - `WatchTests` tries the pages in a simulator.
 
+The watch also walks through the library (`browse` in `Messages.swift`,
+answered by `WatchHost`): what is found there plays on the iPhone, on
+another player, or on the watch itself.
+
 The watch also plays by itself, with the iPhone out of reach, what the
 iPhone sent along: an album, a book, a list of music, a talk. A watch may
 open no connection of its own to a server (only the requests of the system
@@ -82,6 +86,6 @@ Store or TestFlight with the one for the iPhone. Without a watch at hand:
   simulator of an iPhone.
 - On an iPhone with the probe (`MacProbe.swift`), `watch <question>` asks
   what the watch would ask, of the real server: `watch state`,
-  `watch control here pause`, `watch shelf`. `watch pack <item>` makes the
+  `watch control here pause`, `watch shelf`, `watch browse [<item> [<from>]]`. `watch pack <item>` makes the
   file a watch would get of an item the iPhone has a copy of, and leaves
   it with the answers of the probe.

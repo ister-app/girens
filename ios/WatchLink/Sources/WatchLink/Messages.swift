@@ -28,7 +28,7 @@ public enum Control: String, Codable, Sendable, CaseIterable {
 public struct Request: Codable, Equatable, Sendable {
     public var version: Int
     /// `state`, `control`, `queue`, `skipTo`, `deck`, `play`, `cover`,
-    /// `shelf`, `carry` or `heard`.
+    /// `shelf`, `carry`, `heard` or `browse`.
     public var what: String
     /// The session it is about.
     public var session: String?
@@ -99,6 +99,16 @@ public struct Request: Codable, Equatable, Sendable {
     /// What there is to take along on the watch.
     public static var shelf: Request { Request(what: "shelf") }
 
+    /// What is in something of the library: an album, a show, a list. The
+    /// libraries themselves without `item`.
+    /// From `offset` on, where there is more than one answer holds.
+    public static func browse(item: String? = nil, offset: Int = 0) -> Request {
+        var request = Request(what: "browse")
+        request.item = item
+        request.value = offset == 0 ? nil : Int64(offset)
+        return request
+    }
+
     /// Has the phone send something along: an album, a book, a list, or one
     /// item.
     public static func carry(item: String) -> Request {
@@ -126,6 +136,7 @@ public enum Ask: Equatable, Sendable {
     case play(item: String, device: String?)
     case cover(item: String, picture: String, pixels: Int)
     case shelf
+    case browse(item: String?, offset: Int)
     case carry(item: String)
     case heard([Mark])
 }
@@ -157,6 +168,8 @@ extension Request {
             return .cover(item: item, picture: picture, pixels: min(max(pixels ?? 200, 40), 600))
         case "shelf":
             return .shelf
+        case "browse":
+            return .browse(item: item, offset: Int(max(0, value ?? 0)))
         case "carry":
             return item.map { .carry(item: $0) }
         case "heard":
@@ -281,7 +294,7 @@ public struct Snapshot: Codable, Equatable, Sendable {
 }
 
 /// An item in a list on the watch.
-public struct Entry: Codable, Equatable, Sendable, Identifiable {
+public struct Entry: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var title: String
     public var subtitle: String?
@@ -291,12 +304,18 @@ public struct Entry: Codable, Equatable, Sendable, Identifiable {
     public var progress: Double?
     /// How many pieces it holds, where it is more than one.
     public var count: Int?
+    /// Whether there is something in it to look at: an album, a library.
+    public var opens: Bool?
+    /// Whether it can be taken along on the watch.
+    public var carries: Bool?
 
     public init(
         id: String, title: String, subtitle: String? = nil, picture: String? = nil, video: Bool = false,
-        progress: Double? = nil, count: Int? = nil
+        progress: Double? = nil, count: Int? = nil, opens: Bool? = nil, carries: Bool? = nil
     ) {
         self.count = count
+        self.opens = opens
+        self.carries = carries
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -366,6 +385,10 @@ public struct Reply: Codable, Equatable, Sendable {
     public var shelf: [Entry]?
     /// What the phone is sending along, or just did.
     public var carrying: [Carrying]?
+    /// What is in what was asked to browse.
+    public var found: [Entry]?
+    /// Whether there is more of it after these.
+    public var more: Bool?
     /// A picture, as a JPEG.
     public var image: Data?
     public var refusal: Refusal?
@@ -374,8 +397,11 @@ public struct Reply: Codable, Equatable, Sendable {
 
     public init(
         snapshot: Snapshot? = nil, queue: QueueList? = nil, deck: [Entry]? = nil, image: Data? = nil,
-        refusal: Refusal? = nil, message: String? = nil, shelf: [Entry]? = nil, carrying: [Carrying]? = nil
+        refusal: Refusal? = nil, message: String? = nil, shelf: [Entry]? = nil, carrying: [Carrying]? = nil,
+        found: [Entry]? = nil, more: Bool? = nil
     ) {
+        self.found = found
+        self.more = more
         self.shelf = shelf
         self.carrying = carrying
         version = linkVersion
@@ -424,7 +450,7 @@ public enum Wire {
         if let reply = try? JSONDecoder().decode(Reply.self, from: data) {
             if reply.version > linkVersion, reply.snapshot == nil, reply.refusal == nil,
                reply.queue == nil, reply.deck == nil, reply.image == nil, reply.shelf == nil,
-               reply.carrying == nil {
+               reply.carrying == nil, reply.found == nil {
                 return Reply(refusal: .update)
             }
             return reply

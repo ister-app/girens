@@ -123,6 +123,40 @@ public enum Fixture: String, CaseIterable, Sendable {
         ]
     }
 
+    /// Anything there is to play or to take along, by what it is called.
+    public func known(_ id: String) -> Entry? {
+        let inside = [nil, "section:music", "section:books", "album-1"].flatMap { found(in: $0) }
+        return (shelf + inside + deck).first { $0.id == id }
+    }
+
+    /// What is in the made-up library.
+    public func found(in item: String?) -> [Entry] {
+        switch item {
+        case nil:
+            return [
+                Entry(id: "section:music", title: "Music", opens: true),
+                Entry(id: "section:books", title: "Audiobooks", opens: true),
+                Entry(id: "playlists", title: "Playlists", opens: true),
+            ]
+        case "section:music":
+            return [
+                Entry(id: "album-1", title: "Weather Systems", subtitle: "Marit Olsen", picture: "cover", count: 5,
+                      opens: true, carries: true),
+            ]
+        case "section:books":
+            return [
+                Entry(id: "book-3", title: "A Year of Tides", subtitle: "Ines Varga", picture: "cover", count: 3,
+                      opens: true, carries: true),
+            ]
+        case "album-1":
+            return ["Low Tide", "Cold Front", "Isobars"].enumerated().map {
+                Entry(id: "song-\($0.offset + 1)", title: $0.element, subtitle: "Marit Olsen", carries: true)
+            }
+        default:
+            return []
+        }
+    }
+
     /// What a watch carries that was given `carried`: a book the user is
     /// in the middle of, and an album.
     public var luggage: Luggage {
@@ -197,7 +231,7 @@ public enum Fixture: String, CaseIterable, Sendable {
         case .deck:
             return Reply(snapshot: now, deck: deck)
         case .play(let item, let device):
-            guard let entry = deck.first(where: { $0.id == item }) else {
+            guard let entry = known(item) else {
                 return Reply(snapshot: now, refusal: .failed)
             }
             let player = device.flatMap { id in now.devices.first { $0.id == id } }
@@ -216,8 +250,10 @@ public enum Fixture: String, CaseIterable, Sendable {
             return Reply(snapshot: now)
         case .shelf:
             return Reply(snapshot: now, shelf: shelf)
+        case .browse(let item, let offset):
+            return Reply(snapshot: now, found: offset == 0 ? found(in: item) : [], more: false)
         case .carry(let item):
-            guard let entry = shelf.first(where: { $0.id == item }) else {
+            guard let entry = known(item) else {
                 return Reply(snapshot: now, refusal: .failed)
             }
             let count = entry.count ?? 1

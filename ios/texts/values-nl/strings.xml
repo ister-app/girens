@@ -228,12 +228,15 @@
     <string name="watch_on_watch">Op deze watch</string>
     <string name="watch_this_watch">Deze watch</string>
     <string name="watch_take_along">Toevoegen vanaf iPhone</string>
+    <string name="watch_room">%1$s in gebruik op deze watch. Veeg naar links om te verwijderen.</string>
+    <string name="watch_add_how">Je iPhone haalt op wat je kiest en zet het op deze watch. Daarna speelt het hier zonder je iPhone.</string>
+    <string name="watch_nothing_found">Hier staat niets.</string>
     <string name="watch_add">Toevoegen</string>
     <string name="watch_nothing_carried">Nog niets op deze watch.</string>
     <string name="watch_nothing_to_take">Er is niets gevonden om mee te nemen.</string>
     <string name="watch_need_phone">Je iPhone moet in de buurt zijn om iets mee te nemen.</string>
     <string name="watch_fetching">Je iPhone haalt het op…</string>
-    <string name="watch_coming">%1$d van %2$d onderweg</string>
+    <string name="watch_coming">%1$d van %2$d op deze watch</string>
     <string name="watch_cannot_carry">Dit kan niet mee op een watch.</string>
     <string name="watch_no_copy">Je iPhone kon geen kopie ophalen.</string>
     <string name="watch_no_watch">Er is geen Apple Watch met Girens gevonden.</string>

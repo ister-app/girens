@@ -174,6 +174,8 @@ final class SoundPlayer: NSObject, OwnPlayer {
     private var ended: NSObjectProtocol?
     private var broke: NSObjectProtocol?
     private var commands = false
+    private var status: NSKeyValueObservation?
+    private var interrupted: NSObjectProtocol?
     /// When how far the user is was noted last.
     private var noted = Date.distantPast
 
@@ -280,6 +282,33 @@ final class SoundPlayer: NSObject, OwnPlayer {
         }
         guard !commands else { return }
         commands = true
+        // The system stops the sound too: for a call, or when the headphones
+        // are taken off. The pages then show it as paused.
+        status = player.observe(\.timeControlStatus) { [weak self] player, _ in
+            let stopped = player.timeControlStatus == .paused
+            Task { @MainActor in
+                guard stopped, let self else { return }
+                self.stoppedBySystem()
+            }
+        }
+        interrupted = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let kind = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            let options = AVAudioSession.InterruptionOptions(
+                rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            )
+            Task { @MainActor in
+                guard let self else { return }
+                if kind == .began {
+                    self.wasPlaying = self.playing?.paused == false
+                    self.stoppedBySystem()
+                } else if kind == .ended, self.wasPlaying, options.contains(.shouldResume) {
+                    self.wasPlaying = false
+                    self.resume()
+                }
+            }
+        }
         let centre = MPRemoteCommandCenter.shared()
         centre.playCommand.addTarget { [weak self] _ in
             Task { @MainActor in self?.resume() }
@@ -313,6 +342,20 @@ final class SoundPlayer: NSObject, OwnPlayer {
             Task { @MainActor in self?.seek(to: to) }
             return .success
         }
+    }
+
+    /// Whether it played when something else took the sound.
+    private var wasPlaying = false
+
+    /// The player stands still without the user having asked for it.
+    private func stoppedBySystem() {
+        guard let now = playing, !now.paused, !now.loading, player.timeControlStatus == .paused,
+              // Not at the end of a piece: there the next one follows.
+              now.positionMs < now.piece.durationMs - 2000 else { return }
+        playing?.paused = true
+        note()
+        show()
+        changed?()
     }
 
     private func tick(_ time: CMTime) {
@@ -352,6 +395,7 @@ final class SoundPlayer: NSObject, OwnPlayer {
         if now.index + 1 < now.queue.count {
             now.index += 1
             now.positionMs = 0
+            now.paused = false
             playing = now
             start(from: now.piece.resumes ? now.piece.positionMs : 0)
         } else {

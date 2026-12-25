@@ -309,3 +309,17 @@ private func folder() -> URL {
         #expect(Fixture.idle.answer(old, snapshot: &snapshot)?.refusal == .unknown)
     }
 }
+
+@Test func theLibraryIsAskedAndAnswered() throws {
+    let asked = try #require(Wire.request(Wire.encode(Request.browse(item: "album-1"))))
+    #expect(asked.ask == .browse(item: "album-1", offset: 0))
+    #expect(Wire.request(Wire.encode(Request.browse(offset: 60)))?.ask == .browse(item: nil, offset: 60))
+    var snapshot = Fixture.idle.snapshot
+    let reply = try #require(Fixture.idle.answer(asked, snapshot: &snapshot))
+    let read = Wire.reply(Wire.encode(reply))
+    #expect(read.found?.map(\.title) == ["Low Tide", "Cold Front", "Isobars"])
+    #expect(read.found?.first?.carries == true)
+    // What an older phone says of an entry still reads.
+    let old = try JSONDecoder().decode(Entry.self, from: Data(#"{"id":"a","title":"A","video":false}"#.utf8))
+    #expect(old.opens == nil)
+}

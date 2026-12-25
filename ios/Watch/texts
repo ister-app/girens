@@ -29,6 +29,10 @@ watch_phone
 watch_signed_out
 watch_take_along
 watch_add
+watch_nothing_found
+library
+watch_room
+watch_add_how
 watch_this_watch
 watch_unreachable
 watch_update
