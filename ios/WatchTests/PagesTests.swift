@@ -135,7 +135,7 @@ final class PagesTests: XCTestCase {
 
     func testWithoutOtherPlayersItStartsOnThePhone() {
         launch("playing")
-        open("deck", to: "entry-book-3")
+        open("deck", to: "entry-episode-7")
         launch("alone")
         XCTAssertEqual(shown("empty").label, "Nothing is playing")
         picture("alone")
