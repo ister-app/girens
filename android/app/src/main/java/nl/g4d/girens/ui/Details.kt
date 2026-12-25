@@ -1146,7 +1146,9 @@ private fun ArtistTracks(model: AppModel, artist: String, found: ArtistDiscover)
             }
         }
         if (tracks.size > FEW_TRACKS) {
-            TextButton(onClick = { whole = !whole }, Modifier.padding(horizontal = 8.dp)) {
+            // On a television not further left than the list: going left from the list
+            // would find this button, and not what stands beside the list.
+            TextButton(onClick = { whole = !whole }, Modifier.padding(horizontal = if (LocalTv.current) 16.dp else 8.dp)) {
                 Text(stringResource(if (whole) R.string.less else R.string.more))
             }
         }
