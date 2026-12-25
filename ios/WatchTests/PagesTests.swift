@@ -174,6 +174,10 @@ final class PagesTests: XCTestCase {
         wait("it shows as paused") { self.part("playPause").label == "Play" }
         // Nine minutes in, give or take the seconds it played before the pause.
         XCTAssertEqual((shown("progress").value as? String)?.hasPrefix("9:0"), true)
+        // The watch has a volume of its own, which a tap takes away.
+        XCTAssertEqual(shown("volume").value as? String, "60")
+        part("volume").tap()
+        wait("the sound is off") { self.part("volume").value as? String == "0" }
         part("next").tap()
         wait("it went on half a minute") { (self.part("progress").value as? String)?.hasPrefix("9:3") == true }
         // Its chapters are its queue.

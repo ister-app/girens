@@ -227,7 +227,8 @@
     <string name="watch_no_answer">Je iPhone gaf geen antwoord.</string>
     <string name="watch_on_watch">Op deze watch</string>
     <string name="watch_this_watch">Deze watch</string>
-    <string name="watch_take_along">Meenemen</string>
+    <string name="watch_take_along">Toevoegen vanaf iPhone</string>
+    <string name="watch_add">Toevoegen</string>
     <string name="watch_nothing_carried">Nog niets op deze watch.</string>
     <string name="watch_nothing_to_take">Er is niets gevonden om mee te nemen.</string>
     <string name="watch_need_phone">Je iPhone moet in de buurt zijn om iets mee te nemen.</string>

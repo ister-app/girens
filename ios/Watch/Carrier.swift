@@ -122,6 +122,8 @@ protocol OwnPlayer: AnyObject {
     var heard: ((Carried, Int64, Bool) -> Void)? { get set }
     /// It could not be played; why, for the user.
     var failed: ((String) -> Void)? { get set }
+    /// How loud it plays, from 0 to 100, within what the watch is set to.
+    var volume: Int { get set }
 
     /// Plays `queue` from the piece at `index`, each from where `file` has it.
     func play(_ queue: [Carried], at index: Int, file: @escaping (Carried) -> URL?)
@@ -159,6 +161,14 @@ final class SoundPlayer: NSObject, OwnPlayer {
     var failed: ((String) -> Void)?
 
     private let player = AVPlayer()
+    var volume = UserDefaults.standard.object(forKey: "volume") as? Int ?? 100 {
+        didSet {
+            volume = min(max(0, volume), 100)
+            player.volume = Float(volume) / 100
+            UserDefaults.standard.set(volume, forKey: "volume")
+            changed?()
+        }
+    }
     private var file: ((Carried) -> URL?)?
     private var ticking: Any?
     private var ended: NSObjectProtocol?
@@ -198,6 +208,7 @@ final class SoundPlayer: NSObject, OwnPlayer {
         playing = now
         watch()
         let item = AVPlayerItem(url: url)
+        player.volume = Float(volume) / 100
         player.replaceCurrentItem(with: item)
         if from > 0 {
             player.seek(to: CMTime(value: from, timescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -417,6 +428,7 @@ final class SoundPlayer: NSObject, OwnPlayer {
 @MainActor
 final class MadeUpPlayer: OwnPlayer {
     private(set) var playing: OwnPlaying?
+    var volume = 60 { didSet { changed?() } }
     var changed: (() -> Void)?
     var heard: ((Carried, Int64, Bool) -> Void)?
     var failed: ((String) -> Void)?

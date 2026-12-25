@@ -146,6 +146,10 @@ final class WatchStore: ObservableObject {
     /// The crown was turned: it shows at once, and the player is told once
     /// the crown rests.
     func turn(volume: Int, of session: Session) {
+        if session.id == WatchState.ownSession {
+            player.volume = volume
+            return
+        }
         state.sent(.volume, session: session.id, value: Int64(volume), at: now)
         turning?.cancel()
         turning = Task {
@@ -230,9 +234,10 @@ final class WatchStore: ObservableObject {
             let piece = playing.piece
             return Session(
                 id: WatchState.ownSession, title: piece.title,
-                subtitle: piece.group == piece.id ? piece.subtitle : piece.groupTitle,
+                // A chapter says its book; a song who made it.
+                subtitle: piece.resumes && piece.group != piece.id ? piece.groupTitle : piece.subtitle ?? piece.groupTitle,
                 paused: playing.paused, loading: playing.loading, positionMs: playing.positionMs,
-                durationMs: piece.durationMs, hasNext: playing.index + 1 < playing.queue.count,
+                durationMs: piece.durationMs, volume: player.volume, hasNext: playing.index + 1 < playing.queue.count,
                 hasPrevious: true, hasQueue: playing.queue.count > 1,
                 // A chapter or a talk is moved through by seconds, as a film is.
                 video: piece.resumes, item: piece.group, picture: Self.carriedPicture
@@ -252,8 +257,7 @@ final class WatchStore: ObservableObject {
         case .previous: player.previous()
         case .seekTo: player.seek(to: value ?? 0)
         case .seekBy: player.seek(to: (player.playing?.positionMs ?? 0) + (value ?? 0) * 1000)
-        // The crown and the system turn the sound of the watch.
-        case .volume: break
+        case .volume: player.volume = Int(value ?? 0)
         }
     }
 

@@ -353,8 +353,8 @@ private struct Volume: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        if session.here || session.id == WatchState.ownSession {
-            PhoneVolume(ofPhone: session.here).frame(width: 30, height: 30)
+        if session.here {
+            PhoneVolume().frame(width: 30, height: 30)
         } else if let volume = session.volume {
             HStack(spacing: 2) {
                 Image(systemName: level < 1 ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -403,13 +403,10 @@ private struct Volume: View {
     }
 }
 
-/// The volume of the iPhone, or of the watch itself, as the system shows
-/// and turns it.
+/// The volume of the iPhone, as the system shows and turns it.
 private struct PhoneVolume: WKInterfaceObjectRepresentable {
-    let ofPhone: Bool
-
     func makeWKInterfaceObject(context: Context) -> WKInterfaceVolumeControl {
-        let control = ofPhone ? WKInterfaceVolumeControl(origin: .companion) : WKInterfaceVolumeControl(origin: .local)
+        let control = WKInterfaceVolumeControl(origin: .companion)
         control.setTintColor(UIColor(girensYellow))
         // The crown turns it once it has the focus.
         DispatchQueue.main.async { control.focus() }
@@ -554,11 +551,12 @@ private struct SessionsPage: View {
                 done()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: session.here ? "iphone" : "tv")
+                    let own = session.id == WatchState.ownSession
+                    Image(systemName: own ? "applewatch" : session.here ? "iphone" : "tv")
                         .foregroundStyle(session.id == current ? girensYellow : .secondary)
                         .frame(width: 22)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(session.device ?? L("watch_phone")).font(.footnote.weight(.semibold)).lineLimit(1)
+                        Text(own ? L("watch_this_watch") : session.device ?? L("watch_phone")).font(.footnote.weight(.semibold)).lineLimit(1)
                         Text(session.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                         if let user = session.user {
                             Text(user).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -764,7 +762,7 @@ private struct ShelfPage: View {
                 ProgressView()
             }
         }
-        .navigationTitle(L("watch_take_along"))
+        .navigationTitle(L("watch_add"))
         .onAppear { store.loadShelf() }
     }
 }

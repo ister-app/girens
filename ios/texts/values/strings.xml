@@ -229,7 +229,8 @@
     <string name="watch_no_answer">Your iPhone did not answer.</string>
     <string name="watch_on_watch">On this watch</string>
     <string name="watch_this_watch">This watch</string>
-    <string name="watch_take_along">Take along</string>
+    <string name="watch_take_along">Add from iPhone</string>
+    <string name="watch_add">Add</string>
     <string name="watch_nothing_carried">Nothing on this watch yet.</string>
     <string name="watch_nothing_to_take">Nothing to take along was found.</string>
     <string name="watch_need_phone">Your iPhone has to be near to take something along.</string>
