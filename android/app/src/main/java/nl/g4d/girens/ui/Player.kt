@@ -488,8 +488,14 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Toggle(R.drawable.ic_queue, R.string.show_queue, on = false) {
-                            scope.launch { list.animateScrollToItem(1) }
+                        // On a television the queue stands beside the player: nothing to bring
+                        // up. There the button to stop has its place: the way back only puts the player away.
+                        if (tv) {
+                            Toggle(R.drawable.ic_stop, R.string.stop, on = false) { model.stop() }
+                        } else {
+                            Toggle(R.drawable.ic_queue, R.string.show_queue, on = false) {
+                                scope.launch { list.animateScrollToItem(1) }
+                            }
                         }
                         Toggle(R.drawable.ic_repeat, R.string.repeat, model.repeat) {
                             model.act { Core.bridge.setRepeat(!model.repeat) }
@@ -522,7 +528,11 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                     }
                     // As high as the screen, so that the tabs come to rest at its top.
                     item(key = "rest") {
-                        val rest = (page - QUEUE_TABS - QUEUE_LINE * lines.size).coerceAtLeast(32.dp)
+                        val rest = if (tv) {
+                            if (lines.isEmpty()) 160.dp else 24.dp
+                        } else {
+                            (page - QUEUE_TABS - QUEUE_LINE * lines.size).coerceAtLeast(32.dp)
+                        }
                         Box(Modifier.fillMaxWidth().height(rest), contentAlignment = Alignment.Center) {
                             if (lines.isEmpty()) {
                                 Text(
@@ -533,7 +543,22 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                         }
                     }
                 }
-                if (wide) {
+                if (tv) {
+                    // On a television nothing of the player moves: the cover with all
+                    // there is to press under it, and beside that the queue, which
+                    // scrolls by itself. Away from the edges, which a television may not show.
+                    Row(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 28.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                        Column(Modifier.weight(0.46f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.weight(1f).padding(bottom = 16.dp), contentAlignment = Alignment.Center) {
+                                cover(Modifier.fillMaxHeight())
+                            }
+                            controls()
+                            Spacer(Modifier.height(4.dp))
+                            bar()
+                        }
+                        LazyColumn(Modifier.weight(0.54f).fillMaxHeight(), state = list) { lists() }
+                    }
+                } else if (wide) {
                     Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                         // The cover does not scroll: a drag on it moves the player itself.
                         Column(

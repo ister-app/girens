@@ -474,6 +474,9 @@ class AppModel : ViewModel() {
     /** Whether the player fills the screen. */
     var playerOpen by mutableStateOf(false)
 
+    /** Whether the app shows on a television; told by what shows it. */
+    var television = false
+
     /** An item that was partly watched and asks where to start. */
     var asksResume: Item? by mutableStateOf(null)
         private set
@@ -1122,9 +1125,12 @@ class AppModel : ViewModel() {
             is PlayerEvent.Busy -> busy = event.busy
             is PlayerEvent.Loading -> {
                 ended = null
-                if (playing == null) begins = true
+                // A television has no bar of what plays to show that it began:
+                // there the player comes up for music too, once, when it begins.
+                val fresh = playing == null
+                if (fresh) begins = true
                 playing = Playing(event.item, video = playing?.video ?: false, loading = true)
-                if (event.item.isVideo()) playerOpen = true
+                if (event.item.isVideo() || fresh && television) playerOpen = true
             }
             is PlayerEvent.AskResume -> asksResume = event.item
             is PlayerEvent.Started -> {

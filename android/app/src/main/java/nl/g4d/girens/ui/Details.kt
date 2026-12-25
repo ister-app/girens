@@ -993,7 +993,14 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
     }
     // On a television the head stands beside the list, over the colours of the cover.
     val tv = LocalTv.current
-    if (tv) TvPinned(item, head = 0.3f, rows = 0.3f) { false }
+    if (tv) TvPinned(item, head = 0.45f, rows = 0.45f) { false }
+    // What comes later goes in above what is there: the list stays at its
+    // beginning then, unless it was moved. Elsewhere the head holds it there.
+    if (tv) {
+        var moved by remember(item.id) { mutableStateOf(false) }
+        if (grid.isScrollInProgress) moved = true
+        LaunchedEffect(ofArtist, held) { if (!moved) grid.scrollToItem(0) }
+    }
     Row {
     if (tv) TvMusicSide(model, item, Modifier.width(340.dp).padding(top = top + 8.dp))
     Box(Modifier.weight(1f)) {

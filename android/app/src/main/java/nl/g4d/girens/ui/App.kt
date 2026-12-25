@@ -224,6 +224,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         val tv = LocalTv.current
+        model.television = tv
         // On a television the remote is either among the tabs or in the
         // page: up and down stay within the one it is in.
         val inPage = remember { FocusRequester() }

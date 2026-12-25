@@ -146,7 +146,8 @@ internal fun TvMusicSide(model: AppModel, item: Item, modifier: Modifier = Modif
             Actions(model, item, Modifier.fillMaxWidth())
         }
         BookReading(model, item)
-        if (item.rates()) RatingStars(model, item, Modifier.offset(x = (-4).dp))
+        // Not left of the buttons above them: the remote would go there on its way to the tabs.
+        if (item.rates()) RatingStars(model, item)
         item.summary?.takeIf { it.isNotBlank() }?.let {
             Text(
                 it,
