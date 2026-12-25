@@ -175,7 +175,7 @@ fun AboutScreen(model: AppModel, padding: PaddingValues) {
             HorizontalDivider()
             SettingsPlain(stringResource(R.string.project_website), PROJECT) { open(PROJECT) }
             HorizontalDivider()
-            SettingsPlain(stringResource(R.string.report_a_problem), "$PROJECT/-/issues") { open("$PROJECT/-/issues") }
+            SettingsPlain(stringResource(R.string.report_a_problem), "$PROJECT/issues") { open("$PROJECT/issues") }
         }
         if (sources.isNotEmpty()) {
             Text(

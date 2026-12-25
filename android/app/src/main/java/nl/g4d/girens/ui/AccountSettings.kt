@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -176,19 +178,13 @@ fun LanguageSettings(model: AppModel, padding: PaddingValues) {
         LanguageList(known.audioLanguages) { save(known.copy(audioLanguages = it)) }
         SettingsHeading(stringResource(R.string.subtitle_languages), stringResource(R.string.subtitle_hint))
         LanguageList(known.subtitleLanguages) { save(known.copy(subtitleLanguages = it)) }
-        SettingsHeading(stringResource(R.string.playback), null)
+        Spacer(Modifier.height(16.dp))
         SettingsGroup {
             SettingsSwitch(
                 stringResource(R.string.hide_matching),
                 stringResource(R.string.hide_matching_about),
                 known.hideSubtitlesMatchingAudio,
             ) { save(known.copy(hideSubtitlesMatchingAudio = it)) }
-            HorizontalDivider()
-            SettingsSwitch(
-                stringResource(R.string.auto_skip_intro),
-                stringResource(R.string.auto_skip_intro_about),
-                known.autoSkipIntro,
-            ) { save(known.copy(autoSkipIntro = it)) }
         }
     }
 }

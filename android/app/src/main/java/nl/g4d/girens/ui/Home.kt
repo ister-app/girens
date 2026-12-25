@@ -22,6 +22,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -105,6 +107,22 @@ fun HomeTopBar(model: AppModel, stage: Stage.Connected) {
                         text = { Text(stringResource(R.string.to_servers)) },
                         onClick = { menu = false; model.toOverview() },
                     )
+                }
+            }
+        },
+        // What is kept on this device and what plays elsewhere: a place
+        // of their own, one press from the first page.
+        actions = {
+            if (stage.server.canRemote) {
+                IconButton(onClick = { model.open(Page.Settings(SettingsPart.NowPlaying)) }) {
+                    Icon(painterResource(R.drawable.ic_devices), stringResource(R.string.now_playing))
+                }
+            }
+            if (stage.server.canDownload) {
+                IconButton(onClick = { model.open(Page.Settings(SettingsPart.Downloads)) }) {
+                    BadgedBox(badge = { if (model.downloading) Badge() }) {
+                        Icon(painterResource(R.drawable.ic_download), stringResource(R.string.downloads))
+                    }
                 }
             }
         },
