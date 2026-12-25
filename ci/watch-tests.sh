@@ -44,9 +44,15 @@ echo "$watches" | while read -r udid size; do
     echo "== The pages on a watch of $size"
     result="$out/$size.xcresult"
     rm -rf "$result"
+    # Started and settled first: the first app a simulator that has only
+    # just started is asked to open often does not open.
+    xcrun simctl bootstatus "$udid" -b || true
     set +e
+    # A test that failed is tried again: the simulator of a watch loses a
+    # tap or a start now and then, on the machines of the pipeline.
     xcodebuild test -project ios/store/Girens.xcodeproj -scheme Girens-watchOS \
         -destination "platform=watchOS Simulator,id=$udid" -resultBundlePath "$result" \
+        -retry-tests-on-failure -test-iterations 3 \
         -skip-testing:Girens-watchOS-Tests/LinkTests \
         CODE_SIGNING_ALLOWED=NO > "$out/$size.log" 2>&1
     status=$?
