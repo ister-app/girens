@@ -29,6 +29,8 @@ watch_phone
 watch_signed_out
 watch_take_along
 watch_add
+watch_download
+watch_downloaded
 watch_nothing_found
 library
 watch_room

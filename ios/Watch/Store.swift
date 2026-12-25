@@ -46,6 +46,11 @@ final class WatchStore: ObservableObject {
             self.trunk.take(piece, cover: cover)
             self.luggage = self.trunk.luggage
             self.covers.removeObject(forKey: piece.group as NSString)
+            // What was sent for to play plays once there is something of it.
+            if self.wanted == piece.group {
+                self.wanted = nil
+                self.play(group: piece.group)
+            }
         }
         player.changed = { [weak self] in self?.ownChanged() }
         player.heard = { [weak self] piece, position, ended in
@@ -316,8 +321,33 @@ final class WatchStore: ObservableObject {
         }
     }
 
-    /// Has the phone send something along.
-    func carry(_ entry: Entry) {
+    /// What was sent for to play on the watch, and is not there yet.
+    private var wanted: String?
+
+    /// Whether the watch has it: as a group, or as a piece of one.
+    func carries(_ entry: Entry) -> Bool {
+        luggage.groups.contains { $0.id == entry.id || $0.pieces.contains { $0.id == entry.id } }
+    }
+
+    /// Plays what the watch has of `entry`; `false` when it has nothing of it.
+    func playCarried(_ entry: Entry) -> Bool {
+        if luggage.group(entry.id) != nil {
+            play(group: entry.id)
+            return true
+        }
+        guard let group = luggage.groups.first(where: { $0.pieces.contains { $0.id == entry.id } }) else {
+            return false
+        }
+        play(group: group.id, from: entry.id)
+        return true
+    }
+
+    /// Has the phone send something along; with `thenPlay` it plays on the
+    /// watch once there is something of it.
+    func carry(_ entry: Entry, thenPlay: Bool = false) {
+        if thenPlay {
+            wanted = entry.id
+        }
         // It shows at once, until the phone tells how far it is.
         if !carrying.contains(where: { $0.id == entry.id && $0.stage != .failed && $0.stage != .done }) {
             carrying.removeAll { $0.id == entry.id }
@@ -328,6 +358,9 @@ final class WatchStore: ObservableObject {
             let reply = await phone.ask(.carry(item: entry.id))
             takeAnswer(reply)
             if reply == nil || reply?.refusal != nil {
+                if wanted == entry.id {
+                    wanted = nil
+                }
                 carrying.removeAll { $0.id == entry.id }
             }
         }

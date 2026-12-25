@@ -58,6 +58,22 @@ final class PagesTests: XCTestCase {
         add(attachment)
     }
 
+    /// Turns the pages that lie side by side until `id` can be touched:
+    /// the library lies to the right, what there is to go on with to the left.
+    private func turn(to id: String, right: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<4 where !(part(id).exists && part(id).isHittable) {
+            // Not over the bar of the player, which a finger moves.
+            let under: XCUIElement = part("title").exists && part("title").isHittable ? part("title") : app
+            if right {
+                under.swipeLeft()
+            } else {
+                under.swipeRight()
+            }
+            _ = part(id).waitForExistence(timeout: 4)
+        }
+        XCTAssertTrue(part(id).exists && part(id).isHittable, "\(id) does not show", file: file, line: line)
+    }
+
     private func back() {
         app.navigationBars.buttons.firstMatch.tap()
     }
@@ -139,7 +155,9 @@ final class PagesTests: XCTestCase {
 
     func testWithoutOtherPlayersItStartsOnThePhone() {
         launch("playing")
-        open("deck", to: "entry-episode-7")
+        // What there is to go on with lies beside the player.
+        turn(to: "entry-episode-7", right: false)
+        picture("home")
         launch("alone")
         XCTAssertEqual(shown("empty").label, "Nothing is playing")
         picture("alone")
@@ -185,7 +203,10 @@ final class PagesTests: XCTestCase {
         part("queued-2").tap()
         back()
         wait("the next chapter plays") { self.part("title").label == "Chapter 13" }
-        // And back to what else the watch carries.
+        // And back to what else the watch carries: in the library, which
+        // without the iPhone holds nothing else.
+        turn(to: "carried", right: true)
+        picture("library-alone")
         open("carried", to: "group-album-1")
         part("group-album-1").tap()
         wait("the album plays") { self.part("title").label == "Low Tide" }
@@ -194,8 +215,9 @@ final class PagesTests: XCTestCase {
 
     func testSomethingIsTakenAlong() {
         launch("idle")
+        turn(to: "carried", right: true)
         open("carried", to: "empty")
-        XCTAssertEqual(part("empty").label, "Nothing on this watch yet.")
+        XCTAssertEqual(part("empty").label, "Nothing downloaded to this watch yet.")
         picture("carried-empty")
         open("shelf", to: "take-book-3")
         picture("shelf")
@@ -209,10 +231,13 @@ final class PagesTests: XCTestCase {
 
     func testTheLibraryIsWalkedThroughAndPlayed() {
         launch("idle")
-        open("library", to: "open-section:music")
+        turn(to: "open-section:music", right: true)
         picture("library")
         open("open-section:music", to: "open-album-1")
         open("open-album-1", to: "found-song-1")
+        // All of it is played or put on the watch from the top of its page.
+        shown("play-all")
+        XCTAssertEqual(shown("download").label, "Download to this watch")
         picture("album")
         // A song of it plays where the user says: the watch itself is one
         // of the places.

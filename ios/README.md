@@ -56,6 +56,11 @@ iPhone, which answers from what it knows.
   are those named in `Watch/texts`.
 - `WatchTests` tries the pages in a simulator.
 
+Its first pages lie side by side and are turned with a finger: what there
+is to go on with, what plays, and the library, with what the watch has
+downloaded first in it. The page of an album, a book or a list has a
+button to play all of it and one to put it on the watch.
+
 The watch also walks through the library (`browse` in `Messages.swift`,
 answered by `WatchHost`): what is found there plays on the iPhone, on
 another player, or on the watch itself.

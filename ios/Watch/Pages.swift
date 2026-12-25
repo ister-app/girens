@@ -7,8 +7,6 @@ enum Place: Hashable {
     /// What plays where, to choose which of it to control.
     case sessions
     case queue(session: String)
-    /// What there is to go on with.
-    case deck
     /// What the watch carries, to play by itself.
     case carried
     /// What there is to take along.
@@ -21,6 +19,21 @@ enum Place: Hashable {
 struct RootPage: View {
     @EnvironmentObject private var store: WatchStore
     @State private var path: [Place] = []
+    /// Which of the pages that lie side by side shows.
+    @State private var side = Side.playing
+    @State private var entered = false
+
+    /// The pages that lie side by side, turned with a finger: what there is
+    /// to go on with, what plays, and the library.
+    private enum Side: Hashable {
+        case home, playing, library
+    }
+
+    /// Something was started: it shows.
+    private func started() {
+        path.removeAll()
+        side = .playing
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -28,17 +41,15 @@ struct RootPage: View {
                 .navigationDestination(for: Place.self) { place in
                     switch place {
                     case .sessions:
-                        SessionsPage { path.removeAll() }
+                        SessionsPage { started() }
                     case .queue(let session):
                         QueuePage(session: session)
-                    case .deck:
-                        DeckPage { path.removeAll() }
                     case .carried:
-                        CarriedPage { path.removeAll() }
+                        CarriedPage { started() }
                     case .shelf:
                         ShelfPage { path = [.carried] }
                     case .browse(let entry):
-                        BrowsePage(inside: entry, done: { path.removeAll() }, taken: { path = [.carried] })
+                        BrowsePage(inside: entry, done: { started() }, taken: { path = [.carried] })
                     }
                 }
         }
@@ -48,20 +59,46 @@ struct RootPage: View {
     @ViewBuilder
     private var first: some View {
         let now = store.now
-        switch store.state.notice(at: now) {
-        case .nothingPlays:
-            // Nothing to control: something to start instead.
-            DeckPage(nothingPlays: true) {}
-        case .some(let notice):
+        let notice = store.state.notice(at: now)
+        if let notice, notice != .nothingPlays {
             // Without the phone there is still what the watch carries.
             if !store.luggage.isEmpty, notice != .update {
-                CarriedPage(notice: notice) {}
+                CarriedPage(notice: notice) { started() }
             } else {
                 NoticePage(notice: notice)
             }
-        case nil:
-            if let session = store.state.current(at: now) {
-                PlayerPage(session: session)
+        } else {
+            let session = store.state.current(at: now)
+            TabView(selection: $side) {
+                DeckPage(nothingPlays: session == nil) { started() }
+                    .tag(Side.home)
+                Group {
+                    if let session {
+                        PlayerPage(session: session)
+                    } else {
+                        // Nothing to control: something to start is a page away.
+                        VStack(spacing: 8) {
+                            Image(systemName: "play.slash").font(.title2).foregroundStyle(.secondary)
+                            Text(L("nothing_plays")).font(.footnote).multilineTextAlignment(.center)
+                        }
+                    }
+                }
+                .tag(Side.playing)
+                BrowsePage(inside: nil, done: { started() }, taken: { path = [.carried] })
+                    .tag(Side.library)
+            }
+            .tabViewStyle(.page)
+            .onAppear {
+                if !entered {
+                    entered = true
+                    side = session == nil ? .home : .playing
+                }
+            }
+            .onChange(of: session?.id) { before, after in
+                // What starts to play shows.
+                if before == nil, after != nil {
+                    side = .playing
+                }
             }
         }
     }
@@ -187,12 +224,9 @@ private struct PlayerPage: View {
                 Spacer(minLength: 0)
                 Volume(session: session).frame(height: 30)
                 Spacer(minLength: 0)
-                // From what the watch plays to what else it carries.
-                NavigationLink(value: own ? Place.carried : Place.deck) {
-                    Image(systemName: own ? "arrow.down.circle" : "play.square.stack").frame(width: 36, height: 30)
-                }
-                .accessibilityLabel(own ? L("watch_on_watch") : L("continue_watching"))
-                .accessibilityIdentifier(own ? "carried" : "deck")
+                // As wide as the button on the other side, to keep the volume
+                // in the middle.
+                Color.clear.frame(width: 36, height: 30)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
@@ -502,15 +536,9 @@ private struct DeckPage: View {
                             .font(.footnote)
                             .multilineTextAlignment(.center)
                             .accessibilityIdentifier("empty")
-                        CarriedLink().buttonStyle(.bordered)
-                        BrowseLink().buttonStyle(.bordered)
                     }
                 } else {
                     List {
-                        // First: a list shows what is far down only once
-                        // it is scrolled to.
-                        CarriedLink()
-                        BrowseLink()
                         ForEach(deck) { entry in
                             Button {
                                 if store.state.devices.isEmpty {
@@ -525,12 +553,19 @@ private struct DeckPage: View {
                         }
                     }
                 }
+            } else if !store.state.reachable {
+                Text(L("watch_out_of_reach")).font(.footnote).foregroundStyle(.orange)
             } else {
                 ProgressView()
             }
         }
         .navigationTitle(L("continue_watching"))
         .onAppear { store.loadDeck() }
+        .onChange(of: store.state.reachable) { _, reachable in
+            if reachable, store.deck == nil {
+                store.loadDeck()
+            }
+        }
         .confirmationDialog(L("play_on"), isPresented: Binding(
             get: { asked != nil }, set: { if !$0 { asked = nil } }
         ), titleVisibility: .visible) {
@@ -616,16 +651,6 @@ private struct QueuePage: View {
 
 // MARK: The library
 
-/// The way into the library, to find something to play.
-private struct BrowseLink: View {
-    var body: some View {
-        NavigationLink(value: Place.browse(nil)) {
-            Label(L("library"), systemImage: "books.vertical").font(.footnote.weight(.semibold))
-        }
-        .accessibilityIdentifier("library")
-    }
-}
-
 /// What is in something of the library, as the iPhone tells it. What holds
 /// more is walked into; what plays is played where the user says: on the
 /// iPhone, on another player, or on the watch itself, which then gets it.
@@ -648,27 +673,50 @@ private struct BrowsePage: View {
 
     var body: some View {
         Group {
-            if let found = store.found[inside?.id ?? ""] {
+            if inside == nil, store.found[""] == nil, !store.state.reachable {
+                // Without the iPhone there is what the watch has itself.
                 List {
+                    CarriedLink()
+                    Text(L("watch_out_of_reach"))
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .listRowBackground(Color.clear)
+                }
+            } else if let found = store.found[inside?.id ?? ""] {
+                List {
+                    if inside == nil {
+                        CarriedLink()
+                    }
                     if let whole {
-                        Button {
-                            asked = whole
-                        } label: {
-                            Label(L("play"), systemImage: "play.fill").font(.footnote.weight(.semibold))
+                        // All of it: played, or put on the watch.
+                        HStack(spacing: 8) {
+                            Button {
+                                play(whole)
+                            } label: {
+                                Image(systemName: "play.fill").frame(maxWidth: .infinity)
+                            }
+                            .tint(girensYellow)
+                            .accessibilityLabel(L("play"))
+                            .accessibilityIdentifier("play-all")
+                            if whole.carries == true {
+                                Download(entry: whole, taken: taken)
+                            }
                         }
-                        .accessibilityIdentifier("play-all")
+                        .buttonStyle(.bordered)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
                     }
                     ForEach(found) { entry in
                         if entry.opens == true {
                             NavigationLink(value: Place.browse(entry)) {
-                                EntryLine(entry: entry, carried: store.luggage.group(entry.id) != nil)
+                                EntryLine(entry: entry, carried: store.carries(entry))
                             }
                             .accessibilityIdentifier("open-\(entry.id)")
                         } else {
                             Button {
-                                asked = entry
+                                play(entry)
                             } label: {
-                                EntryLine(entry: entry, carried: store.luggage.group(entry.id) != nil)
+                                EntryLine(entry: entry, carried: store.carries(entry))
                                     .opacity(store.starting == entry.id ? 0.4 : 1)
                             }
                             .accessibilityIdentifier("found-\(entry.id)")
@@ -686,7 +734,7 @@ private struct BrowsePage: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .listRowBackground(Color.clear)
-                            .accessibilityIdentifier("empty")
+                            .accessibilityIdentifier("nothing-found")
                     }
                 }
             } else {
@@ -700,6 +748,12 @@ private struct BrowsePage: View {
                 store.browse(inside?.id)
             }
         }
+        .onChange(of: store.state.reachable) { _, reachable in
+            // The iPhone is back: what it could not tell before.
+            if reachable, store.found[inside?.id ?? ""] == nil {
+                store.browse(inside?.id)
+            }
+        }
         .confirmationDialog(L("play_on"), isPresented: Binding(
             get: { asked != nil }, set: { if !$0 { asked = nil } }
         ), titleVisibility: .visible) {
@@ -708,16 +762,64 @@ private struct BrowsePage: View {
                 ForEach(store.state.devices) { device in
                     Button(device.name) { store.play(entry, on: device, done: done) }
                 }
-                if entry.carries == true {
-                    // It has to get there first: it shows under what the watch carries.
+                if store.carries(entry) {
                     Button(L("watch_this_watch")) {
-                        store.carry(entry)
-                        // To where it shows how far that is.
+                        if store.playCarried(entry) {
+                            done()
+                        }
+                    }
+                } else if entry.carries == true {
+                    // It has to get there first: it plays once it is there, and
+                    // until then shows with what the watch has.
+                    Button(L("watch_this_watch")) {
+                        store.carry(entry, thenPlay: true)
                         taken()
                     }
                 }
             }
         }
+    }
+
+    /// Plays it where the user says; on the iPhone where there is nowhere
+    /// else it could.
+    private func play(_ entry: Entry) {
+        if store.state.devices.isEmpty, entry.carries != true {
+            store.play(entry, on: nil, done: done)
+        } else {
+            asked = entry
+        }
+    }
+}
+
+/// Puts something on the watch, and shows whether it is there.
+private struct Download: View {
+    @EnvironmentObject private var store: WatchStore
+    let entry: Entry
+    /// It was sent for.
+    let taken: () -> Void
+
+    var body: some View {
+        let busy = store.carrying.contains {
+            $0.id == entry.id && ($0.stage == .fetching || $0.stage == .sending)
+        }
+        let here = store.luggage.group(entry.id) != nil
+        Button {
+            store.carry(entry)
+            taken()
+        } label: {
+            Group {
+                if busy {
+                    ProgressView()
+                } else {
+                    Image(systemName: here ? "checkmark.circle.fill" : "arrow.down.circle")
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .disabled(busy || here)
+        .accessibilityLabel(L("watch_download"))
+        .accessibilityValue(here ? L("watch_downloaded") : "")
+        .accessibilityIdentifier("download")
     }
 }
 
@@ -727,7 +829,7 @@ private struct BrowsePage: View {
 private struct CarriedLink: View {
     var body: some View {
         NavigationLink(value: Place.carried) {
-            Label(L("watch_on_watch"), systemImage: "applewatch").font(.footnote.weight(.semibold))
+            Label(L("watch_on_watch"), systemImage: "arrow.down.circle").font(.footnote.weight(.semibold))
         }
         .accessibilityIdentifier("carried")
     }
@@ -870,7 +972,6 @@ private struct ShelfPage: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .listRowBackground(Color.clear)
-                        BrowseLink()
                         ForEach(shelf) { entry in
                         let carried = store.luggage.group(entry.id) != nil
                         let busy = store.carrying.first {
