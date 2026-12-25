@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +22,11 @@ import nl.g4d.girens.ui.GirensTheme
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) model.pressed++
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

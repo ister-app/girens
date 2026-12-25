@@ -477,6 +477,9 @@ class AppModel : ViewModel() {
     /** Whether the app shows on a television; told by what shows it. */
     var television = false
 
+    /** How many keys were pressed: a page that waits to give the remote a place sees by it that the user went on. */
+    var pressed = 0L
+
     /** An item that was partly watched and asks where to start. */
     var asksResume: Item? by mutableStateOf(null)
         private set
@@ -1089,11 +1092,35 @@ class AppModel : ViewModel() {
 
     /** Plays one of the lists of tracks of an artist from [track] on. */
     fun playArtistList(artist: String, list: ArtistList, track: Item) {
+        showsAhead(track)
         act { bridge.playArtistList(artist, list, track.id) }
     }
 
     fun playFromPlaylist(playlist: Item, item: Item) {
+        showsAhead(item)
         act { bridge.playPlaylistItem(playlist.id, item.id) }
+    }
+
+    /**
+     * What the player shows before the core has said anything of what was
+     * asked for, and that only: the core does not know of it, so it is taken
+     * away here when the core is done without anything to play.
+     */
+    private var ahead: Playing? = null
+
+    /**
+     * On a television the player comes up at the press, with [track] as
+     * loading: making the queue takes the server a moment, and there is no
+     * bar of what plays to tell that the press was taken.
+     */
+    private fun showsAhead(track: Item) {
+        if (!television || track.isVideo()) return
+        if (playing == null) {
+            ended = null
+            begins = true
+            playing = Playing(track, video = false, loading = true).also { ahead = it }
+        }
+        playerOpen = true
     }
 
     fun answerResume(start: Start?) {
@@ -1126,7 +1153,16 @@ class AppModel : ViewModel() {
 
     private suspend fun hear(event: PlayerEvent) {
         when (event) {
-            is PlayerEvent.Busy -> busy = event.busy
+            is PlayerEvent.Busy -> {
+                busy = event.busy
+                // Done, and nothing came of it: the player shown ahead of it goes.
+                if (!event.busy && ahead != null && playing === ahead) {
+                    begins = false
+                    playing = null
+                    playerOpen = false
+                }
+                if (!event.busy) ahead = null
+            }
             is PlayerEvent.Loading -> {
                 ended = null
                 // A television has no bar of what plays to show that it began:

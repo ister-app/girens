@@ -427,6 +427,7 @@ private fun PageLayer(
                 inPage,
                 covered = covered,
                 claims = !(page == null && layer.tab == Tab.Search && model.query.isEmpty()),
+                pressed = { model.pressed },
             ) {
                 when (page) {
                     is Page.Library -> LibraryScreen(model, page.section, padding)
@@ -454,7 +455,14 @@ private fun PageLayer(
  * that opens, and back where it was when the page above it closes.
  */
 @Composable
-private fun TvPage(tv: Boolean, inPage: FocusRequester, covered: Boolean, claims: Boolean, content: @Composable () -> Unit) {
+private fun TvPage(
+    tv: Boolean,
+    inPage: FocusRequester,
+    covered: Boolean,
+    claims: Boolean,
+    pressed: () -> Long,
+    content: @Composable () -> Unit,
+) {
     if (!tv) {
         content()
         return
@@ -474,9 +482,13 @@ private fun TvPage(tv: Boolean, inPage: FocusRequester, covered: Boolean, claims
         }
         memory.arriving = true
         delay(if (memory.last == null) 300 else 600)
-        // Until there is something on the page to take it.
-        repeat(40) {
+        // Until there is something on the page to take it, however long a slow
+        // server takes over that: a page left without the remote does not answer
+        // to it. Not once the user pressed something: then it is where they put it.
+        val before = pressed()
+        for (turn in 0 until 400) {
             if (!memory.arriving) return@LaunchedEffect
+            if (turn >= 40 && pressed() != before) break
             if (inPage.requestFocus()) memory.arriving = false else delay(150)
         }
         memory.arriving = false

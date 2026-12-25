@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -275,7 +276,10 @@ private fun TvShelf(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            action?.invoke()
+            // Not before the row has what it holds: the remote starts at the first
+            // thing it can go to, and that is to be a card of the first row.
+            // With the remote on it its row is the one in view, as with a card.
+            if (items != null && action != null) Box(Modifier.onFocusChanged { if (it.hasFocus) onRow() }) { action() }
         }
         TvStill {
             LazyRow(
