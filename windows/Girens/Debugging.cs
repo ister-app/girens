@@ -188,6 +188,10 @@ internal static class Debugging
                 var whole = await Hub.Bridge.ComicSeriesDetails(first.Id);
                 if (with == "series") model.Open(new Page.Series(whole)); else model.Read(whole.Books[0]);
                 break;
+            case "settings":
+                // `settings playback`: a part of the settings on its own page.
+                model.Open(new Page.Settings(with));
+                break;
             case "scroll":
                 // `scroll <pixels>`: scrolls the tallest thing that scrolls so far down.
                 var scrolls = new List<Microsoft.UI.Xaml.Controls.ScrollViewer>();

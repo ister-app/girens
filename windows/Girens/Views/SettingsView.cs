@@ -4,15 +4,9 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Girens.Views;
 
-/// <summary>The settings: how things play, how the app looks, the server in use, and what Girens is.</summary>
+/// <summary>The settings, in the groups every Girens has them in: playback, this device, sharing and devices, the account, the server for who runs it, and what Girens is.</summary>
 internal sealed class SettingsView : Grid
 {
-    /// <summary>The sizes the server can convert video to, as the desktop offers them.</summary>
-    private static readonly (string Name, string Value)[] Resolutions =
-    [
-        ("1080p", "1920x1080"), ("720p", "1280x720"), ("480p", "854x480"), ("360p", "640x360"),
-    ];
-
     private readonly AppModel model;
     private readonly ServerInfo server;
     private readonly StackPanel column = new() { Padding = new Thickness(36, 8, 36, 36), Spacing = 6 };
@@ -111,18 +105,29 @@ internal sealed class SettingsView : Grid
             card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             column.Children.Add(card);
         }
-        Part("\uE768", Texts.Get("playback"), Texts.Get("play_direct"), "playback");
-        Part("\uE708", Texts.Get("sleep_timer"), Texts.Get("sleep_auto"), "sleep");
-        if (model.Account?.Kind == AccountKind.Ister)
+        var account = model.Account;
+        // Asked before anything shows, so that the page comes in one piece.
+        var direct = await AppModel.Or(() => bridge.Setting("play-media-direct"), "false") == "true";
+        var size = await AppModel.Or(() => bridge.Setting("transcode-media-to-resolution"), "");
+        var sleeps = await AppModel.Or(() => bridge.Setting("sleep-auto"), "false") == "true";
+        var scheme = await AppModel.Or(() => bridge.Setting("color-scheme"), "auto");
+        var admin = server.HasAccountSettings && await AppModel.Or(() => bridge.IsAdmin(), false);
+        // Only an Ister server tells where it got what it shows.
+        var sources = await AppModel.Or(() => bridge.Attributions(), []);
+
+        column.Children.Add(Heading(Texts.Get("playback")));
+        var plays = direct || !server.CanChooseResolution
+            ? Texts.Get(direct ? "play_direct" : "converted")
+            : Texts.Get("converted_to", Nearest(bridge.TranscodeResolutions(), size)?.Name ?? "");
+        Part("\uE768", Texts.Get("playback"), plays, "playback");
+        if (server.HasAccountSettings)
         {
             Part("\uF2B7", Texts.Get("language_settings"), $"{Texts.Get("spoken_languages")} · {Texts.Get("subtitle_languages")}", "language");
-            Part("\uE72D", Texts.Get("sharing_settings"), Texts.Get("now_playing_visibility"), "sharing");
         }
-        if (server.CanRemote) Part("\uE7F8", Texts.Get("devices"), null, "devices");
+        Part("\uE708", Texts.Get("sleep_timer"), $"{Texts.Get("sleep_auto")}: {Texts.Get(sleeps ? "on" : "off").ToLower()}", "sleep");
 
-        column.Children.Add(Heading(Texts.Get("appearance")));
+        column.Children.Add(Heading(Texts.Get("this_device")));
         var theme = new ComboBox { MinWidth = 220 };
-        var scheme = await AppModel.Or(() => bridge.Setting("color-scheme"), "auto");
         foreach (var value in new[] { "auto", "light", "dark" })
         {
             theme.Items.Add(new ComboBoxItem { Content = Texts.Get($"theme_{value}"), Tag = value, IsSelected = value == scheme });
@@ -133,10 +138,16 @@ internal sealed class SettingsView : Grid
             model.Act(() => bridge.SetSetting("color-scheme", value));
             App.Window.ApplyTheme(value);
         };
-        column.Children.Add(Line("\uE790", Texts.Get("theme"), null, theme));
+        column.Children.Add(Line("\uE790", Texts.Get("theme"), Texts.Get("theme_about"), theme));
+
+        if (server.HasAccountSettings || server.HasDevices)
+        {
+            column.Children.Add(Heading(Texts.Get("sharing_and_devices")));
+            if (server.HasAccountSettings) Part("\uE72D", Texts.Get("sharing_settings"), Texts.Get("now_playing_visibility"), "sharing");
+            if (server.HasDevices) Part("\uE7F8", Texts.Get("devices"), Texts.Get("devices_about"), "devices");
+        }
 
         column.Children.Add(Heading(Texts.Get("account")));
-        var account = model.Account;
         column.Children.Add(Line(Glyph.Server, server.Name ?? server.Host,
             string.Join(" · ", new[] { account?.KindName(), server.Host }.Where(part => part != null)),
             Ui.Button(Texts.Get("servers"), model.ToOverview)));
@@ -147,7 +158,7 @@ internal sealed class SettingsView : Grid
             column.Children.Add(Line(Glyph.Person, Texts.Get("switch_profile"), Texts.Get("switch_profile_about"),
                 Ui.Button(Texts.Get("switch_profile"), () => ProfileDialog.Show(model, this))));
         }
-        column.Children.Add(Line(Glyph.Person, Texts.Get("sign_out"), Texts.Get("remove_server_text"),
+        column.Children.Add(Line("\uF3B1", Texts.Get("sign_out"), Texts.Get("remove_server_text"),
             Ui.Button(Texts.Get("sign_out"), async () =>
             {
                 if (account == null) return;
@@ -156,23 +167,34 @@ internal sealed class SettingsView : Grid
                 if (sure) model.SignOut();
             })));
 
-        if (account?.Kind == AccountKind.Ister && await AppModel.Or(() => bridge.IsAdmin(), false))
+        if (admin)
         {
-            column.Children.Add(Line(Glyph.Server, Texts.Get("admin_server"),
-                $"{Texts.Get("admin_users")} · {Texts.Get("admin_activity")}",
-                Ui.Button(Texts.Get("admin"), () => model.Go(new Place.Admin()))));
+            column.Children.Add(Heading(Texts.Get("server_management")));
+            var lines = Ui.Column(2, Ui.Text(Texts.Get("admin_server")),
+                Ui.Text($"{Texts.Get("admin_users")} · {Texts.Get("admin_activity")}", "Caption", dim: true));
+            var card = Ui.CardButton(Ui.Across(1, 16, Ui.Icon(Glyph.Server, 18), lines, Ui.Icon("\uE76C", 12)),
+                () => model.Go(new Place.Admin()));
+            card.HorizontalAlignment = HorizontalAlignment.Stretch;
+            card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            column.Children.Add(card);
         }
 
         column.Children.Add(Heading(Texts.Get("about")));
         column.Children.Add(Line("\uE946", "Girens", $"{Texts.Get("version", Hub.Version)} · {Texts.Get("about_text")}",
             Ui.Link(Texts.Get("website"), () => MainWindow.OpenBrowser("https://github.com/ister-app/girens"))));
-        // Only an Ister server tells where it got what it shows.
-        var sources = await AppModel.Or(() => bridge.Attributions(), []);
         if (sources.Length > 0)
         {
             column.Children.Add(Line("\uE8F1", Texts.Get("sources"), Texts.Get("sources_about"),
                 Ui.Button(Texts.Get("sources"), () => ShowSources(sources))));
         }
+    }
+
+    /// <summary>The size of the list that is stored, or else the one nearest to it in height: another app may have written one this list does not have.</summary>
+    private static Resolution? Nearest(Resolution[] sizes, string stored)
+    {
+        static int Height(string value) => int.TryParse(value.Split('x').LastOrDefault(), out var height) ? height : 1080;
+        return sizes.FirstOrDefault(one => one.Value == stored)
+            ?? sizes.OrderBy(one => Math.Abs(Height(one.Value) - Height(stored))).FirstOrDefault();
     }
 
     /// <summary>How things play: as they are or converted, and what is preferred.</summary>
@@ -183,10 +205,11 @@ internal sealed class SettingsView : Grid
         var direct = await Switch("play-media-direct");
         column.Children.Add(Line("\uE768", Texts.Get("play_direct"), Texts.Get("play_direct_about"), direct));
         var resolution = new ComboBox { MinWidth = 140 };
-        var current = await AppModel.Or(() => bridge.Setting("transcode-media-to-resolution"), "");
-        foreach (var (name, value) in Resolutions)
+        var sizes = bridge.TranscodeResolutions();
+        var current = Nearest(sizes, await AppModel.Or(() => bridge.Setting("transcode-media-to-resolution"), ""));
+        foreach (var size in sizes)
         {
-            resolution.Items.Add(new ComboBoxItem { Content = name, Tag = value, IsSelected = value == current });
+            resolution.Items.Add(new ComboBoxItem { Content = size.Name, Tag = size.Value, IsSelected = size == current });
         }
         resolution.SelectionChanged += (_, _) =>
         {
@@ -204,7 +227,18 @@ internal sealed class SettingsView : Grid
         column.Children.Add(converting);
         column.Children.Add(Line("\uE8D6", Texts.Get("prefer_clips"), Texts.Get("prefer_clips_about"), await Switch("prefer-music-clips")));
         column.Children.Add(Line("\uE7F5", Texts.Get("passthrough"), Texts.Get("passthrough_about"), await Switch("audio-passthrough")));
-
+        // Kept by the server with the account, so only where it keeps such things.
+        if (!server.HasAccountSettings) return;
+        var known = await AppModel.Or<AccountSettings?>(async () => await bridge.AccountSettings(), null);
+        if (known == null) return;
+        var skips = new ToggleSwitch { IsOn = known.AutoSkipIntro, OnContent = null, OffContent = null, MinWidth = 0 };
+        skips.Toggled += (_, _) => model.Act(async () =>
+        {
+            // Asked again first: the languages may have changed since.
+            var now = await bridge.AccountSettings() ?? known;
+            await bridge.SetAccountSettings(now with { AutoSkipIntro = skips.IsOn });
+        });
+        column.Children.Add(Line("\uEB9D", Texts.Get("auto_skip_intro"), Texts.Get("auto_skip_intro_about"), skips));
     }
 
     /// <summary>The sleep timer that starts by itself at night: whether, between which times, and after what it pauses.</summary>
@@ -364,8 +398,6 @@ internal sealed class SettingsView : Grid
         }
         column.Children.Add(Line("\uED1E", Texts.Get("hide_matching"), Texts.Get("hide_matching_about"),
             Toggle(known.HideSubtitlesMatchingAudio, on => Save(known with { HideSubtitlesMatchingAudio = on }))));
-        column.Children.Add(Line("\uEB9D", Texts.Get("auto_skip_intro"), Texts.Get("auto_skip_intro_about"),
-            Toggle(known.AutoSkipIntro, on => Save(known with { AutoSkipIntro = on }))));
     }
 
     /// <summary>Who sees what this user plays, and who may control it.</summary>
@@ -451,7 +483,7 @@ internal sealed class SettingsView : Grid
     /// <summary>The players the user is signed in on at this server, to rename or to sign out from here.</summary>
     private async Task FillDevices()
     {
-        if (!server.CanRemote) return;
+        if (!server.HasDevices) return;
         var bridge = Hub.Bridge;
         column.Children.Add(Crumbs(Texts.Get("devices")));
         var list = new StackPanel { Spacing = 6 };

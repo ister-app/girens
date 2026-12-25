@@ -9,6 +9,9 @@
     <string name="video_version">Versie</string>
     <string name="playback_options">Geluid, ondertiteling en snelheid</string>
     <string name="appearance">Uiterlijk</string>
+    <string name="converted">Omgezet door de server</string>
+    <string name="theme_about">Licht, donker, of zoals Windows is ingesteld.</string>
+    <string name="devices_about">Waar je bent aangemeld.</string>
     <string name="theme">Thema</string>
     <string name="theme_auto">Zoals Windows is ingesteld</string>
     <string name="theme_light">Licht</string>

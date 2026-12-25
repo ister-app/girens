@@ -11,6 +11,9 @@
     <string name="video_version">Version</string>
     <string name="playback_options">Sound, subtitles and speed</string>
     <string name="appearance">Appearance</string>
+    <string name="converted">Converted by the server</string>
+    <string name="theme_about">Light, dark, or as Windows is set.</string>
+    <string name="devices_about">Where you are signed in.</string>
     <string name="theme">Theme</string>
     <string name="theme_auto">As Windows is set</string>
     <string name="theme_light">Light</string>
