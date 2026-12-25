@@ -985,17 +985,22 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             solid(grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset, head, bar)
         }
     }
-    Box {
+    // On a television the head stands beside the list, over the colours of the cover.
+    val tv = LocalTv.current
+    if (tv) TvPinned(item, head = 0.3f, rows = 0.3f) { false }
+    Row {
+    if (tv) TvMusicSide(model, item, Modifier.width(340.dp).padding(top = top + 8.dp))
+    Box(Modifier.weight(1f)) {
     LazyVerticalGrid(
         GridCells.Adaptive(132.dp),
         Modifier.fillMaxSize(),
         grid,
-        contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp),
+        contentPadding = PaddingValues(top = if (tv) top else 0.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // The head leaves room for the way back, which lies on it.
-        item(key = "head", span = { GridItemSpan(maxLineSpan) }) { MusicHead(model, item, top + 48.dp) }
-        item(key = "about", span = { GridItemSpan(maxLineSpan) }) {
+        if (!tv) item(key = "head", span = { GridItemSpan(maxLineSpan) }) { MusicHead(model, item, top + 48.dp) }
+        if (!tv) item(key = "about", span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // A book without chapters has nothing to play: it is read.
                 // Someone of a cast has the page of an artist: without albums there is nothing to play either.
@@ -1089,7 +1094,8 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             }
         }
     }
-    DetailsBar(model, item.title, top) { solid }
+    if (!tv) DetailsBar(model, item.title, top) { solid }
+    }
     }
 }
 

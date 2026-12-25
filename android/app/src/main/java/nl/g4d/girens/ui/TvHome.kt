@@ -130,8 +130,8 @@ fun TvHomeScreen(model: AppModel, padding: PaddingValues) {
 }
 
 /** What an item is, in a few words: when it is from, how long it takes, for whom it is and what people think of it. */
-fun Item.facts(): String = listOfNotNull(
-    year?.toString()?.takeIf { kind != Kind.EPISODE },
+fun Item.facts(year: Boolean = true): String = listOfNotNull(
+    this.year?.toString()?.takeIf { year && kind != Kind.EPISODE },
     released()?.takeIf { kind == Kind.EPISODE },
     durationMs?.takeIf { isVideo() }?.let { minutes(it.toLong()) },
     contentRating?.takeIf { it.isNotBlank() },
@@ -168,7 +168,8 @@ private fun TvFeatured(item: Item?, modifier: Modifier = Modifier) {
                 shown.seasonEpisode?.uppercase()?.takeIf { shown.kind == Kind.EPISODE },
                 shown.title.takeIf { over != null },
                 shown.subtitle()?.takeIf { over == null && shown.kind != Kind.MOVIE && shown.kind != Kind.SHOW },
-                shown.facts().ifEmpty { null },
+                // An album said its year with its artist.
+                shown.facts(year = shown.kind != Kind.ALBUM).ifEmpty { null },
             ).joinToString("  ·  ")
             if (line.isNotEmpty()) {
                 Text(
@@ -341,7 +342,7 @@ fun TvFocusLine(modifier: Modifier = Modifier) {
         )
         val about = listOfNotNull(
             item.subtitle()?.takeIf { item.kind != Kind.MOVIE && item.kind != Kind.SHOW },
-            item.facts().ifEmpty { null },
+            item.facts(year = item.kind != Kind.ALBUM).ifEmpty { null },
         ).joinToString("  ·  ")
         Text(
             about,

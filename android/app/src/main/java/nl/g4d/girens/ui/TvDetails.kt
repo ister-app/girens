@@ -67,15 +67,93 @@ private const val ROWS_VEIL = 0.7f
  * on, and fades as the page is `scrolled` away from its head.
  */
 @Composable
-fun TvPinned(item: Item, scrolled: () -> Boolean) {
+fun TvPinned(item: Item, head: Float = HEAD_VEIL, rows: Float = ROWS_VEIL, scrolled: () -> Boolean) {
     val stage = LocalTvStage.current ?: return
     DisposableEffect(stage) {
         stage.pinned = true
         onDispose { stage.pinned = false }
     }
     LaunchedEffect(stage, item) { stage.item = item }
-    LaunchedEffect(stage) {
-        snapshotFlow(scrolled).collect { stage.veil = if (it) ROWS_VEIL else HEAD_VEIL }
+    LaunchedEffect(stage, head, rows) {
+        snapshotFlow(scrolled).collect { stage.veil = if (it) rows else head }
+    }
+}
+
+/**
+ * What a television shows while a video is on its way: the wide picture of
+ * the item over the whole screen, darkened for what the player writes on it.
+ */
+@Composable
+fun TvLoading(item: Item) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // A poster would not fill a screen: only a picture that is wide.
+        if (item.art != null || item.still != null) Cover(item, Modifier.fillMaxSize(), art = true, still = true)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+    }
+}
+
+/**
+ * An album, an artist, a playlist, a podcast or a book on a television,
+ * beside what it holds: its cover, whose it is, and the buttons to play it.
+ * It stays where it is while the list beside it moves.
+ */
+@Composable
+internal fun TvMusicSide(model: AppModel, item: Item, modifier: Modifier = Modifier) {
+    Column(modifier.padding(start = 16.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val shape = if (item.kind == Kind.ARTIST) CircleShape else tvCorner
+        Box(
+            Modifier
+                .padding(bottom = 6.dp)
+                .then(if (item.isBook()) Modifier.size(140.dp, 210.dp) else Modifier.size(190.dp))
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        ) {
+            Cover(item, Modifier.fillMaxSize())
+        }
+        Text(
+            item.title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val artist = item.parentTitle?.takeIf { item.kind == Kind.ALBUM }
+        if (artist != null) {
+            Text(
+                artist,
+                Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = item.parentId != null) {
+                    model.act { model.open(Page.Details(Core.bridge.item(item.parentId!!))) }
+                },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val facts = listOfNotNull(
+            item.originallyAvailableAt?.take(4) ?: item.year?.toString(),
+            item.genres.take(2).joinToString(", ").ifEmpty { null },
+        ).joinToString("  ·  ")
+        if (facts.isNotEmpty() && item.kind == Kind.ALBUM) {
+            Text(facts, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f))
+        }
+        // A book without chapters has nothing to play: it is read.
+        // Someone of a cast has the page of an artist: without albums there is nothing to play either.
+        val nothing = item.kind == Kind.ARTIST && item.childCount == 0u
+        if ((!item.id.startsWith("book-") || (item.leafCount ?: 1u) > 0u) && !nothing) {
+            Actions(model, item, Modifier.fillMaxWidth())
+        }
+        BookReading(model, item)
+        if (item.rates()) RatingStars(model, item, Modifier.offset(x = (-4).dp))
+        item.summary?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                maxLines = 6,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -203,7 +281,8 @@ private fun TvHead(model: AppModel, item: Item, modifier: Modifier = Modifier) {
     ) {
         // An episode and a clip have a wide picture of their own.
         val own = (item.kind == Kind.EPISODE || item.kind == Kind.CLIP) && item.still != null
-        Box(
+        // Nothing where the server has no picture of it.
+        if (own || item.cover != null) Box(
             Modifier
                 .width(if (own) 250.dp else 156.dp)
                 .aspectRatio(if (own) 16f / 9f else 2f / 3f)

@@ -2,6 +2,7 @@ package nl.g4d.girens.ui
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -110,8 +112,12 @@ fun TvPivoted(lead: Dp = 0.dp, part: Float = 0f, settled: Boolean = false, conte
 @Composable
 fun TvRowPivot(content: @Composable () -> Unit) = TvPivoted(lead = 16.dp, content = content)
 
-/** The picture behind the pages for an item, and the colours to show until it is there. */
-private data class Backdrop(val id: String, val key: String?, val blur: String?)
+/**
+ * The picture behind the pages for an item, and the colours to show until
+ * it is there. `soft` is a cover that is not made to fill a screen: it
+ * shows as its colours alone.
+ */
+private data class Backdrop(val id: String, val key: String?, val blur: String?, val soft: Boolean = false)
 
 /**
  * The wide picture of an item, or of an episode without one its own; of
@@ -120,7 +126,7 @@ private data class Backdrop(val id: String, val key: String?, val blur: String?)
 private fun Item.backdrop(): Backdrop? = when {
     art != null -> Backdrop(id, art, artBlur)
     still != null -> Backdrop(id, still, stillBlur)
-    coverBlur != null -> Backdrop(id, null, coverBlur)
+    cover != null -> Backdrop(id, cover, coverBlur, soft = true)
     else -> null
 }
 
@@ -152,7 +158,14 @@ fun TvBackdrop(stage: TvStage) {
             if (picture != null) {
                 Box(Modifier.fillMaxSize()) {
                     picture.blur?.let { BlurHash(it, Modifier.fillMaxSize()) }
-                    if (picture.key != null) {
+                    if (picture.key != null && picture.soft) {
+                        // A few dots of the cover, spread over the screen: its colours, and no more.
+                        val smooth = if (Build.VERSION.SDK_INT >= 31) Modifier.blur(48.dp) else Modifier
+                        FetchedPicture("${picture.id}|${picture.key}|soft", null, Modifier.fillMaxSize().then(smooth), ContentScale.Crop, plain = true) {
+                            Core.bridge.cover(picture.id, picture.key, 48u, 48u)
+                        }
+                        Box(Modifier.fillMaxSize().background(page.copy(alpha = 0.35f)))
+                    } else if (picture.key != null) {
                         FetchedPicture("${picture.id}|${picture.key}|tv", null, Modifier.fillMaxSize(), ContentScale.Crop, plain = true) { size ->
                             Core.bridge.cover(
                                 picture.id,
