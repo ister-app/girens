@@ -179,22 +179,7 @@ fun FetchedPicture(
             .then(if (plain) Modifier else Modifier.background(MaterialTheme.colorScheme.surfaceVariant))
             .onSizeChanged { size = it },
     ) {
-        if (blur != null && shown.value < 1f && !plain) {
-            // Worked out beside the thread that draws: a list that scrolls
-            // needs many of them at once.
-            val colours by produceState(blurs.get(blur), blur) {
-                value = blurs.get(blur) ?: withContext(Dispatchers.Default) { blurred(blur) }
-            }
-            colours?.let {
-                Image(
-                    it,
-                    contentDescription = null,
-                    Modifier.fillMaxSize(),
-                    contentScale = ContentScale.FillBounds,
-                    filterQuality = FilterQuality.Low,
-                )
-            }
-        }
+        if (blur != null && shown.value < 1f && !plain) BlurHash(blur, Modifier.fillMaxSize())
         bitmap?.let {
             Image(
                 it,
@@ -203,6 +188,28 @@ fun FetchedPicture(
                 contentScale = scale,
             )
         }
+    }
+}
+
+/**
+ * The colours of a picture, stretched over its place: what a BlurHash
+ * stands for. Nothing when the text is not one.
+ */
+@Composable
+fun BlurHash(blur: String, modifier: Modifier = Modifier) {
+    // Worked out beside the thread that draws: a list that scrolls
+    // needs many of them at once.
+    val colours by produceState(blurs.get(blur), blur) {
+        value = blurs.get(blur) ?: withContext(Dispatchers.Default) { blurred(blur) }
+    }
+    colours?.let {
+        Image(
+            it,
+            contentDescription = null,
+            modifier,
+            contentScale = ContentScale.FillBounds,
+            filterQuality = FilterQuality.Low,
+        )
     }
 }
 

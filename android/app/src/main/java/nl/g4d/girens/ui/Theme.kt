@@ -11,6 +11,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarColors
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -121,6 +124,18 @@ fun GirensTheme(content: @Composable () -> Unit) {
             if (tv) CompositionLocalProvider(LocalRippleConfiguration provides TvRipple, content = content) else content()
         }
     }
+}
+
+/**
+ * The colours of the bar over a page: on a television the picture behind
+ * the pages shows through it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun barColours(): TopAppBarColors = if (LocalTv.current) {
+    TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)
+} else {
+    TopAppBarDefaults.topAppBarColors()
 }
 
 /** The button for what a page is mainly for, in the main colour. */

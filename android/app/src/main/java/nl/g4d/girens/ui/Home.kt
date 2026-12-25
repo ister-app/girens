@@ -68,6 +68,7 @@ private const val NEWEST = 12u
 fun HomeTopBar(model: AppModel, stage: Stage.Connected) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
+        colors = barColours(),
         title = {
             Box {
                 Row(
@@ -135,6 +136,10 @@ fun HomeTopBar(model: AppModel, stage: Stage.Connected) {
  */
 @Composable
 fun HomeScreen(model: AppModel, padding: PaddingValues) {
+    if (LocalTv.current) {
+        TvHomeScreen(model, padding)
+        return
+    }
     val version = model.homeVersion
     val onDeck by answered("deck", version) { Core.bridge.onDeck() }
     val playlists by answered("playlists", version) { Core.bridge.playlists() }

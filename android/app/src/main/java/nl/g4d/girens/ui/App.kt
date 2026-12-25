@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -40,7 +41,9 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.NavigationRailItem
@@ -226,11 +229,21 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
         val inPage = remember { FocusRequester() }
         // The remote comes among the tabs at the one that shows.
         val shownTab = remember { FocusRequester() }
+        // The picture behind the pages of a television.
+        val backdrop = remember { if (tv) TvStage() else null }
+        backdrop?.let { TvBackdrop(it) }
+        CompositionLocalProvider(LocalTvStage provides backdrop) {
         // Away from the edges, which a television may not show.
         Row(if (tv) Modifier.padding(horizontal = 24.dp, vertical = 14.dp) else Modifier) {
             if (wide) {
+                // On a television the tabs say what they are only while the remote is among them.
+                var among by remember { mutableStateOf(false) }
                 NavigationRail(
-                    if (tv) Modifier.focusProperties { onEnter = { shownTab.requestFocus() } }.focusGroup() else Modifier,
+                    if (tv) {
+                        Modifier.onFocusChanged { among = it.hasFocus }.focusProperties { onEnter = { shownTab.requestFocus() } }.focusGroup()
+                    } else {
+                        Modifier
+                    },
                     containerColor = if (tv) Color.Transparent else NavigationRailDefaults.ContainerColor,
                 ) {
                     for (tab in Tab.entries) {
@@ -238,7 +251,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                             selected = model.tab == tab,
                             onClick = { model.select(tab) },
                             icon = { TabIcon(tab) },
-                            label = { Text(tabName(tab)) },
+                            label = { Text(tabName(tab), Modifier.alpha(if (tv && !among) 0f else 1f)) },
                             modifier = if (model.tab == tab) Modifier.focusRequester(shownTab) else Modifier,
                         )
                     }
@@ -249,13 +262,21 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                             selected = false,
                             onClick = { model.playerOpen = true },
                             icon = { Cover(playing.item, Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))) },
-                            label = { Text(stringResource(R.string.now_playing), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            label = {
+                                Text(
+                                    stringResource(R.string.now_playing),
+                                    Modifier.alpha(if (among) 1f else 0f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                         )
                     }
                 }
             }
             Scaffold(
                 Modifier.weight(1f).focusGroup(),
+                containerColor = if (tv) Color.Transparent else MaterialTheme.colorScheme.background,
                 bottomBar = {
                     Column {
                         if (playing != null && !model.playerOpen && !tv) MiniPlayer(model, playing, lowest = wide)
@@ -310,6 +331,7 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                 }
             }
         }
+        }
     }
     // Only what going back closes follows the finger; a film stays as it is.
     val reader = model.reading
@@ -348,8 +370,25 @@ private fun PageLayer(
     modifier: Modifier = Modifier,
 ) {
     val page = layer.page
+    // How much of the picture behind the pages of a television this page lets through.
+    val backdrop = LocalTvStage.current
+    LaunchedEffect(backdrop, layer) {
+        if (backdrop == null) return@LaunchedEffect
+        val cards = page == null && layer.tab != Tab.Settings || page is Page.Library || page is Page.View || page is Page.Series
+        when {
+            // A page about one item says so itself.
+            page is Page.Details -> {}
+            page == null && layer.tab == Tab.Home -> backdrop.veil = 0f
+            cards -> backdrop.veil = 0.62f
+            else -> {
+                backdrop.item = null
+                backdrop.veil = 0f
+            }
+        }
+    }
     Scaffold(
         modifier,
+        containerColor = if (tv) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             // The page lies under its bar too, so that the remote of a
             // television does not find it below by itself.
@@ -367,9 +406,9 @@ private fun PageLayer(
                     page is Page.Photos -> BackBar(model) { Text(page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     page is Page.Series -> BackBar(model) { Text(page.series.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     layer.tab == Tab.Home -> HomeTopBar(model, stage)
-                    layer.tab == Tab.Search -> TopAppBar(title = { SearchField(model.query) { model.query = it } })
+                    layer.tab == Tab.Search -> TopAppBar(colors = barColours(), title = { SearchField(model.query) { model.query = it } })
                     layer.tab == Tab.Library -> LibraryTopBar(model)
-                    else -> TopAppBar(title = { Text(tabName(layer.tab)) })
+                    else -> TopAppBar(colors = barColours(), title = { Text(tabName(layer.tab)) })
                 }
             }
         },
@@ -446,6 +485,7 @@ private fun TvPage(tv: Boolean, inPage: FocusRequester, covered: Boolean, claims
 @Composable
 private fun BackBar(model: AppModel, title: @Composable () -> Unit) {
     TopAppBar(
+        colors = barColours(),
         title = title,
         navigationIcon = {
             IconButton(onClick = { model.back() }) {
