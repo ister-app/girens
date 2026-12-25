@@ -176,8 +176,8 @@ struct AboutScreen: View {
             SwiftUI.Section {
                 SettingsPlain(title: L("app_name"), about: version.map { L("version", $0) })
                 SettingsPlain(title: L("project_website"), about: project) { open(project) }
-                SettingsPlain(title: L("report_a_problem"), about: project + "/-/issues") {
-                    open(project + "/-/issues")
+                SettingsPlain(title: L("report_a_problem"), about: project + "/issues") {
+                    open(project + "/issues")
                 }
             }
             if !sources.isEmpty {

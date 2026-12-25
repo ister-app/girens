@@ -54,6 +54,11 @@ struct GirensApp: App {
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
         .keyboardShortcut("m", modifiers: [.command, .option])
+        // The settings in a window of their own: the menu of the app has
+        // the line for it, with ⌘ and a comma.
+        Settings {
+            MacSettings().environmentObject(model)
+        }
         #else
         WindowGroup {
             RootView().environmentObject(model).tint(girensYellow)

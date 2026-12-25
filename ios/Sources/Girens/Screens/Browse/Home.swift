@@ -103,6 +103,28 @@ struct HomeScreen: View {
             }
             Button(L("to_servers")) { model.toOverview() }
         }
+        #if os(iOS)
+        // What is kept on this device and what plays elsewhere: a place of
+        // their own, one tap from the first page. A Mac has them down its side.
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if server.canRemote {
+                    Button {
+                        model.open(.settings(part: .nowPlaying))
+                    } label: {
+                        Label(L("now_playing"), systemImage: "play.tv")
+                    }
+                }
+                if server.canDownload {
+                    Button {
+                        model.open(.settings(part: .downloads))
+                    } label: {
+                        Label(L("downloads"), systemImage: model.downloading ? "arrow.down.circle.fill" : "arrow.down.circle")
+                    }
+                }
+            }
+        }
+        #endif
     }
 }
 

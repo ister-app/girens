@@ -183,7 +183,7 @@ struct LanguageSettings: View {
                 next.subtitleLanguages = changed
                 save(next)
             }
-            SwiftUI.Section(L("playback")) {
+            SwiftUI.Section {
                 SettingsSwitch(
                     title: L("hide_matching"),
                     about: L("hide_matching_about"),
@@ -191,15 +191,6 @@ struct LanguageSettings: View {
                 ) { on in
                     var next = known
                     next.hideSubtitlesMatchingAudio = on
-                    save(next)
-                }
-                SettingsSwitch(
-                    title: L("auto_skip_intro"),
-                    about: L("auto_skip_intro_about"),
-                    on: known.autoSkipIntro
-                ) { on in
-                    var next = known
-                    next.autoSkipIntro = on
                     save(next)
                 }
             }

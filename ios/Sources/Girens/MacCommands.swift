@@ -10,11 +10,6 @@ struct MacCommands: Commands {
     var body: some Commands {
         // One window, so nothing to make a new one of.
         CommandGroup(replacing: .newItem) {}
-        CommandGroup(replacing: .appSettings) {
-            Button(L("settings") + "…") { model.select(.settings) }
-                .keyboardShortcut(",")
-                .disabled(!model.stage.isConnected)
-        }
         CommandGroup(after: .toolbar) {
             Button(L("refresh")) { model.refreshLibrary() }
                 .keyboardShortcut("r")
@@ -67,20 +62,18 @@ struct MacCommands: Commands {
 }
 
 /// The parts of a server down the side of the window: the start, the
-/// search, each library, and the settings.
+/// search, each library, and what is kept here and plays elsewhere. The
+/// settings have a window of their own, as on a Mac they do.
 struct MacSidebar: View {
     @EnvironmentObject private var model: AppModel
     let server: ServerInfo
 
     /// What a line of the side stands for.
     private enum Place: Hashable {
-        case home, search, settings, photos, playlists, devices, admin
+        case home, search, settings, photos, playlists, downloads, nowPlaying
         case library(String)
         case comics(String)
     }
-
-    /// Who runs the server gets the page to do so.
-    @State private var admin = false
 
     /// The page chosen here that shows in place of the first one of the tab.
     private var aside: Page? {
@@ -96,14 +89,16 @@ struct MacSidebar: View {
 
     private var place: Place {
         switch model.tab {
-        case .home: return aside == .playlists ? .playlists : .home
-        case .search: return .search
-        case .settings:
+        case .home:
             switch aside {
-            case .settings(part: .devices): return .devices
-            case .settings(part: .server): return .admin
-            default: return .settings
+            case .playlists: return .playlists
+            case .settings(part: .downloads): return .downloads
+            case .settings(part: .nowPlaying): return .nowPlaying
+            default: return .home
             }
+        case .search: return .search
+        // A page of running the server, opened from the window of the settings.
+        case .settings: return .settings
         case .library:
             if model.inPhotos {
                 return .photos
@@ -131,20 +126,15 @@ struct MacSidebar: View {
             }
             SwiftUI.Section(L("more")) {
                 line(L("playlists"), "music.note.list", Place.playlists)
-                if model.account?.kind == .ister {
-                    line(L("devices"), "laptopcomputer.and.iphone", Place.devices)
+                if server.canDownload {
+                    line(L("downloads"), "arrow.down.circle", Place.downloads)
                 }
-                if admin {
-                    line(L("admin_server"), "server.rack", Place.admin)
+                if server.canRemote {
+                    line(L("now_playing"), "play.tv", Place.nowPlaying)
                 }
-                // A line as the others: it is chosen and coloured as they are.
-                line(L("settings"), "gearshape", Place.settings)
             }
         }
         .listStyle(.sidebar)
-        .task(id: server.id) {
-            admin = (try? await bridge.isAdmin()) ?? false
-        }
         .navigationTitle(server.name ?? "Girens")
         .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
     }
@@ -170,12 +160,10 @@ struct MacSidebar: View {
             model.select(.home)
             model.pages = []
         case .search: model.select(.search)
-        case .settings:
-            model.select(.settings)
-            model.pages = []
+        case .settings: break
         case .playlists: show(.playlists, in: .home)
-        case .devices: show(.settings(part: .devices), in: .settings)
-        case .admin: show(.settings(part: .server), in: .settings)
+        case .downloads: show(.settings(part: .downloads), in: .home)
+        case .nowPlaying: show(.settings(part: .nowPlaying), in: .home)
         case .photos:
             model.inPhotos = true
             model.inComics = nil
