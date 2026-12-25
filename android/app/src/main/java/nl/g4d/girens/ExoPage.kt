@@ -593,7 +593,18 @@ object ExoPage : PagePlayer {
         }
 
         override fun onTracksChanged(tracks: Tracks) {
-            if (loaded) tracksChanged(tracks)
+            if (!loaded) return
+            tracksChanged(tracks)
+            // The player plays on with what is left when the device cannot decode the video or
+            // the sound: a black screen, or silence. That is for mpv to play.
+            for (type in intArrayOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)) {
+                if (!tracks.containsType(type) || tracks.isTypeSupported(type, true)) continue
+                val formats = tracks.groups.filter { it.type == type }
+                    .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).sampleMimeType } }
+                    .filterNotNull().distinct().joinToString()
+                failed("the device does not play $formats")
+                return
+            }
         }
 
         override fun onVideoSizeChanged(size: VideoSize) {
