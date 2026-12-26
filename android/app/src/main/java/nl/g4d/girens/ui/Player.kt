@@ -198,9 +198,11 @@ fun PlayerSubtitles(modifier: Modifier = Modifier) {
         }
         val text = lines.mapNotNull { it.text }.joinToString("\n")
         if (text.isNotEmpty()) {
-            val size = (maxHeight.value / 20f).coerceIn(16f, 44f).sp
+            // In a small window above other apps the letters are small with it.
+            val tiny = maxHeight < 240.dp
+            val size = (maxHeight.value / 20f).coerceIn(if (tiny) 7f else 16f, 44f).sp
             val style = TextStyle(fontSize = size, lineHeight = size * 1.25f, textAlign = TextAlign.Center)
-            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp).padding(bottom = maxHeight / 14)) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = if (tiny) 8.dp else 32.dp).padding(bottom = maxHeight / 14)) {
                 // An edge around the letters, so that they read on any picture.
                 Text(text, style = style.copy(drawStyle = Stroke(width = size.value / 4, join = StrokeJoin.Round)), color = Color.Black)
                 Text(text, style = style, color = Color.White)

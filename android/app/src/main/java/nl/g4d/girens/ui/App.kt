@@ -345,12 +345,15 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
         Box(if (reader == null) Modifier.swipedBack(swipe) else Modifier, propagateMinConstraints = true) { PhotoViewerScreen(model, it) }
     }
     reader?.let { Box(Modifier.swipedBack(swipe), propagateMinConstraints = true) { ReaderScreen(model, it) } }
-    // In a small window above other apps there is only the video, wherever the app was.
-    if (playing != null && (model.playerOpen || model.small && playing.video)) {
-        val video = playing.video || (playing.loading && playing.item.isVideo())
+    // In a small window above other apps there is only the video, wherever the app was,
+    // and what played when there is none.
+    val video = playing != null && (playing.video || (playing.loading && playing.item.isVideo()))
+    if (playing != null && (if (model.small) video else model.playerOpen)) {
         Box(if (reader == null && viewer == null && !video) Modifier.swipedBack(swipe) else Modifier, propagateMinConstraints = true) {
             PlayerScreen(model, playing)
         }
+    } else if (model.small) {
+        SmallWindowRest(model)
     }
     ResumeDialog(model)
     model.picksPlaylist?.let { PlaylistPicker(model, it) }
