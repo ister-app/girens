@@ -314,7 +314,8 @@ final class WatchHost: NSObject {
                 let item = await item(of: session)
                 sessions.append(Session(
                     id: session.id, title: session.title ?? item?.title ?? "", subtitle: item?.subtitle,
-                    device: session.deviceName, user: session.ownUser ? nil : session.userName, here: false,
+                    device: session.deviceName, deviceId: session.deviceId,
+                    user: session.ownUser ? nil : session.userName, here: false,
                     mine: session.ownUser, paused: session.paused, positionMs: Int64(session.positionMs),
                     durationMs: session.durationMs.map(Int64.init), volume: session.volume.map(Int.init),
                     controllable: session.controllable, hasQueue: item != nil, video: item?.isVideo ?? false,

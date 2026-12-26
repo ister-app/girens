@@ -84,6 +84,11 @@ public struct WatchState: Equatable, Sendable {
     public private(set) var own: Session?
     public private(set) var ownAt: Double?
 
+    /// What the server knows the watch by, when the watch is a player to it
+    /// as well. The phone then tells of the watch as of any other player,
+    /// which the watch leaves out: it shows itself already.
+    public var ownDevice: String?
+
     /// The session of the watch itself, as it is named among the others.
     public static let ownSession = "watch"
 
@@ -93,6 +98,13 @@ public struct WatchState: Equatable, Sendable {
 
     /// The phone told how things stand.
     public mutating func received(_ snapshot: Snapshot, at now: Double) {
+        var snapshot = snapshot
+        if let ownDevice {
+            // A server may write the same name in other letters.
+            let own = ownDevice.lowercased()
+            snapshot.devices.removeAll { $0.id.lowercased() == own }
+            snapshot.sessions.removeAll { $0.deviceId?.lowercased() == own }
+        }
         self.snapshot = snapshot
         receivedAt = now
         link = .connected

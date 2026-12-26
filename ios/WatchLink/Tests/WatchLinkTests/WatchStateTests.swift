@@ -320,6 +320,27 @@ private func state(_ fixture: Fixture, at now: Double = 100) -> WatchState {
         #expect(WatchState().devices.isEmpty)
     }
 
+    @Test func aWatchThatIsAPlayerItselfIsNotShownTwice() {
+        var watch = Fixture.film
+        watch.id = "queue-watch"
+        watch.device = "Apple Watch"
+        watch.deviceId = "0A1B-watch"
+        let snapshot = Snapshot(
+            stage: .ready, server: "Home", sessions: [watch, Fixture.song],
+            devices: Fixture.devices + [Device(id: "0a1b-WATCH", name: "Apple Watch", platform: "Linux")]
+        )
+        var state = WatchState()
+        state.received(snapshot, at: 100)
+        // A watch that does not know its name to the server shows all.
+        #expect(state.devices.map(\.name) == ["Living room", "iPad", "Apple Watch"])
+        #expect(state.sessions(at: 100).map(\.id) == ["queue-watch", "here"])
+
+        state.ownDevice = "0a1b-watch"
+        state.received(snapshot, at: 100)
+        #expect(state.devices.map(\.name) == ["Living room", "iPad"])
+        #expect(state.sessions(at: 100).map(\.id) == ["here"])
+    }
+
     @Test func timesAreWrittenAsAPlayerShowsThem() {
         #expect(clock(0) == "0:00")
         #expect(clock(59_999) == "0:59")

@@ -89,6 +89,7 @@ final class WatchStore: ObservableObject {
             state.lost()
             return
         }
+        state.ownDevice = phone.ownDevice
         state.received(reply, at: now)
         if let queue = reply.queue {
             self.queue = queue

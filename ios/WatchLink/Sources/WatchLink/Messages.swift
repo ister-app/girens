@@ -213,6 +213,9 @@ public struct Session: Codable, Equatable, Sendable, Identifiable {
     public var subtitle: String?
     /// The name of the player; none for the phone itself.
     public var device: String?
+    /// What the server knows that player by, where the phone tells: a
+    /// watch that is a player itself knows its own by it.
+    public var deviceId: String?
     /// Whose it is, when it is someone else's.
     public var user: String?
     /// Whether it plays on the phone itself.
@@ -238,7 +241,8 @@ public struct Session: Codable, Equatable, Sendable, Identifiable {
     public var picture: String?
 
     public init(
-        id: String, title: String, subtitle: String? = nil, device: String? = nil, user: String? = nil,
+        id: String, title: String, subtitle: String? = nil, device: String? = nil, deviceId: String? = nil,
+        user: String? = nil,
         here: Bool = false, mine: Bool = true, paused: Bool = false, loading: Bool = false,
         positionMs: Int64 = 0, durationMs: Int64? = nil, volume: Int? = nil, controllable: Bool = true,
         hasNext: Bool = true, hasPrevious: Bool = true, hasQueue: Bool = false, video: Bool = false,
@@ -248,6 +252,7 @@ public struct Session: Codable, Equatable, Sendable, Identifiable {
         self.title = title
         self.subtitle = subtitle
         self.device = device
+        self.deviceId = deviceId
         self.user = user
         self.here = here
         self.mine = mine

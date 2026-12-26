@@ -35,6 +35,12 @@ final class WatchCore {
     /// Whether the iPhone told who the user is.
     var hasPassport: Bool { UserDefaults.standard.string(forKey: "passport") != nil }
 
+    /// What the server knows this watch by: the core makes it up the first
+    /// time it starts, and keeps it with its settings.
+    var ownDevice: String? {
+        UserDefaults.standard.string(forKey: "setting.client-identifier").flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     /// What tells one passport from another, without keeping what is in it
     /// where it does not belong.
     private static func mark(of passport: Passport) -> String {

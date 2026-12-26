@@ -26,11 +26,15 @@ protocol Phone: AnyObject {
     /// The iPhone is not there, and the watch answers by itself: what is
     /// played plays on the watch.
     var alone: Bool { get }
+    /// What the server knows the watch by, when the watch is a player to
+    /// it as well.
+    var ownDevice: String? { get }
 }
 
 extension Phone {
     func stream(_ item: String) async -> Bool { false }
     var alone: Bool { false }
+    var ownDevice: String? { nil }
 }
 
 /// How long the watch waits for an answer. A phone that has to start the
@@ -203,6 +207,8 @@ final class DirectPhone: Phone {
     private let paired = PairedPhone()
     private let core = WatchCore.shared
     private var near = false
+
+    var ownDevice: String? { core.ownDevice }
 
     func start() {
         paired.told = { [weak self] reply in

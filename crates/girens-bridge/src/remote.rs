@@ -19,6 +19,8 @@ pub struct RemoteSession {
     pub title: Option<String>,
     pub user_name: Option<String>,
     pub device_name: Option<String>,
+    /// What the server knows its player by, where it tells.
+    pub device_id: Option<String>,
     pub paused: bool,
     pub position_ms: u64,
     pub duration_ms: Option<u64>,
@@ -119,6 +121,7 @@ impl Bridge {
                     title: session.title.clone(),
                     user_name: session.user_name.clone(),
                     device_name: session.device_name.clone(),
+                    device_id: session.device_id.clone(),
                     paused: session.play_state == PlayState::Paused,
                     position_ms: session.progress,
                     duration_ms: session.duration,
