@@ -17,10 +17,11 @@ import androidx.media3.exoplayer.hls.HlsMediaChunkExtractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.TrackOutput
-import androidx.media3.extractor.ts.TsPayloadReader.FLAG_PAYLOAD_UNIT_START_INDICATOR
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.extractor.ts.ElementaryStreamReader
+import androidx.media3.extractor.ts.H265Reader
 import androidx.media3.extractor.ts.PesReader
+import androidx.media3.extractor.ts.SeiReader
 import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.extractor.ts.TsPayloadReader
 
@@ -32,7 +33,7 @@ import androidx.media3.extractor.ts.TsPayloadReader
  *
  * And with Dolby Vision, which MPEG-TS has no word for that the player
  * knows: the first picture of the video tells whether it is there
- * ([DolbyProbe]), and the video is then named as such, so that the decoder
+ * ([DolbyVideo]), and the video is then named as such, so that the decoder
  * for it gets it.
  */
 @OptIn(UnstableApi::class)
@@ -82,7 +83,8 @@ private class Readers(private val usual: TsPayloadReader.Factory) : TsPayloadRea
 
     override fun createPayloadReader(streamType: Int, esInfo: TsPayloadReader.EsInfo): TsPayloadReader? = when {
         streamType == TRUEHD -> PesReader(TrueHdReader(esInfo.language))
-        streamType == HEVC && Streams.dolbyScreen -> usual.createPayloadReader(streamType, esInfo)?.let { DolbyProbe(it) }
+        streamType == HEVC && Streams.dolbyScreen ->
+            PesReader(DolbyVideo(H265Reader(SeiReader(emptyList(), MimeTypes.VIDEO_MP2T), MimeTypes.VIDEO_MP2T)))
         else -> usual.createPayloadReader(streamType, esInfo)
     }
 
@@ -94,55 +96,90 @@ private class Readers(private val usual: TsPayloadReader.Factory) : TsPayloadRea
 }
 
 /**
- * Finds whether a stream of HEVC carries Dolby Vision, and names it so.
+ * Reads HEVC that may carry Dolby Vision, and names it so when it does.
  *
  * Dolby Vision is HEVC with, in every picture, a unit of type 62 that tells
  * how to show it, and in a copy of a Blu-ray units of type 63 with a second
  * layer. The unit comes last in a picture, after the player has said what
  * the stream is, so the first picture is held back until all of it is in.
  * What it told holds for the segments that follow.
+ *
+ * The reader of the player ends a picture where that unit begins and leaves
+ * it out, which is why a decoder then shows plain HDR: [DolbyTrack] puts it
+ * back in the picture it belongs to.
  */
 @OptIn(UnstableApi::class)
-private class DolbyProbe(private val real: TsPayloadReader) : TsPayloadReader {
-    private val held = ArrayList<Pair<ByteArray, Int>>()
+private class DolbyVideo(private val real: ElementaryStreamReader) : ElementaryStreamReader {
+    private val held = ArrayList<ByteArray>()
     private var holding = false
-
-    override fun init(timestampAdjuster: TimestampAdjuster, extractorOutput: ExtractorOutput, idGenerator: TsPayloadReader.TrackIdGenerator) {
-        real.init(timestampAdjuster, Named(extractorOutput), idGenerator)
-    }
-
-    override fun consume(data: ParsableByteArray, flags: Int) {
-        val starts = flags and FLAG_PAYLOAD_UNIT_START_INDICATOR != 0
-        if (Streams.dolby == null && starts && !holding) {
-            holding = true
-        } else if (holding && (starts || held.sumOf { it.first.size } > MOST)) {
-            release()
-        }
-        if (!holding) return real.consume(data, flags)
-        val bytes = ByteArray(data.bytesLeft())
-        data.readBytes(bytes, 0, bytes.size)
-        held += bytes to flags
-    }
+    private var heldTime = 0L
+    private var heldFlags = 0
+    private var track: DolbyTrack? = null
 
     override fun seek() {
         held.clear()
         holding = false
         real.seek()
+        track?.forget()
+    }
+
+    override fun createTracks(extractorOutput: ExtractorOutput, idGenerator: TsPayloadReader.TrackIdGenerator) {
+        real.createTracks(
+            object : ExtractorOutput by extractorOutput {
+                override fun track(id: Int, type: Int): TrackOutput {
+                    val made = extractorOutput.track(id, type)
+                    return if (type == C.TRACK_TYPE_VIDEO) DolbyTrack(made).also { track = it } else made
+                }
+            },
+            idGenerator,
+        )
+    }
+
+    override fun packetStarted(pesTimeUs: Long, flags: Int) {
+        if (Streams.dolby == null && !holding) {
+            holding = true
+            heldTime = pesTimeUs
+            heldFlags = flags
+        } else {
+            release()
+            real.packetStarted(pesTimeUs, flags)
+        }
+    }
+
+    override fun consume(data: ParsableByteArray) {
+        if (!holding) return real.consume(data)
+        val bytes = ByteArray(data.bytesLeft())
+        data.readBytes(bytes, 0, bytes.size)
+        held += bytes
+        if (held.sumOf { it.size } > MOST) release()
+    }
+
+    override fun packetFinished() {
+        release()
+        real.packetFinished()
+    }
+
+    override fun endOfInputReached() {
+        release()
+        real.endOfInputReached()
+        track?.finish()
     }
 
     /** The first picture is in: says what it has, and hands it on. */
     private fun release() {
+        if (!holding) return
+        holding = false
         if (Streams.dolby == null) {
             var told = false
             var layered = false
             var zeros = 0
             var type = false
-            for ((bytes, _) in held) {
+            for (bytes in held) {
                 for (byte in bytes) {
                     if (type) {
                         when ((byte.toInt() shr 1) and 0x3f) {
-                            62 -> told = true
-                            63 -> layered = true
+                            DolbyTrack.TELLS -> told = true
+                            DolbyTrack.LAYER -> layered = true
                         }
                         type = false
                     }
@@ -157,8 +194,8 @@ private class DolbyProbe(private val real: TsPayloadReader) : TsPayloadReader {
             Streams.dolby = Streams.Dolby(told, layered)
             Log.i("girens", "The video has ${if (told) "" else "no "}Dolby Vision${if (layered) ", with a second layer" else ""}")
         }
-        holding = false
-        for ((bytes, flags) in held) real.consume(ParsableByteArray(bytes), flags)
+        real.packetStarted(heldTime, heldFlags)
+        for (bytes in held) real.consume(ParsableByteArray(bytes))
         held.clear()
     }
 
@@ -168,34 +205,113 @@ private class DolbyProbe(private val real: TsPayloadReader) : TsPayloadReader {
     }
 }
 
-/** Hands on what is read, the video named as Dolby Vision when it is that. */
+/**
+ * The video as the player gets it: named as Dolby Vision when it is that,
+ * each picture with the unit of Dolby Vision that follows it.
+ *
+ * The reader says where a picture ends after it wrote what follows, in bytes
+ * back from where it is. So this keeps where the units it wrote begin, and
+ * moves the end of a picture past the units of Dolby Vision behind it.
+ */
 @OptIn(UnstableApi::class)
-private class Named(private val out: ExtractorOutput) : ExtractorOutput by out {
-    override fun track(id: Int, type: Int): TrackOutput {
-        val track = out.track(id, type)
-        return if (type == C.TRACK_TYPE_VIDEO) Video(track) else track
+private class DolbyTrack(private val out: TrackOutput) : TrackOutput by out {
+    private class Unit(val at: Long, val type: Int)
+    private class Picture(val time: Long, val flags: Int, val from: Long, val to: Long, val crypto: TrackOutput.CryptoData?)
+
+    private val units = ArrayDeque<Unit>()
+    private var written = 0L
+    private var zeros = 0
+    private var begun = -1L
+    private var waiting: Picture? = null
+
+    /** Whether the pictures are to be made whole: only for what is named Dolby Vision. */
+    private val whole get() = Streams.dolby.let { it != null && it.there && !it.layered }
+
+    override fun format(format: Format) {
+        if (!whole || format.sampleMimeType != MimeTypes.VIDEO_H265) return out.format(format)
+        // With a second layer (profile 7, of a Blu-ray) it stays plain HEVC,
+        // which shows it as HDR: few devices decode both layers. Profile 8
+        // lies over video that is HDR without it too; 5 is in colours only
+        // Dolby Vision knows.
+        val transfer = format.colorInfo?.colorTransfer
+        val profile = if (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG) "08" else "05"
+        val level = if (format.width > 1920 || format.height > 1080) "06" else "03"
+        out.format(
+            format.buildUpon()
+                .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+                .setCodecs("dvhe.$profile.$level")
+                .build(),
+        )
     }
 
-    private class Video(private val out: TrackOutput) : TrackOutput by out {
-        override fun format(format: Format) {
-            val dolby = Streams.dolby
-            // With a second layer (profile 7, of a Blu-ray) it stays plain
-            // HEVC, which shows it as HDR: few devices decode both layers.
-            if (dolby?.there != true || dolby.layered || format.sampleMimeType != MimeTypes.VIDEO_H265) {
-                return out.format(format)
+    override fun sampleData(data: ParsableByteArray, length: Int, sampleDataPart: Int) {
+        val bytes = data.data
+        val from = data.position
+        out.sampleData(data, length, sampleDataPart)
+        val base = written
+        written += length
+        if (!whole) return
+        for (i in 0 until length) {
+            val byte = bytes[from + i].toInt()
+            if (begun >= 0) {
+                unit(Unit(begun, (byte shr 1) and 0x3f))
+                begun = -1
             }
-            // Profile 8 lies over video that is HDR without it too; 5 is in
-            // colours only Dolby Vision knows.
-            val transfer = format.colorInfo?.colorTransfer
-            val profile = if (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG) "08" else "05"
-            val level = if (format.width > 1920 || format.height > 1080) "06" else "03"
-            out.format(
-                format.buildUpon()
-                    .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
-                    .setCodecs("dvhe.$profile.$level")
-                    .build(),
-            )
+            if (byte == 0) {
+                zeros++
+            } else {
+                // With the third zero before it, as the reader counts.
+                if (byte == 1 && zeros >= 2) begun = base + i - minOf(zeros, 3)
+                zeros = 0
+            }
         }
+    }
+
+    override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
+        if (!whole) return out.sampleMetadata(timeUs, flags, size, offset, cryptoData)
+        finish()
+        val to = written - offset
+        waiting = Picture(timeUs, flags, to - size, to, cryptoData)
+        settle()
+    }
+
+    /** A unit begins: the picture that waits ends there, when it is not of Dolby Vision. */
+    private fun unit(unit: Unit) {
+        units.addLast(unit)
+        while (units.size > KEPT) units.removeFirst()
+        settle()
+    }
+
+    /** Ends the picture that waits at the first unit behind it that is not of Dolby Vision. */
+    private fun settle() {
+        val picture = waiting ?: return
+        val next = units.firstOrNull { it.at >= picture.to && it.type != TELLS && it.type != LAYER } ?: return
+        hand(picture, next.at)
+    }
+
+    /** Nothing follows: the picture that waits takes the units of Dolby Vision behind it. */
+    fun finish() {
+        val picture = waiting ?: return
+        hand(picture, if (units.any { it.at >= picture.to }) written else picture.to)
+    }
+
+    fun forget() {
+        waiting = null
+        units.clear()
+        zeros = 0
+        begun = -1
+    }
+
+    private fun hand(picture: Picture, to: Long) {
+        waiting = null
+        out.sampleMetadata(picture.time, picture.flags, (to - picture.from).toInt(), (written - to).toInt(), picture.crypto)
+    }
+
+    companion object {
+        /** The type of the unit that tells how to show a picture, and of one of the second layer. */
+        const val TELLS = 62
+        const val LAYER = 63
+        private const val KEPT = 64
     }
 }
 
