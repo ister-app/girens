@@ -67,6 +67,8 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
     private var loaded = false
     private var ended = false
     private var wantedPause = true
+    /// Where what is loaded next starts, in seconds; told before it is loaded.
+    private var startAt: Double = 0
     private var speed: Float = 1
     private var subtitleDelay = 0.0
     private var audio: [AVMediaSelectionOption] = []
@@ -276,6 +278,9 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
             player.actionAtItemEnd = loop == "inf" ? .none : .pause
         case ("sub-delay", .double(let delay)):
             subtitleDelay = delay
+        case ("start", .text(let start)):
+            // Seconds, or `none` for the beginning.
+            startAt = max(0, Double(start) ?? 0)
         case ("aid", .int(let id)):
             selectAudio(id)
         case ("aid", .double(let id)):
@@ -346,6 +351,15 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
             let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
             self?.failed(error?.localizedDescription ?? "playback broke off", of: of)
         })
+        // Started where it is to play: the beginning is then not fetched first.
+        if startAt > 0 {
+            item.seek(
+                to: CMTime(seconds: startAt, preferredTimescale: 600),
+                toleranceBefore: .zero,
+                toleranceAfter: .zero,
+                completionHandler: nil
+            )
+        }
         player.replaceCurrentItem(with: item)
         // A server that has no stream to give can take minutes to say so,
         // and the player waits as long: that is no way to find out.
@@ -392,7 +406,12 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
             failed(item.error?.localizedDescription ?? "cannot be played", of: of)
         case .readyToPlay:
             let duration = item.duration.seconds
-            change { $0.duration = duration.isFinite ? duration : nil }
+            // The core asks where it started, before it is told the time.
+            let time = item.currentTime().seconds
+            change {
+                $0.duration = duration.isFinite ? duration : nil
+                if time.isFinite { $0.time = time }
+            }
             Task { @MainActor in
                 let group = try? await item.asset.loadMediaSelectionGroup(for: .audible)
                 guard of == self.generation, self.loaded else { return }

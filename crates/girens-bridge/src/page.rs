@@ -45,6 +45,9 @@ impl From<PlayerValue> for Value {
 /// properties and commands the player of the core uses (`pause`,
 /// `playback-time`, `speed`, `volume`, `mute`, `aid`, `sid`, `loadfile`,
 /// `stop`, `sub-add` and so on). What it does not know it lets pass.
+/// `start` is set before `loadfile`, to the seconds at which what is loaded
+/// starts or to `none`: one that starts there spares the server the
+/// beginning; one that does not is sent there once it is ready.
 ///
 /// Called from the thread of the core: answer at once, from what is known,
 /// and hand what touches the player over to its own thread.

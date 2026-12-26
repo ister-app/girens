@@ -135,6 +135,9 @@ object ExoPage : PagePlayer {
     private var seeking = false
     private var subtitleDelay = 0.0
 
+    /** Where what is loaded next starts, in seconds; told before it is loaded. */
+    private var startAt = 0.0
+
     /** The pictures a second the screen was asked for, or zero. */
     private var rate = 0f
 
@@ -328,6 +331,9 @@ object ExoPage : PagePlayer {
             name == "loop-file" && value is PlayerValue.Text ->
                 player?.repeatMode = if (value.value == "inf") Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             name == "sub-delay" -> number(value)?.let { subtitleDelay = it }
+            // Seconds, or `none` for the beginning.
+            name == "start" && value is PlayerValue.Text ->
+                startAt = value.value.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
             name == "panscan" -> number(value)?.let { fills = it > 0.5 }
             name == "aid" -> number(value)?.let { select("audio", it.toLong()) }
             name == "sid" -> {
@@ -522,6 +528,8 @@ object ExoPage : PagePlayer {
         Log.i(TAG, "The player of Android loads ${address.substringBefore('?')}?${
             address.substringAfter('?', "").split('&').filter { !it.startsWith("token=") && !it.startsWith("api_key=") && !it.startsWith("X-Plex-Token=") }.joinToString("&")
         }")
+        // Started where it is to play: the beginning is then not fetched first.
+        val from = if (startAt > 0) (startAt * 1000).toLong() else C.TIME_UNSET
         if (address.substringBefore('?').endsWith(".m3u8")) {
             Streams.dolby = null
             Streams.dolbyScreen = dolbyScreen
@@ -531,9 +539,10 @@ object ExoPage : PagePlayer {
                     .setExtractorFactory(Streams)
                     .setAllowChunklessPreparation(false)
                     .createMediaSource(MediaItem.fromUri(uri)),
+                from,
             )
         } else {
-            player.setMediaItem(MediaItem.fromUri(uri))
+            player.setMediaItem(MediaItem.fromUri(uri), from)
         }
         val (speed, paused) = synchronized(known) { known.speed to known.paused }
         player.setPlaybackSpeed(speed.toFloat())
@@ -605,6 +614,8 @@ object ExoPage : PagePlayer {
                     val length = player.duration
                     synchronized(known) {
                         known.duration = if (length == C.TIME_UNSET) null else length / 1000.0
+                        // The core asks where it started, before the first tick.
+                        if (!ready) known.time = player.currentPosition / 1000.0
                     }
                     if (!ready || seeking) {
                         ready = true

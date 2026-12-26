@@ -72,6 +72,11 @@ impl Inner {
                             .nth(position)
                     })
                     .map(|track| track.id)
+                    // Not there: the one told before loading is neither.
+                    .or_else(|| {
+                        self.set_mpv("aid", "auto");
+                        None
+                    })
             } else {
                 let index = stream.index.map(i64::from);
                 find("audio", &|track| index.is_some() && track.ff_index == index)

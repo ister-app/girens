@@ -29,7 +29,8 @@ export type PlayerValue = boolean | number | string;
  * (0–100), `mute`, `aid`, `sid`, `loop-file`, `track-list/count` and
  * `track-list/<n>/type|id|ff-index|title`; the commands `loadfile <url>`,
  * `stop` and `sub-add <url> <flags> <title>`. What it does not know it
- * lets pass.
+ * lets pass. `start` is set before `loadfile`, to the seconds at which
+ * what is loaded starts (as text) or to `none`.
  */
 export interface PagePlayer {
     set(name: string, value: PlayerValue): void;

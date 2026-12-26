@@ -37,6 +37,8 @@ let streaming: Streaming | undefined;
 let added: Track[] = [];
 let subtitleDelay = 0;
 let wantedPause = true;
+/** Where what is loaded next starts, in seconds; told before it is loaded. */
+let startAt = 0;
 let blobs: string[] = [];
 
 function tell(told: PlayerTold): void {
@@ -78,9 +80,11 @@ async function playWithHls(url: string, of: number): Promise<void> {
     if (!Hls.isSupported()) {
         // Safari plays these lists itself.
         element.src = url;
+        startWhenKnown(of);
         return;
     }
-    const hls = new Hls({ enableWorker: true });
+    // Started where it is to play: the beginning is then not fetched first.
+    const hls = new Hls({ enableWorker: true, startPosition: startAt > 0 ? startAt : -1 });
     hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
@@ -134,7 +138,20 @@ async function playWithDash(url: string, of: number): Promise<void> {
         destroy: () => player.destroy(),
     };
     // The core says when to play.
-    player.initialize(element, url, false);
+    player.initialize(element, url, false, startAt > 0 ? startAt : undefined);
+}
+
+/** Has what the browser plays itself start where it is to, once it can. */
+function startWhenKnown(of: number): void {
+    const at = startAt;
+    if (at <= 0) return;
+    element.addEventListener(
+        "loadedmetadata",
+        () => {
+            if (of === generation && loaded) element.currentTime = at;
+        },
+        { once: true },
+    );
 }
 
 function load(url: string): void {
@@ -151,6 +168,7 @@ function load(url: string): void {
         : path.endsWith(".mpd") ? playWithDash(url, of)
         : Promise.resolve().then(() => {
               element.src = url;
+              startWhenKnown(of);
           });
     start.catch((error: unknown) => failed(String(error), of));
 }
@@ -244,6 +262,10 @@ export const pagePlayer: PagePlayer = {
                 break;
             case "sub-delay":
                 if (typeof value === "number") subtitleDelay = value;
+                break;
+            case "start":
+                // Seconds, or `none` for the beginning.
+                startAt = Math.max(0, Number(value) || 0);
                 break;
             case "aid":
                 if (typeof value === "number") streaming?.selectAudio(value);

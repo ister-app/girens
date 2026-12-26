@@ -5,7 +5,8 @@
 //! The page takes the properties and commands the player uses (`pause`,
 //! `playback-time`, `speed`, `volume`, `mute`, `aid`, `sid`, `loadfile`,
 //! `stop`, `sub-add` and so on; what it does not know it lets pass), and
-//! tells what happens with [`tell`].
+//! tells what happens with [`tell`]. `start` is set before `loadfile`, to
+//! the seconds at which what is loaded starts or to `none`.
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;

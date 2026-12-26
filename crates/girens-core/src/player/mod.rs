@@ -77,6 +77,9 @@ const AUTO_SKIP_DELAY: f64 = 5.0;
 /// A file has to go on for this long after an episode, in seconds, for the
 /// episode to be taken as a part of it.
 const SLICE_MARGIN: f64 = 2.0;
+/// How far, in seconds, from where it was told to start what plays may be
+/// when it is ready, and still count as having started there.
+const START_SLACK: f64 = 1.0;
 
 /// Where playback of an item starts.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1394,6 +1397,17 @@ impl Inner {
         }
     }
 
+    /// Whether mpv itself plays, not the player of an interface in its
+    /// place.
+    fn plays_with_mpv(&self) -> bool {
+        #[cfg(page_player)]
+        return false;
+        #[cfg(chosen_player)]
+        return self.mpv.get().is_some_and(|mpv| !mpv.on_page());
+        #[cfg(not(any(page_player, chosen_player)))]
+        true
+    }
+
     fn set_pause(&self, pause: bool) {
         self.set_mpv("pause", pause);
     }
@@ -1726,6 +1740,12 @@ impl Inner {
             return Ok(());
         }
 
+        let in_order = segmented
+            && session.is_none()
+            && Session::current()
+                .server()
+                .is_some_and(|server| server.streams_in_order());
+        let audio = audio_to_start_with(&loading, in_order);
         let base = loading.start_offset as f64 / 1000.0;
         let offset = base
             + match mode {
@@ -1780,6 +1800,23 @@ impl Inner {
         self.set_mpv("mute", muted);
         // Every item tries again what the output refused for the last one.
         self.apply_passthrough();
+        // Where to start is told before loading: what plays then opens the
+        // stream there, and the server is not asked for the beginning first.
+        // It is told every time, or the place of the item before would stay.
+        if offset > 0.0 {
+            self.set_mpv("start", format!("{offset:.3}").as_str());
+        } else {
+            self.set_mpv("start", "none");
+        }
+        // So is the sound, where it is known which track it will be: mpv
+        // then never fetches the one it would have taken by itself. The
+        // player of an interface is told once it knows its tracks.
+        if self.plays_with_mpv() {
+            match audio {
+                Some(id) => self.set_mpv("aid", id),
+                None => self.set_mpv("aid", "auto"),
+            }
+        }
         // Stay paused until mpv is ready and the start position is set.
         self.set_pause(true);
         mpv.command("loadfile", &[url.as_str(), "replace"])
@@ -1891,24 +1928,39 @@ impl Inner {
     }
 
     fn on_playback_restart(&self) {
-        let (seek, started) = {
+        let pending = self
+            .state
+            .borrow_mut()
+            .current
+            .as_mut()
+            .and_then(|playing| playing.pending_seek.take());
+        if let Some(seek) = pending {
+            // What plays was told where to start before it loaded. Only one
+            // that did not start there is still sent there.
+            let at = self
+                .mpv
+                .get()
+                .and_then(|mpv| mpv.get_property::<f64>("playback-time").ok());
+            if starts_elsewhere(at, seek) {
+                // Triggers another playback-restart, which then starts
+                // playback.
+                self.set_mpv("playback-time", seek);
+                return;
+            }
+        }
+        let started = {
             let mut state = self.state.borrow_mut();
             let Some(playing) = state.current.as_mut() else {
                 return;
             };
-            if let Some(seek) = playing.pending_seek.take() {
-                (Some(seek), None)
-            } else if !playing.started {
-                playing.started = true;
-                (None, Some(playing.item.clone()))
+            if playing.started {
+                None
             } else {
-                (None, None)
+                playing.started = true;
+                Some(playing.item.clone())
             }
         };
-        if let Some(seek) = seek {
-            // Triggers another playback-restart, which then starts playback.
-            self.set_mpv("playback-time", seek);
-        } else if let Some(item) = started {
+        if let Some(item) = started {
             let video = self
                 .state
                 .borrow()
@@ -2370,9 +2422,81 @@ fn create_real_mpv() -> Result<MadeMpv, libmpv2::Error> {
 /// A fixed delay before the cursor and controls hide, shared by the views.
 pub const CONTROLS_HIDE_DELAY: Duration = Duration::from_secs(3);
 
+/// Whether what plays, told to start at `wanted` seconds, is somewhere else
+/// (`at`) once it is ready, and so still has to be sent there. One that
+/// cannot tell where it is, is sent.
+/// The track of mpv that holds the sound chosen for `item`, in a stream
+/// that offers the sound of the file one by one (`in_order`): mpv numbers
+/// them from one.
+fn audio_to_start_with(item: &Item, in_order: bool) -> Option<i64> {
+    if !in_order || item.kind.is_audio() {
+        return None;
+    }
+    let chosen = item.selected_stream(StreamKind::Audio)?;
+    item.streams(StreamKind::Audio)
+        .position(|stream| stream.id == chosen.id)
+        .map(|position| position as i64 + 1)
+}
+
+fn starts_elsewhere(at: Option<f64>, wanted: f64) -> bool {
+    at.is_none_or(|at| (at - wanted).abs() > START_SLACK)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn film_with_sound(chosen: Option<u64>) -> Item {
+        use girens_model::model::{Media, Part, Stream};
+        let stream = |id: u64, stream_type| Stream {
+            id: id.into(),
+            stream_type,
+            selected: chosen == Some(id),
+            ..Stream::default()
+        };
+        Item {
+            kind: ItemKind::Movie,
+            media: vec![Media {
+                parts: vec![Part {
+                    // The video, a subtitle between the sound, as in a file.
+                    streams: vec![stream(10, 1), stream(11, 2), stream(12, 3), stream(13, 2)],
+                    ..Part::default()
+                }],
+                ..Media::default()
+            }],
+            ..Item::default()
+        }
+    }
+
+    #[test]
+    fn the_chosen_sound_is_told_by_its_place_among_the_sound() {
+        assert_eq!(audio_to_start_with(&film_with_sound(Some(11)), true), Some(1));
+        assert_eq!(audio_to_start_with(&film_with_sound(Some(13)), true), Some(2));
+    }
+
+    #[test]
+    fn no_sound_is_told_where_none_is_chosen_or_the_order_is_not_known() {
+        assert_eq!(audio_to_start_with(&film_with_sound(None), true), None);
+        assert_eq!(audio_to_start_with(&film_with_sound(Some(13)), false), None);
+        let mut album = film_with_sound(Some(13));
+        album.kind = ItemKind::Track;
+        assert_eq!(audio_to_start_with(&album, true), None);
+    }
+
+    #[test]
+    fn what_started_where_it_was_told_to_is_not_sent_there_again() {
+        assert!(!starts_elsewhere(Some(1800.0), 1800.0));
+        // The picture it can show may be a little before or after.
+        assert!(!starts_elsewhere(Some(1799.2), 1800.0));
+        assert!(!starts_elsewhere(Some(1800.9), 1800.0));
+    }
+
+    #[test]
+    fn what_started_elsewhere_or_cannot_tell_is_sent_to_the_start() {
+        assert!(starts_elsewhere(Some(0.0), 1800.0));
+        assert!(starts_elsewhere(Some(1795.0), 1800.0));
+        assert!(starts_elsewhere(None, 1800.0));
+    }
 
     #[test]
     fn surround_sound_is_passed_on_only_when_asked() {
