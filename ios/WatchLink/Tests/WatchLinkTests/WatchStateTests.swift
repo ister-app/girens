@@ -147,13 +147,65 @@ private func state(_ fixture: Fixture, at now: Double = 100) -> WatchState {
         var state = state(.playing)
         state.sent(.seekBy, session: "here", value: 30, at: 100)
         #expect(state.current(at: 100)?.positionMs == 92_000)
-        #expect(state.current(at: 101)?.positionMs == 93_000)
+        // It waits there until the player tells that it arrived.
+        #expect(state.current(at: 101)?.positionMs == 92_000)
         state.sent(.seekBy, session: "here", value: -600, at: 101)
         #expect(state.current(at: 101)?.positionMs == 0)
         state.sent(.seekTo, session: "here", value: 999_000_000, at: 101)
         #expect(state.current(at: 101)?.positionMs == 245_000)
         state.sent(.seekTo, session: "here", value: 10_000, at: 101)
-        #expect(state.current(at: 101.5)?.positionMs == 10_500)
+        #expect(state.current(at: 101.5)?.positionMs == 10_000)
+    }
+
+    @Test func thePlaceAskedForShowsUntilThePlayerIsThere() {
+        var state = state(.playing)
+        var told = Fixture.playing.snapshot!
+        let before = told.sessions[0].positionMs
+        state.sent(.seekTo, session: "here", value: 200_000, at: 100)
+        // The player is still fetching: it tells where it was, for seconds.
+        state.received(told, at: 101)
+        #expect(state.current(at: 101)?.positionMs == 200_000)
+        state.received(told, at: 100 + settleSeconds + 4)
+        #expect(state.current(at: 100 + settleSeconds + 4)?.positionMs == 200_000)
+        // It arrived: from there it plays on, by what it tells.
+        told.sessions[0].positionMs = 200_300
+        state.received(told, at: 107)
+        #expect(state.current(at: 107)?.positionMs == 200_300)
+        #expect(state.current(at: 109)?.positionMs == 202_300)
+        // What it tells after that is believed, wherever it is.
+        told.sessions[0].positionMs = before
+        state.received(told, at: 110)
+        #expect(state.current(at: 110)?.positionMs == before)
+    }
+
+    @Test func aPlayerThatNeverGetsThereShowsAgainAsItIs() {
+        var state = state(.playing)
+        let told = Fixture.playing.snapshot!
+        state.sent(.seekTo, session: "here", value: 200_000, at: 100)
+        state.received(told, at: 101)
+        #expect(state.current(at: 100 + seekSeconds - 1)?.positionMs == 200_000)
+        let after = 100 + seekSeconds + 1
+        #expect(state.current(at: after)?.positionMs == told.sessions[0].positionMs + Int64((after - 101) * 1000))
+    }
+
+    @Test func whatTheWatchPlaysItselfGoesToThePlaceAskedForAtOnce() {
+        var state = WatchState()
+        var own = Session(id: WatchState.ownSession, title: "Song", positionMs: 5000, durationMs: 300_000)
+        state.plays(own, at: 100)
+        state.sent(.seekTo, session: WatchState.ownSession, value: 120_000, at: 101)
+        #expect(state.current(at: 101)?.positionMs == 120_000)
+        // Its player is read every second, and is not there yet.
+        own.positionMs = 6000
+        state.plays(own, at: 102)
+        #expect(state.current(at: 104)?.positionMs == 120_000)
+        own.positionMs = 120_100
+        state.plays(own, at: 105)
+        #expect(state.current(at: 106)?.positionMs == 121_100)
+        // Nothing plays any more: nothing is waited for either.
+        state.sent(.seekBy, session: WatchState.ownSession, value: 30, at: 106)
+        state.plays(nil, at: 107)
+        state.plays(own, at: 108)
+        #expect(state.current(at: 108)?.positionMs == 120_100)
     }
 
     @Test func volumeShowsAtOnceOnlyWhereTheWatchSetsIt() {

@@ -407,7 +407,7 @@ final class StreamPlayer: OwnPlayer {
             MPMediaItemPropertyAlbumTitle: piece.groupTitle,
             MPMediaItemPropertyPlaybackDuration: Double(piece.durationMs) / 1000,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(playing.positionMs) / 1000,
-            MPNowPlayingInfoPropertyPlaybackRate: playing.paused ? 0.0 : 1.0,
+            MPNowPlayingInfoPropertyPlaybackRate: playing.paused || playing.loading ? 0.0 : 1.0,
         ]
         guard !commands else { return }
         commands = true
@@ -460,9 +460,23 @@ final class StreamPlayer: OwnPlayer {
                 queue: queue, index: min(Int(state.queueIndex), queue.count - 1),
                 positionMs: Int64(state.positionMs), paused: state.paused
             )
+            if let sought, let told = now {
+                // Until the player is where it was sent, that place shows.
+                let arrived = told.positionMs >= sought.positionMs - 3000
+                    && told.positionMs <= sought.positionMs + Int64(Date().timeIntervalSince(sought.at) * 1000) + 3000
+                if arrived || told.piece.id != sought.piece || Date().timeIntervalSince(sought.at) > 15 {
+                    self.sought = nil
+                } else {
+                    now?.positionMs = sought.positionMs
+                    now?.loading = true
+                }
+            }
+        } else {
+            sought = nil
         }
         if now != playing {
             let shown = now?.piece.id != playing?.piece.id || now?.paused != playing?.paused
+                || now?.loading != playing?.loading
             playing = now
             changed?()
             if shown {
@@ -470,7 +484,8 @@ final class StreamPlayer: OwnPlayer {
             }
         }
         // While it plays, where it is is looked at every second.
-        if let now, !now.paused {
+        // And while it is on its way to a place, to see it arrive.
+        if let now, !now.paused || sought != nil {
             if ticking == nil {
                 ticking = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                     Task { @MainActor in self?.look() }
@@ -507,9 +522,20 @@ final class StreamPlayer: OwnPlayer {
         ask { try await $0.playPause() }
     }
 
+    /// Where the player was sent and has not told to be yet.
+    private var sought: (piece: String, positionMs: Int64, at: Date)?
+
     func seek(to positionMs: Int64) {
-        guard playing != nil else { return }
-        ask { try await $0.seekTo(positionMs: UInt64(max(0, positionMs))) }
+        guard var now = playing else { return }
+        // It shows there at once: the player has to fetch that place first.
+        let to = max(0, now.piece.durationMs > 0 ? min(positionMs, now.piece.durationMs) : positionMs)
+        sought = (now.piece.id, to, Date())
+        now.positionMs = to
+        now.loading = true
+        playing = now
+        changed?()
+        show()
+        ask { try await $0.seekTo(positionMs: UInt64(to)) }
     }
 
     func skip(to index: Int) {

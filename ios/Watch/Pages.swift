@@ -771,9 +771,9 @@ private struct BrowsePage: View {
                 } else if entry.carries == true {
                     // It has to get there first: it plays once it is there, and
                     // until then shows with what the watch has.
+                    // Where the watch reaches the server it plays at once.
                     Button(L("watch_this_watch")) {
-                        store.carry(entry, thenPlay: true)
-                        taken()
+                        store.carry(entry, thenPlay: true, started: done, fetched: taken)
                     }
                 }
             }

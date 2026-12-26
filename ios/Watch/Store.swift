@@ -139,6 +139,14 @@ final class WatchStore: ObservableObject {
 
     func send(_ control: Control, to session: Session, value: Int64? = nil) {
         if session.id == WatchState.ownSession {
+            if control == .seekTo || control == .seekBy {
+                // The bar goes there at once; the player follows.
+                let from = state.sessions(at: now).first { $0.id == session.id }?.positionMs ?? 0
+                let to = control == .seekTo ? value ?? 0 : from + (value ?? 0) * 1000
+                state.sent(.seekTo, session: session.id, value: to, at: now)
+                player.seek(to: to)
+                return
+            }
             own(control, value: value)
             return
         }
@@ -202,10 +210,11 @@ final class WatchStore: ObservableObject {
         guard starting == nil else { return }
         if device == nil, phone.alone, !entry.video {
             // There is no iPhone to play it: the watch does.
-            if !playCarried(entry) {
-                carry(entry, thenPlay: true)
+            if playCarried(entry) {
+                done()
+            } else {
+                carry(entry, thenPlay: true, started: done)
             }
-            done()
             return
         }
         starting = entry.id
@@ -268,8 +277,7 @@ final class WatchStore: ObservableObject {
         case .pause: player.pause()
         case .next: player.next()
         case .previous: player.previous()
-        case .seekTo: player.seek(to: value ?? 0)
-        case .seekBy: player.seek(to: (player.playing?.positionMs ?? 0) + (value ?? 0) * 1000)
+        case .seekTo, .seekBy: break
         case .volume: player.volume = Int(value ?? 0)
         }
     }
@@ -351,8 +359,12 @@ final class WatchStore: ObservableObject {
     }
 
     /// Has the phone send something along; with `thenPlay` it plays on the
-    /// watch once there is something of it.
-    func carry(_ entry: Entry, thenPlay: Bool = false) {
+    /// watch once there is something of it. `started` is told when it plays
+    /// at once, and `fetched` when it has to get to the watch first.
+    func carry(
+        _ entry: Entry, thenPlay: Bool = false, started: @escaping () -> Void = {},
+        fetched: @escaping () -> Void = {}
+    ) {
         if thenPlay, starting == nil {
             // A watch that reaches the server plays it at once, without a copy.
             starting = entry.id
@@ -361,13 +373,16 @@ final class WatchStore: ObservableObject {
                 starting = nil
                 if streams {
                     state.choose(WatchState.ownSession)
+                    started()
                 } else {
                     fetch(entry, thenPlay: true)
+                    fetched()
                 }
             }
             return
         }
         fetch(entry, thenPlay: thenPlay)
+        fetched()
     }
 
     private func fetch(_ entry: Entry, thenPlay: Bool) {

@@ -37,12 +37,32 @@ struct Expected: Equatable, Sendable {
     var at: Double
     /// Until when what the phone tells is not believed over it.
     var until: Double
+    /// Until when the place that was asked for shows, while the player has
+    /// not told that it got there: 0 when no place is waited for.
+    var seekUntil = 0.0
+
+    /// Whether `told` says the player got to the place that was asked for:
+    /// it is there, or as far beyond it as it can have played since.
+    func landed(_ told: Session, at now: Double) -> Bool {
+        guard let positionMs else { return true }
+        let played = Int64(max(0, now - at) * 1000)
+        return told.positionMs >= positionMs - seekSlackMs && told.positionMs <= positionMs + played + seekSlackMs
+    }
 }
 
 /// How long the watch shows what it asked for over what the phone tells:
 /// an answer that was on its way before the player did it would otherwise
 /// put the button back for a moment.
 let settleSeconds = 2.0
+
+/// How long the place that was asked for shows while the player does not
+/// tell that it is there: a player that has to fetch what is at that place
+/// takes seconds, and the bar does not go back to where it was meanwhile.
+let seekSeconds = 15.0
+
+/// How far from the place that was asked for a player may say it is, to
+/// have got there.
+let seekSlackMs: Int64 = 3000
 
 /// All the watch knows. A value, changed by what happens: no screen and no
 /// clock are in it, the time is handed in.
@@ -81,10 +101,25 @@ public struct WatchState: Equatable, Sendable {
             // What was chosen stopped: back to what the watch picks itself.
             self.chosen = nil
         }
-        if let expected, expected.until <= now
-            || !snapshot.sessions.contains(where: { $0.id == expected.session }) {
-            self.expected = nil
+        if let expected, expected.session != Self.ownSession {
+            if let told = snapshot.sessions.first(where: { $0.id == expected.session }) {
+                arrived(told, at: now)
+            } else {
+                self.expected = nil
+            }
         }
+    }
+
+    /// A player told where it is: what was asked of it is forgotten once it
+    /// has done it, or has had its time.
+    private mutating func arrived(_ told: Session, at now: Double) {
+        guard var expected, expected.session == told.id else { return }
+        if expected.seekUntil > 0, expected.landed(told, at: now) {
+            // It is where it was sent: from here it is believed.
+            expected.seekUntil = 0
+            expected.positionMs = nil
+        }
+        self.expected = max(expected.until, expected.seekUntil) <= now ? nil : expected
     }
 
     /// An answer of the phone, whatever it carries.
@@ -133,6 +168,13 @@ public struct WatchState: Equatable, Sendable {
     public mutating func plays(_ session: Session?, at now: Double) {
         own = session
         ownAt = session == nil ? nil : now
+        if expected?.session == Self.ownSession {
+            if let session {
+                arrived(session, at: now)
+            } else {
+                expected = nil
+            }
+        }
         if session == nil, chosen == Self.ownSession {
             chosen = nil
         }
@@ -176,9 +218,11 @@ public struct WatchState: Equatable, Sendable {
             let to = session.positionMs + (value ?? 0) * 1000
             expected.positionMs = min(max(0, to), session.durationMs ?? .max)
             expected.at = now
+            expected.seekUntil = now + seekSeconds
         case .seekTo:
             expected.positionMs = min(max(0, value ?? 0), session.durationMs ?? .max)
             expected.at = now
+            expected.seekUntil = now + seekSeconds
         case .volume:
             expected.volume = Int(min(max(0, value ?? 0), 100))
         case .next, .previous:
@@ -194,35 +238,43 @@ public struct WatchState: Equatable, Sendable {
     /// since the phone told, and with what the watch just asked of it.
     public func sessions(at now: Double) -> [Session] {
         var first: [Session] = []
-        if var own, let ownAt {
-            if !own.paused, !own.loading {
-                let passed = Int64(max(0, now - ownAt) * 1000)
-                own.positionMs = min(own.positionMs + passed, own.durationMs ?? .max)
-            }
-            first = [own]
+        if let own, let ownAt {
+            first = [shown(own, toldAt: ownAt, at: now)]
         }
         guard let snapshot, let receivedAt else { return first }
-        return first + snapshot.sessions.map { told in
-            var session = told
-            var since = receivedAt
-            if let expected, expected.session == session.id, expected.until > now {
-                if let paused = expected.paused {
-                    session.paused = paused
-                }
-                if let position = expected.positionMs {
+        return first + snapshot.sessions.map { shown($0, toldAt: receivedAt, at: now) }
+    }
+
+    /// A session as it is at `now`: as far as it will have played since it
+    /// was told at `toldAt`, and with what the watch just asked of it.
+    private func shown(_ told: Session, toldAt: Double, at now: Double) -> Session {
+        var session = told
+        var since = toldAt
+        var moves = true
+        if let expected, expected.session == session.id {
+            let settles = expected.until > now
+            if settles, let paused = expected.paused {
+                session.paused = paused
+            }
+            if settles, let volume = expected.volume, session.volume != nil {
+                session.volume = volume
+            }
+            if let position = expected.positionMs {
+                if expected.seekUntil > now {
+                    // It is on its way there, and plays on once it arrives.
+                    session.positionMs = position
+                    moves = false
+                } else if settles {
                     session.positionMs = position
                     since = expected.at
                 }
-                if let volume = expected.volume, session.volume != nil {
-                    session.volume = volume
-                }
             }
-            if !session.paused, !session.loading {
-                let passed = Int64(max(0, now - since) * 1000)
-                session.positionMs = min(session.positionMs + passed, session.durationMs ?? .max)
-            }
-            return session
         }
+        if moves, !session.paused, !session.loading {
+            let passed = Int64(max(0, now - since) * 1000)
+            session.positionMs = min(session.positionMs + passed, session.durationMs ?? .max)
+        }
+        return session
     }
 
     /// The session the page shows: the one that was chosen, or else what
