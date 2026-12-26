@@ -1,6 +1,7 @@
 package nl.g4d.girens
 
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -16,6 +17,7 @@ import androidx.media3.exoplayer.hls.HlsMediaChunkExtractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.TrackOutput
+import androidx.media3.extractor.ts.TsPayloadReader.FLAG_PAYLOAD_UNIT_START_INDICATOR
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.extractor.ts.ElementaryStreamReader
 import androidx.media3.extractor.ts.PesReader
@@ -27,6 +29,11 @@ import androidx.media3.extractor.ts.TsPayloadReader
  * server hands on in MPEG-TS that the player does not read by itself: DTS as
  * FFmpeg writes it, which it only reads when asked, and TrueHD, which it does
  * not read from MPEG-TS at all ([TrueHdReader]).
+ *
+ * And with Dolby Vision, which MPEG-TS has no word for that the player
+ * knows: the first picture of the video tells whether it is there
+ * ([DolbyProbe]), and the video is then named as such, so that the decoder
+ * for it gets it.
  */
 @OptIn(UnstableApi::class)
 internal object Streams : HlsExtractorFactory {
@@ -34,6 +41,17 @@ internal object Streams : HlsExtractorFactory {
         DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS
 
     private val usual = DefaultHlsExtractorFactory(FLAGS, false)
+
+    /** Whether the screen shows Dolby Vision: without, the video is left as it is. */
+    @Volatile var dolbyScreen = false
+
+    /**
+     * What the first picture of what plays told: `null` before it was read,
+     * and then whether it has Dolby Vision, and a second layer with it.
+     */
+    @Volatile var dolby: Dolby? = null
+
+    class Dolby(val there: Boolean, val layered: Boolean)
 
     override fun createExtractor(
         uri: Uri,
@@ -62,12 +80,122 @@ internal object Streams : HlsExtractorFactory {
 private class Readers(private val usual: TsPayloadReader.Factory) : TsPayloadReader.Factory {
     override fun createInitialPayloadReaders() = usual.createInitialPayloadReaders()
 
-    override fun createPayloadReader(streamType: Int, esInfo: TsPayloadReader.EsInfo): TsPayloadReader? =
-        if (streamType == TRUEHD) PesReader(TrueHdReader(esInfo.language)) else usual.createPayloadReader(streamType, esInfo)
+    override fun createPayloadReader(streamType: Int, esInfo: TsPayloadReader.EsInfo): TsPayloadReader? = when {
+        streamType == TRUEHD -> PesReader(TrueHdReader(esInfo.language))
+        streamType == HEVC && Streams.dolbyScreen -> usual.createPayloadReader(streamType, esInfo)?.let { DolbyProbe(it) }
+        else -> usual.createPayloadReader(streamType, esInfo)
+    }
 
     private companion object {
         /** The type of a stream of TrueHD, as a Blu-ray and FFmpeg write it. */
         const val TRUEHD = 0x83
+        const val HEVC = 0x24
+    }
+}
+
+/**
+ * Finds whether a stream of HEVC carries Dolby Vision, and names it so.
+ *
+ * Dolby Vision is HEVC with, in every picture, a unit of type 62 that tells
+ * how to show it, and in a copy of a Blu-ray units of type 63 with a second
+ * layer. The unit comes last in a picture, after the player has said what
+ * the stream is, so the first picture is held back until all of it is in.
+ * What it told holds for the segments that follow.
+ */
+@OptIn(UnstableApi::class)
+private class DolbyProbe(private val real: TsPayloadReader) : TsPayloadReader {
+    private val held = ArrayList<Pair<ByteArray, Int>>()
+    private var holding = false
+
+    override fun init(timestampAdjuster: TimestampAdjuster, extractorOutput: ExtractorOutput, idGenerator: TsPayloadReader.TrackIdGenerator) {
+        real.init(timestampAdjuster, Named(extractorOutput), idGenerator)
+    }
+
+    override fun consume(data: ParsableByteArray, flags: Int) {
+        val starts = flags and FLAG_PAYLOAD_UNIT_START_INDICATOR != 0
+        if (Streams.dolby == null && starts && !holding) {
+            holding = true
+        } else if (holding && (starts || held.sumOf { it.first.size } > MOST)) {
+            release()
+        }
+        if (!holding) return real.consume(data, flags)
+        val bytes = ByteArray(data.bytesLeft())
+        data.readBytes(bytes, 0, bytes.size)
+        held += bytes to flags
+    }
+
+    override fun seek() {
+        held.clear()
+        holding = false
+        real.seek()
+    }
+
+    /** The first picture is in: says what it has, and hands it on. */
+    private fun release() {
+        if (Streams.dolby == null) {
+            var told = false
+            var layered = false
+            var zeros = 0
+            var type = false
+            for ((bytes, _) in held) {
+                for (byte in bytes) {
+                    if (type) {
+                        when ((byte.toInt() shr 1) and 0x3f) {
+                            62 -> told = true
+                            63 -> layered = true
+                        }
+                        type = false
+                    }
+                    if (byte.toInt() == 0) {
+                        zeros++
+                    } else {
+                        type = zeros >= 2 && byte.toInt() == 1
+                        zeros = 0
+                    }
+                }
+            }
+            Streams.dolby = Streams.Dolby(told, layered)
+            Log.i("girens", "The video has ${if (told) "" else "no "}Dolby Vision${if (layered) ", with a second layer" else ""}")
+        }
+        holding = false
+        for ((bytes, flags) in held) real.consume(ParsableByteArray(bytes), flags)
+        held.clear()
+    }
+
+    private companion object {
+        /** A picture is not larger than this many bytes. */
+        const val MOST = 16 shl 20
+    }
+}
+
+/** Hands on what is read, the video named as Dolby Vision when it is that. */
+@OptIn(UnstableApi::class)
+private class Named(private val out: ExtractorOutput) : ExtractorOutput by out {
+    override fun track(id: Int, type: Int): TrackOutput {
+        val track = out.track(id, type)
+        return if (type == C.TRACK_TYPE_VIDEO) Video(track) else track
+    }
+
+    private class Video(private val out: TrackOutput) : TrackOutput by out {
+        override fun format(format: Format) {
+            val dolby = Streams.dolby
+            // With a second layer (profile 7, of a Blu-ray) it stays plain
+            // HEVC, which shows it as HDR: few devices decode both layers.
+            if (dolby?.there != true || dolby.layered || format.sampleMimeType != MimeTypes.VIDEO_H265) {
+                return out.format(format)
+            }
+            // Profile 8 lies over video that is HDR without it too; 5 is in
+            // colours only Dolby Vision knows.
+            val transfer = format.colorInfo?.colorTransfer
+            val profile = if (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG) "08" else "05"
+            val level = if (format.width > 1920 || format.height > 1080) "06" else "03"
+            out.format(
+                format.buildUpon()
+                    .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+                    .setCodecs("dvhe.$profile.$level")
+                    .build(),
+            )
+        }
     }
 }
 

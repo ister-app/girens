@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
@@ -346,6 +348,15 @@ object ExoPage : PagePlayer {
         player.seekTo((seconds * 1000).toLong())
     }
 
+    /** Whether the screen this plays on shows Dolby Vision. */
+    private fun showsDolby(): Boolean = try {
+        val screen = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+        @Suppress("DEPRECATION")
+        screen?.hdrCapabilities?.supportedHdrTypes?.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) == true
+    } catch (err: RuntimeException) {
+        false
+    }
+
     /** Gives what the video is drawn on to this player, or to mpv. */
     private fun route() {
         if (active) {
@@ -434,9 +445,14 @@ object ExoPage : PagePlayer {
             times.add(presentationTimeUs)
             if (times.size < COUNTED) return
             found = true
-            val between = times.zipWithNext { a, b -> b - a }.filter { it > 0 }.sorted()
+            val between = times.sorted().zipWithNext { a, b -> b - a }.filter { it > 0 }
             if (between.isEmpty()) return
-            val measured = 1_000_000f / between[between.size / 2]
+            // Over all of them, counting the pictures that were left out: a
+            // file may give its times in whole milliseconds, which is too
+            // coarse between two pictures.
+            val usual = between.sorted()[between.size / 2]
+            val pictures = between.sumOf { ((it + usual / 2) / usual).coerceAtLeast(1) }
+            val measured = 1_000_000f * pictures / between.sum()
             val rate = USUAL.minByOrNull { abs(it - measured) }?.takeIf { abs(it - measured) < 0.5f } ?: measured
             main.post { paced(rate, now) }
         }
@@ -492,6 +508,8 @@ object ExoPage : PagePlayer {
             address.substringAfter('?', "").split('&').filter { !it.startsWith("token=") && !it.startsWith("api_key=") && !it.startsWith("X-Plex-Token=") }.joinToString("&")
         }")
         if (address.substringBefore('?').endsWith(".m3u8")) {
+            Streams.dolby = null
+            Streams.dolbyScreen = showsDolby()
             player.setMediaSource(
                 HlsMediaSource.Factory(DefaultDataSource.Factory(context))
                     .setPlaylistParserFactory(Playlists)
