@@ -29,6 +29,17 @@ const COPIED_CODECS: [&str; 4] = ["h264", "hevc", "mpeg2video", "mpeg1video"];
 #[cfg(target_vendor = "apple")]
 const COPIED_CODECS: [&str; 2] = ["h264", "hevc"];
 
+/// Asked with the stream of a file as it is: the video in fragmented MP4.
+/// The player of an Apple device takes HEVC in no other form, and it is
+/// where Dolby Vision has its place. A server from before it could be asked
+/// ignores it, as does one that cannot give the file that way.
+#[cfg(target_vendor = "apple")]
+pub(crate) const VIDEO_FORM: &str = "&fmp4=true";
+
+/// mpv and the player of Android read the video as the stream always had it.
+#[cfg(not(target_vendor = "apple"))]
+pub(crate) const VIDEO_FORM: &str = "";
+
 /// What a picture kept inside a file is stored as.
 const COVER_CODECS: [&str; 5] = ["mjpeg", "png", "bmp", "gif", "webp"];
 
@@ -1973,7 +1984,7 @@ impl IsterServer {
         let part = item.parts().next().ok_or(Error::NotFound(item.rating_key))?;
         if direct && video_carried(part) && !sound_plays(part, played) {
             let address = format!(
-                "{}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true&token={}",
+                "{}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true{VIDEO_FORM}&token={}",
                 part.key,
                 self.stream_token()
             );
@@ -2045,8 +2056,9 @@ impl IsterServer {
         } else {
             ""
         };
+        let form = if direct { VIDEO_FORM } else { "" };
         Ok(format!(
-            "{}/master.m3u8?direct={direct}&transcode={}&subtitleFormat=SRT{sound}&token={}",
+            "{}/master.m3u8?direct={direct}&transcode={}&subtitleFormat=SRT{sound}{form}&token={}",
             part.key,
             !direct,
             self.stream_token()

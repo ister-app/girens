@@ -435,8 +435,9 @@ impl IsterServer {
     /// Where the video in the media file `file` plays from, as it is.
     pub fn photo_video_url(&self, node_url: &str, file: &str) -> String {
         format!(
-            "{}/hls/{file}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&token={}",
+            "{}/hls/{file}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT{}&token={}",
             node_url.trim_end_matches('/'),
+            crate::server::VIDEO_FORM,
             self.stream_token()
         )
     }

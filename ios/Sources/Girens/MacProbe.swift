@@ -83,6 +83,12 @@ enum MacProbe {
         try? url.absoluteString.write(to: folder.appendingPathComponent("url.txt"), atomically: true, encoding: .utf8)
     }
 
+    #if os(iOS)
+    /// What `playfile` plays, and where it shows.
+    private static var trial: AVPlayer?
+    private static var trialView: UIView?
+    #endif
+
     private static func look(_ model: AppModel) async {
         guard let folder, !working else { return }
         let file = folder.appendingPathComponent("command")
@@ -148,12 +154,49 @@ enum MacProbe {
         case "account":
             // The first server of a kind: `account plex`, `account ister`, `account jellyfin`.
             let kinds: [String: AccountKind] = ["plex": .plex, "ister": .ister, "jellyfin": .jellyfin]
-            guard let account = model.accounts.first(where: { $0.kind == kinds[rest] }) else {
+            // With a second word, the one that has it in its address: `account ister 192.168`.
+            let words = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            let at = words.count > 1 ? words[1] : nil
+            guard let account = model.accounts.first(where: { account in
+                account.kind == kinds[words.first ?? ""]
+                    && (at.map { (account.serverUrl ?? "").contains($0) } ?? true)
+            }) else {
                 throw ProbeError.unknown
             }
             model.openAccount(account)
         case "player":
             model.playerOpen = rest == "open"
+        #if os(iOS)
+        case "playfile":
+            // A list in a folder under the documents of the app, played by a
+            // player of the check itself over the whole screen: what a server
+            // gives, without a server the phone can reach. `playfile stop` ends it.
+            trialView?.removeFromSuperview()
+            trialView = nil
+            trial?.pause()
+            trial = nil
+            guard rest != "stop" else { return }
+            let words = rest.split(separator: " ").map(String.init)
+            let list = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent(words[0])
+            guard let served = CopyServer.shared.address(of: list),
+                  let window = UIApplication.shared.connectedScenes
+                      .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else {
+                throw ProbeError.unknown
+            }
+            let player = AVPlayer(url: served)
+            player.isMuted = true
+            let view = VideoView(frame: window.bounds)
+            view.backgroundColor = .black
+            view.video.player = player
+            window.addSubview(view)
+            trial = player
+            trialView = view
+            if words.count > 1, let from = Double(words[1]) {
+                await player.seek(to: CMTime(seconds: from, preferredTimescale: 600))
+            }
+            player.play()
+        #endif
         case "query":
             model.select(.search)
             model.query = rest
@@ -623,7 +666,11 @@ enum MacProbe {
         }
         lines.append("player open \(model.playerOpen)")
         lines.append("last failure \(PlayerEngine.shared.lastFailure ?? "-")")
+        #if os(iOS)
+        let player = trial ?? PlayerEngine.shared.player
+        #else
         let player = PlayerEngine.shared.player
+        #endif
         if let item = player.currentItem {
             // Where it comes from, without what gives access to it.
             let from = (item.asset as? AVURLAsset).map { "\($0.url.host ?? "")\($0.url.path)" } ?? "-"
@@ -639,6 +686,53 @@ enum MacProbe {
                     + "size \(item.presentationSize)"
             )
             lines.append("stream error \(String(describing: item.error))")
+            // Which of the streams of the list plays, and what the picture is made of.
+            if let event = item.accessLog()?.events.last {
+                let list = event.uri.flatMap { URL(string: $0)?.lastPathComponent } ?? "-"
+                lines.append(
+                    "stream variant \(list) indicated \(Int(event.indicatedBitrate)) "
+                        + "dropped \(event.numberOfDroppedVideoFrames) stalls \(event.numberOfStalls)"
+                )
+            }
+            for track in item.tracks {
+                guard let of = track.assetTrack, of.mediaType == .video || of.mediaType == .audio else { continue }
+                var made: [String] = []
+                for format in (try? await of.load(.formatDescriptions)) ?? [] {
+                    let code = CMFormatDescriptionGetMediaSubType(format)
+                    let name = String(bytes: [24, 16, 8, 0].map { UInt8((code >> $0) & 0xFF) }, encoding: .ascii) ?? "?"
+                    let transfer = CMFormatDescriptionGetExtension(
+                        format, extensionKey: kCMFormatDescriptionExtension_TransferFunction
+                    ) as? String
+                    // What comes with the format: `dvcC` or `dvvC` is Dolby Vision.
+                    let atoms = (CMFormatDescriptionGetExtension(
+                        format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms
+                    ) as? [String: Any])?.keys.sorted().joined(separator: "+")
+                    made.append(name + (transfer.map { " \($0)" } ?? "") + (atoms.map { " with \($0)" } ?? ""))
+                }
+                lines.append(
+                    "stream track \(of.mediaType.rawValue) \(made.joined(separator: ", ")) "
+                        + "frames \(track.currentVideoFrameRate) hdr \(((try? await of.load(.mediaCharacteristics)) ?? []).contains(.containsHDRVideo))"
+                )
+            }
+            if let variants = try? await (item.asset as? AVURLAsset)?.load(.variants) {
+                for variant in variants {
+                    let video = variant.videoAttributes
+                    let codecs = (video?.codecTypes ?? []).map { code in
+                        String(bytes: [24, 16, 8, 0].map { UInt8((code >> $0) & 0xFF) }, encoding: .ascii) ?? "?"
+                    }
+                    lines.append(
+                        "stream offers \(codecs.joined(separator: "+")) range \(video?.videoRange.rawValue ?? "-") "
+                            + "size \(video?.presentationSize ?? .zero) rate \(video?.nominalFrameRate ?? 0)"
+                    )
+                }
+            }
+            #if os(iOS)
+            let screen = UIScreen.main
+            lines.append(
+                "screen hdr \(AVPlayer.eligibleForHDRPlayback) headroom \(screen.currentEDRHeadroom) "
+                    + "of \(screen.potentialEDRHeadroom) frames \(screen.maximumFramesPerSecond)"
+            )
+            #endif
             for event in item.errorLog()?.events.suffix(3) ?? [] {
                 lines.append("stream log \(event.errorStatusCode) \(event.errorDomain) \(event.errorComment ?? "")")
             }
