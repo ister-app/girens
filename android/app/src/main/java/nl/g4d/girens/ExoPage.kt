@@ -851,7 +851,7 @@ object ExoPage : PagePlayer {
 @OptIn(UnstableApi::class)
 private object Playlists : HlsPlaylistParserFactory {
     private val usual = DefaultHlsPlaylistParserFactory()
-    private val codecs = Regex(""",?CODECS="[^"]*"""")
+    private val codecs = Regex(""",?(?<![-A-Z])CODECS="[^"]*"""")
 
     override fun createPlaylistParser(): ParsingLoadable.Parser<HlsPlaylist> = without(usual.createPlaylistParser())
 
