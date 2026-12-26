@@ -493,6 +493,19 @@ object ExoPage : PagePlayer {
         }
     }
 
+    /**
+     * The address of a stream of Ister with the file as it is, asking for the video in fragmented
+     * MP4 on a screen that shows Dolby Vision. MP4 has a place for what Dolby Vision tells, where
+     * MPEG-TS leaves it to the player to find it between the pictures. A server that does not
+     * know the question, or a file it cannot give that way, answers with MPEG-TS as before.
+     */
+    private fun inMp4(address: String, dolbyScreen: Boolean): String {
+        val asked = address.substringAfter('?', "").split('&')
+        return if (dolbyScreen && address.substringBefore('?').endsWith("/master.m3u8") &&
+            "/hls/" in address && "direct=true" in asked && asked.none { it.startsWith("fmp4=") }
+        ) "$address&fmp4=true" else address
+    }
+
     private fun load(address: String) {
         generation++
         if (loaded) {
@@ -502,6 +515,8 @@ object ExoPage : PagePlayer {
         loaded = true
         val player = player()
         if (active) player.setVideoSurface(surface)
+        val dolbyScreen = showsDolby()
+        val address = inMp4(address, dolbyScreen)
         val uri = if (address.startsWith("/")) Uri.fromFile(File(address)) else Uri.parse(address)
         // Without what follows the question mark: the token is in it.
         Log.i(TAG, "The player of Android loads ${address.substringBefore('?')}?${
@@ -509,7 +524,7 @@ object ExoPage : PagePlayer {
         }")
         if (address.substringBefore('?').endsWith(".m3u8")) {
             Streams.dolby = null
-            Streams.dolbyScreen = showsDolby()
+            Streams.dolbyScreen = dolbyScreen
             player.setMediaSource(
                 HlsMediaSource.Factory(DefaultDataSource.Factory(context))
                     .setPlaylistParserFactory(Playlists)
