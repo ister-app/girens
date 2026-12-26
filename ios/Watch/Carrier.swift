@@ -95,7 +95,12 @@ final class Trunk {
     }
 
     func cover(of group: String) -> UIImage? {
-        kept ? UIImage(contentsOfFile: Self.cover(of: group).path) : nil
+        kept ? Self.picture(of: group) : nil
+    }
+
+    /// The picture that is kept of a group; `nil` when there is none.
+    static func picture(of group: String) -> UIImage? {
+        UIImage(contentsOfFile: cover(of: group).path)
     }
 
     /// Puts a file that came from the iPhone where the watch keeps them.
@@ -191,7 +196,6 @@ final class SoundPlayer: NSObject, OwnPlayer {
     private var ticking: Any?
     private var ended: NSObjectProtocol?
     private var broke: NSObjectProtocol?
-    private var commands = false
     private var status: NSKeyValueObservation?
     private var interrupted: NSObjectProtocol?
     /// When how far the user is was noted last.
@@ -298,8 +302,6 @@ final class SoundPlayer: NSObject, OwnPlayer {
         ) { [weak self] time in
             Task { @MainActor in self?.tick(time) }
         }
-        guard !commands else { return }
-        commands = true
         // The system stops the sound too: for a call, or when the headphones
         // are taken off. The pages then show it as paused.
         status = player.observe(\.timeControlStatus) { [weak self] player, _ in
@@ -326,39 +328,6 @@ final class SoundPlayer: NSObject, OwnPlayer {
                     self.resume()
                 }
             }
-        }
-        let centre = MPRemoteCommandCenter.shared()
-        centre.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.resume() }
-            return .success
-        }
-        centre.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.pause() }
-            return .success
-        }
-        centre.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in
-                if self?.playing?.paused == true {
-                    self?.resume()
-                } else {
-                    self?.pause()
-                }
-            }
-            return .success
-        }
-        centre.nextTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.next() }
-            return .success
-        }
-        centre.previousTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.previous() }
-            return .success
-        }
-        centre.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            let to = Int64(event.positionTime * 1000)
-            Task { @MainActor in self?.seek(to: to) }
-            return .success
         }
     }
 
@@ -389,9 +358,7 @@ final class SoundPlayer: NSObject, OwnPlayer {
         }
         guard now != playing else { return }
         playing = now
-        if started {
-            show()
-        }
+        show()
         changed?()
         if Date().timeIntervalSince(noted) > 15 {
             note()
@@ -461,27 +428,135 @@ final class SoundPlayer: NSObject, OwnPlayer {
     }
 
     func stop() {
+        stop(keepingSound: false)
+    }
+
+    /// Stops; with `keepingSound` another player of the watch goes on with
+    /// the sound, which then stays where it goes.
+    func stop(keepingSound: Bool) {
         note()
         player.pause()
         player.replaceCurrentItem(with: nil)
         playing = nil
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        show()
+        if !keepingSound {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         changed?()
     }
 
     /// Tells the system what plays, for the page of the watch that shows it.
     private func show() {
-        guard let playing else { return }
+        SystemPlaying.show(playing, of: self)
+    }
+}
+
+/// What the system knows of what the watch plays: it shows that on its own
+/// page of what is playing, in the Smart Stack and behind the mark on the
+/// face, and has its buttons and those of headphones act on it.
+///
+/// One for the players of the watch together. Each of them telling the
+/// system by itself had the one wipe what the other just told, and had
+/// every button answered twice.
+@MainActor
+enum SystemPlaying {
+    private static weak var controlled: OwnPlayer?
+    private static var registered = false
+    /// The player that told last what plays.
+    private static weak var teller: AnyObject?
+    /// What the system was told last, and when.
+    private static var told: (piece: String, stands: Bool, positionMs: Int64, at: Date)?
+    private static var pictured: (group: String, artwork: MPMediaItemArtwork)?
+
+    /// Has the buttons of the system do to `player` what they say. Called
+    /// when the app starts: the system shows an app that plays as what is
+    /// playing only when it answers to them.
+    static func control(_ player: OwnPlayer) {
+        controlled = player
+        guard !registered else { return }
+        registered = true
+        let centre = MPRemoteCommandCenter.shared()
+        /// `work` gets the place the system asks for, in seconds, when it
+        /// asks for one.
+        func answer(_ command: MPRemoteCommand, _ work: @escaping @MainActor (OwnPlayer, Double?) -> Void) {
+            command.isEnabled = true
+            command.addTarget { event in
+                let place = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
+                Task { @MainActor in
+                    guard let player = controlled, player.playing != nil else { return }
+                    work(player, place)
+                }
+                return .success
+            }
+        }
+        answer(centre.playCommand) { player, _ in player.resume() }
+        answer(centre.pauseCommand) { player, _ in player.pause() }
+        answer(centre.togglePlayPauseCommand) { player, _ in
+            if player.playing?.paused == true {
+                player.resume()
+            } else {
+                player.pause()
+            }
+        }
+        answer(centre.nextTrackCommand) { player, _ in player.next() }
+        answer(centre.previousTrackCommand) { player, _ in player.previous() }
+        answer(centre.changePlaybackPositionCommand) { player, place in
+            guard let place else { return }
+            player.seek(to: Int64(place * 1000))
+        }
+    }
+
+    /// The picture as the system asks for it. Apart from the main thread:
+    /// the system asks from a thread of its own.
+    private nonisolated static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+
+    /// Tells the system what `player` plays, or with `nil` that it plays
+    /// nothing any more. Told as often as it changes: the system hears of
+    /// it only when it would show something else.
+    static func show(_ playing: OwnPlaying?, of player: AnyObject) {
+        guard let playing else {
+            // Only what this player told itself: another may play by now.
+            if teller === player {
+                teller = nil
+                told = nil
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            }
+            return
+        }
         let piece = playing.piece
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+        let stands = playing.paused || playing.loading
+        let now = Date()
+        if teller === player, let told, told.piece == piece.id, told.stands == stands {
+            // The system counts on by itself while it plays.
+            let passed = stands ? 0 : Int64(now.timeIntervalSince(told.at) * 1000)
+            if abs(playing.positionMs - (told.positionMs + passed)) < 2000 {
+                return
+            }
+        }
+        teller = player
+        told = (piece.id, stands, playing.positionMs, now)
+        var info: [String: Any] = [
             MPMediaItemPropertyTitle: piece.title,
             MPMediaItemPropertyArtist: piece.subtitle ?? "",
             MPMediaItemPropertyAlbumTitle: piece.groupTitle,
-            MPMediaItemPropertyPlaybackDuration: Double(piece.durationMs) / 1000,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(playing.positionMs) / 1000,
-            MPNowPlayingInfoPropertyPlaybackRate: playing.paused || playing.loading ? 0.0 : 1.0,
+            MPNowPlayingInfoPropertyPlaybackRate: stands ? 0.0 : 1.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
         ]
+        if piece.durationMs > 0 {
+            info[MPMediaItemPropertyPlaybackDuration] = Double(piece.durationMs) / 1000
+        }
+        if pictured?.group != piece.group {
+            // Looked for again as long as there is none: it may still come.
+            pictured = Trunk.picture(of: piece.group).map { (piece.group, artwork($0)) }
+        }
+        if let pictured {
+            info[MPMediaItemPropertyArtwork] = pictured.artwork
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 }
 

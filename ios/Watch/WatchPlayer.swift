@@ -360,7 +360,6 @@ final class StreamPlayer: OwnPlayer {
     private var ticking: Timer?
     /// The group whose picture was looked for last.
     private var pictured: String?
-    private var commands = false
 
     /// The core says its player changed, or a second went by.
     func look() {
@@ -399,52 +398,7 @@ final class StreamPlayer: OwnPlayer {
     /// Tells the system what plays, for its own page of what is playing
     /// and for the buttons of headphones.
     private func show() {
-        guard let playing else { return }
-        let piece = playing.piece
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: piece.title,
-            MPMediaItemPropertyArtist: piece.subtitle ?? "",
-            MPMediaItemPropertyAlbumTitle: piece.groupTitle,
-            MPMediaItemPropertyPlaybackDuration: Double(piece.durationMs) / 1000,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(playing.positionMs) / 1000,
-            MPNowPlayingInfoPropertyPlaybackRate: playing.paused || playing.loading ? 0.0 : 1.0,
-        ]
-        guard !commands else { return }
-        commands = true
-        let centre = MPRemoteCommandCenter.shared()
-        centre.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.resume() }
-            return .success
-        }
-        centre.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.pause() }
-            return .success
-        }
-        centre.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in
-                guard let self, let playing = self.playing else { return }
-                if playing.paused {
-                    self.resume()
-                } else {
-                    self.pause()
-                }
-            }
-            return .success
-        }
-        centre.nextTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.playing != nil else { return }
-                self.next()
-            }
-            return .success
-        }
-        centre.previousTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.playing != nil else { return }
-                self.previous()
-            }
-            return .success
-        }
+        SystemPlaying.show(playing, of: self)
     }
 
     private func take(_ state: PlayerState?) {
@@ -475,13 +429,11 @@ final class StreamPlayer: OwnPlayer {
             sought = nil
         }
         if now != playing {
-            let shown = now?.piece.id != playing?.piece.id || now?.paused != playing?.paused
-                || now?.loading != playing?.loading
             playing = now
+            // First: another player of the watch may stop on hearing it,
+            // and takes back what it told the system.
             changed?()
-            if shown {
-                show()
-            }
+            show()
         }
         // While it plays, where it is is looked at every second.
         // And while it is on its way to a place, to see it arrive.
@@ -553,7 +505,7 @@ final class StreamPlayer: OwnPlayer {
 /// files the watch carries, and the one for what the server sends.
 @MainActor
 final class BothPlayers: OwnPlayer {
-    private let files: OwnPlayer
+    private let files: SoundPlayer
     private let stream: StreamPlayer
     var changed: (() -> Void)?
     var heard: ((Carried, Int64, Bool) -> Void)?
@@ -562,7 +514,7 @@ final class BothPlayers: OwnPlayer {
     private var filesLast = false
     private var streamed = false
 
-    init(files: OwnPlayer, stream: StreamPlayer) {
+    init(files: SoundPlayer, stream: StreamPlayer) {
         self.files = files
         self.stream = stream
         files.changed = { [weak self] in self?.changed?() }
@@ -582,7 +534,8 @@ final class BothPlayers: OwnPlayer {
                 if self.filesLast {
                     self.stream.stop()
                 } else {
-                    self.files.stop()
+                    // The sound stays where it goes: the other plays on it.
+                    self.files.stop(keepingSound: true)
                 }
             }
             self.changed?()

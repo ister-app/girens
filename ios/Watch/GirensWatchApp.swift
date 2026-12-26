@@ -34,12 +34,14 @@ struct GirensWatchApp: App {
             )
         }
         #if CORE
-        return WatchStore(
-            phone: DirectPhone(), trunk: Trunk(), player: BothPlayers(files: SoundPlayer(), stream: StreamPlayer.shared)
-        )
+        let phone: Phone = DirectPhone()
+        let player: OwnPlayer = BothPlayers(files: SoundPlayer(), stream: StreamPlayer.shared)
         #else
-        return WatchStore(phone: PairedPhone(), trunk: Trunk(), player: SoundPlayer())
+        let phone: Phone = PairedPhone()
+        let player: OwnPlayer = SoundPlayer()
         #endif
+        SystemPlaying.control(player)
+        return WatchStore(phone: phone, trunk: Trunk(), player: player)
     }
 }
 
