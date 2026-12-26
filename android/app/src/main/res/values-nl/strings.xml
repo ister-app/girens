@@ -136,6 +136,8 @@
     <string name="video_rotates_about">Staat dit uit, dan blijft een video liggend, hoe het toestel ook wordt gehouden.</string>
     <string name="small_window">Verder kijken in een klein venster</string>
     <string name="small_window_about">Een video die speelt gaat verder in een klein venster boven andere apps als je Girens verlaat.</string>
+    <string name="screen_follows">Scherm aanpassen aan de video</string>
+    <string name="screen_follows_about">Het scherm neemt de resolutie van de video over, zodat de televisie het beeld vergroot en niet dit toestel. Het scherm is even zwart als een video begint en stopt. Alleen met de speler van Android, en waar het toestel de resolutie laat wisselen.</string>
     <string name="to_small_window">Klein venster</string>
     <string name="dynamic_colours">Dynamische kleuren</string>
     <string name="dynamic_colours_about">Gebruik de kleuren van je achtergrond in plaats van het geel van Girens.</string>

@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ScreenMode.attach(window)
         setContent {
             GirensTheme { App(model, ::openBrowser) }
             SmallWindowKeeper(model)

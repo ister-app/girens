@@ -137,6 +137,8 @@
     <string name="video_rotates_about">A video stays on its side when this is off, however the device is held.</string>
     <string name="small_window">Go on in a small window</string>
     <string name="small_window_about">A video that plays goes on in a small window above other apps when you leave Girens.</string>
+    <string name="screen_follows">Match the screen to the video</string>
+    <string name="screen_follows_about">The screen takes the resolution of the video, so that the television makes it larger and not this device. The screen is black for a moment when a video starts and stops. Only with the player of Android, and where the device lets the resolution change.</string>
     <string name="to_small_window">Small window</string>
     <string name="dynamic_colours">Dynamic colours</string>
     <string name="dynamic_colours_about">Use the colours of your wallpaper instead of the yellow of Girens.</string>

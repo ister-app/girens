@@ -11,12 +11,22 @@ object PlaybackPrefs {
     private lateinit var kept: SharedPreferences
     private var rotates by mutableStateOf(false)
     private var small by mutableStateOf(true)
+    private var follows by mutableStateOf(false)
 
     fun start(context: Context) {
         kept = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
         rotates = kept.getBoolean("videoRotates", false)
         small = kept.getBoolean("smallWindow", true)
+        follows = kept.getBoolean("screenFollows", false)
     }
+
+    /** Whether the screen of a television takes the size of the video that plays. */
+    var screenFollows: Boolean
+        get() = follows
+        set(value) {
+            follows = value
+            kept.edit().putBoolean("screenFollows", value).apply()
+        }
 
     /** Whether a video that plays goes on in a small window when the app is left. */
     var smallWindow: Boolean

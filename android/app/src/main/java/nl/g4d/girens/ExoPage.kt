@@ -136,6 +136,9 @@ object ExoPage : PagePlayer {
     /** The pictures a second the screen was asked for, or zero. */
     private var rate = 0f
 
+    /** Width and height of the video that plays, once that is known. */
+    private var pixels: Pair<Int, Int>? = null
+
     /** Subtitles that were added beside the stream. */
     private class Added(val id: Long, val title: String?, val cues: List<Cue>)
 
@@ -314,6 +317,7 @@ object ExoPage : PagePlayer {
             name == "active" && value is PlayerValue.Flag -> {
                 active = value.value
                 route()
+                if (!active) ScreenMode.restore()
             }
             name == "pause" && value is PlayerValue.Flag -> player?.playWhenReady = !value.value
             name == "playback-time" || name == "time-pos" -> number(value)?.let { if (loaded) seek(it) }
@@ -387,7 +391,18 @@ object ExoPage : PagePlayer {
         rate = found
         Log.i(TAG, "The video shows $found pictures a second")
         screen(found)
+        sized()
     }
+
+    /** Has the screen take the size of the video, for who asked for that. */
+    private fun sized() {
+        main.removeCallbacks(unpaced)
+        val (width, height) = pixels ?: return
+        if (loaded && active) ScreenMode.follow(width, height, rate)
+    }
+
+    /** The rate of the video did not come: the screen takes its size without. */
+    private val unpaced = Runnable { sized() }
 
     /**
      * Finds how many pictures a second the video shows: what the file says, or
@@ -448,6 +463,9 @@ object ExoPage : PagePlayer {
             rate = 0f
             screen(0f)
         }
+        pixels = null
+        main.removeCallbacks(unpaced)
+        ScreenMode.restore()
         main.removeCallbacks(ticking)
         player?.let {
             it.stop()
@@ -612,6 +630,13 @@ object ExoPage : PagePlayer {
             val ratio = size.width * size.pixelWidthHeightRatio / size.height
             aspect = ratio
             synchronized(known) { known.aspect = ratio.toDouble() }
+            // One change of the screen for size and rate: the rate comes with
+            // the first pictures, or a moment later when it has to be counted.
+            pixels = size.width to size.height
+            if (rate > 0f) sized() else {
+                main.removeCallbacks(unpaced)
+                main.postDelayed(unpaced, 2500)
+            }
         }
 
         override fun onCues(cues: CueGroup) {

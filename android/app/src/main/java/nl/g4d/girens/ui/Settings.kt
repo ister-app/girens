@@ -463,6 +463,15 @@ fun PlaybackSettings(model: AppModel, stage: Stage.Connected, padding: PaddingVa
                     PlaybackPrefs.smallWindow,
                 ) { PlaybackPrefs.smallWindow = it }
             }
+            // The television makes the video larger then; a phone has one size.
+            if (LocalTv.current) {
+                HorizontalDivider()
+                SettingsSwitch(
+                    stringResource(R.string.screen_follows),
+                    stringResource(R.string.screen_follows_about),
+                    PlaybackPrefs.screenFollows,
+                ) { PlaybackPrefs.screenFollows = it }
+            }
         }
         if (stage.server.canChooseResolution && direct != "true") {
             Text(
