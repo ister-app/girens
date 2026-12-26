@@ -163,8 +163,16 @@ enum MacProbe {
             model.stop()
         case "fetch":
             // What the server answers for what plays, without what gives access to it.
-            guard let url = (PlayerEngine.shared.player.currentItem?.asset as? AVURLAsset)?.url else {
+            // Of what failed nothing plays any more: then what was last asked.
+            guard var url = (PlayerEngine.shared.player.currentItem?.asset as? AVURLAsset)?.url
+                ?? PlayerEngine.shared.lastAsked else {
                 throw ProbeError.unknown
+            }
+            // `fetch direct`: the same file as it is, of what plays converted.
+            if rest == "direct", let other = URL(string: url.absoluteString.replacingOccurrences(
+                of: "direct=false&transcode=true", with: "direct=true&transcode=false"
+            )) {
+                url = other
             }
             var asked = URLRequest(url: url)
             asked.timeoutInterval = 170
@@ -205,6 +213,8 @@ enum MacProbe {
                     want.timeoutInterval = 60
                     let from = Date()
                     if let (bytes, said) = try? await URLSession.shared.data(for: want) {
+                        // The piece itself, to look into on a computer.
+                        try? bytes.write(to: folder.appendingPathComponent("piece-" + at.lastPathComponent))
                         report += "\n-- \(at.lastPathComponent): \(bytes.count) bytes after "
                             + "\(Int(Date().timeIntervalSince(from) * 1000)) ms status \((said as? HTTPURLResponse)?.statusCode ?? 0) "
                             + "\(said.mimeType ?? "") starts \(bytes.prefix(12).map { String(format: "%02x", $0) }.joined())"

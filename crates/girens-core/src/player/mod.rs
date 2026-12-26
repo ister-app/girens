@@ -278,9 +278,13 @@ struct Playing {
     started: bool,
     pending_seek: Option<f64>,
     /// Where it was to start, in seconds into the file: for the other
-    /// player to start at, when this one cannot.
-    #[cfg(chosen_player)]
+    /// player to start at, when this one cannot, or for this one to start
+    /// at again with the converted stream.
+    #[cfg(any(page_player, chosen_player))]
     from: f64,
+    /// Whether the server was asked for the file as it is, video and all.
+    #[cfg(page_player)]
+    as_it_is: bool,
     tracks_applied: bool,
     queue_refreshed: bool,
     end_action: EndAction,
@@ -300,6 +304,11 @@ struct State {
     /// mpv to play it instead.
     #[cfg(chosen_player)]
     page_failed: Option<ItemId>,
+    /// What the player of the interface could not start as the file is:
+    /// the server converts it for the next try. The name of a codec does
+    /// not tell all a player has to know to play it.
+    #[cfg(page_player)]
+    as_it_is_failed: Option<ItemId>,
     /// Incremented for every request to play something, so that the answer
     /// to an older one is dropped when the user chose something else since.
     request: u64,
@@ -1628,6 +1637,14 @@ impl Inner {
         };
         let mut loading = loading;
         let direct = self.settings.boolean("play-media-direct") || loading.kind.is_audio();
+        #[cfg(page_player)]
+        let direct = {
+            let mut state = self.state.borrow_mut();
+            if state.as_it_is_failed.is_some_and(|failed| failed != loading.rating_key) {
+                state.as_it_is_failed = None;
+            }
+            direct && state.as_it_is_failed != Some(loading.rating_key)
+        };
         self.prefer_version(&mut loading);
 
         // Which of the two plays it, where there are two: the player of the
@@ -1646,6 +1663,8 @@ impl Inner {
         let sound = None;
 
         let mut local_subtitles = Vec::new();
+        #[cfg(page_player)]
+        let mut as_it_is = false;
         let opened = if let Some(path) =
             crate::sync::local_file(&machine, &user, loading.rating_key)
         {
@@ -1673,6 +1692,10 @@ impl Inner {
             }
         } else {
             let server = server.ok_or("not connected to a server")?;
+            #[cfg(page_player)]
+            {
+                as_it_is = direct && !loading.kind.is_audio();
+            }
             let options = StreamOptions {
                 direct,
                 resolution: Some(
@@ -1728,8 +1751,10 @@ impl Inner {
             paused: true,
             started: false,
             pending_seek: (offset > 0.0).then_some(offset),
-            #[cfg(chosen_player)]
+            #[cfg(any(page_player, chosen_player))]
             from: offset,
+            #[cfg(page_player)]
+            as_it_is,
             tracks_applied: false,
             queue_refreshed: false,
             end_action: EndAction::Advance,
@@ -2063,6 +2088,32 @@ impl Inner {
             };
             if again.is_some() {
                 log::warn!("The player of the interface could not start it ({code}): mpv plays it");
+                self.on_end_file(false);
+                return;
+            }
+        }
+        // What the player of the interface cannot start as the file is, it
+        // may once the server has converted it.
+        #[cfg(page_player)]
+        {
+            let again = {
+                let mut state = self.state.borrow_mut();
+                let again = state
+                    .current
+                    .as_mut()
+                    .filter(|playing| !playing.started && playing.as_it_is)
+                    .map(|playing| {
+                        let from = (playing.from - playing.base).max(0.0);
+                        playing.end_action = EndAction::Restart((from * 1000.0) as u64);
+                        playing.loading.rating_key
+                    });
+                if again.is_some() {
+                    state.as_it_is_failed = again;
+                }
+                again
+            };
+            if again.is_some() {
+                log::warn!("The file could not be played as it is ({code}): the server converts it");
                 self.on_end_file(false);
                 return;
             }

@@ -21,7 +21,13 @@ use crate::{queries, wire};
 /// The formats of video the stream carries as they are; anything else has to
 /// be converted to be seen at all. VP9 and AV1 do not fit in the stream, and
 /// MPEG-4 arrives without what a player needs to start decoding it.
+#[cfg(not(target_vendor = "apple"))]
 const COPIED_CODECS: [&str; 4] = ["h264", "hevc", "mpeg2video", "mpeg1video"];
+
+/// The player of an Apple device decodes less of what the stream carries:
+/// it refuses MPEG-2, the video of a DVD ("cannot decode").
+#[cfg(target_vendor = "apple")]
+const COPIED_CODECS: [&str; 2] = ["h264", "hevc"];
 
 /// What a picture kept inside a file is stored as.
 const COVER_CODECS: [&str; 5] = ["mjpeg", "png", "bmp", "gif", "webp"];

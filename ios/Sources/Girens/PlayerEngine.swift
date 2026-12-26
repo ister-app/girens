@@ -308,7 +308,11 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
         player.replaceCurrentItem(with: nil)
     }
 
+    /// What was last asked to play, also when it failed: for a check.
+    private(set) var lastAsked: URL?
+
     private func load(_ url: URL) {
+        lastAsked = url
         generation += 1
         let of = generation
         if loaded {
