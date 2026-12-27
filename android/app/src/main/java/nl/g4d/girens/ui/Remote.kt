@@ -73,6 +73,11 @@ import nl.g4d.girens.core.RemoteControl
 import nl.g4d.girens.core.RemoteDevice
 import nl.g4d.girens.core.RemoteReceiver
 import nl.g4d.girens.CastFinder
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -119,6 +124,8 @@ private fun Status(on: Boolean, text: String) {
     }
 }
 
+private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+
 /**
  * What plays on the server now, to take over the controls of, and the
  * other players of the user.
@@ -128,10 +135,17 @@ fun NowPlayingScreen(model: AppModel, padding: PaddingValues) {
     // The Chromecasts on the network are looked for while this is shown.
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    DisposableEffect(Unit) {
-        val finder = CastFinder(context, scope)
-        finder.start()
-        onDispose { finder.stop() }
+    // From Android 17 on that takes the user's leave to use the local network;
+    // without it Android puts its own list over the application at every look.
+    var allowed by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED)
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+    LaunchedEffect(Unit) { if (!allowed) ask.launch(LOCAL_NETWORK) }
+    DisposableEffect(allowed) {
+        val finder = if (allowed) CastFinder(context, scope) else null
+        finder?.start()
+        onDispose { finder?.stop() }
     }
     val state = model.remote
     if (state == null || !state.available) {
