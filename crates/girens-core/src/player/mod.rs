@@ -373,6 +373,8 @@ struct Inner {
     /// to the one that plays from here on.
     #[cfg(not(target_arch = "wasm32"))]
     receiver_changed: Cell<bool>,
+    /// What starts next stays paused: it was, where it played before.
+    stay_paused: Cell<bool>,
     /// The `--deinterlace` option, applied when mpv is created.
     deinterlace: RefCell<Option<String>>,
     settings: Rc<dyn Settings>,
@@ -473,6 +475,7 @@ impl Player {
             receiver: RefCell::default(),
             #[cfg(not(target_arch = "wasm32"))]
             receiver_changed: Cell::new(false),
+            stay_paused: Cell::new(false),
             deinterlace: RefCell::default(),
             state: RefCell::new(State {
                 prefer_music_clips: settings.boolean("prefer-music-clips"),
@@ -1344,8 +1347,9 @@ impl Player {
     /// player that was chosen meanwhile.
     #[cfg(not(target_arch = "wasm32"))]
     fn go_on_elsewhere(&self) {
-        let position = self.inner.state.borrow().current.as_ref().map(|playing| playing.position);
-        if let Some(position) = position {
+        let playing = self.inner.state.borrow().current.as_ref().map(|playing| (playing.position, playing.paused));
+        if let Some((position, paused)) = playing {
+            self.inner.stay_paused.set(paused);
             self.inner.end_with(EndAction::Restart((position * 1000.0) as u64));
         }
     }
@@ -1401,6 +1405,20 @@ impl Inner {
         }
         let page = self.receiver.borrow().clone();
         engine::set_stand_in(page.map(|page| Rc::new(page) as Rc<dyn engine::Page>));
+    }
+
+    /// Tells the receiver, when one plays, what to show with `item`: its
+    /// title, what it is part of, and its cover.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn show_on_receiver(&self, item: &Item) {
+        let Some(page) = self.receiver.borrow().clone() else {
+            return;
+        };
+        let part_of = item.grandparent_title.clone().or_else(|| item.parent_title.clone());
+        // An episode has a still of its own; a track the cover of its album.
+        let thumb = item.thumb.as_deref().or(item.parent_thumb.as_deref()).or(item.grandparent_thumb.as_deref());
+        let image = thumb.and_then(|thumb| Some(Session::current().server()?.image_url(thumb, 800, 800)));
+        page.show(Some(item.title.clone()), part_of, image);
     }
 
     /// The mpv core, created on first use.
@@ -1830,13 +1848,17 @@ impl Inner {
                 self.state.borrow_mut().page_failed = None;
             }
             self.apply_receiver();
+            self.show_on_receiver(&loading);
             // A receiver plays all there is to play while it is chosen.
             let page = engine::stands_in()
                 || (self.settings.boolean("system-player") && failed != Some(loading.rating_key));
             self.choose_player(page)?
         };
         #[cfg(all(page_player, not(target_arch = "wasm32")))]
-        self.apply_receiver();
+        {
+            self.apply_receiver();
+            self.show_on_receiver(&loading);
+        }
         #[cfg(not(chosen_player))]
         let sound = None;
 
@@ -2144,11 +2166,16 @@ impl Inner {
                 .current
                 .as_ref()
                 .is_some_and(|playing| !playing.loading.kind.is_audio());
-            self.set_pause(false);
+            let stay_paused = self.stay_paused.replace(false);
+            self.set_pause(stay_paused);
             self.emit(Event::Started {
                 item: Box::new(item),
                 video,
             });
+            if stay_paused {
+                // It was loaded paused, so nothing tells that it is.
+                self.on_pause(true);
+            }
         } else {
             // After a jump: who plays along hears at once where it went.
             let paused = self
