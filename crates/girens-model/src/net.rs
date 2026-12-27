@@ -27,9 +27,98 @@ pub fn client_builder() -> crate::http::ClientBuilder {
         // (a router that forgot it, a server that restarted): asking after
         // it finds out before a request is sent into the void.
         .tcp_keepalive(KEEPALIVE);
+    // Android keeps its certificate authorities and its proxy where only
+    // an application reads them, so there the application tells both.
     #[cfg(target_os = "android")]
-    let builder = builder.tls_certs_only(android_roots().iter().cloned());
+    let builder = builder
+        .tls_certs_only(android_roots().iter().cloned())
+        .proxy(reqwest::Proxy::custom(|url| proxy_for(url.host_str()?)));
     builder
+}
+
+/// A proxy the system wants requests to go through.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proxy {
+    pub host: String,
+    pub port: u16,
+    /// The hosts that are reached without it: a name, or the end of one
+    /// (`*.example.org`, `.example.org`).
+    pub except: Vec<String>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Proxy {
+    /// The address of the proxy to reach `host` through; `None` when `host`
+    /// is reached without it.
+    pub fn address_for(&self, host: &str) -> Option<String> {
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        let host = host.trim_end_matches('.').to_ascii_lowercase();
+        // What is on this device is never beyond a proxy.
+        let here = host == "localhost"
+            || host.ends_with(".localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|address| address.is_loopback());
+        if here || self.except.iter().any(|rule| excepts(rule, &host)) {
+            return None;
+        }
+        match self.host.contains(':') {
+            true => Some(format!("http://[{}]:{}", self.host, self.port)),
+            false => Some(format!("http://{}:{}", self.host, self.port)),
+        }
+    }
+}
+
+/// Whether `rule` of the exceptions of a proxy names `host` (in small
+/// letters).
+#[cfg(not(target_arch = "wasm32"))]
+fn excepts(rule: &str, host: &str) -> bool {
+    let rule = rule.trim().to_ascii_lowercase();
+    let rule = rule.trim_start_matches('[').trim_end_matches(']');
+    if rule.is_empty() {
+        return false;
+    }
+    if let Some(end) = rule.strip_prefix('*') {
+        // `*` alone is every host, `*.example.org` what ends that way and
+        // the name itself.
+        host.ends_with(end) || end.strip_prefix('.') == Some(host)
+    } else if let Some(start) = rule.strip_suffix('*') {
+        // `192.168.*`
+        host.starts_with(start)
+    } else if let Some(name) = rule.strip_prefix('.') {
+        host.ends_with(rule) || name == host
+    } else {
+        rule == host
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn proxy() -> &'static std::sync::RwLock<Option<Proxy>> {
+    static PROXY: std::sync::RwLock<Option<Proxy>> = std::sync::RwLock::new(None);
+    &PROXY
+}
+
+/// Has what is asked from now on go through `proxy`, or reach its server
+/// straight with `None`.
+///
+/// Only for a system that keeps its proxy where an application has to ask
+/// for it, which is Android; elsewhere the client finds it by itself, and
+/// this is left alone. The answer is whether this was news.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn go_through(proxy: Option<Proxy>) -> bool {
+    let mut current = self::proxy().write().unwrap_or_else(|err| err.into_inner());
+    let news = *current != proxy;
+    *current = proxy;
+    news
+}
+
+/// The address of the proxy that was told with [`go_through`] to reach
+/// `host` through, if any.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn proxy_for(host: &str) -> Option<String> {
+    let proxy = proxy().read().unwrap_or_else(|err| err.into_inner());
+    proxy.as_ref()?.address_for(host)
 }
 
 /// In a browser the requests are the browser's own: it keeps the
@@ -45,7 +134,9 @@ pub fn client_builder() -> crate::http::ClientBuilder {
 /// fetches the list of everything the authority ever revoked: tens of
 /// megabytes for a large one, which a phone chews on until it is out of
 /// memory. Checking against the same authorities here is what the desktop
-/// does. Where they are is in `SSL_CERT_DIR`, which the application sets.
+/// does. Where they are is in `SSL_CERT_FILE`, which the application sets
+/// to a file with the ones of the system and those the user added, or else
+/// in `SSL_CERT_DIR`, with only those of the system.
 #[cfg(target_os = "android")]
 fn android_roots() -> &'static [reqwest::Certificate] {
     static ROOTS: std::sync::OnceLock<Vec<reqwest::Certificate>> = std::sync::OnceLock::new();
@@ -254,4 +345,76 @@ pub async fn download_to_file_with_progress(
     tokio::fs::rename(&partial, path)
         .await
         .map_err(io_error(path))
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::Proxy;
+
+    fn proxy(except: &[&str]) -> Proxy {
+        Proxy {
+            host: "proxy.example".into(),
+            port: 3128,
+            except: except.iter().map(|rule| rule.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn a_host_goes_through_the_proxy() {
+        let proxy = proxy(&[]);
+        assert_eq!(
+            proxy.address_for("plex.tv").as_deref(),
+            Some("http://proxy.example:3128")
+        );
+        assert_eq!(
+            proxy.address_for("192.168.1.5").as_deref(),
+            Some("http://proxy.example:3128")
+        );
+    }
+
+    #[test]
+    fn what_is_on_this_device_does_not() {
+        let proxy = proxy(&[]);
+        for host in ["localhost", "LOCALHOST", "127.0.0.1", "[::1]", "::1", "a.localhost"] {
+            assert_eq!(proxy.address_for(host), None, "{host}");
+        }
+    }
+
+    #[test]
+    fn the_exceptions_are_reached_straight() {
+        let proxy = proxy(&["nas.home", "*.lan", ".example.org", "192.168.*", " Other.Example "]);
+        for host in [
+            "nas.home",
+            "NAS.home.",
+            "tv.lan",
+            "lan",
+            "a.example.org",
+            "example.org",
+            "192.168.1.5",
+            "other.example",
+        ] {
+            assert_eq!(proxy.address_for(host), None, "{host}");
+        }
+        for host in ["x.nas.home", "wlan", "example.org.evil", "10.0.0.1", "badexample.org"] {
+            assert!(proxy.address_for(host).is_some(), "{host}");
+        }
+    }
+
+    #[test]
+    fn a_star_excepts_everything() {
+        assert_eq!(proxy(&["*"]).address_for("plex.tv"), None);
+    }
+
+    #[test]
+    fn an_address_of_the_newer_kind_keeps_its_brackets() {
+        let proxy = Proxy {
+            host: "fd00::1".into(),
+            port: 8080,
+            except: Vec::new(),
+        };
+        assert_eq!(
+            proxy.address_for("plex.tv").as_deref(),
+            Some("http://[fd00::1]:8080")
+        );
+    }
 }

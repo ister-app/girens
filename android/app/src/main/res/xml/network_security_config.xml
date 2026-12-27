@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What the players and pictures of Android itself trust and allow; the core
+  is told the same in SystemNetwork.kt. A server at home often has no
+  certificate at all, or one of an authority its owner made and added to
+  the device.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -4,7 +4,8 @@
 //! - mpv decodes with the codecs of the device and plays sound through the
 //!   system, for both of which FFmpeg wants the Java VM;
 //! - certificates of servers are checked against the authorities Android
-//!   trusts, which are in files the core has to be pointed to;
+//!   trusts, which are in files the core has to be pointed to, and requests
+//!   go through the proxy of Android, which only an application is told;
 //! - the video is drawn by mpv itself on a `Surface` of the interface.
 //!
 //! mpv answers a question only between two steps of its own work, and a
@@ -146,9 +147,14 @@ pub(crate) fn mpv_created(mpv: Arc<Mpv>) {
 }
 
 /// The certificate authorities Android trusts, in one file: mpv fetches
-/// over HTTPS itself and takes them in no other form. Written anew for
-/// every start, as an update of Android can change them.
+/// over HTTPS itself and takes them in no other form. The application
+/// wrote that file, with the ones the user added in it; without it the
+/// ones of the system are put together here, anew for every start, as an
+/// update of Android can change them.
 fn authorities() -> std::io::Result<std::path::PathBuf> {
+    if let Some(file) = std::env::var_os("SSL_CERT_FILE") {
+        return Ok(file.into());
+    }
     let mut bundle = Vec::new();
     for dir in std::env::var("SSL_CERT_DIR").unwrap_or_default().split(':') {
         let Ok(files) = std::fs::read_dir(dir) else {
@@ -173,6 +179,34 @@ fn authorities() -> std::io::Result<std::path::PathBuf> {
     let file = dir.join("authorities.pem");
     std::fs::write(&file, bundle)?;
     Ok(file)
+}
+
+/// Tells the core which proxy Android wants requests to go through:
+/// `host` and `port`, and the hosts in `except` that are reached without
+/// it. No `host` is no proxy. The application says so again whenever
+/// Android changes its mind, as it does from one network to the next.
+#[uniffi::export]
+pub fn go_through_proxy(host: Option<String>, port: u16, except: Vec<String>) {
+    let proxy = host
+        .filter(|host| !host.trim().is_empty() && port > 0)
+        .map(|host| girens_model::net::Proxy {
+            host: host.trim().to_owned(),
+            port,
+            except,
+        });
+    // Android says the same more than once.
+    if !girens_model::net::go_through(proxy.clone()) {
+        return;
+    }
+    match proxy {
+        Some(proxy) => log::info!(
+            "Requests go through the proxy at {}:{}, but for {} exceptions",
+            proxy.host,
+            proxy.port,
+            proxy.except.len()
+        ),
+        None => log::info!("Requests go without a proxy"),
+    }
 }
 
 fn set(mpv: &Mpv, name: &str, value: impl libmpv2::SetData) {
@@ -233,12 +267,17 @@ pub extern "system" fn Java_nl_g4d_girens_core_Android_init<'local>(
             .with_tag("girens"),
     );
     std::panic::set_hook(Box::new(|panic| log::error!("{panic}")));
-    // Where Android keeps the certificate authorities it trusts, for
-    // everything that checks a certificate (see `girens_model::net`).
-    std::env::set_var(
-        "SSL_CERT_DIR",
-        "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts",
-    );
+    // The certificate authorities Android trusts, for everything that
+    // checks a certificate (see `girens_model::net`). The application wrote
+    // them to the file `SSL_CERT_FILE` names, the ones the user added among
+    // them; when it could not, there are those of the system, where Android
+    // keeps them.
+    if std::env::var_os("SSL_CERT_FILE").is_none() {
+        std::env::set_var(
+            "SSL_CERT_DIR",
+            "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts",
+        );
+    }
     env.with_env(|env| -> Result<(), jni::errors::Error> {
         let vm = env.get_java_vm()?;
         // SAFETY: the VM lives as long as the process, and FFmpeg only

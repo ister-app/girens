@@ -1887,6 +1887,15 @@ impl Inner {
                 None => self.set_mpv("aid", "auto"),
             }
         }
+        // mpv fetches by itself, and Android tells only an application
+        // which proxy leads to a server.
+        #[cfg(target_os = "android")]
+        if self.plays_with_mpv() {
+            let proxy = girens_model::http::Url::parse(url.as_str())
+                .ok()
+                .and_then(|url| girens_model::net::proxy_for(url.host_str()?));
+            self.set_mpv("http-proxy", proxy.unwrap_or_default().as_str());
+        }
         // Stay paused until mpv is ready and the start position is set.
         self.set_pause(true);
         mpv.command("loadfile", &[url.as_str(), "replace"])

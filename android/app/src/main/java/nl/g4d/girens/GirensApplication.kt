@@ -61,7 +61,9 @@ object Core {
         if (application.filesDir.resolve("mpv-log").exists()) {
             android.system.Os.setenv("GIRENS_MPV_LOG_FILE", application.filesDir.resolve("mpv.log").path, true)
         }
+        SystemNetwork.trust(application)
         Android.init(application)
+        SystemNetwork.followProxy(application)
         tv = application.isTelevision()
         val version = application.packageManager.getPackageInfo(application.packageName, 0).versionName
         val languages = buildList {
