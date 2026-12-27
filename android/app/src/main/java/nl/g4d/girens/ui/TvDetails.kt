@@ -342,6 +342,7 @@ private fun TvHead(model: AppModel, item: Item, modifier: Modifier = Modifier) {
                 Actions(model, item, Modifier.width(if (item.playable) 300.dp else 420.dp))
                 if (item.rates()) RatingStars(model, item)
             }
+            PlayChoices(model, item, Modifier.fillMaxWidth(0.82f))
         }
     }
 }

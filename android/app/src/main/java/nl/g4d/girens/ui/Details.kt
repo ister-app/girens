@@ -743,6 +743,7 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 }
                 Actions(model, item, Modifier.fillMaxWidth().padding(top = 4.dp))
                 if (item.rates()) RatingStars(model, item, Modifier.offset(x = (-4).dp))
+                PlayChoices(model, item, Modifier.fillMaxWidth())
                 Summary(item)
             }
         }

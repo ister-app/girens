@@ -577,10 +577,6 @@ fun TracksSheet(model: AppModel, onClose: () -> Unit) {
                 ) {
                     // The one that plays is the first.
                     versions.forEachIndexed { index, version ->
-                        val name = listOfNotNull(
-                            version.resolution?.let { if (it.all(Char::isDigit)) "${it}p" else it.uppercase() },
-                            version.container?.uppercase(),
-                        ).joinToString(" · ").ifEmpty { version.id }
                         FilterChip(
                             selected = index == 0,
                             onClick = {
@@ -589,7 +585,7 @@ fun TracksSheet(model: AppModel, onClose: () -> Unit) {
                                     model.act { Core.bridge.setVersion(version.id) }
                                 }
                             },
-                            label = { Text(name) },
+                            label = { Text(version.title) },
                         )
                     }
                 }
