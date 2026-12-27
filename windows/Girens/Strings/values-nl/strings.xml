@@ -20,6 +20,8 @@
     <string name="passthrough_about">Geeft Dolby- en DTS-geluid ongewijzigd door aan de uitvoer, zodat een receiver of soundbar het decodeert.</string>
     <string name="keep_surround">Surroundgeluid behouden</string>
     <string name="keep_surround_about">Laat een video die wordt omgezet alle kanalen van het geluid houden, in plaats van stereo.</string>
+    <string name="hdr_output">HDR-uitvoer (op proef)</string>
+    <string name="hdr_output_about">Tekent het beeld in HDR op een scherm dat daarvoor is ingesteld. Nog niet op veel schermen geprobeerd.</string>
     <string name="servers_about">De servers waarbij op deze computer is aangemeld</string>
     <string name="about_text">Een mediaspeler voor Plex-, Ister- en Jellyfin-servers.</string>
     <string name="website">Website</string>

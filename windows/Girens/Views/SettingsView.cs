@@ -228,6 +228,20 @@ internal sealed class SettingsView : Grid
         column.Children.Add(Line("\uE8D6", Texts.Get("prefer_clips"), Texts.Get("prefer_clips_about"), await Switch("prefer-music-clips")));
         column.Children.Add(Line("\uE995", Texts.Get("keep_surround"), Texts.Get("keep_surround_about"), await Switch("keep-surround")));
         column.Children.Add(Line("\uE7F5", Texts.Get("passthrough"), Texts.Get("passthrough_about"), await Switch("audio-passthrough")));
+        var hdr = new ToggleSwitch
+        {
+            IsOn = await AppModel.Or(() => bridge.Setting("hdr-output"), "false") == "true",
+            OnContent = null,
+            OffContent = null,
+            MinWidth = 0,
+        };
+        hdr.Toggled += (_, _) => model.Act(async () =>
+        {
+            await bridge.SetSetting("hdr-output", hdr.IsOn ? "true" : "false");
+            // The video that shows is drawn anew for it.
+            VideoSurface.Ask();
+        });
+        column.Children.Add(Line("\uE7F4", Texts.Get("hdr_output"), Texts.Get("hdr_output_about"), hdr));
         // Kept by the server with the account, so only where it keeps such things.
         if (!server.HasAccountSettings) return;
         var known = await AppModel.Or<AccountSettings?>(async () => await bridge.AccountSettings(), null);

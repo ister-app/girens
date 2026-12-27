@@ -30,7 +30,7 @@ It also makes the package for the Microsoft Store, `windows\dist\store\Girens_<v
 
 - `Hub.cs` starts the core once for the process; `Stores.cs` is where its settings and tokens are kept (the tokens encrypted for the Windows account, with DPAPI). All of it is in `%LOCALAPPDATA%\Girens`, in the folder of the package (`%LOCALAPPDATA%\Packages\GerbenDroogers.Girens_…\LocalState`) when installed from the Store, or in `GIRENS_DATA_DIR`.
 - `AppModel.cs` holds what the pages show and hears the events of the core; the files in `Views\` are the pages. The interface is written in C#, not in XAML.
-- `Mpv.cs` and `Views\VideoSurface.cs` are the few calls to mpv itself, by the handle the core hands over: where to draw the video.
+- `Mpv.cs` and `Views\VideoSurface.cs` are the few calls to mpv itself, by the handle the core hands over: where to draw the video. mpv has no window there to find the screen by, so with "HDR output" in the settings `VideoSurface.cs` asks Windows what the screen shows and has mpv make a swap chain of ten bits with the curve of HDR10 for one that is set to HDR. `girens.log` then tells what the screen said and what mpv made.
 - `Texts.cs` reads the texts. Most are those of the Android app (`android/app/src/main/res/values*/strings.xml`, built in as they are); what only Windows says is in `Girens\Strings`.
 - `MediaKeys.cs` tells Windows what plays, for the media keys and the volume flyout; `Taskbar.cs` shows downloads on the taskbar button.
 
@@ -40,7 +40,11 @@ What goes wrong is written to `girens.log` in the data folder.
 
 A debug build does what `GIRENS_DEBUG_DO` says, as `step@seconds;…`, for example `size 1180x760@1;go library 2@5;play-newest 2 1@8`: see `Debugging.cs` for the steps. `GIRENS_DEBUG_ERRORS=1` writes every error to the log, also the ones that are dealt with, and `GIRENS_LANGUAGE=nl` shows the app in another language than Windows is in.
 
+`GIRENS_DEBUG_HDR=1000` has a debug build take the screen for one that shows HDR up to 1000 nits, and `GIRENS_DEBUG_MPV_LOG=<file>` writes the log of mpv to that file.
+
 ## Not there yet
+
+- HDR output is on trial: it was only tried on a screen without HDR, where mpv does make the swap chain as asked.
 
 - A package for winget; there is the zip, and the package for the Store.
 - Reading an e-book aloud with the sound that comes with it.

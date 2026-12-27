@@ -49,6 +49,11 @@
         <summary>Have a converted video keep the channels of its sound, instead of stereo</summary>
         <description></description>
     </key>
+    <key type="b" name="hdr-output">
+        <default>false</default>
+        <summary>Draw the video in HDR on a screen that shows it, where the application has to ask for that itself</summary>
+        <description></description>
+    </key>
     <key type="s" name="transcode-media-to-resolution">
         <default>"1920x1080"</default>
         <summary>Resolution to transcode media to</summary>

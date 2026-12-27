@@ -155,6 +155,12 @@ internal static class Debugging
             case "play":
                 model.Play(await Hub.Bridge.Item(with));
                 break;
+            // `set hdr-output true`: a setting, as its switch would.
+            case "set":
+                var keyAndValue = with.Split(' ', 2);
+                await Hub.Bridge.SetSetting(keyAndValue[0], keyAndValue[1]);
+                Views.VideoSurface.Ask();
+                break;
             case "resume":
                 model.AnswerResume(new Start.Resume());
                 break;

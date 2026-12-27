@@ -15,6 +15,7 @@ description: "De voorkeuren van Girens: hoe het eruitziet, hoe het afspeelt en w
     - **Voorkeur voor muziekclips**: heeft een nummer een clip, speel dan die.
     - **Intro’s overslaan**: ga zonder te vragen voorbij de intro van een aflevering.
     - Op Linux en Windows ook of surroundgeluid onbewerkt naar een receiver gaat, en of een video die de server omzet alle kanalen van het geluid houdt in plaats van stereo.
+    - **HDR-uitvoer (op proef)** (alleen Windows): tekent het beeld in HDR op een scherm waarop Windows dat toont. Dolby Vision wordt als HDR10 getoond. Het is nog niet op veel schermen geprobeerd; zet het uit als het beeld er verkeerd uitziet.
 - **Taal en ondertiteling**: de talen die je het liefst hoort en leest, de meest gewenste eerst, en of ondertiteling wegblijft als je verstaat wat er gesproken wordt. Een Ister-server bewaart dit bij je account, zodat het op elk apparaat hetzelfde is.
 - **Slaaptimer** (de apps): pauzeert het afspelen vanzelf, na een tijd of na wat er speelt, ook vanzelf 's nachts.
 - **Dit apparaat**: hoe Girens er hier uitziet: licht, donker, of wat je systeem gebruikt. Op een telefoon ook de back-up van je foto's.
