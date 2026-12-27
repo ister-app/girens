@@ -727,6 +727,9 @@ private struct VideoDetails: View {
             if item.rates {
                 RatingStars(item: item)
             }
+            if item.kind == .movie || item.kind == .episode || item.kind == .clip {
+                PlayChoices(item: item)
+            }
             DetailsSummary(item: item)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -799,6 +802,9 @@ private struct VideoDetails: View {
                     }
                 }
                 .padding(.top, 4)
+                if item.kind == .movie || item.kind == .episode || item.kind == .clip {
+                    PlayChoices(item: item).padding(.top, 2)
+                }
                 DetailsSummary(item: item).padding(.top, 4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -493,7 +493,7 @@ struct TracksSheet: View {
                 if versions.count > 1 {
                     SwiftUI.Section(L("versions")) {
                         ForEach(versions, id: \.id) { version in
-                            Button(name(version)) {
+                            Button(version.title) {
                                 onClose()
                                 model.act { try await bridge.setVersion(id: version.id) }
                             }
@@ -553,12 +553,5 @@ struct TracksSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-    }
-
-    /// A version as it is told apart from the others: 1080p · MKV.
-    private func name(_ version: Version) -> String {
-        let resolution = version.resolution.map { $0.allSatisfy(\.isNumber) ? "\($0)p" : $0.uppercased() }
-        let parts = [resolution, version.container?.uppercased()].compactMap { $0 }
-        return parts.isEmpty ? version.id : parts.joined(separator: " · ")
     }
 }
