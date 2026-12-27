@@ -1296,6 +1296,12 @@ impl Link {
                 return;
             }
             (Some("cast"), Some(name)) => {
+                // By its address, for one on another network, which is not
+                // heard announcing itself.
+                if let Ok(ip) = name.parse::<std::net::IpAddr>() {
+                    self.watch_receivers();
+                    self.add_receiver(name, std::net::SocketAddr::new(ip, girens_cast::PORT));
+                }
                 let wanted = name.to_lowercase();
                 match self.receivers().into_iter().find(|receiver| receiver.name.to_lowercase().contains(&wanted)) {
                     Some(receiver) => self.play_on_receiver(&receiver.id),

@@ -85,7 +85,12 @@ impl Mpv {
             let stopped = if page {
                 self.mpv.get().map(|mpv| mpv.command("stop", &[]).map_err(Error::Mpv))
             } else {
-                self.page.get().map(|page| page.command("stop", &[]).map_err(Error::Page))
+                // A receiver that was let go of has stopped already, and
+                // without it a desktop has no other player to stop.
+                self.page
+                    .get()
+                    .filter(|page| page.has_page() || engine::stands_in())
+                    .map(|page| page.command("stop", &[]).map_err(Error::Page))
             };
             if let Some(Err(err)) = stopped {
                 log::warn!("The player that is left did not stop: {err}");

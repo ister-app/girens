@@ -86,6 +86,16 @@ impl Link {
         self.changed();
     }
 
+    /// Adds a receiver that is not found by listening, by its address.
+    pub fn add_receiver(&self, name: &str, address: std::net::SocketAddr) {
+        self.heard_receiver(Change::Found(Found {
+            id: address.to_string(),
+            name: name.to_owned(),
+            model: String::new(),
+            address,
+        }));
+    }
+
     /// The receivers that were found, by name.
     pub fn receivers(&self) -> Vec<Receiver> {
         let state = self.inner.state.borrow();

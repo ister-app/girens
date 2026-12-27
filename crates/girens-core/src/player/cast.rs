@@ -48,6 +48,9 @@ struct Known {
     start: f64,
     /// A load or a seek was asked for, and the receiver has yet to go on.
     restarting: bool,
+    /// What the receiver told while a load was not answered yet: which of
+    /// it is about what was loaded shows once the answer names it.
+    early: Vec<MediaStatus>,
     /// What the interface shows with what plays.
     title: Option<String>,
     subtitle: Option<String>,
@@ -128,6 +131,7 @@ impl CastPage {
                 text: None,
                 start: 0.0,
                 restarting: false,
+                early: Vec::new(),
                 title: None,
                 subtitle: None,
                 image: None,
@@ -257,11 +261,17 @@ impl CastPage {
             if !known.loaded {
                 return;
             }
-            // What an earlier load still tells is not about what plays now.
-            if known.media.is_some_and(|media| media != status.media_session_id) && status.player_state == PlayerState::Idle {
-                return;
+            // What was loaded before still tells that it made way: that is
+            // not about what plays now. Which one plays now is known once
+            // the load is answered.
+            match known.media {
+                None => {
+                    known.early.push(status);
+                    return;
+                }
+                Some(media) if media != status.media_session_id => return,
+                Some(_) => {}
             }
-            known.media = Some(status.media_session_id);
             known.time = status.current_time;
             known.told = Instant::now();
             if let Some(media) = &status.media {
@@ -340,6 +350,7 @@ impl CastPage {
             known.tracks.clear();
             (known.audio, known.text) = (None, None);
             known.restarting = true;
+            known.early.clear();
             Load {
                 url: url.to_owned(),
                 content_type: content_type(url).into(),
@@ -356,8 +367,29 @@ impl CastPage {
         let url = url.to_owned();
         task::spawn_local(async move {
             let loaded = runtime::run(async move { receiver.load(&session, &load).await }).await;
-            let (Err(error), Some(inner)) = (loaded, weak.upgrade()) else {
+            let Some(inner) = weak.upgrade() else {
                 return;
+            };
+            let error = match loaded {
+                Ok(status) => {
+                    // From here on it is known what the receiver tells about.
+                    let early = {
+                        let mut known = inner.known.borrow_mut();
+                        if !known.loaded || known.media.is_some() {
+                            return;
+                        }
+                        known.media = Some(status.media_session_id);
+                        std::mem::take(&mut known.early)
+                    };
+                    let page = CastPage(inner);
+                    let media = status.media_session_id;
+                    page.heard_media(status);
+                    for status in early.into_iter().filter(|status| status.media_session_id == media) {
+                        page.heard_media(status);
+                    }
+                    return;
+                }
+                Err(error) => error,
             };
             log::warn!("The receiver did not load {}: {error}", url.split('?').next().unwrap_or_default());
             let mut known = inner.known.borrow_mut();
@@ -555,6 +587,19 @@ mod tests {
                     },
                 }),
                 "LOAD" | "PLAY" | "PAUSE" | "SEEK" | "EDIT_TRACKS_INFO" | "STOP" => {
+                    if kind == "LOAD" {
+                        // As a real one does: what played before made way.
+                        let before = json!({ "type": "MEDIA_STATUS", "requestId": 0, "status": [{
+                            "mediaSessionId": 2, "playerState": "IDLE", "idleReason": "INTERRUPTED", "currentTime": 0.0,
+                        }]});
+                        let told = Message {
+                            source: message.destination.clone(),
+                            destination: "*".into(),
+                            namespace: message.namespace.clone(),
+                            payload: before.to_string(),
+                        };
+                        told.write(&mut line).await.unwrap();
+                    }
                     if let Some(to) = payload["currentTime"].as_f64() {
                         time = to;
                     }
