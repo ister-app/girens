@@ -124,6 +124,61 @@ test("a series lists its episodes and a film plays", async ({ page }) => {
     expect(errors).toEqual([]);
 });
 
+test("the sound and the subtitles of an episode are chosen before it plays", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await page.getByRole("searchbox").fill("The Pond Kingdom");
+    await page.locator(".tile", { hasText: "The Pond Kingdom" }).locator("a.open").first().click();
+    await expect(page.locator("article.item h1")).toHaveText("The Pond Kingdom");
+
+    // One file: no version to choose, but sound and subtitles.
+    const choices = page.locator("article.item .choices");
+    await expect(choices.getByRole("button", { name: "Audio" })).toBeVisible({ timeout: 15_000 });
+    await expect(choices.getByRole("button", { name: "Version" })).toBeHidden();
+    const subtitles = choices.getByRole("button", { name: "Subtitles" });
+    await page.screenshot({ path: "test-results/choices.png" });
+
+    await subtitles.click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem").first()).toHaveText("None");
+    await page.screenshot({ path: "test-results/choices-menu.png" });
+    const wanted = (await menu.getByRole("menuitem").nth(2).textContent())!.trim();
+    await menu.getByRole("menuitem").nth(2).click();
+    await expect(subtitles.locator(".chosen")).toHaveText(wanted);
+
+    const audio = choices.getByRole("button", { name: "Audio" });
+    await audio.click();
+    const sound = (await menu.getByRole("menuitem").nth(1).textContent())!.trim();
+    await menu.getByRole("menuitem").nth(1).click();
+    await expect(audio.locator(".chosen")).toHaveText(sound);
+
+    // The player starts with what was chosen.
+    const beginning = page.locator("article.item").getByRole("button", { name: "From the beginning" });
+    if (await beginning.isVisible()) await beginning.click();
+    else await page.locator("article.item .actions .button.primary").click();
+    const player = page.getByRole("dialog", { name: "Player" });
+    await expect(player).toBeVisible({ timeout: 30_000 });
+    const video = page.locator("video.girens-video");
+    await expect
+        .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime), { timeout: 40_000 })
+        .toBeGreaterThan(1);
+    await page.mouse.move(400, 400);
+    await player.getByRole("button", { name: "Audio and subtitles" }).click();
+    await expect(page.getByRole("menuitem", { name: wanted })).toHaveAttribute("data-state", "checked");
+    await expect(page.getByRole("menuitem", { name: sound })).toHaveAttribute("data-state", "checked");
+    await page.screenshot({ path: "test-results/choices-playing.png" });
+    await page.keyboard.press("Escape");
+    await page.mouse.move(500, 300);
+    await player.getByRole("button", { name: "Stop" }).click();
+    await expect(player).toBeHidden();
+
+    // And none again.
+    await subtitles.click();
+    await menu.getByRole("menuitem").first().click();
+    await expect(subtitles.locator(".chosen")).toHaveText("None");
+    expect(errors).toEqual([]);
+});
+
 test("an album plays", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page);

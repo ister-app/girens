@@ -310,13 +310,16 @@ const sleepText = computed(() => {
                                 </template>
                                 <template v-if="state.versions.length > 1">
                                     <DropdownMenuLabel class="menu-label">{{ t("Version") }}</DropdownMenuLabel>
+                                    <!-- The one that plays is the first. -->
                                     <DropdownMenuItem
-                                        v-for="version in state.versions"
+                                        v-for="(version, index) in state.versions"
                                         :key="version.id"
                                         class="menu-item"
+                                        :data-state="index === 0 ? 'checked' : undefined"
                                         @select="set(() => bridge().setVersion(version.id))"
                                     >
-                                        {{ [version.resolution, version.container].filter(Boolean).join(" · ") }}
+                                        {{ version.title }}
+                                        <Check v-if="index === 0" class="tick" :size="16" />
                                     </DropdownMenuItem>
                                 </template>
                             </DropdownMenuContent>

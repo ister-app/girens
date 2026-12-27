@@ -28,6 +28,7 @@ import ItemSubtitle from "@/components/ItemSubtitle.vue";
 import ArtistTracks from "@/components/ArtistTracks.vue";
 import ItemShelf from "@/components/ItemShelf.vue";
 import PageState from "@/components/PageState.vue";
+import PlayChoices from "@/components/PlayChoices.vue";
 
 const props = defineProps<{ id: string }>();
 const session = useSession();
@@ -412,6 +413,7 @@ async function deleteList(): Promise<void> {
                         </button>
                     </div>
                 </div>
+                <PlayChoices v-if="kind === 'movie' || kind === 'episode' || kind === 'clip'" :id="item.id" />
                 <div v-if="item.summary" class="summary" :class="{ open: wholeSummary }">
                     <p ref="summary">{{ item.summary }}</p>
                     <button v-if="longSummary" class="more" :aria-expanded="wholeSummary" @click="wholeSummary = !wholeSummary">

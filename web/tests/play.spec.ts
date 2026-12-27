@@ -91,3 +91,78 @@ test("an album plays, one track after the other", async ({ page }) => {
     await expect(bar).toBeHidden();
     expect(errors).toEqual([]);
 });
+
+test("the file, the sound and the subtitles are chosen before something plays", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+
+    // A film that comes in two files: the other one is chosen, and plays.
+    await page.getByRole("searchbox").fill("Tiger");
+    await page.locator(".tile", { hasText: "Tiger" }).locator("a.open").first().click();
+    await expect(page.locator("article.item h1")).toHaveText("Tiger");
+    const choices = page.locator("article.item .choices");
+    const version = choices.getByRole("button", { name: "Version" });
+    await expect(version).toBeVisible({ timeout: 15_000 });
+    const menu = page.getByRole("menu");
+    await version.click();
+    await expect(menu.getByRole("menuitem")).toHaveCount(2);
+    await expect(menu.getByRole("menuitem").first()).toHaveAttribute("data-state", "checked");
+    const other = (await menu.getByRole("menuitem").nth(1).textContent())!.trim();
+    await page.screenshot({ path: "test-results/choices-version.png" });
+    await menu.getByRole("menuitem").nth(1).click();
+    await expect(version.locator(".chosen")).toHaveText(other);
+
+    const start = async (): Promise<void> => {
+        const beginning = page.locator("article.item").getByRole("button", { name: "From the beginning" });
+        if (await beginning.isVisible()) await beginning.click();
+        else await page.locator("article.item .actions .button.primary").click();
+        await expect(page.getByRole("dialog", { name: "Player" })).toBeVisible({ timeout: 30_000 });
+        await expect
+            .poll(() => page.locator("video.girens-video").evaluate((element: HTMLVideoElement) => element.currentTime), { timeout: 40_000 })
+            .toBeGreaterThan(1);
+        await page.mouse.move(400, 400);
+    };
+    const stop = async (): Promise<void> => {
+        const player = page.getByRole("dialog", { name: "Player" });
+        await page.mouse.move(500, 300);
+        await player.getByRole("button", { name: "Stop" }).click();
+        await expect(player).toBeHidden();
+    };
+    await start();
+    // The file that plays is the first the player names.
+    await page.getByRole("dialog", { name: "Player" }).getByRole("button", { name: "Audio and subtitles" }).click();
+    await expect(page.getByRole("menuitem", { name: other })).toHaveAttribute("data-state", "checked");
+    await page.keyboard.press("Escape");
+    await stop();
+    // The page still shows it as chosen.
+    await expect(version.locator(".chosen")).toHaveText(other);
+
+    // An episode with more sound and subtitles than one.
+    await page.getByRole("searchbox").fill("The Pond Kingdom");
+    await page.locator(".tile", { hasText: "The Pond Kingdom" }).locator("a.open").first().click();
+    await expect(page.locator("article.item h1")).toHaveText("The Pond Kingdom");
+    const audio = choices.getByRole("button", { name: "Audio" });
+    const subtitles = choices.getByRole("button", { name: "Subtitles" });
+    await expect(audio).toBeVisible({ timeout: 15_000 });
+    await expect(version).toBeHidden();
+    await subtitles.click();
+    await expect(menu.getByRole("menuitem").first()).toHaveText("None");
+    const text = (await menu.getByRole("menuitem").nth(2).textContent())!.trim();
+    await menu.getByRole("menuitem").nth(2).click();
+    await expect(subtitles.locator(".chosen")).toHaveText(text);
+    await audio.click();
+    const sound = (await menu.getByRole("menuitem").nth(1).textContent())!.trim();
+    await menu.getByRole("menuitem").nth(1).click();
+    await expect(audio.locator(".chosen")).toHaveText(sound);
+    await page.screenshot({ path: "test-results/choices-ister.png" });
+
+    await start();
+    await page.getByRole("dialog", { name: "Player" }).getByRole("button", { name: "Audio and subtitles" }).click();
+    await expect(page.getByRole("menuitem", { name: text })).toHaveAttribute("data-state", "checked");
+    await expect(page.getByRole("menuitem", { name: sound })).toHaveAttribute("data-state", "checked");
+    // What is chosen in the player shows on the page behind it.
+    await page.getByRole("menuitem", { name: "None" }).click();
+    await stop();
+    await expect(subtitles.locator(".chosen")).toHaveText("None");
+    expect(errors).toEqual([]);
+});
