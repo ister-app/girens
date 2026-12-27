@@ -24,6 +24,8 @@ pub struct Receiver {
 
 #[derive(Default)]
 pub(super) struct Receivers {
+    /// Whether receivers are looked for, here or by the interface.
+    watched: bool,
     /// Looks for receivers for as long as it is kept.
     watch: Option<Watch>,
     found: Vec<Found>,
@@ -37,8 +39,28 @@ pub(super) struct Receivers {
 impl Link {
     /// Starts looking for receivers, when that was not done yet. What is
     /// found is told as a change of the link.
+    ///
+    /// Not on Android and Apple's systems, where an application may only
+    /// listen on the network through the system, nor on Windows, where the
+    /// firewall asks the user about an application that listens: there the
+    /// interface has the system look and hands in what it finds (see
+    /// [`Link::add_receiver`]).
     pub fn watch_receivers(&self) {
-        if self.inner.state.borrow().receivers.watch.is_some() {
+        if std::mem::replace(&mut self.inner.state.borrow_mut().receivers.watched, true) {
+            return;
+        }
+        // Once, here: a receiver that leaves by itself is no longer chosen.
+        let weak = Rc::downgrade(&self.inner);
+        self.inner.player.connect(move |event| {
+            let (Event::ReceiverChanged, Some(inner)) = (event, weak.upgrade()) else {
+                return;
+            };
+            if !inner.player.on_receiver() {
+                inner.state.borrow_mut().receivers.chosen = None;
+            }
+            Link { inner }.changed();
+        });
+        if cfg!(any(target_os = "android", target_os = "windows", target_vendor = "apple")) {
             return;
         }
         let main = task::main_handle();
@@ -55,17 +77,6 @@ impl Link {
             Ok(watch) => self.inner.state.borrow_mut().receivers.watch = Some(watch),
             Err(error) => log::warn!("Could not look for receivers: {error}"),
         }
-        // Once, here: a receiver that leaves by itself is no longer chosen.
-        let weak = Rc::downgrade(&self.inner);
-        self.inner.player.connect(move |event| {
-            let (Event::ReceiverChanged, Some(inner)) = (event, weak.upgrade()) else {
-                return;
-            };
-            if !inner.player.on_receiver() {
-                inner.state.borrow_mut().receivers.chosen = None;
-            }
-            Link { inner }.changed();
-        });
     }
 
     fn heard_receiver(&self, change: Change) {
@@ -86,14 +97,21 @@ impl Link {
         self.changed();
     }
 
-    /// Adds a receiver that is not found by listening, by its address.
-    pub fn add_receiver(&self, name: &str, address: std::net::SocketAddr) {
+    /// Adds a receiver that was found otherwise than by listening here: by
+    /// the interface, or named by its address.
+    pub fn add_receiver(&self, id: &str, name: &str, model: &str, address: std::net::SocketAddr) {
+        self.watch_receivers();
         self.heard_receiver(Change::Found(Found {
-            id: address.to_string(),
+            id: id.to_owned(),
             name: name.to_owned(),
-            model: String::new(),
+            model: model.to_owned(),
             address,
         }));
+    }
+
+    /// Takes away a receiver the interface no longer finds.
+    pub fn remove_receiver(&self, id: &str) {
+        self.heard_receiver(Change::Lost(id.to_owned()));
     }
 
     /// The receivers that were found, by name.

@@ -467,7 +467,8 @@ pub struct ServerInfo {
     /// Where it is, without what identifies the user.
     pub host: String,
     pub can_download: bool,
-    /// Whether what plays elsewhere can be seen and controlled.
+    /// Whether there is a place for what plays elsewhere: what the server
+    /// tells of it, and the Chromecasts on the network.
     pub can_remote: bool,
     /// Whether the resolution to convert a video to can be chosen.
     pub can_choose_resolution: bool,

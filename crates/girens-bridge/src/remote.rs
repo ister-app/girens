@@ -315,6 +315,47 @@ impl Bridge {
         .await
     }
 
+    /// Hands in a receiver the interface found on the network, where the
+    /// system does the looking (Android, Apple's systems, Windows): `_googlecast._tcp`,
+    /// with the name it announces itself under as `id`, and `fn` and `md` of
+    /// its text record as name and model. `host` is its address in numbers.
+    pub async fn receiver_found(
+        &self,
+        id: String,
+        name: String,
+        model: String,
+        host: String,
+        port: u16,
+    ) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let ip: std::net::IpAddr = host
+                    .trim_matches(['[', ']'])
+                    .parse()
+                    .map_err(|_| BridgeError::NotFound { message: format!("{host} is not an address") })?;
+                let name = if name.is_empty() { id.clone() } else { name };
+                link()?.add_receiver(&id, &name, &model, std::net::SocketAddr::new(ip, port));
+            }
+            #[cfg(target_arch = "wasm32")]
+            let _ = (id, name, model, host, port);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Says that a receiver the interface found is gone.
+    pub async fn receiver_lost(&self, id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            #[cfg(not(target_arch = "wasm32"))]
+            link()?.remove_receiver(&id);
+            #[cfg(target_arch = "wasm32")]
+            let _ = id;
+            Ok(())
+        })
+        .await
+    }
+
     /// Plays on this device again; what plays on the receiver goes on here.
     pub async fn leave_receiver(&self) -> Result<(), BridgeError> {
         self.on_core(move || async move {

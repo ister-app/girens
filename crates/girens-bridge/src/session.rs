@@ -206,7 +206,9 @@ impl Bridge {
                 name: server.friendly_name().map(str::to_owned),
                 host: server.host(),
                 can_download: server.supports(Feature::Downloads),
-                can_remote: server.supports(Feature::Remote),
+                // The Chromecasts on the network are listed there too, whatever
+                // the server; a browser cannot reach them.
+                can_remote: cfg!(not(target_arch = "wasm32")) || server.supports(Feature::Remote),
                 can_choose_resolution: server.supports(Feature::TranscodeResolution),
                 can_smart_playlists: server.supports(Feature::SmartPlaylists),
                 has_account_settings: server.as_ister().is_some(),
