@@ -208,6 +208,100 @@ Overlay _cover_frame {
         }
       }
 
+      // What a film or an episode plays with, chosen before it starts.
+      // Where there is one file or one sound it is told as well, in a row
+      // that cannot be changed: it says what quality there is.
+      ListBox _choices_box {
+        selection-mode: none;
+        margin-top: 10;
+        halign: start;
+        width-request: 420;
+        visible: false;
+
+        styles [
+          "boxed-list",
+          "play-choices",
+        ]
+
+        Adw.ActionRow _version_info {
+          title: _("Version");
+          subtitle-selectable: true;
+          visible: false;
+
+          styles [
+            "property",
+          ]
+
+          [prefix]
+          Image {
+            icon-name: "video-x-generic-symbolic";
+          }
+        }
+
+        Adw.ComboRow _version_row {
+          title: _("Version");
+          // What is chosen stands under the name, whole, as in the rows
+          // that choose nothing.
+          use-subtitle: true;
+
+          styles [
+            "property",
+          ]
+
+          [prefix]
+          Image {
+            icon-name: "video-x-generic-symbolic";
+          }
+        }
+
+        Adw.ActionRow _audio_info {
+          title: _("Audio");
+          subtitle-selectable: true;
+          visible: false;
+
+          styles [
+            "property",
+          ]
+
+          [prefix]
+          Image {
+            icon-name: "audio-volume-high-symbolic";
+          }
+        }
+
+        Adw.ComboRow _audio_row {
+          title: _("Audio");
+          // What is chosen stands under the name, whole, as in the rows
+          // that choose nothing.
+          use-subtitle: true;
+
+          styles [
+            "property",
+          ]
+
+          [prefix]
+          Image {
+            icon-name: "audio-volume-high-symbolic";
+          }
+        }
+
+        Adw.ComboRow _subtitle_row {
+          title: _("Subtitles");
+          // What is chosen stands under the name, whole, as in the rows
+          // that choose nothing.
+          use-subtitle: true;
+
+          styles [
+            "property",
+          ]
+
+          [prefix]
+          Image {
+            icon-name: "media-view-subtitles-symbolic";
+          }
+        }
+      }
+
       Label _description_label {
         margin-top: 8;
         xalign: 0;

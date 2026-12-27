@@ -10,6 +10,10 @@ pub fn open_item() -> String {
     gettext("Could not open the item")
 }
 
+pub fn change_stream() -> String {
+    gettext("Could not change the stream")
+}
+
 pub fn load_item() -> String {
     gettext("Could not load the item")
 }

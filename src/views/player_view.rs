@@ -1091,19 +1091,7 @@ impl PlayerView {
         let versions: Vec<String> = item
             .media
             .iter()
-            .enumerate()
-            .map(|(index, media)| {
-                let named = [
-                    media.video_resolution.as_ref().map(|height| format!("{height}p")),
-                    media.container.as_ref().map(|container| container.to_uppercase()),
-                ];
-                let name = util::detail_line(named);
-                if name.is_empty() {
-                    (index + 1).to_string()
-                } else {
-                    name
-                }
-            })
+            .map(crate::player::file_title)
             .collect();
         imp._version_box.set_model(Some(&strings(&versions)));
         imp._version_box.set_selected(0);

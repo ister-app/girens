@@ -9,13 +9,14 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use girens_model::model::{Item, ItemKind};
+use girens_model::model::{Item, ItemKind, StreamKind};
 use gtk::{gdk, gio, glib, CompositeTemplate};
 
 use super::extras;
 use super::row_list::{self, RowWidget};
 use super::{List, ShowViewItem};
 use crate::i18n::{gettext, gettext_f, ngettext_f};
+use crate::player::{Event, Player};
 use crate::session::Session;
 use crate::{images, runtime, util};
 
@@ -35,6 +36,17 @@ const SUMMARY_LINES: i32 = 4;
 const MANY_SEASONS: usize = 8;
 /// From how many characters a description gets a button for the rest.
 const LONG_SUMMARY: usize = 320;
+
+/// What the rows that choose what a video plays with choose from.
+#[derive(Default)]
+pub struct Choices {
+    /// The item, with its files as the server gave them.
+    item: Option<Item>,
+    /// The files in the order of the row: the one that plays first.
+    files: Vec<ItemId>,
+    audio: Vec<ItemId>,
+    subtitles: Vec<ItemId>,
+}
 
 mod imp {
     use super::*;
@@ -66,6 +78,23 @@ mod imp {
         pub _play_content: TemplateChild<adw::ButtonContent>,
         #[template_child]
         pub _restart_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub _choices_box: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub _version_info: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub _audio_info: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub _version_row: TemplateChild<adw::ComboRow>,
+        #[template_child]
+        pub _audio_row: TemplateChild<adw::ComboRow>,
+        #[template_child]
+        pub _subtitle_row: TemplateChild<adw::ComboRow>,
+        /// What the rows above choose from, and of which item.
+        pub choices: RefCell<Choices>,
+        /// Set while the rows are filled: what is selected then was not
+        /// chosen by the user.
+        pub filling_choices: Cell<bool>,
         #[template_child]
         pub _seasons_heading: TemplateChild<gtk::Label>,
         /// Whether the window is too narrow for the picture next to the text.
@@ -179,6 +208,7 @@ mod imp {
                     }
                 }
             ));
+            view.connect_choices();
             row_list::stay_on_focus(
                 &self._scrolled_window,
                 &[header.upcast_ref(), self._footer.upcast_ref()],
@@ -296,6 +326,221 @@ impl ShowView {
             (Shape::Square, false) => (220, 220),
         };
         imp._cover_size.set_size_request(width, height);
+        // As wide as the page where that is narrow.
+        imp._choices_box.set_halign(if narrow {
+            gtk::Align::Fill
+        } else {
+            gtk::Align::Start
+        });
+        imp._choices_box.set_width_request(if narrow { -1 } else { 420 });
+    }
+
+    /// Has the rows that choose the file, the sound and the subtitles do
+    /// so, and follow what is chosen in the player.
+    fn connect_choices(&self) {
+        let imp = self.imp();
+        imp._version_row.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |row| {
+                let imp = view.imp();
+                if imp.filling_choices.get() {
+                    return;
+                }
+                let chosen = {
+                    let choices = imp.choices.borrow();
+                    choices
+                        .item
+                        .as_ref()
+                        .map(|item| item.rating_key)
+                        .zip(choices.files.get(row.selected() as usize).copied())
+                };
+                if let (Some((item, file)), Some(player)) = (chosen, Player::current()) {
+                    player.choose_file(item, file);
+                    // Not from inside the row telling what was chosen: it
+                    // gets other lines.
+                    glib::idle_add_local_once(glib::clone!(
+                        #[weak]
+                        view,
+                        move || view.show_choices(None)
+                    ));
+                }
+            }
+        ));
+        imp._audio_row.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |row| {
+                let stream = view
+                    .imp()
+                    .choices
+                    .borrow()
+                    .audio
+                    .get(row.selected() as usize)
+                    .copied();
+                if let Some(stream) = stream {
+                    view.choose_stream(StreamKind::Audio, Some(stream));
+                }
+            }
+        ));
+        imp._subtitle_row.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |row| {
+                // The first line is for none.
+                let stream = match row.selected() {
+                    0 => None,
+                    nth => match view.imp().choices.borrow().subtitles.get(nth as usize - 1) {
+                        Some(stream) => Some(*stream),
+                        None => return,
+                    },
+                };
+                view.choose_stream(StreamKind::Subtitle, stream);
+            }
+        ));
+        if let Some(player) = Player::current() {
+            player.connect(glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |event| {
+                    if !matches!(event, Event::StreamsChanged) {
+                        return;
+                    }
+                    let shown = view
+                        .imp()
+                        .choices
+                        .borrow()
+                        .item
+                        .as_ref()
+                        .map(|item| item.rating_key);
+                    if shown.is_some() && shown == crate::player::now_playing() {
+                        view.reload_choices();
+                    }
+                }
+            ));
+        }
+    }
+
+    /// Chooses the sound or the subtitles of the file that is shown.
+    fn choose_stream(&self, kind: StreamKind, stream: Option<ItemId>) {
+        let imp = self.imp();
+        if imp.filling_choices.get() {
+            return;
+        }
+        let of = {
+            let choices = imp.choices.borrow();
+            choices
+                .item
+                .as_ref()
+                .map(|item| item.rating_key)
+                .zip(choices.files.get(imp._version_row.selected() as usize).copied())
+        };
+        let (Some((item, file)), Some(player)) = (of, Player::current()) else {
+            return;
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            async move {
+                if let Err(err) = player.choose_stream(item, file, kind, stream).await {
+                    crate::notify::failure(&crate::messages::change_stream(), &err);
+                }
+                view.reload_choices();
+            }
+        ));
+    }
+
+    /// Asks the server what is chosen now, and shows that.
+    fn reload_choices(&self) {
+        let (Some(server), Some(key)) = (Session::current().server(), self.rating_key()) else {
+            return;
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            async move {
+                let item = runtime::run(async move { server.item(key).await }).await;
+                if let (Ok(item), true) = (item, view.rating_key() == Some(key)) {
+                    view.show_choices(Some(&item));
+                }
+            }
+        ));
+    }
+
+    /// Fills the rows that choose what `item` plays with, or fills them
+    /// again for the item they are of. They are out of sight for what is
+    /// not a video.
+    fn show_choices(&self, item: Option<&Item>) {
+        let imp = self.imp();
+        let item = item
+            .cloned()
+            .or_else(|| imp.choices.borrow_mut().item.take());
+        let mut item = item.filter(|item| {
+            matches!(item.kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Clip)
+        });
+        if let (Some(item), Some(player)) = (item.as_mut(), Player::current()) {
+            player.as_it_plays(item);
+        }
+        let file = item.as_ref().and_then(|item| item.media.first());
+        let streams = |kind| -> Vec<&girens_model::model::Stream> {
+            file.into_iter()
+                .flat_map(|file| file.parts.iter())
+                .flat_map(|part| part.streams.iter())
+                .filter(|stream| stream.kind() == kind)
+                .collect()
+        };
+        let (audio, subtitles) = (streams(StreamKind::Audio), streams(StreamKind::Subtitle));
+        let files: Vec<String> = item
+            .iter()
+            .flat_map(|item| item.media.iter())
+            .map(crate::player::file_title)
+            .collect();
+        let strings = |titles: Vec<String>| {
+            gtk::StringList::new(&titles.iter().map(String::as_str).collect::<Vec<_>>())
+        };
+        let selected = |streams: &[&girens_model::model::Stream]| {
+            streams.iter().position(|stream| stream.selected)
+        };
+
+        let any = !files.is_empty();
+        // One file or one sound is told, in a row that chooses nothing.
+        imp._version_info.set_visible(files.len() == 1);
+        imp._version_info
+            .set_subtitle(&glib::markup_escape_text(files.first().map_or("", String::as_str)));
+        imp._audio_info.set_visible(audio.len() == 1);
+        imp._audio_info.set_subtitle(&glib::markup_escape_text(
+            &audio.first().map(|stream| crate::player::stream_title(stream)).unwrap_or_default(),
+        ));
+        imp.filling_choices.set(true);
+        imp._version_row.set_visible(files.len() > 1);
+        imp._version_row.set_model(Some(&strings(files)));
+        imp._version_row.set_selected(0);
+        imp._audio_row.set_visible(audio.len() > 1);
+        imp._audio_row.set_model(Some(&strings(
+            audio.iter().map(|stream| crate::player::stream_title(stream)).collect(),
+        )));
+        imp._audio_row
+            .set_selected(selected(&audio).unwrap_or(0) as u32);
+        imp._subtitle_row.set_visible(!subtitles.is_empty());
+        imp._subtitle_row.set_model(Some(&strings(
+            std::iter::once(gettext("None"))
+                .chain(subtitles.iter().map(|stream| crate::player::stream_title(stream)))
+                .collect(),
+        )));
+        imp._subtitle_row
+            .set_selected(selected(&subtitles).map_or(0, |nth| nth as u32 + 1));
+        imp.filling_choices.set(false);
+        // Not what the rows say of themselves: one inside a box that is out
+        // of sight says it is out of sight too.
+        imp._choices_box.set_visible(any);
+
+        let choices = Choices {
+            files: item.iter().flat_map(|item| item.media.iter()).map(|file| file.id).collect(),
+            audio: audio.iter().map(|stream| stream.id).collect(),
+            subtitles: subtitles.iter().map(|stream| stream.id).collect(),
+            item,
+        };
+        imp.choices.replace(choices);
     }
 
     /// Loads and shows the show, season, episode or film with this rating key.
@@ -589,6 +834,7 @@ impl ShowView {
             "win.play-item"
         }));
         imp._restart_button.set_visible(resumes);
+        self.show_choices(Some(show));
         // Someone of a cast has the page of an artist. Without albums
         // there is nothing of them to play, and one the server has no
         // item for cannot be rated or put anywhere either.

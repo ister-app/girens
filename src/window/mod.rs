@@ -835,6 +835,28 @@ impl PlexWindow {
                     .loaded_item()
                     .map(|item| format!("{} ({})", item.title, item.rating_key))
             ),
+            // The file that plays, and the sound and the subtitles chosen in it.
+            (Some("streams"), _) => {
+                use girens_model::model::StreamKind;
+                let item = player.loaded_item();
+                let chosen = |kind| {
+                    item.as_ref()
+                        .and_then(|item| item.media.first())
+                        .into_iter()
+                        .flat_map(|file| file.parts.iter())
+                        .flat_map(|part| part.streams.iter())
+                        .find(|stream| stream.kind() == kind && stream.selected)
+                        .map(crate::player::stream_title)
+                };
+                eprintln!(
+                    "player: file {:?}, sound {:?}, subtitles {:?}",
+                    item.as_ref()
+                        .and_then(|item| item.media.first())
+                        .map(crate::player::file_title),
+                    chosen(StreamKind::Audio),
+                    chosen(StreamKind::Subtitle),
+                );
+            }
             _ => eprintln!("GIRENS_DEBUG_PLAYER: cannot do {command:?}"),
         }
     }

@@ -186,6 +186,39 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                         }
                         return;
                     }
+                    // `select <n> <line>` chooses that line in the n-th row
+                    // to choose from that is in sight on the page in view.
+                    if action == "select" {
+                        fn find(widget: &gtk::Widget, found: &mut Vec<adw::ComboRow>) {
+                            use gtk::prelude::*;
+                            if !widget.is_visible() {
+                                return;
+                            }
+                            if let Some(row) = widget.downcast_ref::<adw::ComboRow>() {
+                                found.push(row.clone());
+                                return;
+                            }
+                            let mut child = widget.first_child();
+                            while let Some(next) = child {
+                                find(&next, found);
+                                child = next.next_sibling();
+                            }
+                        }
+                        let mut found = Vec::new();
+                        if let Some(content) = window.page_content() {
+                            find(&content, &mut found);
+                        }
+                        let line = parts_after.as_deref().and_then(|n| n.parse().ok()).unwrap_or(0);
+                        match found.get(key.parse::<usize>().unwrap_or(0)) {
+                            Some(row) => {
+                                use adw::prelude::*;
+                                row.set_selected(line);
+                                eprintln!("select: {} is at line {}", row.title(), row.selected());
+                            }
+                            None => eprintln!("select: no row {key} ({} found)", found.len()),
+                        }
+                        return;
+                    }
                     // `stack <name>` shows that page of the first view
                     // stack on the page in view.
                     if action == "stack" {
