@@ -1,5 +1,6 @@
 using Girens.Core;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -16,6 +17,10 @@ internal sealed class DetailsView : Grid
     private Item item;
     private readonly StackPanel column = new() { Padding = new Thickness(36, 24, 36, 36), Spacing = 16, MaxWidth = 1100 };
     private readonly Cover backdrop = new() { Height = 320, VerticalAlignment = VerticalAlignment.Top, Opacity = 0.22 };
+    /// <summary>What a video plays with: its file, its sound and its subtitles.</summary>
+    private StackPanel? choices;
+    /// <summary>What the player had chosen of this item when the choices were last asked.</summary>
+    private string? playing;
     /// <summary>The season whose episodes show.</summary>
     private string? chosenSeason;
     private int shown;
@@ -31,11 +36,25 @@ internal sealed class DetailsView : Grid
         if (!Ui.HighContrast) Children.Add(backdrop);
         Children.Add(new ScrollViewer { Content = column });
         IDisposable? watching = null;
-        Loaded += (_, _) => watching ??= model.Watch(Fill, nameof(AppModel.HomeVersion));
+        IDisposable? playerWatching = null;
+        Loaded += (_, _) =>
+        {
+            watching ??= model.Watch(Fill, nameof(AppModel.HomeVersion));
+            // What is chosen in the player while this item plays, shows here too.
+            playerWatching ??= model.Watch(() =>
+            {
+                var now = Playing();
+                if (now == playing) return;
+                playing = now;
+                FillChoices();
+            }, nameof(AppModel.Player));
+        };
         Unloaded += (_, _) =>
         {
             watching?.Dispose();
             watching = null;
+            playerWatching?.Dispose();
+            playerWatching = null;
         };
     }
 
@@ -174,6 +193,13 @@ if (found is { Books.Length: > 0 })
         // nothing of them to play either.
         var nothing = item.Kind == Kind.Artist && item.ChildCount == 0;
         if ((!item.Id.StartsWith("book-") || (item.LeafCount ?? 1) > 0) && !nothing) about.Children.Add(Actions());
+        if (item.Kind is Kind.Movie or Kind.Episode or Kind.Clip)
+        {
+            choices = Ui.Row(20);
+            choices.Visibility = Visibility.Collapsed;
+            about.Children.Add(choices);
+            FillChoices();
+        }
         if (!string.IsNullOrWhiteSpace(item.Summary))
         {
             var summary = Ui.Text(item.Summary!);
@@ -199,6 +225,88 @@ if (found is { Books.Length: > 0 })
         }
         column.Children.Add(Ui.Across(1, 28, cover, about));
         ((FrameworkElement)about).VerticalAlignment = VerticalAlignment.Top;
+    }
+
+    /// <summary>What the player has chosen of this item, when it is what plays.</summary>
+    private string? Playing() => model.Player is { } player && player.Current?.Id == item.Id
+        ? string.Join(",", player.Versions.Take(1).Select(version => version.Id)
+            .Concat(player.AudioStreams.Concat(player.SubtitleStreams).Where(stream => stream.Selected).Select(stream => stream.Id)))
+        : null;
+
+    /// <summary>
+    /// Fills what a film or an episode plays with, to choose before it
+    /// starts: a box to choose from for the file, the sound and the
+    /// subtitles. One file or one sound is told too, so that the quality
+    /// shows, as plain text under the same heading: nothing to press.
+    /// </summary>
+    private async void FillChoices()
+    {
+        if (choices is not { } panel) return;
+        var bridge = Hub.Bridge;
+        var id = item.Id;
+        var versions = await AppModel.Or(async () => await bridge.PlayChoices(id), Array.Empty<PlayChoice>());
+        if (panel != choices) return;
+        var version = versions.FirstOrDefault(one => one.Selected) ?? versions.FirstOrDefault();
+        panel.Children.Clear();
+        panel.Visibility = version == null ? Visibility.Collapsed : Visibility.Visible;
+        if (version == null) return;
+
+        void Choose(Func<Task> change) => model.Act(async () =>
+        {
+            await change();
+            FillChoices();
+        });
+        // `chosen` is the place in `titles` of what is in use; `choose` is told the place chosen.
+        FrameworkElement One(string name, string[] titles, int chosen, Action<int>? choose)
+        {
+            var heading = Ui.Text(name, "Caption", dim: true, wrap: false);
+            if (choose == null)
+            {
+                var told = Ui.Text(titles[chosen], dim: true, wrap: false);
+                told.IsTextSelectionEnabled = true;
+                // Where the words in a box stand, so that both read as one row.
+                told.Margin = new Thickness(0, 6, 0, 0);
+                var bare = Ui.Column(4, heading, told);
+                bare.MaxWidth = 320;
+                AutomationProperties.SetName(bare, $"{name}: {titles[chosen]}");
+                return bare;
+            }
+            var box = new ComboBox { ItemsSource = titles, SelectedIndex = chosen, MinWidth = 180, MaxWidth = 320 };
+            AutomationProperties.SetName(box, name);
+            // As wide as what is chosen needs, also while its list is open:
+            // it would narrow then, and move what stands beside it.
+            box.Loaded += (_, _) => box.Width = box.ActualWidth;
+            box.SelectionChanged += (_, _) =>
+            {
+                if (box.SelectedIndex >= 0 && box.SelectedIndex != chosen) choose(box.SelectedIndex);
+            };
+            return Ui.Column(4, heading, box);
+        }
+
+        panel.Children.Add(One(
+            Texts.Get("video_version"),
+            versions.Select(one => one.Title).ToArray(),
+            Array.IndexOf(versions, version),
+            versions.Length > 1 ? at => Choose(() => bridge.ChooseVersion(id, versions[at].Id)) : null));
+        var audio = version.AudioStreams;
+        if (audio.Length > 0)
+        {
+            panel.Children.Add(One(
+                Texts.Get("audio"),
+                audio.Select(stream => stream.Title).ToArray(),
+                Math.Max(0, Array.FindIndex(audio, stream => stream.Selected)),
+                audio.Length > 1 ? at => Choose(() => bridge.ChooseAudioStream(id, version.Id, audio[at].Id)) : null));
+        }
+        var subtitles = version.SubtitleStreams;
+        if (subtitles.Length > 0)
+        {
+            // The first line is for none.
+            panel.Children.Add(One(
+                Texts.Get("subtitles"),
+                subtitles.Select(stream => stream.Title).Prepend(Texts.Get("none")).ToArray(),
+                Array.FindIndex(subtitles, stream => stream.Selected) + 1,
+                at => Choose(() => bridge.ChooseSubtitleStream(id, version.Id, at == 0 ? null : subtitles[at - 1].Id))));
+        }
     }
 
     /// <summary>The stars the user gave, to give others.</summary>

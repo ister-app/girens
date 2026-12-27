@@ -208,8 +208,7 @@ internal static class PlaybackMenu
                 var versions = new MenuFlyoutSubItem { Text = Texts.Get("video_version") };
                 foreach (var version in player.Versions)
                 {
-                    var name = string.Join(" · ", new[] { version.Resolution, version.Container }.Where(part => part != null));
-                    var entry = new MenuFlyoutItem { Text = name.Length > 0 ? name : version.Id };
+                    var entry = new MenuFlyoutItem { Text = version.Title };
                     entry.Click += (_, _) => model.Act(() => bridge.SetVersion(version.Id));
                     versions.Items.Add(entry);
                 }
