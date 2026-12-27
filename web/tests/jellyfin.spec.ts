@@ -131,7 +131,8 @@ test("the sound and the subtitles of an episode are chosen before it plays", asy
     await page.locator(".tile", { hasText: "The Pond Kingdom" }).locator("a.open").first().click();
     await expect(page.locator("article.item h1")).toHaveText("The Pond Kingdom");
 
-    // One file: no version to choose, but sound and subtitles.
+    // One file: it is told, but is no button; sound and subtitles are.
+    await expect(page.locator("article.item .choices .choice.fixed")).toContainText("Version");
     const choices = page.locator("article.item .choices");
     await expect(choices.getByRole("button", { name: "Audio" })).toBeVisible({ timeout: 15_000 });
     await expect(choices.getByRole("button", { name: "Version" })).toBeHidden();

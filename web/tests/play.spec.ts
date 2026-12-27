@@ -144,7 +144,9 @@ test("the file, the sound and the subtitles are chosen before something plays", 
     const audio = choices.getByRole("button", { name: "Audio" });
     const subtitles = choices.getByRole("button", { name: "Subtitles" });
     await expect(audio).toBeVisible({ timeout: 15_000 });
+    // One file: it is told, but is no button.
     await expect(version).toBeHidden();
+    await expect(choices.locator(".choice.fixed")).toContainText("Version");
     await subtitles.click();
     await expect(menu.getByRole("menuitem").first()).toHaveText("None");
     const text = (await menu.getByRole("menuitem").nth(2).textContent())!.trim();

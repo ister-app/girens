@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // What a film or an episode plays with, chosen before it starts: which of
-// its files, which sound and which subtitles. Only what there is something
-// to choose of shows.
+// its files, which sound and which subtitles. Where there is only one, it is
+// told all the same, as a line that is not a button: it says what quality
+// there is.
 import { computed, watch } from "vue";
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
 import { AudioLines, Captions, Check, ChevronDown, Film } from "@lucide/vue";
@@ -20,7 +21,7 @@ const versions = computed(() => loaded.value.value ?? []);
 const version = computed(() => versions.value.find((one) => one.selected) ?? versions.value[0]);
 const audio = computed(() => version.value?.audioStreams ?? []);
 const subtitles = computed(() => version.value?.subtitleStreams ?? []);
-const shown = computed(() => versions.value.length > 1 || audio.value.length > 1 || subtitles.value.length > 0);
+const shown = computed(() => versions.value.length > 0);
 
 // What is chosen in the player while this item plays, shows here too.
 watch(
@@ -42,7 +43,14 @@ function choose(change: (version: string) => Promise<void>): void {
 
 <template>
     <div v-if="shown" class="choices">
-        <DropdownMenuRoot v-if="versions.length > 1">
+        <div v-if="versions.length === 1" class="choice fixed">
+            <Film :size="18" />
+            <span class="words">
+                <span class="name">{{ t("Version") }}</span>
+                <span class="chosen">{{ version?.title }}</span>
+            </span>
+        </div>
+        <DropdownMenuRoot v-else-if="versions.length > 1">
             <DropdownMenuTrigger class="choice" :aria-label="t('Version')">
                 <Film :size="18" />
                 <span class="words">
@@ -66,7 +74,14 @@ function choose(change: (version: string) => Promise<void>): void {
                 </DropdownMenuContent>
             </DropdownMenuPortal>
         </DropdownMenuRoot>
-        <DropdownMenuRoot v-if="audio.length > 1">
+        <div v-if="audio.length === 1" class="choice fixed">
+            <AudioLines :size="18" />
+            <span class="words">
+                <span class="name">{{ t("Audio") }}</span>
+                <span class="chosen">{{ audio[0]?.title }}</span>
+            </span>
+        </div>
+        <DropdownMenuRoot v-else-if="audio.length > 1">
             <DropdownMenuTrigger class="choice" :aria-label="t('Audio')">
                 <AudioLines :size="18" />
                 <span class="words">
@@ -155,6 +170,21 @@ function choose(change: (version: string) => Promise<void>): void {
     border-color: transparent;
 }
 
+/* Nothing to choose: told, without the looks of a button. */
+.choice.fixed {
+    padding-inline: var(--gap-2) var(--gap-3);
+    border-color: transparent;
+    background: none;
+    cursor: default;
+    user-select: text;
+}
+
+.choice.fixed .chosen {
+    max-width: 34ch;
+    font-weight: 500;
+    color: var(--text-dim);
+}
+
 .words {
     display: grid;
     min-width: 0;
@@ -206,7 +236,8 @@ function choose(change: (version: string) => Promise<void>): void {
         flex: 1;
     }
 
-    .chosen {
+    .chosen,
+    .choice.fixed .chosen {
         max-width: none;
     }
 }
