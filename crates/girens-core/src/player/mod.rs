@@ -1829,6 +1829,12 @@ impl Inner {
         };
         let mut loading = loading;
         let direct = self.settings.boolean("play-media-direct") || loading.kind.is_audio();
+        // A receiver plays few kinds of files. An Ister server hands every
+        // file over as a stream it takes; the others convert the video.
+        let direct = direct
+            && (!self.on_receiver()
+                || loading.kind.is_audio()
+                || matches!(server, Some(crate::backend::Server::Ister(_))));
         #[cfg(page_player)]
         let direct = {
             let mut state = self.state.borrow_mut();
