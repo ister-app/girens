@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -387,6 +388,26 @@ class AppModel : ViewModel() {
     /** What plays elsewhere and which other players there are. */
     var remote: RemoteState? by mutableStateOf(null)
         private set
+
+    /** How loud the Chromecast is that plays, 0 to 100, once it was changed here. */
+    var castVolume by mutableStateOf<Int?>(null)
+        private set
+
+    /** Counts the presses on the volume buttons meant for the Chromecast: the interface shows how loud it is then. */
+    var castVolumeShown by mutableIntStateOf(0)
+
+    /** Sets how loud the Chromecast is that plays in place of this device. */
+    fun setCastVolume(volume: Int) {
+        val to = volume.coerceIn(0, 100)
+        castVolume = to
+        act { Core.bridge.setVolume(to) }
+    }
+
+    /** One step louder or softer, as the buttons on the side of the device ask. */
+    fun stepCastVolume(up: Boolean) {
+        val now = castVolume ?: player?.volume ?: 50
+        setCastVolume(now + if (up) 5 else -5)
+    }
 
     /** Whether copies are being fetched. */
     var downloading by mutableStateOf(false)

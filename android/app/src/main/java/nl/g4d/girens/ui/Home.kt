@@ -114,6 +114,8 @@ fun HomeTopBar(model: AppModel, stage: Stage.Connected) {
         // What is kept on this device and what plays elsewhere: a place
         // of their own, one press from the first page.
         actions = {
+            // Always in this place, as the guidelines of Google Cast ask.
+            if (!LocalTv.current) CastButton(model)
             if (stage.server.canRemote) {
                 IconButton(onClick = { model.open(Page.Settings(SettingsPart.NowPlaying)) }) {
                     Icon(painterResource(R.drawable.ic_devices), stringResource(R.string.now_playing))

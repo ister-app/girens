@@ -73,6 +73,11 @@ import nl.g4d.girens.core.RemoteControl
 import nl.g4d.girens.core.RemoteDevice
 import nl.g4d.girens.core.RemoteReceiver
 import nl.g4d.girens.CastFinder
+import androidx.compose.foundation.layout.statusBarsPadding
+import kotlinx.coroutines.delay
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.CircularProgressIndicator
+import kotlinx.coroutines.launch
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -127,16 +132,14 @@ private fun Status(on: Boolean, text: String) {
 private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
 /**
- * What plays on the server now, to take over the controls of, and the
- * other players of the user.
+ * Has the Chromecasts on the network looked for while it is shown. From
+ * Android 17 on that takes the user's leave to use the local network;
+ * without it Android puts its own list over the application at every look.
  */
 @Composable
-fun NowPlayingScreen(model: AppModel, padding: PaddingValues) {
-    // The Chromecasts on the network are looked for while this is shown.
+private fun LookForReceivers() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // From Android 17 on that takes the user's leave to use the local network;
-    // without it Android puts its own list over the application at every look.
     var allowed by remember {
         mutableStateOf(Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED)
     }
@@ -147,6 +150,166 @@ fun NowPlayingScreen(model: AppModel, padding: PaddingValues) {
         finder?.start()
         onDispose { finder?.stop() }
     }
+}
+
+/**
+ * The cast button, the same wherever it stands: an outline while this
+ * device plays, filled in the colour that stands out while a Chromecast
+ * does. It opens the list to choose from, or what is connected.
+ */
+@Composable
+fun CastButton(model: AppModel, light: Boolean = false) {
+    var open by remember { mutableStateOf(false) }
+    val on = model.receiver() != null
+    IconButton(onClick = { open = true }) {
+        Icon(
+            painterResource(if (on) R.drawable.ic_cast_connected else R.drawable.ic_cast),
+            stringResource(R.string.cast_to),
+            tint = when {
+                on && light -> MaterialTheme.colorScheme.primaryContainer
+                on -> MaterialTheme.colorScheme.primary
+                else -> LocalContentColor.current
+            },
+        )
+    }
+    if (open) CastDialog(model) { open = false }
+}
+
+/**
+ * How loud the Chromecast is, shown for a moment at the top of the screen
+ * when the buttons on the side of the device changed it.
+ */
+@Composable
+fun CastVolume(model: AppModel) {
+    val presses = model.castVolumeShown
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(presses) {
+        if (presses == 0) return@LaunchedEffect
+        shown = true
+        delay(1500)
+        shown = false
+    }
+    if (!shown) return
+    Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 12.dp), contentAlignment = Alignment.TopCenter) {
+        Row(
+            Modifier
+                .widthIn(max = 320.dp)
+                .padding(horizontal = 24.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.inverseSurface)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_cast_connected), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
+            Spacer(Modifier.width(12.dp))
+            LinearProgressIndicator(
+                progress = { (model.castVolume ?: 0) / 100f },
+                Modifier.weight(1f).height(4.dp),
+                color = MaterialTheme.colorScheme.inversePrimary,
+            )
+        }
+    }
+}
+
+/** The Chromecast that plays in place of this device now, if one does. */
+fun AppModel.receiver(): RemoteReceiver? = remote?.receivers?.firstOrNull { it.chosen }
+
+/**
+ * The Chromecasts on the network, each with the button that connects to it
+ * or lets go of it. Connecting takes a moment: the button tells so.
+ */
+@Composable
+private fun ReceiverList(model: AppModel, receivers: List<RemoteReceiver>) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf<String?>(null) }
+    for ((index, receiver) in receivers.withIndex()) {
+        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ReceiverLine(receiver, busy = busy == receiver.id, enabled = busy == null) {
+            busy = receiver.id
+            scope.launch {
+                try {
+                    if (receiver.chosen) Core.bridge.leaveReceiver() else Core.bridge.playOnReceiver(receiver.id)
+                } catch (err: BridgeException) {
+                    // The core told what went wrong.
+                } finally {
+                    busy = null
+                }
+            }
+        }
+    }
+}
+
+/** The Chromecasts to play on, over the player: asked for with its cast button. */
+@Composable
+fun CastDialog(model: AppModel, onClose: () -> Unit) {
+    LookForReceivers()
+    val receivers = model.remote?.receivers.orEmpty()
+    val chosen = model.receiver()
+    if (chosen != null) {
+        // Connected: which one, what it plays, how loud, and the way out.
+        val playing = model.playing
+        val volume = model.castVolume ?: model.player?.volume ?: 50
+        AlertDialog(
+            onDismissRequest = onClose,
+            icon = { Icon(painterResource(R.drawable.ic_cast), null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text(chosen.name) },
+            confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
+            dismissButton = {
+                TextButton(onClick = {
+                    onClose()
+                    model.act { Core.bridge.leaveReceiver() }
+                }) { Text(stringResource(R.string.cast_stop)) }
+            },
+            text = {
+                Column {
+                    Text(
+                        playing?.item?.title ?: stringResource(R.string.cast_connected_idle),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(R.string.cast_stop_explained),
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_volume), stringResource(R.string.volume), Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        dragSlider(volume.toFloat(), 100f, enabled = true) { model.setCastVolume(it.toInt()) }
+                    }
+                }
+            },
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.cast_to)) },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
+        text = {
+            Column {
+                if (receivers.isEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Text(stringResource(R.string.cast_searching))
+                    }
+                }
+                ReceiverList(model, receivers)
+            }
+        },
+    )
+}
+
+/**
+ * What plays on the server now, to take over the controls of, and the
+ * other players of the user.
+ */
+@Composable
+fun NowPlayingScreen(model: AppModel, padding: PaddingValues) {
+    LookForReceivers()
     val state = model.remote
     if (state == null || !state.available) {
         Nothing(stringResource(R.string.no_remote), Modifier.fillMaxSize().padding(padding))
@@ -177,52 +340,58 @@ fun NowPlayingScreen(model: AppModel, padding: PaddingValues) {
         if (state.receivers.isNotEmpty()) {
             item(key = "receivers") { Heading("Chromecast") }
             item(key = "receiver-list") {
-                OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    for ((index, receiver) in state.receivers.withIndex()) {
-                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ReceiverLine(receiver) {
-                            model.act {
-                                if (receiver.chosen) Core.bridge.leaveReceiver() else Core.bridge.playOnReceiver(receiver.id)
-                            }
-                        }
-                    }
-                }
+                OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { ReceiverList(model, state.receivers) }
             }
         }
         item(key = "end") { Spacer(Modifier.height(16.dp)) }
     }
 }
 
-/** A Chromecast, with the button that has it play, or this device again. */
+/** A Chromecast, with the button that connects to it, or lets go of it. */
 @Composable
-private fun ReceiverLine(receiver: RemoteReceiver, onClick: () -> Unit) {
+private fun ReceiverLine(receiver: RemoteReceiver, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val on = receiver.chosen
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_devices), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(
+                painterResource(R.drawable.ic_cast),
+                null,
+                Modifier.size(22.dp),
+                tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(receiver.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (receiver.model.isNotBlank()) {
+            val under = when {
+                busy && !on -> stringResource(R.string.cast_connecting)
+                on -> stringResource(R.string.cast_connected)
+                else -> receiver.model
+            }
+            if (under.isNotBlank()) {
                 Text(
-                    receiver.model,
+                    under,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (receiver.chosen) {
-            FilledTonalButton(onClick = onClick) { Text(stringResource(R.string.play_here)) }
-        } else {
-            OutlinedButton(onClick = onClick) { Text(stringResource(R.string.play_there)) }
+        Spacer(Modifier.width(8.dp))
+        when {
+            busy -> CircularProgressIndicator(Modifier.padding(horizontal = 18.dp).size(24.dp), strokeWidth = 2.dp)
+            on -> OutlinedButton(onClick = onClick, enabled = enabled) { Text(stringResource(R.string.cast_disconnect)) }
+            else -> FilledTonalButton(onClick = onClick, enabled = enabled) { Text(stringResource(R.string.cast_connect)) }
         }
     }
 }

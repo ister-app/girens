@@ -368,6 +368,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
                                     Icon(painterResource(R.drawable.ic_small_window), stringResource(R.string.to_small_window))
                                 }
                             }
+                            if (!tv) CastButton(model, light = true)
                             IconButton(onClick = model::stop) { Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop)) }
                         }
                         // Not in the way of the cover while there is nothing to pause yet.

@@ -18,6 +18,8 @@ import androidx.activity.viewModels
 import androidx.browser.customtabs.CustomTabsIntent
 import nl.g4d.girens.ui.App
 import nl.g4d.girens.ui.AppModel
+import nl.g4d.girens.ui.receiver
+import nl.g4d.girens.ui.CastVolume
 import nl.g4d.girens.ui.GirensTheme
 import nl.g4d.girens.ui.SmallWindow
 import nl.g4d.girens.ui.SmallWindowKeeper
@@ -28,6 +30,15 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) model.pressed++
+        // While a Chromecast plays, the buttons on the side are for its sound.
+        val volume = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (volume && model.receiver() != null) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                model.stepCastVolume(event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
+                model.castVolumeShown++
+            }
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -37,6 +48,7 @@ class MainActivity : ComponentActivity() {
         ScreenMode.attach(window)
         setContent {
             GirensTheme { App(model, ::openBrowser) }
+            GirensTheme { CastVolume(model) }
             SmallWindowKeeper(model)
             // What plays shows in a notification, with which it can also
             // be controlled; Android wants the user to agree to those.

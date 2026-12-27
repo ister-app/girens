@@ -296,7 +296,8 @@ fun PlayerScreen(model: AppModel, playing: Playing) {
         view.keepScreenOn = video
         onDispose { view.keepScreenOn = false }
     }
-    if (video) VideoPlayer(model, playing) else SoundPlayer(model, playing)
+    // A Chromecast shows the picture: here is its cover and what to steer it with.
+    if (video && model.receiver() == null) VideoPlayer(model, playing) else SoundPlayer(model, playing)
 }
 
 /**
@@ -310,6 +311,8 @@ fun PlayerScreen(model: AppModel, playing: Playing) {
 private fun SoundPlayer(model: AppModel, playing: Playing) {
     var sleeps by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
+    var casts by remember { mutableStateOf(false) }
+    val receiver = model.receiver()
     // Which of the two lists below shows: what plays next, or what played.
     var before by remember { mutableStateOf(false) }
     val item = playing.item
@@ -407,6 +410,32 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = close) {
                             Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.close), Modifier.size(32.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        // Where it plays, when that is not here, and the way to change it.
+                        if (receiver != null) {
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .clickable { casts = true }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val dark = MaterialTheme.colorScheme.onPrimaryContainer
+                                Icon(painterResource(R.drawable.ic_cast), null, Modifier.size(18.dp), tint = dark)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(R.string.cast_playing_on, receiver.name),
+                                    color = dark,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        } else if (!tv) {
+                            CastButton(model, light = true)
                         }
                     }
                 }
@@ -623,6 +652,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
         }
     }
     if (sleeps) SleepDialog(model) { sleeps = false }
+    if (casts) CastDialog(model) { casts = false }
     if (more) {
         Sheet(onDismissRequest = { more = false }) {
             val track = item.kind == Kind.TRACK
@@ -712,8 +742,24 @@ fun MiniPlayer(model: AppModel, playing: Playing, lowest: Boolean) {
                 Cover(playing.item, Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(playing.item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                    playing.item.subtitle()?.let {
-                        Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // Where it plays, when that is not here, before who made it.
+                    val receiver = model.receiver()
+                    if (receiver != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(painterResource(R.drawable.ic_cast_connected), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(R.string.cast_playing_on, receiver.name),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else {
+                        playing.item.subtitle()?.let {
+                            Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 IconButton(onClick = { model.act { Core.bridge.playPause() } }) {
