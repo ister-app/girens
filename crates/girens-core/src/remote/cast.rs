@@ -89,7 +89,7 @@ impl Link {
                     }
                     found.retain(|known| known.id != receiver.id);
                     found.push(receiver);
-                    found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+                    found.sort_by_key(|receiver| receiver.name.to_lowercase());
                 }
                 Change::Lost(id) => found.retain(|known| known.id != id),
             }

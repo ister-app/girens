@@ -1459,7 +1459,10 @@ impl Inner {
 
     /// What plays, by the name of mpv: which of the two it is, is chosen
     /// for every item (see [`Self::choose_player`]).
+    // An `Arc` as where mpv alone plays, so that the rest reads the same;
+    // this one stays on the main loop.
     #[cfg(chosen_player)]
+    #[allow(clippy::arc_with_non_send_sync)]
     fn ensure_mpv(&self) -> Result<&Arc<Mpv>, String> {
         Ok(self.mpv.get_or_init(|| {
             Arc::new(Mpv::new(|| {
