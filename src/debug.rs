@@ -212,8 +212,9 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                         match found.get(key.parse::<usize>().unwrap_or(0)) {
                             Some(row) => {
                                 use adw::prelude::*;
+                                let was = row.selected();
                                 row.set_selected(line);
-                                eprintln!("select: {} is at line {}", row.title(), row.selected());
+                                eprintln!("select: {} was at line {was}, is at line {}", row.title(), row.selected());
                             }
                             None => eprintln!("select: no row {key} ({} found)", found.len()),
                         }
