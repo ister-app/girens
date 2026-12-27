@@ -87,6 +87,9 @@ struct NowPlayingScreen: View {
         }
         .navigationTitle(SettingsPart.nowPlaying.title)
         .navigationBarTitleDisplayMode(.inline)
+        // The Chromecasts on the network are looked for while this is shown.
+        .onAppear { CastFinder.shared.start() }
+        .onDisappear { CastFinder.shared.stop() }
     }
 
     private func list(_ state: RemoteState) -> some View {
@@ -113,6 +116,48 @@ struct NowPlayingScreen: View {
                         DeviceLine(device: device)
                     }
                 }
+            }
+            // They play in place of this device, whatever the server.
+            if !state.receivers.isEmpty {
+                SwiftUI.Section("Chromecast") {
+                    ForEach(state.receivers, id: \.id) { receiver in
+                        ReceiverLine(receiver: receiver)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A Chromecast, with the button that has it play, or this device again.
+private struct ReceiverLine: View {
+    @EnvironmentObject private var model: AppModel
+    let receiver: RemoteReceiver
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "tv")
+                .font(.callout)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .foregroundStyle(.secondary)
+                .frame(width: 40, height: 40)
+                .background(Color(.tertiarySystemFill), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(receiver.name).foregroundStyle(Color.primary).lineLimit(1)
+                if !receiver.model.isEmpty {
+                    Text(receiver.model).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if receiver.chosen {
+                Button(L("play_here")) { model.act { try await bridge.leaveReceiver() } }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button(L("play_there")) {
+                    let id = receiver.id
+                    model.act { try await bridge.playOnReceiver(receiverId: id) }
+                }
+                .buttonStyle(.bordered)
             }
         }
     }

@@ -1210,7 +1210,7 @@ final class AppModel: ObservableObject {
             // What was watched moved on the start page.
             homeVersion += 1
             await refreshPlayer()
-        case .mpvCreated, .following, .passedThrough:
+        case .mpvCreated, .following, .passedThrough, .receiverChanged:
             break
         }
     }

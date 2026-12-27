@@ -41,7 +41,11 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Girens connects to media servers on your network.</string>
+	<string>Girens connects to media servers and finds the Chromecasts on your network.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_googlecast._tcp</string>
+	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Girens uploads the photos and videos you choose to your server.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
