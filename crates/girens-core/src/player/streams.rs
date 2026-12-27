@@ -3,12 +3,93 @@
 
 use std::rc::Rc;
 
-use girens_model::model::StreamKind;
+use girens_model::model::{Media, Stream, StreamKind};
 use girens_model::ItemId;
 
 use super::{EndAction, Event, Inner, SubtitlePictures};
 use crate::runtime;
 use crate::session::Session;
+
+/// What to call a file an item comes in where one is chosen: its picture,
+/// how that is stored, the kind of file and its size, as far as known
+/// (`1080p · HEVC · HDR · MKV · 4.2 GB`).
+pub fn file_title(media: &Media) -> String {
+    let video = media
+        .parts
+        .iter()
+        .flat_map(|part| part.streams.iter())
+        .find(|stream| stream.kind() == StreamKind::Video);
+    let resolution = media.video_resolution.as_deref().map(|height| {
+        if height.chars().all(|letter| letter.is_ascii_digit()) {
+            format!("{height}p")
+        } else {
+            height.to_uppercase()
+        }
+    });
+    let codec = video
+        .and_then(|stream| stream.codec.as_deref())
+        .map(|codec| match codec.to_lowercase().as_str() {
+            "h264" | "avc" => "H.264".to_owned(),
+            "hevc" | "h265" => "HEVC".to_owned(),
+            "mpeg2video" => "MPEG-2".to_owned(),
+            "mpeg4" => "MPEG-4".to_owned(),
+            other => other.to_uppercase(),
+        });
+    // No server tells it apart from the name it gives the picture.
+    let range = video
+        .and_then(|stream| {
+            stream
+                .extended_display_title
+                .as_deref()
+                .or(stream.display_title.as_deref())
+        })
+        .and_then(|title| {
+            let title = title.to_lowercase();
+            if title.contains("dolby vision") || title.contains("dovi") {
+                Some("Dolby Vision")
+            } else if title.contains("hdr") {
+                Some("HDR")
+            } else {
+                None
+            }
+        })
+        .map(str::to_owned);
+    let container = media
+        .container
+        .as_deref()
+        .or_else(|| media.parts.first().and_then(|part| part.container.as_deref()))
+        // Some servers name every kind the file could be (`mov,mp4,m4a`).
+        .and_then(|container| container.split(',').next())
+        .filter(|container| !container.is_empty())
+        .map(str::to_uppercase);
+    let size = media
+        .parts
+        .iter()
+        .filter_map(|part| part.size)
+        .reduce(|sum, size| sum + size)
+        .filter(|size| *size > 0)
+        .map(|size| crate::diagnostics::format_bytes(size as f64));
+    let parts: Vec<String> = [resolution, codec, range, container, size]
+        .into_iter()
+        .flatten()
+        .collect();
+    if parts.is_empty() {
+        media.id.to_string()
+    } else {
+        parts.join(" · ")
+    }
+}
+
+/// What to call a stream of sound or subtitles in a menu.
+pub fn stream_title(stream: &Stream) -> String {
+    stream
+        .extended_display_title
+        .clone()
+        .or_else(|| stream.display_title.clone())
+        .or_else(|| stream.title.clone())
+        .or_else(|| stream.language.clone())
+        .unwrap_or_default()
+}
 
 struct MpvTrack {
     kind: String,
@@ -295,5 +376,58 @@ impl Inner {
                 None => {}
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use girens_model::model::Part;
+
+    fn video(codec: &str, title: &str) -> Stream {
+        Stream {
+            stream_type: 1,
+            codec: Some(codec.into()),
+            display_title: Some(title.into()),
+            ..Stream::default()
+        }
+    }
+
+    #[test]
+    fn a_file_is_called_by_what_is_known_of_it() {
+        let media = Media {
+            id: ItemId::new("7"),
+            container: Some("mkv".into()),
+            video_resolution: Some("1080".into()),
+            parts: vec![Part {
+                size: Some(4_200_000_000),
+                streams: vec![video("hevc", "1080p HDR10 (HEVC Main 10)")],
+                ..Part::default()
+            }],
+        };
+        assert_eq!(file_title(&media), "1080p · HEVC · HDR · MKV · 4.2 GB");
+    }
+
+    #[test]
+    fn a_file_of_which_nothing_is_known_is_called_by_its_id() {
+        let media = Media {
+            id: ItemId::new("7"),
+            ..Media::default()
+        };
+        assert_eq!(file_title(&media), "7");
+    }
+
+    #[test]
+    fn a_resolution_in_letters_and_a_list_of_containers() {
+        let media = Media {
+            id: ItemId::new("7"),
+            container: Some("mov,mp4,m4a".into()),
+            video_resolution: Some("4k".into()),
+            parts: vec![Part {
+                streams: vec![video("h264", "4K (H.264)")],
+                ..Part::default()
+            }],
+        };
+        assert_eq!(file_title(&media), "4K · H.264 · MOV");
     }
 }

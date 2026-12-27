@@ -21,6 +21,7 @@ pub mod engine;
 mod motor;
 mod reporting;
 mod streams;
+pub use streams::{file_title, stream_title};
 
 use girens_ister::remote::Repeat;
 use girens_model::ItemId;
@@ -295,8 +296,9 @@ struct Playing {
 
 #[derive(Default)]
 struct State {
-    /// The file the user chose for an item that comes in several.
-    version: Option<(ItemId, ItemId)>,
+    /// The file the user chose for an item that comes in several, by the
+    /// item.
+    version: std::collections::HashMap<ItemId, ItemId>,
     queue: Option<PlayQueue>,
     index: usize,
     current: Option<Playing>,
@@ -890,7 +892,75 @@ impl Player {
 
     /// The file to play of an item that comes in several.
     pub fn prefer_file(&self, item: ItemId, file: ItemId) {
-        self.inner.state.borrow_mut().version = Some((item, file));
+        self.inner.state.borrow_mut().version.insert(item, file);
+    }
+
+    /// Puts the file of `item` that plays first among its files, or the one
+    /// that would: the one the user chose, or else one that plays as it is.
+    pub fn as_it_plays(&self, item: &mut Item) {
+        let playing = self
+            .loaded_item()
+            .filter(|loaded| loaded.rating_key == item.rating_key)
+            .and_then(|loaded| loaded.media.first().map(|media| media.id))
+            .and_then(|playing| item.media.iter().position(|media| media.id == playing));
+        match playing {
+            Some(playing) => item.media.swap(0, playing),
+            None => self.inner.prefer_version(item),
+        }
+    }
+
+    /// The player of this thread, once there is one.
+    pub fn current() -> Option<Player> {
+        PLAYER
+            .with_borrow(Weak::upgrade)
+            .map(|inner| Player { inner })
+    }
+
+    /// Chooses the file to play of an item that comes in several, before it
+    /// plays or while it does: what plays goes on in the other file.
+    pub fn choose_file(&self, item: ItemId, file: ItemId) {
+        let loaded = self.loaded_item().filter(|loaded| loaded.rating_key == item);
+        match loaded {
+            Some(loaded) if loaded.media.first().is_some_and(|media| media.id == file) => {}
+            Some(_) => self.set_version(file),
+            None => self.prefer_file(item, file),
+        }
+    }
+
+    /// Chooses the sound or the subtitles (`None` for none) of the file
+    /// `file` of `item`, before it plays or while it does.
+    pub async fn choose_stream(
+        &self,
+        item: ItemId,
+        file: ItemId,
+        kind: StreamKind,
+        stream: Option<ItemId>,
+    ) -> girens_model::Result<()> {
+        let plays = self.loaded_item().is_some_and(|loaded| {
+            loaded.rating_key == item && loaded.media.first().is_some_and(|media| media.id == file)
+        });
+        if plays {
+            self.inner.clone().select_stream(kind, stream);
+            return Ok(());
+        }
+        let server = Session::current()
+            .server()
+            .ok_or(girens_model::Error::NotFound(item))?;
+        runtime::run(async move {
+            let fetched = server.item(item).await?;
+            let part = fetched
+                .media
+                .iter()
+                .find(|media| media.id == file)
+                .and_then(|media| media.parts.first())
+                .ok_or(girens_model::Error::NotFound(file))?;
+            match (kind, stream) {
+                (StreamKind::Audio, Some(id)) => server.select_audio_stream(part, id).await,
+                (StreamKind::Subtitle, id) => server.select_subtitle_stream(part, id).await,
+                _ => Ok(()),
+            }
+        })
+        .await
     }
 
     pub fn repeat_mode(&self) -> Repeat {
@@ -1222,7 +1292,7 @@ impl Player {
             else {
                 return;
             };
-            state.version = Some((item, media));
+            state.version.insert(item, media);
             position
         };
         self.inner
@@ -2004,8 +2074,8 @@ impl Inner {
             .state
             .borrow()
             .version
-            .filter(|(of, _)| *of == item.rating_key)
-            .and_then(|(_, media)| item.media.iter().position(|file| file.id == media));
+            .get(&item.rating_key)
+            .and_then(|media| item.media.iter().position(|file| file.id == *media));
         if let Some(chosen) = chosen {
             item.media.swap(0, chosen);
         }

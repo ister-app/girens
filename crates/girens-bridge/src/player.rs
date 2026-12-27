@@ -195,23 +195,39 @@ pub struct Stream {
 fn streams(item: &model::Item, kind: StreamKind) -> Vec<Stream> {
     item.media
         .first()
-        .into_iter()
-        .flat_map(|media| media.parts.iter())
+        .map(|media| streams_of(media, kind))
+        .unwrap_or_default()
+}
+
+/// The streams of one of the files of an item.
+fn streams_of(media: &model::Media, kind: StreamKind) -> Vec<Stream> {
+    media
+        .parts
+        .iter()
         .flat_map(|part| part.streams.iter())
         .filter(|stream| stream.kind() == kind)
         .map(|stream| Stream {
             id: stream.id.to_string(),
-            title: stream
-                .extended_display_title
-                .clone()
-                .or_else(|| stream.display_title.clone())
-                .or_else(|| stream.title.clone())
-                .or_else(|| stream.language.clone())
-                .unwrap_or_default(),
+            title: player::stream_title(stream),
             language_code: stream.language_code.clone(),
             selected: stream.selected,
         })
         .collect()
+}
+
+/// One of the files an item comes in, with what there is to choose in it
+/// before it plays.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PlayChoice {
+    pub id: String,
+    /// What to call it in a menu (`1080p · HEVC · MKV · 4.2 GB`).
+    pub title: String,
+    /// Whether this is the file that plays when the item is started.
+    pub selected: bool,
+    pub audio_streams: Vec<Stream>,
+    /// None of them selected: no subtitles.
+    pub subtitle_streams: Vec<Stream>,
 }
 
 /// One of the files an item comes in.
@@ -222,6 +238,8 @@ pub struct Version {
     /// The height of the picture, as the server names it (`1080`, `4k`).
     pub resolution: Option<String>,
     pub container: Option<String>,
+    /// What to call it in a menu (`1080p · HEVC · MKV · 4.2 GB`).
+    pub title: String,
 }
 
 /// A chapter of the item that is loaded.
@@ -302,6 +320,22 @@ pub(crate) fn player() -> Player {
 }
 
 impl Bridge {
+    async fn choose_stream(
+        &self,
+        item: String,
+        version: String,
+        kind: StreamKind,
+        stream: Option<String>,
+    ) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let stream = stream.as_deref().map(ItemId::new);
+            Ok(player()
+                .choose_stream(ItemId::new(&item), ItemId::new(&version), kind, stream)
+                .await?)
+        })
+        .await
+    }
+
     /// Has the player do something.
     async fn player<T: MaybeSend + 'static>(
         &self,
@@ -529,6 +563,62 @@ impl Bridge {
             .await
     }
 
+    /// The files a film or an episode comes in, with the sound and the
+    /// subtitles of each, to choose from before it plays. The file that
+    /// would play is the first. Nothing for what is not a video.
+    pub async fn play_choices(&self, id: String) -> Result<Vec<PlayChoice>, BridgeError> {
+        self.on_core(move || async move {
+            let server = crate::server()?;
+            let key = ItemId::new(&id);
+            let mut item = girens_core::runtime::run(async move { server.item(key).await }).await?;
+            if !matches!(item.kind, model::ItemKind::Movie | model::ItemKind::Episode | model::ItemKind::Clip) {
+                return Ok(Vec::new());
+            }
+            player().as_it_plays(&mut item);
+            Ok(item
+                .media
+                .iter()
+                .enumerate()
+                .map(|(index, media)| PlayChoice {
+                    id: media.id.to_string(),
+                    title: player::file_title(media),
+                    selected: index == 0,
+                    audio_streams: streams_of(media, StreamKind::Audio),
+                    subtitle_streams: streams_of(media, StreamKind::Subtitle),
+                })
+                .collect())
+        })
+        .await
+    }
+
+    /// Chooses which of [`Self::play_choices`] plays when `item` is started;
+    /// what plays of it already goes on in that file.
+    pub async fn choose_version(&self, item: String, version: String) -> Result<(), BridgeError> {
+        self.player(move |player| player.choose_file(ItemId::new(&item), ItemId::new(&version)))
+            .await
+    }
+
+    /// Chooses the sound of the file `version` of `item`, before it plays
+    /// or while it does.
+    pub async fn choose_audio_stream(
+        &self,
+        item: String,
+        version: String,
+        stream: String,
+    ) -> Result<(), BridgeError> {
+        self.choose_stream(item, version, StreamKind::Audio, Some(stream)).await
+    }
+
+    /// Chooses the subtitles of the file `version` of `item`, or none.
+    pub async fn choose_subtitle_stream(
+        &self,
+        item: String,
+        version: String,
+        stream: Option<String>,
+    ) -> Result<(), BridgeError> {
+        self.choose_stream(item, version, StreamKind::Subtitle, stream).await
+    }
+
     /// The player as it is now.
     pub async fn player_state(&self) -> Result<PlayerState, BridgeError> {
         self.player(|player| {
@@ -565,6 +655,7 @@ impl Bridge {
                                 id: media.id.to_string(),
                                 resolution: media.video_resolution.clone(),
                                 container: media.container.clone(),
+                                title: player::file_title(media),
                             })
                             .collect()
                     })
