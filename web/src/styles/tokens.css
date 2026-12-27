@@ -97,3 +97,24 @@
         --text-xxl: 1.625rem;
     }
 }
+
+/* A browser of some years ago, as a television has, does not mix colours:
+   there the mixed ones are written out. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+    :root {
+        --accent-soft: rgb(233 195 32 / 0.18);
+        --line: rgb(233 226 212 / 0.12);
+    }
+
+    @media (prefers-color-scheme: light) {
+        :root:not([data-theme="dark"]) {
+            --accent-soft: rgb(122 95 0 / 0.18);
+            --line: rgb(30 27 19 / 0.14);
+        }
+    }
+
+    :root[data-theme="light"] {
+        --accent-soft: rgb(122 95 0 / 0.18);
+        --line: rgb(30 27 19 / 0.14);
+    }
+}

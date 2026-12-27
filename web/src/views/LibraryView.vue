@@ -422,7 +422,7 @@ onBeforeUnmount(() => observer?.disconnect());
             <ItemShelf :title="t('Highest rated')" :items="discover?.highestRated ?? []" />
         </div>
         <template v-else>
-            <ItemGrid :items="items" :wide="wide" />
+            <ItemGrid :items="items" :wide="wide" data-tv-start />
             <PageState
                 v-if="loading || error || !items.length"
                 :loading="loading"
@@ -498,6 +498,7 @@ onBeforeUnmount(() => observer?.disconnect());
     min-height: 62px;
     margin-bottom: var(--gap-4);
     padding: var(--gap-3) var(--page-pad);
+    background: var(--bg);
     background: color-mix(in oklab, var(--bg) 88%, transparent);
     backdrop-filter: blur(14px);
     border-block: 1px solid var(--line);

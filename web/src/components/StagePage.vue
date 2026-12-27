@@ -70,4 +70,13 @@ h1 {
     text-align: center;
     color: var(--text-dim);
 }
+
+:root[data-tv] .card {
+    width: min(34rem, 100%);
+}
+
+:root[data-tv] .logo {
+    width: 4.5rem;
+    height: 4.5rem;
+}
 </style>

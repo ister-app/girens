@@ -2,17 +2,8 @@
 const logo = `${import.meta.env.BASE_URL}girens.svg`;
 // What is around every page once a server is connected: where to go, what
 // to look for, and what plays.
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import {
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuPortal,
-    DropdownMenuRoot,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "reka-ui";
 import {
     BookOpen,
     Clapperboard,
@@ -24,22 +15,21 @@ import {
     Images,
     Library,
     ListMusic,
-    LogOut,
     Menu,
     Music,
     Search,
-    Server,
     Settings,
     Tv,
-    User,
-    Users,
     X,
 } from "@lucide/vue";
 import type { Kind } from "@/core/bridge";
+import { onRemoteKey } from "@/core/spatial";
+import { tv } from "@/core/tv";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import { useRemote } from "@/stores/remote";
 import { useSession } from "@/stores/session";
+import AccountMenu from "./AccountMenu.vue";
 import PlayerBar from "./PlayerBar.vue";
 import PlayerPage from "./PlayerPage.vue";
 import ProfileDialog from "./ProfileDialog.vue";
@@ -69,7 +59,40 @@ function iconOf(section: { id: string; kind: Kind }) {
     return icons[section.kind] ?? Library;
 }
 
-const serverName = computed(() => session.server?.name ?? session.server?.host ?? "Girens");
+// The keys of a remote that are about what plays work on every page.
+onBeforeUnmount(
+    onRemoteKey((key) => {
+        if (!player.playing) return false;
+        switch (key) {
+            case "play":
+                if (player.playing.paused) player.playPause();
+                return true;
+            case "pause":
+                if (!player.playing.paused) player.playPause();
+                return true;
+            case "playPause":
+                player.playPause();
+                return true;
+            case "stop":
+                player.stop();
+                return true;
+            case "forward":
+                player.seekBy(30);
+                return true;
+            case "rewind":
+                player.seekBy(-10);
+                return true;
+            case "next":
+                player.next();
+                return true;
+            case "previous":
+                player.previous();
+                return true;
+            default:
+                return false;
+        }
+    }),
+);
 
 // Going back in the browser while the player covers the page leaves the
 // player, and what plays goes on in the bar. A link in the player closes
@@ -103,7 +126,7 @@ watch(
 
 <template>
     <div class="shell" :class="{ playing: !!player.playing, 'menu-open': menuOpen }">
-        <aside class="side">
+        <aside class="side" data-tv-group="menu">
             <div class="brand">
                 <img :src="logo" alt="" width="30" height="30" />
                 <span>Girens</span>
@@ -114,6 +137,10 @@ watch(
             <nav :aria-label="t('Main menu')">
                 <RouterLink class="link" :to="{ name: 'home' }">
                     <House :size="20" /> {{ t("Home") }}
+                </RouterLink>
+                <!-- A television has no bar above its pages: looking for something is a page of its own. -->
+                <RouterLink v-if="tv" class="link" :to="{ name: 'search' }">
+                    <Search :size="20" /> {{ t("Search") }}
                 </RouterLink>
                 <div class="heading">{{ t("Libraries") }}</div>
                 <RouterLink
@@ -146,11 +173,12 @@ watch(
                 <RouterLink class="link" :to="{ name: 'settings' }">
                     <Settings :size="20" /> {{ t("Preferences") }}
                 </RouterLink>
+                <AccountMenu v-if="tv" beside @profile="choosesProfile = true" />
             </nav>
         </aside>
         <button class="scrim" :aria-label="t('Close')" tabindex="-1" @click="menuOpen = false" />
 
-        <header class="bar">
+        <header v-if="!tv" class="bar">
             <button class="icon-button menu-button" :aria-label="t('Main menu')" @click="menuOpen = true">
                 <Menu :size="22" />
             </button>
@@ -164,42 +192,10 @@ watch(
                     @keydown.escape="query = ''"
                 />
             </label>
-            <DropdownMenuRoot>
-                <DropdownMenuTrigger class="account" :aria-label="t('Account')">
-                    <User :size="18" />
-                    <span>{{ serverName }}</span>
-                </DropdownMenuTrigger>
-                <DropdownMenuPortal>
-                    <DropdownMenuContent class="menu" align="end" :side-offset="6">
-                        <DropdownMenuLabel class="menu-label">
-                            {{ session.account?.name }}
-                        </DropdownMenuLabel>
-                        <DropdownMenuItem class="menu-item" @select="session.toOverview()">
-                            <Users :size="18" /> {{ t("Accounts") }}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem v-if="session.account?.kind === 'plex'" class="menu-item" @select="choosesProfile = true">
-                            <User :size="18" /> {{ t("Switch profile") }}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                            v-if="session.account?.kind === 'plex'"
-                            class="menu-item"
-                            @select="session.otherServer()"
-                        >
-                            <Server :size="18" /> {{ t("Other server") }}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem class="menu-item" @select="router.push({ name: 'settings' })">
-                            <Settings :size="18" /> {{ t("Preferences") }}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator class="menu-separator" />
-                        <DropdownMenuItem class="menu-item" @select="session.signOut()">
-                            <LogOut :size="18" /> {{ t("Sign out") }}
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenuPortal>
-            </DropdownMenuRoot>
+            <div class="at-end"><AccountMenu @profile="choosesProfile = true" /></div>
         </header>
 
-        <main id="page" class="page">
+        <main id="page" class="page" data-tv-group>
             <RouterView v-slot="{ Component, route: shown }">
                 <component :is="Component" :key="shown.fullPath.split('?')[0] + session.server?.id" />
             </RouterView>
@@ -333,30 +329,8 @@ nav {
     outline: none;
 }
 
-.account {
+.at-end {
     margin-inline-start: auto;
-    display: flex;
-    align-items: center;
-    gap: var(--gap-2);
-    height: 40px;
-    max-width: 240px;
-    padding-inline: var(--gap-3);
-    border-radius: var(--radius-pill);
-    color: var(--text-dim);
-    font-weight: 600;
-    font-size: var(--text-s);
-}
-
-.account span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.account:hover,
-.account[data-state="open"] {
-    background: var(--surface-2);
-    color: var(--text);
 }
 
 .page {
@@ -384,13 +358,13 @@ nav {
         z-index: 50;
         inset: 0 auto 0 0;
         width: min(300px, 86vw);
-        translate: -100% 0;
-        transition: translate 220ms var(--ease);
+        transform: translate(-100%, 0);
+        transition: transform 220ms var(--ease);
         box-shadow: var(--shadow);
     }
 
     .menu-open .side {
-        translate: 0 0;
+        transform: translate(0, 0);
     }
 
     .menu-open .scrim {
@@ -405,9 +379,78 @@ nav {
     .menu-button {
         display: inline-grid;
     }
+}
 
-    .account span {
-        display: none;
-    }
+/* On a television the menu is a strip of icons at the side, that opens
+   over the page while the remote is in it; there is no bar above. */
+:root[data-tv] .shell {
+    grid-template: "side page" minmax(0, 1fr) "player player" auto / var(--rail-width) minmax(0, 1fr);
+}
+
+:root[data-tv] .side {
+    position: relative;
+    z-index: 30;
+    width: var(--rail-width);
+    overflow: hidden;
+    transition: width 160ms var(--ease);
+}
+
+:root[data-tv] .side:focus-within {
+    width: var(--sidebar-width);
+    box-shadow: var(--shadow);
+}
+
+:root[data-tv] .brand {
+    gap: var(--gap-4);
+    padding-inline: calc((var(--rail-width) - 1.875rem) / 2);
+}
+
+:root[data-tv] .brand img {
+    flex: none;
+    width: 1.875rem;
+    height: 1.875rem;
+}
+
+:root[data-tv] nav {
+    width: var(--sidebar-width);
+    padding-inline: 0.625rem;
+    overflow-x: hidden;
+    scrollbar-width: none;
+}
+
+:root[data-tv] .side:not(:focus-within) nav {
+    width: var(--rail-width);
+}
+
+:root[data-tv] .link,
+:root[data-tv] nav :deep(.account) {
+    min-height: 2.75rem;
+    padding-inline: calc((var(--rail-width) - 1.25rem) / 2 - 0.625rem);
+    gap: var(--gap-4);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+:root[data-tv] .link :deep(svg),
+:root[data-tv] nav :deep(.account svg) {
+    flex: none;
+}
+
+:root[data-tv] .link:focus,
+:root[data-tv] nav :deep(.account:focus) {
+    outline: none;
+    background: var(--text);
+    color: var(--bg);
+}
+
+:root[data-tv] .heading {
+    white-space: nowrap;
+    transition: opacity 160ms var(--ease);
+}
+
+:root[data-tv] .side:not(:focus-within) .heading,
+:root[data-tv] .side:not(:focus-within) .badge,
+:root[data-tv] .side:not(:focus-within) .brand span {
+    opacity: 0;
 }
 </style>

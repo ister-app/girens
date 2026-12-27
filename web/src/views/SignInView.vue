@@ -201,6 +201,18 @@ function pass(): void {
     color: var(--text);
 }
 
+:root[data-tv] .tab {
+    min-height: 2.5rem;
+}
+
+:root[data-tv] .tab:focus {
+    border-radius: var(--radius-pill);
+}
+
+:root[data-tv] .more summary:focus {
+    border-radius: var(--radius);
+}
+
 label {
     display: grid;
     gap: var(--gap-2);

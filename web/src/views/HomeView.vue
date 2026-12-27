@@ -5,10 +5,12 @@ import { computed, shallowRef, watch } from "vue";
 import { bridge } from "@/core/bridge";
 import type { Item, Section } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
+import { tv } from "@/core/tv";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import ItemShelf from "@/components/ItemShelf.vue";
 import PageState from "@/components/PageState.vue";
+import TvAbout from "@/components/TvAbout.vue";
 
 /** How many of the newest items of a library the start page shows. */
 const NEWEST = 12;
@@ -90,8 +92,11 @@ function reload(): void {
 </script>
 
 <template>
-    <div class="home">
+    <div class="home" :class="{ tv }">
         <h1 class="visually-hidden">{{ t("Home") }}</h1>
+        <!-- On a television the pictures stand alone, and what the remote is on is told above them. -->
+        <TvAbout v-if="tv" />
+        <div class="rows" :data-tv-pivot="tv ? 'start' : undefined">
         <PageState
             v-if="nothing && !(waiting && (!known || known.length))"
             :loading="waiting"
@@ -104,6 +109,7 @@ function reload(): void {
             :items="deck.value.value ?? []"
             :waiting="place('deck', 'wide', deck.value.value !== undefined || !deck.loading.value)"
             wide
+            :bare="tv"
             @changed="reload"
         />
         <ItemShelf
@@ -114,6 +120,7 @@ function reload(): void {
             :to="{ name: 'library', params: { id: section.id } }"
             :waiting="place(section.id, shapeOfSection(section), newest[section.id] !== undefined)"
             wide
+            :bare="tv"
             @changed="reload"
         />
         <ItemShelf
@@ -121,12 +128,36 @@ function reload(): void {
             :items="playlists.value.value ?? []"
             :to="{ name: 'playlists' }"
             :waiting="place('playlists', 'square', playlists.value.value !== undefined || !playlists.loading.value)"
+            :bare="tv"
         />
+        </div>
     </div>
 </template>
 
 <style scoped>
 .home {
     padding-top: var(--gap-4);
+}
+
+/* On a television the rows move under what is told about the tile the
+   remote is on: the row it is in is always the first of them. */
+.home.tv {
+    position: relative;
+    height: 100%;
+    padding-top: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+.home.tv .rows {
+    position: relative;
+    overflow-y: auto;
+    scrollbar-width: none;
+    /* Room for the last row to come to the top as well. */
+    padding-bottom: 14rem;
+}
+
+.home.tv .rows::-webkit-scrollbar {
+    display: none;
 }
 </style>

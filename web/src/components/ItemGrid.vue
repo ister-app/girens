@@ -31,4 +31,10 @@ const emit = defineEmits<{ changed: [] }>();
 .grid.wide {
     grid-template-columns: repeat(auto-fill, minmax(calc(var(--tile-width) * 1.6), 1fr));
 }
+
+/* Room for the tile the remote is on to grow. */
+:root[data-tv] .grid {
+    gap: var(--gap-6) var(--gap-5);
+    padding-block: 0.75rem;
+}
 </style>

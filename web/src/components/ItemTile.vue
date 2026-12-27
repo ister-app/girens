@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // An item as a tile: its picture, what it is called, and how far the user is.
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
 import { Check, EllipsisVertical, Play } from "@lucide/vue";
 import type { Item } from "@/core/bridge";
 import { progressOf, shapeOf } from "@/core/format";
+import { remoteOn, tv } from "@/core/tv";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
@@ -17,10 +18,14 @@ const props = defineProps<{
     wide?: boolean;
     /** Leaves out the line under the title. */
     plain?: boolean;
+    /** The picture alone: a page that tells about what the remote is on names it there. */
+    bare?: boolean;
 }>();
 const emit = defineEmits<{ changed: [] }>();
 
 const player = usePlayer();
+// With a remote the menu of a tile opens by holding OK on it.
+const menu = ref(false);
 // Only what has a still is shown wide; an album among episodes stays square.
 const shape = computed(() =>
     props.wide && ["episode", "movie", "clip", "show", "season"].includes(props.item.kind)
@@ -55,7 +60,13 @@ function activate(event: MouseEvent): void {
 </script>
 
 <template>
-    <article class="tile" :class="[shape, { now: playsNow }]">
+    <article
+        class="tile"
+        :class="[shape, { now: playsNow, bare }]"
+        data-tv-hold
+        @tv-hold="menu = true"
+        @focusin="remoteOn = item"
+    >
         <component
             :is="opens ? 'RouterLink' : 'button'"
             :to="opens"
@@ -69,8 +80,12 @@ function activate(event: MouseEvent): void {
                 :blur="blur"
                 :ratio="ratio"
                 :width="shape === 'wide' ? 300 : 180"
+                :alt="bare ? item.title : ''"
                 :round="item.kind === 'artist'"
-            />
+            >
+                <!-- No picture to know it by: its name, then. -->
+                <span v-if="bare" class="named">{{ item.title }}</span>
+            </CoverImage>
             <span v-if="progress !== undefined" class="progress">
                 <span :style="{ width: `${progress * 100}%` }" />
             </span>
@@ -79,7 +94,7 @@ function activate(event: MouseEvent): void {
             </span>
         </component>
         <button
-            v-if="item.kind !== 'photo'"
+            v-if="item.kind !== 'photo' && !tv"
             class="play"
             :style="{ marginTop: `calc(${100 / ratio}% - 52px)` }"
             :aria-label="t('Play')"
@@ -87,8 +102,8 @@ function activate(event: MouseEvent): void {
         >
             <Play :size="20" fill="currentColor" />
         </button>
-        <DropdownMenuRoot>
-            <DropdownMenuTrigger class="more" :aria-label="t('More')">
+        <DropdownMenuRoot v-model:open="menu">
+            <DropdownMenuTrigger class="more" :tabindex="tv ? -1 : undefined" :aria-label="t('More')">
                 <EllipsisVertical :size="18" />
             </DropdownMenuTrigger>
             <DropdownMenuPortal>
@@ -97,7 +112,7 @@ function activate(event: MouseEvent): void {
                 </DropdownMenuContent>
             </DropdownMenuPortal>
         </DropdownMenuRoot>
-        <div class="text">
+        <div v-if="!bare" class="text">
             <div class="title" :title="item.title">{{ item.title }}</div>
             <div v-if="!plain" class="subtitle"><ItemSubtitle :item="item" /></div>
         </div>
@@ -230,5 +245,47 @@ function activate(event: MouseEvent): void {
 .round .title,
 .tile:has(.cover.round) .text {
     text-align: center;
+}
+
+.named {
+    padding: var(--gap-3);
+    font-weight: 650;
+    text-align: center;
+    color: var(--text-dim);
+}
+
+/* With a remote: the tile it is on is larger and has a rim. Its menu
+   opens by holding OK, so the button for it only says where it comes. */
+:root[data-tv] .open {
+    transition: transform var(--quick) var(--ease), box-shadow var(--quick) var(--ease);
+}
+
+:root[data-tv] .tile:hover .open {
+    transform: none;
+}
+
+:root[data-tv] .open:focus {
+    outline: none;
+    transform: scale(1.06);
+    box-shadow: 0 0 0 0.1875rem var(--ring), var(--shadow);
+    z-index: 1;
+}
+
+:root[data-tv] .more {
+    visibility: hidden;
+}
+
+:root[data-tv] .progress {
+    inset: auto 0.5rem 0.5rem;
+    height: 0.3125rem;
+}
+
+:root[data-tv] .watched {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+:root[data-tv] .text {
+    padding-top: 0.75rem;
 }
 </style>

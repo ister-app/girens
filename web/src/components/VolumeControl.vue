@@ -33,7 +33,8 @@ function toggle(): void {
             <Volume1 v-else-if="volume < 50" :size="20" />
             <Volume2 v-else :size="20" />
         </button>
-        <SliderRoot class="slider" :model-value="[muted ? 0 : volume]" :max="100" @update:model-value="set">
+        <SliderRoot class="slider"
+            data-tv-box :model-value="[muted ? 0 : volume]" :max="100" @update:model-value="set">
             <SliderTrack class="track"><SliderRange class="range" /></SliderTrack>
             <SliderThumb class="thumb" :aria-label="t('Volume')" />
         </SliderRoot>
@@ -61,6 +62,7 @@ function toggle(): void {
     flex: 1;
     height: 4px;
     border-radius: 2px;
+    background: rgb(128 128 128 / 0.4);
     background: color-mix(in oklab, currentColor 22%, transparent);
     overflow: hidden;
 }

@@ -46,12 +46,12 @@ const toasts = useToasts();
 
 .toast-enter-active,
 .toast-leave-active {
-    transition: opacity 180ms var(--ease), translate 180ms var(--ease);
+    transition: opacity 180ms var(--ease), transform 180ms var(--ease);
 }
 
 .toast-enter-from,
 .toast-leave-to {
     opacity: 0;
-    translate: 0 10px;
+    transform: translate(0, 10px);
 }
 </style>

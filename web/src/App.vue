@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, watch } from "vue";
+import { nextTick, onMounted, watch } from "vue";
 import { LoaderCircle } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
 import { forgetCovers } from "@/core/covers";
+import { settleStart } from "@/core/spatial";
+import { tv } from "@/core/tv";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import { useRemote } from "@/stores/remote";
@@ -20,8 +22,20 @@ const remote = useRemote();
 
 function applyTheme(scheme: string): void {
     if (scheme === "light" || scheme === "dark") document.documentElement.dataset.theme = scheme;
+    // A television is watched in the dark, whatever it says of itself.
+    else if (tv.value) document.documentElement.dataset.theme = "dark";
     else delete document.documentElement.dataset.theme;
 }
+
+// Before the core tells what was chosen: no flash of a light page on a television.
+if (tv.value) document.documentElement.dataset.theme = "dark";
+
+// What comes before the pages of a server (signing in, choosing a server)
+// has no address: the remote starts anew on each of them.
+watch(
+    () => session.stage.is,
+    () => void nextTick(settleStart),
+);
 
 onMounted(async () => {
     await session.boot();
@@ -53,7 +67,11 @@ watch(
         <p class="reason">{{ session.stage.reason }}</p>
     </main>
     <SignInView v-else-if="session.stage.is === 'signIn'" />
-    <WaitingView v-else-if="session.stage.is === 'waiting'" :login="session.stage.login" />
+    <WaitingView
+        v-else-if="session.stage.is === 'waiting'"
+        :login="session.stage.login"
+        :ister="session.stage.ister"
+    />
     <ChooseServerView
         v-else-if="session.stage.is === 'chooseServer'"
         :servers="session.stage.servers"
@@ -93,7 +111,7 @@ watch(
 
 @keyframes spin {
     to {
-        rotate: 360deg;
+        transform: rotate(360deg);
     }
 }
 </style>

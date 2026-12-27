@@ -8,6 +8,7 @@ import { bridge } from "@/core/bridge";
 import type { AccountSettings, Attribution, ControlScope, Resolution, SharingSettings, VisibleScope } from "@/core/bridge";
 import { languageChoices, languageName } from "@/core/languages";
 import { t } from "@/i18n";
+import { setTv, television, tv } from "@/core/tv";
 import { useSession } from "@/stores/session";
 import DeviceList from "@/components/DeviceList.vue";
 import ProfileDialog from "@/components/ProfileDialog.vue";
@@ -35,7 +36,8 @@ const groups = computed(() =>
         { id: "device", title: t("This device"), shown: true },
         { id: "sharing", title: t("Sharing and devices"), shown: !!sharing.value || !!session.server?.hasDevices },
         { id: "account", title: t("Account"), shown: true },
-        { id: "server", title: t("Server management"), shown: session.admin },
+        // Running a server asks for a keyboard and files: not on a television.
+        { id: "server", title: t("Server management"), shown: session.admin && !television },
         { id: "about", title: t("About"), shown: true },
     ].filter((group) => group.shown),
 );
@@ -254,6 +256,14 @@ function show(id: string): void {
                             <option value="dark">{{ t("Dark") }}</option>
                         </select>
                     </label>
+                    <!-- A television shows the page no other way. -->
+                    <label v-if="!television" class="row">
+                        <span>
+                            {{ t("Television view") }}
+                            <small>{{ t("Larger, for a screen that stands far off, and walked through with the arrow keys.") }}</small>
+                        </span>
+                        <input type="checkbox" role="switch" :checked="tv" @change="setTv(!tv)" />
+                    </label>
                 </div>
             </section>
 
@@ -348,7 +358,7 @@ function show(id: string): void {
                 </div>
             </section>
 
-            <section v-if="session.admin" id="settings-server">
+            <section v-if="session.admin && !television" id="settings-server">
                 <h2>{{ t("Server management") }}</h2>
                 <div class="card">
                     <RouterLink class="row link" :to="{ name: 'server' }">
@@ -606,11 +616,11 @@ details summary::-webkit-details-marker {
 
 .turn {
     color: var(--text-dim);
-    transition: rotate var(--quick) var(--ease);
+    transition: transform var(--quick) var(--ease);
 }
 
 details[open] .turn {
-    rotate: 90deg;
+    transform: rotate(90deg);
 }
 
 .sources {
@@ -656,7 +666,7 @@ input[role="switch"]::after {
     height: 20px;
     border-radius: 50%;
     background: var(--text);
-    transition: translate var(--quick) var(--ease);
+    transition: transform var(--quick) var(--ease);
 }
 
 input[role="switch"]:checked {
@@ -664,7 +674,7 @@ input[role="switch"]:checked {
 }
 
 input[role="switch"]:checked::after {
-    translate: 18px 0;
+    transform: translate(18px, 0);
     background: var(--on-accent);
 }
 </style>

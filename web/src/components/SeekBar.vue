@@ -3,6 +3,7 @@
 import { ref, watch } from "vue";
 import { SliderRange, SliderRoot, SliderThumb, SliderTrack } from "reka-ui";
 import { clock } from "@/core/format";
+import { tv } from "@/core/tv";
 import { t } from "@/i18n";
 
 const props = defineProps<{ positionMs: number; durationMs: number; times?: boolean }>();
@@ -24,13 +25,24 @@ function commit(value: number[]): void {
     dragged.value = undefined;
     emit("seek", value[0]);
 }
+
+/** With a remote the arrows on the bar move as far as they do elsewhere, not a second. */
+function key(event: KeyboardEvent): void {
+    if (!tv.value) return;
+    const by = event.key === "ArrowLeft" ? -10_000 : event.key === "ArrowRight" ? 30_000 : 0;
+    if (!by) return;
+    event.preventDefault();
+    event.stopPropagation();
+    emit("seek", Math.min(Math.max(0, props.positionMs + by), Math.max(0, props.durationMs - 1000)));
+}
 </script>
 
 <template>
-    <div class="seek">
+    <div class="seek" @keydown.capture="key">
         <span v-if="times" class="time">{{ clock(dragged ?? positionMs) }}</span>
         <SliderRoot
             class="slider"
+            data-tv-box
             :model-value="shown"
             :max="Math.max(durationMs, 1)"
             :step="1000"
@@ -77,6 +89,7 @@ function commit(value: number[]): void {
     flex: 1;
     height: 4px;
     border-radius: 2px;
+    background: rgb(128 128 128 / 0.4);
     background: color-mix(in oklab, currentColor 22%, transparent);
     overflow: hidden;
 }
@@ -106,5 +119,26 @@ function commit(value: number[]): void {
     .thumb {
         scale: 1;
     }
+}
+
+:root[data-tv] .slider {
+    height: 1.5rem;
+}
+
+:root[data-tv] .track {
+    height: 0.375rem;
+}
+
+/* Always there: the remote has to find it. */
+:root[data-tv] .thumb {
+    width: 1.125rem;
+    height: 1.125rem;
+    scale: 1;
+}
+
+:root[data-tv] .thumb:focus {
+    scale: 1;
+    border-radius: 50%;
+    outline-offset: 0.1875rem;
 }
 </style>

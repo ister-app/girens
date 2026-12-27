@@ -4,6 +4,7 @@
 import { computed, ref, watch } from "vue";
 import { blurUrl, coverUrl } from "@/core/covers";
 import { useQueuedPicture } from "@/core/queued-picture";
+import { pictureScale } from "@/core/tv";
 
 const props = withDefaults(
     defineProps<{
@@ -35,7 +36,9 @@ watch(
         failed.value = false;
         url.value = undefined;
         if (!picture) return;
-        const found = await coverUrl(id, picture, width, Math.round(width / ratio));
+        // A television shows everything larger.
+        const wide = Math.round(width * pictureScale());
+        const found = await coverUrl(id, picture, wide, Math.round(wide / ratio));
         if (props.id === id && props.picture === picture) url.value = found;
     },
     { immediate: true },
@@ -49,6 +52,7 @@ watch(
         :class="{ round }"
         :style="{
             aspectRatio: String(ratio),
+            '--cover-ratio': String(ratio),
             backgroundImage: placeholder ? `url(${placeholder})` : undefined,
         }"
     >
@@ -72,6 +76,21 @@ watch(
     overflow: hidden;
     border-radius: var(--radius);
     background: var(--surface-2) center / cover no-repeat;
+}
+
+/* A browser that does not know `aspect-ratio`, as that of a television of
+   some years ago: the shape is held open by what is in it. */
+@supports not (aspect-ratio: 1) {
+    .cover::before {
+        content: "";
+        display: block;
+        padding-top: calc(100% / var(--cover-ratio));
+    }
+
+    .cover > img {
+        position: absolute;
+        inset: 0;
+    }
 }
 
 .cover.round {

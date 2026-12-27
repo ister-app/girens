@@ -325,11 +325,11 @@ async function deleteList(): Promise<void> {
                 </ul>
                 <div v-if="progress !== undefined" class="progress"><span :style="{ width: `${progress * 100}%` }" /></div>
                 <div class="actions">
-                    <RouterLink v-if="readable" class="button big" :class="{ primary: !book.value.value?.listens }" :to="{ name: 'read', params: { id: item.id } }">
+                    <RouterLink v-if="readable" class="button big" :class="{ primary: !book.value.value?.listens }" :data-tv-start="book.value.value?.listens ? undefined : ''" :to="{ name: 'read', params: { id: item.id } }">
                         <BookOpen :size="20" />
                         {{ book.value.value?.progress && !book.value.value.finished ? t("Read on") : t("Read") }}
                     </RouterLink>
-                    <button v-if="(!readable || book.value.value?.listens) && !nothingToPlay" class="button primary big" @click="player.play(item, false, resumes ? { type: 'resume' } : { type: 'ask' })">
+                    <button v-if="(!readable || book.value.value?.listens) && !nothingToPlay" class="button primary big" data-tv-start @click="player.play(item, false, resumes ? { type: 'resume' } : { type: 'ask' })">
                         <Play :size="20" fill="currentColor" /> {{ playLabel }}
                     </button>
                     <button
@@ -563,6 +563,7 @@ async function deleteList(): Promise<void> {
     height: min(62vh, 560px);
     overflow: hidden;
     opacity: 0.38;
+    -webkit-mask-image: linear-gradient(#000 20%, transparent);
     mask-image: linear-gradient(#000 20%, transparent);
     pointer-events: none;
 }
@@ -911,6 +912,79 @@ async function deleteList(): Promise<void> {
 
 .related {
     position: relative;
+}
+
+/* On a television: the sizes of a screen far off, and a line of a list
+   shows as a whole that the remote is on it. */
+:root[data-tv] .hero {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    padding-top: var(--gap-6);
+}
+
+:root[data-tv] .art {
+    height: min(62vh, 35rem);
+}
+
+:root[data-tv] .big {
+    min-height: 3.25rem;
+}
+
+:root[data-tv] .progress {
+    max-width: 20rem;
+    height: 0.3125rem;
+}
+
+:root[data-tv] .stars button {
+    padding: 0.375rem 0.125rem;
+}
+
+:root[data-tv] .track {
+    min-height: 3.25rem;
+    padding: 0.25rem var(--gap-3);
+}
+
+:root[data-tv] .tracks li:focus-within {
+    background: var(--surface-3);
+    box-shadow: 0 0 0 0.1875rem var(--ring);
+}
+
+:root[data-tv] .tracks li:focus-within .go {
+    display: block;
+}
+
+:root[data-tv] .tracks li:focus-within .digit {
+    display: none;
+}
+
+:root[data-tv] .number {
+    width: 1.75rem;
+}
+
+:root[data-tv] .number:focus {
+    outline: none;
+    background: none;
+}
+
+:root[data-tv] .thumb {
+    width: 2.5rem;
+}
+
+:root[data-tv] .people {
+    grid-auto-columns: 7rem;
+    padding-block: 0.5rem;
+}
+
+:root[data-tv] .face {
+    width: 6rem;
+    height: 6rem;
+}
+
+:root[data-tv] .person:focus {
+    border-radius: var(--radius);
+}
+
+:root[data-tv] .filmography .poster {
+    width: 2.75rem;
 }
 
 @media (max-width: 700px) {

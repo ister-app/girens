@@ -55,7 +55,7 @@ img {
     height: 100%;
     object-fit: cover;
     opacity: 0;
-    transition: opacity 200ms var(--ease), scale 200ms var(--ease);
+    transition: opacity 200ms var(--ease), transform 200ms var(--ease);
 }
 
 img.loaded {
@@ -63,7 +63,7 @@ img.loaded {
 }
 
 .thumb:hover img {
-    scale: 1.04;
+    transform: scale(1.04);
 }
 
 .mark {

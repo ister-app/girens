@@ -167,6 +167,16 @@ button.season:hover {
     color: var(--on-accent);
 }
 
+:root[data-tv] .season {
+    min-height: 2.5rem;
+    padding-inline: 1.25rem;
+}
+
+:root[data-tv] .season:focus {
+    border-radius: var(--radius-pill);
+    border-color: var(--ring);
+}
+
 .of {
     font-weight: 400;
     opacity: 0.75;

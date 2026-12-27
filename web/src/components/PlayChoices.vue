@@ -158,6 +158,7 @@ function choose(change: (version: string) => Promise<void>): void {
     padding: var(--gap-1) var(--gap-4);
     border-radius: var(--radius-pill);
     border: 1px solid var(--line);
+    background: var(--surface-2);
     background: color-mix(in oklab, var(--surface-2) 70%, transparent);
     color: var(--text-dim);
     text-align: start;

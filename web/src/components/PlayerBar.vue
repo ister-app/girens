@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ChevronUp, LoaderCircle, Pause, Play, SkipBack, SkipForward, Square } from "@lucide/vue";
 import { showVideo } from "@/core/player-engine";
+import { tv } from "@/core/tv";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
@@ -83,7 +84,7 @@ onBeforeUnmount(() => showVideo(undefined));
             />
         </div>
         <div class="end">
-            <VolumeControl />
+            <VolumeControl v-if="!tv" />
             <button class="icon-button" :aria-label="t('Stop')" @click="player.stop()">
                 <Square :size="18" fill="currentColor" />
             </button>
@@ -176,11 +177,11 @@ onBeforeUnmount(() => showVideo(undefined));
     border-radius: 50%;
     background: var(--text);
     color: var(--bg);
-    transition: scale var(--quick) var(--ease);
+    transition: transform var(--quick) var(--ease);
 }
 
 .main:hover {
-    scale: 1.06;
+    transform: scale(1.06);
 }
 
 .main .spin {
@@ -192,6 +193,30 @@ onBeforeUnmount(() => showVideo(undefined));
     justify-content: flex-end;
     align-items: center;
     gap: var(--gap-1);
+}
+
+/* On a television. */
+:root[data-tv] .art {
+    width: 3.25rem;
+}
+
+:root[data-tv] .art.video {
+    width: auto;
+    height: 3.25rem;
+}
+
+:root[data-tv] .main {
+    width: 2.75rem;
+    height: 2.75rem;
+}
+
+:root[data-tv] .main:focus {
+    border-radius: 50%;
+    outline-offset: 0.25rem;
+}
+
+:root[data-tv] .title:focus {
+    outline-offset: 0.25rem;
 }
 
 @media (max-width: 860px) {

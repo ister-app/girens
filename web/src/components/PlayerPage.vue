@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The player over the whole page: the video, or the cover of what sounds,
 // with everything that can be set about it.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
     DropdownMenuContent,
     DropdownMenuItem,
@@ -36,6 +36,9 @@ import {
 import { bridge } from "@/core/bridge";
 import { clock, subtitleOf } from "@/core/format";
 import { showVideo } from "@/core/player-engine";
+import { give, onRemoteKey, remoteHolder, settleStart } from "@/core/spatial";
+import type { RemoteKey } from "@/core/spatial";
+import { television, tv } from "@/core/tv";
 import { n, t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
@@ -63,12 +66,82 @@ const sleeps = [15, 30, 45, 60, 90];
 function awake(): void {
     idle.value = false;
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-        if (video.value && !playing.value.paused && !root.value?.querySelector("[data-state=open]")) {
-            idle.value = true;
-        }
-    }, 3000);
+    idleTimer = setTimeout(
+        () => {
+            if (video.value && !playing.value.paused && !root.value?.querySelector("[data-state=open]")) {
+                idle.value = true;
+            }
+        },
+        tv.value ? 5000 : 3000,
+    );
 }
+
+/** The button the remote starts on: the one that plays and pauses. */
+const main = ref<HTMLElement>();
+const skip = ref<HTMLElement>();
+
+/** Whether the remote is on one of the buttons, which are in sight. */
+function onButton(): boolean {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || active === root.value || !root.value?.contains(active)) return false;
+    return !idle.value || active === skip.value;
+}
+
+/**
+ * The remote of a television. Over a film that plays there are no buttons
+ * in sight: OK pauses, left and right move through it, up and down bring
+ * the buttons, which the arrows then walk through until they go again.
+ */
+function remote(key: RemoteKey): boolean {
+    if (document.activeElement?.closest("[role=menu]")) return false;
+    switch (key) {
+        case "back":
+            if (showQueue.value) showQueue.value = false;
+            // A film is watched or it is not: leaving it ends it. What only
+            // sounds goes on under the pages.
+            else if (video.value) player.stop();
+            else close();
+            return true;
+        case "ok":
+            awake();
+            if (onButton()) return false;
+            player.playPause();
+            return true;
+        case "left":
+        case "right":
+            awake();
+            if (onButton()) return false;
+            player.seekBy(key === "left" ? -10 : 30);
+            return true;
+        case "up":
+        case "down":
+            if (onButton()) {
+                awake();
+                return false;
+            }
+            awake();
+            if (main.value) give(main.value);
+            return true;
+        default:
+            return false;
+    }
+}
+
+// The buttons went out of sight: the remote is on the film again, not on
+// one of them unseen.
+watch(idle, (gone) => {
+    if (gone && tv.value && document.activeElement !== skip.value) root.value?.focus({ preventScroll: true });
+});
+
+// What can be skipped is skipped with OK while it is offered.
+watch(
+    () => playing.value.skippable,
+    (now) => {
+        if (!tv.value) return;
+        if (now) void nextTick(() => !onButton() && skip.value && give(skip.value));
+        else if (document.activeElement === skip.value) root.value?.focus({ preventScroll: true });
+    },
+);
 
 function place(): void {
     showVideo(video.value ? stage.value : undefined);
@@ -141,14 +214,22 @@ function key(event: KeyboardEvent): void {
     event.preventDefault();
 }
 
+/** What had the remote when the player came over the page: it gets it back. */
+let before: HTMLElement | undefined;
+
 onMounted(() => {
     place();
     awake();
+    before = remoteHolder();
     // Keys are for the player now, not for the button that opened it.
     root.value?.focus();
+    // What only sounds has its buttons in sight: the remote starts on them.
+    if (tv.value && !video.value && main.value) give(main.value);
     document.addEventListener("fullscreenchange", onFull);
     window.addEventListener("keydown", key);
 });
+
+onBeforeUnmount(onRemoteKey(remote));
 
 onBeforeUnmount(() => {
     clearTimeout(idleTimer);
@@ -157,9 +238,21 @@ onBeforeUnmount(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
     // The bar that comes in its place takes the picture from there.
     showVideo(undefined);
+    if (tv.value) {
+        const to = before;
+        void nextTick(() => {
+            if (to?.isConnected) give(to);
+            else settleStart();
+        });
+    }
 });
 
 watch(video, place, { flush: "post" });
+// It turned out to be a film: its buttons go out of sight, and the remote
+// is on the film itself.
+watch(video, (now) => {
+    if (now && tv.value && document.activeElement === main.value) root.value?.focus({ preventScroll: true });
+});
 
 const sleepText = computed(() => {
     if (player.sleepItems !== undefined) {
@@ -182,6 +275,7 @@ const sleepText = computed(() => {
         role="dialog"
         tabindex="-1"
         aria-modal="true"
+        :data-keys="tv ? undefined : 'own'"
         :aria-label="t('Player')"
         @pointermove="awake"
         @pointerdown="awake"
@@ -213,6 +307,7 @@ const sleepText = computed(() => {
 
         <button
             v-if="playing.skippable"
+            ref="skip"
             class="button primary skip"
             @click="player.act(() => bridge().skipPart())"
         >
@@ -228,7 +323,8 @@ const sleepText = computed(() => {
             />
             <div class="row">
                 <div class="group">
-                    <VolumeControl />
+                    <!-- A television has its own volume, on its remote. -->
+                    <VolumeControl v-if="!tv" />
                 </div>
                 <div class="group center">
                     <button
@@ -245,7 +341,7 @@ const sleepText = computed(() => {
                     <button class="icon-button" :aria-label="t('Skip backward')" @click="player.seekBy(-10)">
                         <RotateCcw :size="22" />
                     </button>
-                    <button class="main" :aria-label="playing.paused ? t('Play') : t('Pause')" @click="player.playPause()">
+                    <button ref="main" class="main" :aria-label="playing.paused ? t('Play') : t('Pause')" @click="player.playPause()">
                         <Play v-if="playing.paused" :size="28" fill="currentColor" />
                         <Pause v-else :size="28" fill="currentColor" />
                     </button>
@@ -370,7 +466,7 @@ const sleepText = computed(() => {
                     <button class="icon-button" :aria-label="t('Stop')" @click="player.stop()">
                         <Square :size="18" fill="currentColor" />
                     </button>
-                    <template v-if="video">
+                    <template v-if="video && !television">
                         <button class="icon-button" :aria-label="t('Fill window')" :aria-pressed="fill" @click="toggleFill">
                             <Proportions :size="20" />
                         </button>
@@ -425,7 +521,7 @@ const sleepText = computed(() => {
 
 @keyframes up {
     from {
-        translate: 0 24px;
+        transform: translate(0, 24px);
         opacity: 0;
     }
 }
@@ -567,11 +663,11 @@ const sleepText = computed(() => {
     border-radius: 50%;
     background: var(--accent);
     color: var(--on-accent);
-    transition: scale var(--quick) var(--ease);
+    transition: transform var(--quick) var(--ease);
 }
 
 .main:hover {
-    scale: 1.06;
+    transform: scale(1.06);
 }
 
 .skip {
@@ -653,6 +749,42 @@ li:hover {
     font-size: var(--text-xs);
     color: var(--text-dim);
     font-variant-numeric: tabular-nums;
+}
+
+/* On a television. */
+:root[data-tv] .main {
+    width: 3.75rem;
+    height: 3.75rem;
+}
+
+:root[data-tv] .main:focus {
+    border-radius: 50%;
+    outline-offset: 0.25rem;
+}
+
+:root[data-tv] .controls {
+    padding: var(--gap-4) var(--gap-7) var(--gap-6);
+}
+
+:root[data-tv] .top {
+    padding: var(--gap-5) var(--gap-6);
+}
+
+:root[data-tv] .skip {
+    inset: auto var(--gap-7) 11rem auto;
+}
+
+:root[data-tv] .queue-list {
+    width: min(26rem, 100vw);
+}
+
+:root[data-tv] .thumb {
+    width: 2.75rem;
+}
+
+:root[data-tv] .queued:focus {
+    border-radius: var(--radius);
+    background: var(--surface-3);
 }
 
 @media (max-width: 860px) {

@@ -132,6 +132,7 @@ button:disabled {
 }
 
 .button.primary:hover:not(:disabled) {
+    background: var(--accent);
     background: color-mix(in oklab, var(--accent) 88%, white);
 }
 
@@ -259,7 +260,7 @@ button:disabled {
     width: min(440px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
     overflow-y: auto;
-    translate: -50% -50%;
+    transform: translate(-50%, -50%);
     padding: var(--gap-5);
     border-radius: var(--radius-l);
     border: 1px solid var(--line);
@@ -300,7 +301,7 @@ button:disabled {
 @keyframes rise {
     from {
         opacity: 0;
-        translate: -50% calc(-50% + 12px);
+        transform: translate(-50%, calc(-50% + 12px));
     }
 }
 

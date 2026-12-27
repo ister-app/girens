@@ -35,6 +35,36 @@ host, in any folder.
   says is in `src/i18n/extra/<language>.json` (`node
   scripts/missing-texts.mjs nl` lists what is missing).
 
+## On a television
+
+The page has a second look, for a screen that stands far off and a remote
+with four arrows: larger, with a menu of icons at the side, and what the
+remote is on told above the rows. It shows by itself in the browser of an
+LG television (webOS) or a Samsung one (Tizen), with `?tv` in the address
+(`?tv=0` for the usual look), and as a choice in the preferences of any
+browser.
+
+- `src/core/tv.ts` knows whether the page shows this way and sets `data-tv`
+  on the root; the rules of a part for it are in the styles of that part,
+  under `:root[data-tv]`, and the sizes in `src/styles/tv.css`.
+- `src/core/spatial.ts` walks the page with the arrows: to the nearest thing
+  in the direction of the arrow. A few attributes tell it more:
+  `data-tv-start` (where the remote starts on a page), `data-tv-row` (a row
+  that is entered where it was left), `data-tv-group` (a part that is left
+  and entered as one, like the menu) and `data-tv-hold` (what gets a
+  `tv-hold` event when OK is held: its menu). Parts hear the other keys of a
+  remote (back, play, pause) with `onRemoteKey`.
+- A television signs in with a code that is typed on another device:
+  to plex.tv, to an Ister server and to a Jellyfin server alike.
+- `webos/build.sh` makes the package for an LG television
+  (`webos/dist/*.ipk`). The browser of a television is some years old, so
+  that page is built for it: `./build-core.sh --plain` (the core without
+  what WebAssembly got later) and `vite build --mode television` (for
+  Chromium 87, that of webOS 22, into `dist-television/`). `src/core/old.ts`
+  adds the few functions such a browser lacks. Installing on a television
+  asks for its developer mode and LG's tools: `ares-setup-device`, then
+  `ares-install webos/dist/*.ipk` and `ares-launch nl.g4d.girens`.
+
 ## What a server has to allow
 
 A browser only lets a page talk to a server that allows it.

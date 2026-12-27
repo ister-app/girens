@@ -15,6 +15,7 @@ import type {
 } from "@/core/bridge";
 import { KEPT } from "@/core/host";
 import { LAST, addressOf, keyOf, serverInHash } from "@/core/server-key";
+import { television } from "@/core/tv";
 import { t } from "@/i18n";
 import { router } from "@/router";
 import { useToasts } from "./toasts";
@@ -29,7 +30,7 @@ export type Stage =
     | { is: "starting" }
     | { is: "failed"; reason: string }
     | { is: "signIn" }
-    | { is: "waiting"; login: BrowserLogin }
+    | { is: "waiting"; login: BrowserLogin; ister?: boolean }
     | { is: "chooseServer"; servers: ServerChoice[] }
     /** The servers that are signed in to, to open one. */
     | { is: "servers" }
@@ -375,8 +376,9 @@ export const useSession = defineStore("session", () => {
     async function signInPlex(): Promise<void> {
         passProposal();
         const mine = ++waiting;
-        // Opened at the click, or the browser holds it back as a pop-up.
-        const page = window.open("about:blank", "_blank");
+        // Opened at the click, or the browser holds it back as a pop-up. A
+        // television opens nothing: its code is typed on another device.
+        const page = television ? null : window.open("about:blank", "_blank");
         await guarded(async () => {
             const login = await bridge().startPlexLogin();
             stage.value = { is: "waiting", login };
@@ -393,6 +395,7 @@ export const useSession = defineStore("session", () => {
 
     async function signInIster(address: string): Promise<void> {
         passProposal();
+        if (television) return signInIsterCode(address);
         busy.value = true;
         await guarded(async () => {
             // The provider sends the browser back to this page.
@@ -401,6 +404,28 @@ export const useSession = defineStore("session", () => {
             location.assign(url);
         });
         busy.value = false;
+    }
+
+    /**
+     * Signs in to an Ister server on a television, where a page of the
+     * provider is no place to type a password with a remote: a code is
+     * shown until it was typed on another device.
+     */
+    async function signInIsterCode(address: string): Promise<void> {
+        const mine = ++waiting;
+        busy.value = true;
+        await guarded(async () => {
+            const login = await bridge().startIsterCode(address.trim());
+            busy.value = false;
+            stage.value = { is: "waiting", login, ister: true };
+            // The core waits as long as the provider asks between two tries.
+            while (!(await bridge().finishIsterCode())) {
+                if (mine !== waiting) return;
+            }
+            await nowConnected();
+        });
+        busy.value = false;
+        if (mine === waiting && stage.value.is === "waiting") stage.value = { is: "signIn" };
     }
 
     async function signInJellyfin(address: string, name: string, password: string): Promise<void> {

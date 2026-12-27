@@ -1,8 +1,9 @@
 // The core of Girens, the same one the other applications use, started
 // once in this page.
 
-import init, { Bridge } from "./pkg/girens_bridge";
+import init, { Bridge } from "@/core/pkg/girens_bridge";
 import type { BridgeFailure } from "./pkg/girens_bridge";
+import { televisionOf } from "./tv";
 import { host } from "./host";
 import { connectPlayer } from "./player-engine";
 import { wantedLanguages } from "@/i18n";
@@ -13,9 +14,12 @@ export { onEvent } from "./host";
 let started: Promise<Bridge> | undefined;
 let current: Bridge | undefined;
 
-/** A name servers show for this browser: `Firefox on Linux`. */
+/** A name servers show for this browser: `Firefox (Linux)`, or `LG webOS`. */
 function deviceName(): string {
     const agent = navigator.userAgent;
+    // A television is no browser to who looks at the list of devices.
+    const television = televisionOf(agent);
+    if (television) return television === "webos" ? "LG webOS" : "Samsung Tizen";
     const browser =
         /Edg\//.test(agent) ? "Edge"
         : /Firefox\//.test(agent) ? "Firefox"

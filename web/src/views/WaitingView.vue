@@ -1,25 +1,48 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount } from "vue";
 import { ExternalLink, LoaderCircle } from "@lucide/vue";
 import type { BrowserLogin } from "@/core/bridge";
+import { onRemoteKey } from "@/core/spatial";
+import { television } from "@/core/tv";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import StagePage from "@/components/StagePage.vue";
 
-defineProps<{ login: BrowserLogin }>();
+const props = defineProps<{ login: BrowserLogin; ister?: boolean }>();
 const session = useSession();
+// Without the scheme, as it is typed over.
+const page = computed(() => props.login.linkPage?.replace(/^https?:\/\//, ""));
+// "Back" on a remote gives the sign-in up.
+onBeforeUnmount(
+    onRemoteKey((key) => {
+        if (key !== "back") return false;
+        void session.cancelSignIn();
+        return true;
+    }),
+);
 </script>
 
 <template>
-    <StagePage :title="t('Sign in on plex.tv')" :text="t('Finish signing in on the page that opened.')">
-        <LoaderCircle class="spin wait" :size="32" />
-        <a class="button" :href="login.url" target="_blank" rel="noopener">
-            <ExternalLink :size="18" /> {{ t("Open the page again") }}
-        </a>
-        <p v-if="login.linkCode && login.linkPage" class="code">
-            {{ t("Or type this code at {page}", { page: login.linkPage.replace("https://", "") }) }}
+    <!-- A television opens no page: the code is typed on another device. -->
+    <StagePage
+        :title="ister ? t('Sign in to an Ister server') : t('Sign in on plex.tv')"
+        :text="television && login.linkCode ? undefined : t('Finish signing in on the page that opened.')"
+    >
+        <p v-if="television && login.linkCode && page" class="code large">
+            {{ t("Type this code at {page}", { page }) }}
             <strong>{{ login.linkCode }}</strong>
         </p>
-        <button class="button quiet" @click="session.cancelSignIn()">{{ t("Cancel") }}</button>
+        <LoaderCircle class="spin wait" :size="32" />
+        <template v-if="!television">
+            <a class="button" :href="login.url" target="_blank" rel="noopener">
+                <ExternalLink :size="18" /> {{ t("Open the page again") }}
+            </a>
+            <p v-if="login.linkCode && page" class="code">
+                {{ t("Or type this code at {page}", { page }) }}
+                <strong>{{ login.linkCode }}</strong>
+            </p>
+        </template>
+        <button class="button quiet" data-tv-start @click="session.cancelSignIn()">{{ t("Cancel") }}</button>
     </StagePage>
 </template>
 
@@ -40,5 +63,13 @@ const session = useSession();
     font-size: var(--text-xl);
     letter-spacing: 0.25em;
     color: var(--text);
+}
+
+.code.large {
+    font-size: var(--text-m);
+}
+
+.code.large strong {
+    font-size: var(--text-xxl);
 }
 </style>

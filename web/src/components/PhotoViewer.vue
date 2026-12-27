@@ -219,7 +219,7 @@ function size(bytes: number): string {
 .side {
     position: fixed;
     top: 50%;
-    translate: 0 -50%;
+    transform: translate(0, -50%);
     display: grid;
     place-items: center;
     width: 48px;

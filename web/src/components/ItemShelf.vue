@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "@lucide/vue";
 import type { RouteLocationRaw } from "vue-router";
 import type { Item } from "@/core/bridge";
 import { t } from "@/i18n";
+import { tv } from "@/core/tv";
 import ItemTile from "./ItemTile.vue";
 
 defineProps<{
@@ -18,6 +19,8 @@ defineProps<{
      * items are not there yet, so that what is below it does not jump.
      */
     waiting?: "poster" | "square" | "wide";
+    /** Pictures alone, see `ItemTile`. */
+    bare?: boolean;
 }>();
 const emit = defineEmits<{ changed: [] }>();
 const row = ref<HTMLElement>();
@@ -29,10 +32,11 @@ function scroll(direction: number): void {
 </script>
 
 <template>
-    <section v-if="items.length || waiting" class="shelf" :aria-busy="!items.length || undefined">
+    <section v-if="items.length || waiting" class="shelf" data-tv-row :aria-busy="!items.length || undefined">
         <header>
             <h2>
-                <RouterLink v-if="to" class="on" :to="to">{{ title }} <ChevronRight :size="18" /></RouterLink>
+                <!-- With a remote the libraries are gone to from the menu: one thing less to pass in every row. -->
+                <RouterLink v-if="to" class="on" :to="to" :tabindex="tv ? -1 : undefined">{{ title }} <ChevronRight v-if="!tv" :size="18" /></RouterLink>
                 <template v-else>{{ title }}</template>
             </h2>
             <slot name="more" />
@@ -58,6 +62,7 @@ function scroll(direction: number): void {
                 :key="item.id"
                 :item="item"
                 :wide="wide"
+                :bare="bare"
                 @changed="emit('changed')"
             />
         </div>
@@ -157,5 +162,27 @@ header {
     .row {
         --shelf-height: 150px;
     }
+}
+
+/* With a remote the row moves under it, so there are no arrows to move it
+   with, and the tile the remote is on has room to grow. */
+:root[data-tv] .arrows {
+    display: none;
+}
+
+:root[data-tv] .row {
+    --shelf-height: 11.5rem;
+    gap: var(--gap-5);
+    padding-block: 0.875rem;
+    overflow-y: hidden;
+    scroll-snap-type: none;
+}
+
+:root[data-tv] header {
+    margin-bottom: 0;
+}
+
+:root[data-tv] .shelf {
+    margin-bottom: var(--gap-4);
 }
 </style>

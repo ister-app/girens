@@ -1,0 +1,117 @@
+/* The page as a television shows it (`data-tv` on the root, see
+   `core/tv.ts`): every size follows the width of the screen, so that it
+   reads the same from a couch whatever the screen is, and what the remote
+   is on stands out. What a component changes for it is with the component. */
+
+:root[data-tv] {
+    /* 1280 wide is the page as a browser shows it; a screen of 1920 has
+       everything half as large again. */
+    font-size: calc(16px * var(--tv-scale, 1.5));
+
+    --radius-s: 0.375rem;
+    --radius: 0.625rem;
+    --radius-l: 1rem;
+
+    --gap-1: 0.25rem;
+    --gap-2: 0.5rem;
+    --gap-3: 0.75rem;
+    --gap-4: 1rem;
+    --gap-5: 1.5rem;
+    --gap-6: 2rem;
+    --gap-7: 3rem;
+
+    --sidebar-width: 15.5rem;
+    --rail-width: 4.5rem;
+    --bar-height: 3.5rem;
+    --player-height: 4.75rem;
+    --tile-width: 9.75rem;
+
+    /* What the remote is on. */
+    --ring: #fff;
+}
+
+/* A television is watched in the dark. */
+:root[data-tv]:not([data-theme="light"]) {
+    color-scheme: dark;
+}
+
+/* Icons are drawn in the size they were asked in; here they grow with the rest. */
+:root[data-tv] .lucide {
+    zoom: var(--tv-scale, 1.5);
+}
+
+:root[data-tv] :focus {
+    outline: 0.1875rem solid var(--ring);
+    outline-offset: 0.125rem;
+    border-radius: var(--radius-s);
+}
+
+:root[data-tv] [tabindex="-1"]:focus {
+    outline: none;
+}
+
+/* A field the remote is on shows that OK starts typing in it. */
+:root[data-tv] [data-tv-armed] {
+    caret-color: transparent;
+    cursor: default;
+}
+
+:root[data-tv] .button {
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+}
+
+:root[data-tv] .button:focus,
+:root[data-tv] .icon-button:focus {
+    border-radius: var(--radius-pill);
+}
+
+:root[data-tv] .button:focus:not(.primary),
+:root[data-tv] .icon-button:focus {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+:root[data-tv] .icon-button {
+    width: 2.75rem;
+    height: 2.75rem;
+}
+
+:root[data-tv] .field {
+    min-height: 3rem;
+}
+
+:root[data-tv] .field:focus {
+    border-radius: var(--radius);
+}
+
+:root[data-tv] .menu {
+    min-width: 14rem;
+    max-width: min(24rem, calc(100vw - 2rem));
+}
+
+:root[data-tv] .menu-item {
+    min-height: 2.75rem;
+}
+
+:root[data-tv] .menu-item:focus {
+    outline: none;
+}
+
+:root[data-tv] .menu-item[data-highlighted] {
+    background: var(--text);
+    color: var(--bg);
+}
+
+:root[data-tv] .dialog {
+    width: min(30rem, calc(100vw - 4rem));
+}
+
+:root[data-tv] .dialog.wide {
+    width: min(48rem, calc(100vw - 4rem));
+}
+
+/* Nothing is pointed at: what shows under a pointer does not come and go. */
+:root[data-tv] .girens-video::cue {
+    font-size: 1.3em;
+}

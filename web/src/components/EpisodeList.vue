@@ -1,10 +1,13 @@
 <script setup lang="ts">
 // The episodes of a season, one under the other: a still, what it is
 // called and how far the user is in it.
-import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
-import { Check, EllipsisVertical, Play } from "@lucide/vue";
+import { ref } from "vue";
+import { useRouter } from "vue-router";
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
+import { Check, EllipsisVertical, Info, Play } from "@lucide/vue";
 import type { Item } from "@/core/bridge";
 import { length, progressOf } from "@/core/format";
+import { tv } from "@/core/tv";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
@@ -17,6 +20,10 @@ defineProps<{
 }>();
 const emit = defineEmits<{ changed: [] }>();
 const player = usePlayer();
+const router = useRouter();
+// With a remote an episode is one thing to go to: OK plays it, and holding
+// OK opens its menu, which also leads to its page.
+const menuOf = ref<string>();
 </script>
 
 <template>
@@ -30,7 +37,13 @@ const player = usePlayer();
         </li>
     </ol>
     <ol v-else class="episodes">
-        <li v-for="episode in items" :key="episode.id" :class="{ now: player.current?.id === episode.id }">
+        <li
+            v-for="episode in items"
+            :key="episode.id"
+            :class="{ now: player.current?.id === episode.id }"
+            data-tv-hold
+            @tv-hold="menuOf = episode.id"
+        >
             <button class="still" :aria-label="t('Play')" @click="player.play(episode)">
                 <CoverImage
                     :id="episode.id"
@@ -44,7 +57,7 @@ const player = usePlayer();
                     <span :style="{ width: `${progressOf(episode)! * 100}%` }" />
                 </span>
             </button>
-            <RouterLink class="text" :to="{ name: 'item', params: { id: episode.id } }">
+            <RouterLink class="text" :tabindex="tv ? -1 : undefined" :to="{ name: 'item', params: { id: episode.id } }">
                 <span class="title">
                     <template v-if="episode.index != null">{{ episode.index }}. </template>{{ episode.title }}
                 </span>
@@ -54,10 +67,13 @@ const player = usePlayer();
                 <span v-if="episode.summary" class="summary">{{ episode.summary }}</span>
             </RouterLink>
             <Check v-if="episode.watched" class="seen" :size="18" :stroke-width="3" :aria-label="t('Played')" />
-            <DropdownMenuRoot>
-                <DropdownMenuTrigger class="icon-button" :aria-label="t('More')"><EllipsisVertical :size="18" /></DropdownMenuTrigger>
+            <DropdownMenuRoot :open="menuOf === episode.id" @update:open="(open) => (menuOf = open ? episode.id : undefined)">
+                <DropdownMenuTrigger class="icon-button more" :tabindex="tv ? -1 : undefined" :aria-label="t('More')"><EllipsisVertical :size="18" /></DropdownMenuTrigger>
                 <DropdownMenuPortal>
                     <DropdownMenuContent class="menu" align="end" :side-offset="4">
+                        <DropdownMenuItem v-if="tv" class="menu-item" @select="router.push({ name: 'item', params: { id: episode.id } })">
+                            <Info :size="18" /> {{ t("Details") }}
+                        </DropdownMenuItem>
                         <ItemMenu :item="episode" @changed="emit('changed')" />
                     </DropdownMenuContent>
                 </DropdownMenuPortal>
@@ -187,6 +203,33 @@ li:hover {
 .seen {
     flex: none;
     color: var(--accent);
+}
+
+/* With a remote the whole line shows that it is on it. */
+:root[data-tv] .still {
+    width: 11rem;
+}
+
+:root[data-tv] .still:focus {
+    outline: none;
+}
+
+:root[data-tv] li:focus-within {
+    background: var(--surface-3);
+    box-shadow: 0 0 0 0.1875rem var(--ring);
+}
+
+:root[data-tv] li:focus-within .go {
+    opacity: 1;
+}
+
+:root[data-tv] .more {
+    visibility: hidden;
+}
+
+:root[data-tv] .progress {
+    inset: auto 0.5rem 0.5rem;
+    height: 0.3125rem;
 }
 
 @media (max-width: 700px) {

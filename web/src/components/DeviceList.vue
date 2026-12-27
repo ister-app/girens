@@ -54,7 +54,7 @@ function seen(at: number | undefined): string {
 }
 
 .list li + li {
-    border-top: 1px solid var(--line, color-mix(in oklab, var(--text) 10%, transparent));
+    border-top: 1px solid var(--line);
 }
 
 .names {
