@@ -4,7 +4,7 @@
 #     docker build -f web/Dockerfile -t girens web
 #
 # and reached on port 8080.
-FROM docker.io/nginx/nginx-unprivileged:1.31.9-alpine
+FROM docker.io/nginx/nginx-unprivileged:1.31.11-alpine
 
 # The packages of the base, which is only built again now and then.
 USER root

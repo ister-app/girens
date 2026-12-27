@@ -9,7 +9,7 @@
 #   localhost:8060  Keycloak (realm Ister; users ister/ister and ister2/ister2)
 services:
   database:
-    image: docker.io/library/postgres:18
+    image: docker.io/library/postgres:19
     network_mode: host
     environment:
       POSTGRES_USER: ister
@@ -32,7 +32,7 @@ services:
       timeout: 5s
       retries: 20
   typesense:
-    image: docker.io/typesense/typesense:29.0
+    image: docker.io/typesense/typesense:30.2
     network_mode: host
     command: ["--data-dir", "/data", "--api-key", "localdevkey", "--enable-cors"]
     volumes:
