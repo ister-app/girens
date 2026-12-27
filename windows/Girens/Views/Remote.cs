@@ -81,9 +81,16 @@ internal sealed class NowPlayingView : Grid
         this.model = model;
         Children.Add(new ScrollViewer { Content = column });
         IDisposable? watching = null;
-        Loaded += (_, _) => watching ??= model.Watch(Fill, nameof(AppModel.Remote));
+        // The Chromecasts on the network are looked for while this is shown.
+        var finder = new CastFinder();
+        Loaded += (_, _) =>
+        {
+            watching ??= model.Watch(Fill, nameof(AppModel.Remote));
+            finder.Start();
+        };
         Unloaded += (_, _) =>
         {
+            finder.Stop();
             watching?.Dispose();
             watching = null;
         };
@@ -116,15 +123,29 @@ internal sealed class NowPlayingView : Grid
             }
             column.Children.Add(to);
         }
-        if (state.Devices.Length == 0) return;
-        var heading = Ui.Text(Texts.Get("devices"), "BodyStrong");
-        heading.Margin = new Thickness(2, 18, 0, 4);
-        column.Children.Add(heading);
-        foreach (var device in state.Devices)
+        if (state.Devices.Length > 0)
         {
-            var about = device.Own ? Texts.Get("this_device") : Texts.Get(device.Online ? "online" : "offline");
-            column.Children.Add(SettingsView.Line(Remotes.Glyph(device.Platform), device.Name,
-                string.Join(" · ", new[] { device.Platform, about }.Where(part => part.Length > 0)), null));
+            var heading = Ui.Text(Texts.Get("devices"), "BodyStrong");
+            heading.Margin = new Thickness(2, 18, 0, 4);
+            column.Children.Add(heading);
+            foreach (var device in state.Devices)
+            {
+                var about = device.Own ? Texts.Get("this_device") : Texts.Get(device.Online ? "online" : "offline");
+                column.Children.Add(SettingsView.Line(Remotes.Glyph(device.Platform), device.Name,
+                    string.Join(" · ", new[] { device.Platform, about }.Where(part => part.Length > 0)), null));
+            }
+        }
+        // The Chromecasts on the network: they play in place of this device, whatever the server.
+        if (state.Receivers.Length == 0) return;
+        var casts = Ui.Text("Chromecast", "BodyStrong");
+        casts.Margin = new Thickness(2, 18, 0, 4);
+        column.Children.Add(casts);
+        foreach (var receiver in state.Receivers)
+        {
+            var button = receiver.Chosen
+                ? Ui.Button(Texts.Get("play_here"), () => model.Act(() => Hub.Bridge.LeaveReceiver()), accent: true)
+                : Ui.Button(Texts.Get("play_there"), () => model.Act(() => Hub.Bridge.PlayOnReceiver(receiver.Id)));
+            column.Children.Add(SettingsView.Line("\uE7F4", receiver.Name, receiver.Model.Length > 0 ? receiver.Model : null, button));
         }
     }
 

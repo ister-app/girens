@@ -179,6 +179,14 @@ internal static class Debugging
             case "stop":
                 model.Stop();
                 break;
+            // `cast 192.168.40.120`: a Chromecast that is not found by itself, by its address.
+            case "cast":
+                await Hub.Bridge.ReceiverFound(with, with, "", with, 8009);
+                await Hub.Bridge.PlayOnReceiver(with);
+                break;
+            case "uncast":
+                await Hub.Bridge.LeaveReceiver();
+                break;
             case "player":
                 model.PlayerOpen = with != "close";
                 break;
