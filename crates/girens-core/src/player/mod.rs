@@ -1789,7 +1789,10 @@ impl Inner {
                         .string("transcode-media-to-resolution")
                         .to_string(),
                 ),
-                keep_surround: self.settings.boolean("audio-passthrough"),
+                // A receiver decodes it, or mpv does, for speakers
+                // of the computer that are more than two.
+                keep_surround: self.settings.boolean("audio-passthrough")
+                    || self.settings.boolean("keep-surround"),
                 sound,
             };
             let loading = loading.clone();

@@ -14,7 +14,7 @@ description: "The preferences of Girens: how it looks, how it plays, and the acc
     - **Play with the player of Android** (Android only): the player of the system plays instead of the one of Girens. It hands the video straight to the screen, which a television needs for 4K and HDR, so a television starts with it. What it cannot play, the player of Girens still plays.
     - **Prefer music clips**: where a track has a clip, play that.
     - **Skip intros**: go past the intro of an episode without asking.
-    - On Linux and Windows also whether surround sound goes to a receiver as it is in the file.
+    - On Linux and Windows also whether surround sound goes to a receiver as it is in the file, and whether a video the server converts keeps all channels of its sound instead of stereo.
 - **Language and subtitles**: the languages you prefer to hear and to read, the most wanted first, and whether subtitles stay away when you understand what is spoken. An Ister server keeps these with your account, so they are the same on every device.
 - **Sleep timer** (the applications): pauses playback by itself, after a while or after what plays, also by itself at night.
 - **This device**: how Girens looks here: light, dark, or what your system is set to. On a phone also the backup of your photos.

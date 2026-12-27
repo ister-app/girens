@@ -226,6 +226,7 @@ internal sealed class SettingsView : Grid
         ShowConverting();
         column.Children.Add(converting);
         column.Children.Add(Line("\uE8D6", Texts.Get("prefer_clips"), Texts.Get("prefer_clips_about"), await Switch("prefer-music-clips")));
+        column.Children.Add(Line("\uE995", Texts.Get("keep_surround"), Texts.Get("keep_surround_about"), await Switch("keep-surround")));
         column.Children.Add(Line("\uE7F5", Texts.Get("passthrough"), Texts.Get("passthrough_about"), await Switch("audio-passthrough")));
         // Kept by the server with the account, so only where it keeps such things.
         if (!server.HasAccountSettings) return;

@@ -96,12 +96,21 @@ pub fn present_page(parent: &impl IsA<gtk::Widget>, page_name: Option<&str>) {
         .bind("audio-passthrough", &passthrough, "active")
         .build();
 
+    let surround = adw::SwitchRow::builder()
+        .title(gettext("Keep surround sound"))
+        .subtitle(gettext(
+            "Have a video that is converted keep all channels of its sound, instead of stereo.",
+        ))
+        .build();
+    settings.bind("keep-surround", &surround, "active").build();
+
     let playback = adw::PreferencesGroup::builder()
         .title(gettext("Playback"))
         .build();
     playback.add(&direct);
     playback.add(&resolution);
     playback.add(&music_clips);
+    playback.add(&surround);
     playback.add(&passthrough);
     // Kept with the account, by a server that keeps settings there.
     if let Some(skip) = super::server_prefs::skip_intros_row() {
