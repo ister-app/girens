@@ -166,6 +166,9 @@ class AppModel : ViewModel() {
     /** Whether the library tab shows the whole library, not what to discover. */
     var browsing by mutableStateOf(false)
 
+    /** The server the library tab showed last: another one opens on what there is to discover. */
+    var libraryServer: String? = null
+
     /** The order each library is browsed in, by its uuid and what it is browsed by; asked when shown. */
     val sorts = mutableStateMapOf<Pair<String, Kind?>, String>()
 
@@ -945,6 +948,13 @@ class AppModel : ViewModel() {
     }
 
     fun open(page: Page) {
+        // A chapter stands for its book, which is what it opens: a book is
+        // taken as a whole.
+        val book = (page as? Page.Details)?.item?.takeIf { it.isChapter() }?.parentId
+        if (book != null) {
+            act { pages.add(Page.Details(bridge.item(book))) }
+            return
+        }
         pages.add(page)
     }
 

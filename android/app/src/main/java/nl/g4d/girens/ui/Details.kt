@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.key
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -220,12 +221,14 @@ fun RatingStars(model: AppModel, item: Item, modifier: Modifier = Modifier, ligh
     // Shown at once, and put right by the server when it refuses.
     var given by remember(item.id, item.userRating) { mutableStateOf(((item.userRating ?: 0f) / 2f).toInt()) }
     Row(modifier) {
-        for (star in 1..5) {
+        // Each told apart, for the remote of a television to come back to the one it left.
+        for (star in 1..5) key(star) {
             val description = stringResource(R.string.rate_stars, star)
             Icon(
                 Icons.Default.Star,
                 description,
                 Modifier
+                    .tvKey("star-$star")
                     .clip(CircleShape)
                     .clickable {
                         val stars = if (given == star) 0 else star
@@ -273,7 +276,7 @@ internal fun Summary(item: Item, modifier: Modifier = Modifier) {
 
 /** The buttons to play an item with, and what else can be done with it. */
 @Composable
-internal fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier) {
+internal fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier, main: Modifier = Modifier) {
     var menu by remember { mutableStateOf(false) }
     var elsewhere by remember { mutableStateOf(false) }
     var howMany by remember { mutableStateOf(false) }
@@ -401,7 +404,7 @@ internal fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier)
     }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         val resumes = item.playable && item.viewOffsetMs > 0u
-        MainButton(onClick = { model.play(item, start = if (resumes) Start.Resume else Start.Ask) }, Modifier.weight(1f)) {
+        MainButton(onClick = { model.play(item, start = if (resumes) Start.Resume else Start.Ask) }, Modifier.weight(1f).then(main)) {
             Icon(painterResource(R.drawable.ic_play), contentDescription = null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
@@ -412,14 +415,14 @@ internal fun Actions(model: AppModel, item: Item, modifier: Modifier = Modifier)
             )
         }
         if (!item.playable) {
-            FilledTonalButton(onClick = { model.play(item, shuffle = true) }, Modifier.weight(1f)) {
+            FilledTonalButton(onClick = { model.play(item, shuffle = true) }, Modifier.weight(1f).tvKey("shuffle")) {
                 Icon(painterResource(R.drawable.ic_shuffle), contentDescription = null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.shuffle), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
+            IconButton(onClick = { menu = true }, Modifier.tvKey("more")) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                 if (resumes) {
                     DropdownMenuItem(
@@ -817,7 +820,7 @@ internal fun SeasonPicker(seasons: List<Item>, chosen: Item?, choose: (Item) -> 
         // The remote of a television comes among them at the one that shows.
         val current = remember { FocusRequester() }
         LazyRow(
-            Modifier.tvEnter(current),
+            Modifier.tvEnter(current, ends = true),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -929,7 +932,7 @@ private fun Hero(model: AppModel, item: Item) {
 @Composable
 internal fun CastCard(member: CastMember, onClick: () -> Unit) {
     Column(
-        Modifier.width(88.dp).tvCard(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        Modifier.width(88.dp).tvKey(member.id + member.role).tvCard(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Picture(member.id, member.thumb, Modifier.size(72.dp).clip(CircleShape))
@@ -1003,11 +1006,13 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
         LaunchedEffect(ofArtist, held) { if (!moved) grid.scrollToItem(0) }
     }
     Row {
-    if (tv) TvMusicSide(model, item, Modifier.width(340.dp).padding(top = top + 8.dp))
+    // Where the remote of a television goes from the list to what stands beside it.
+    val play = remember { FocusRequester() }
+    if (tv) TvMusicSide(model, item, play, Modifier.width(340.dp).padding(top = top + 8.dp))
     Box(Modifier.weight(1f)) {
     LazyVerticalGrid(
         GridCells.Adaptive(132.dp),
-        Modifier.fillMaxSize().tvEnterTop(),
+        Modifier.fillMaxSize().tvEnterTop(beside = "side", besideFirst = play),
         grid,
         contentPadding = PaddingValues(top = if (tv) top else 0.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1132,12 +1137,19 @@ private fun ArtistTracks(model: AppModel, artist: String, found: ArtistDiscover)
     val (name, _, tracks) = lists.firstOrNull { it.first == chosen } ?: lists.first()
     var whole by rememberSaveable(name) { mutableStateOf(false) }
     Column(Modifier.padding(top = 4.dp)) {
+        // The remote of a television comes among them at the one that shows.
+        val shown = remember { FocusRequester() }
         Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            Modifier.tvEnter(shown, ends = true).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for ((one, title, _) in lists) {
-                FilterChip(selected = one == name, onClick = { chosen = one }, label = { Text(stringResource(title)) })
+                FilterChip(
+                    selected = one == name,
+                    onClick = { chosen = one },
+                    label = { Text(stringResource(title)) },
+                    modifier = if (one == name) Modifier.focusRequester(shown) else Modifier,
+                )
             }
         }
         tracks.take(if (whole) tracks.size else FEW_TRACKS).forEachIndexed { index, track ->
@@ -1149,7 +1161,7 @@ private fun ArtistTracks(model: AppModel, artist: String, found: ArtistDiscover)
         if (tracks.size > FEW_TRACKS) {
             // On a television not further left than the list: going left from the list
             // would find this button, and not what stands beside the list.
-            TextButton(onClick = { whole = !whole }, Modifier.padding(horizontal = if (LocalTv.current) 16.dp else 8.dp)) {
+            TextButton(onClick = { whole = !whole }, Modifier.padding(horizontal = if (LocalTv.current) 16.dp else 8.dp).tvEnds()) {
                 Text(stringResource(if (whole) R.string.less else R.string.more))
             }
         }
@@ -1168,7 +1180,7 @@ private fun CreditLine(credit: Credit, onClick: () -> Unit) {
         credit.role,
     ).joinToString(" · ")
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().tvKey("credit-${credit.item.id}").tvInto().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(credit.item, Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(6.dp)))
@@ -1199,7 +1211,7 @@ private const val FEW_TRACKS = 5
 private fun RankedLine(track: Item, rank: Int, plays: Boolean, stars: Boolean, menu: @Composable () -> Unit, onClick: () -> Unit) {
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().tvKey("ranked-${track.id}").tvInto().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(rank.toString(), Modifier.width(28.dp), style = MaterialTheme.typography.bodyMedium, color = dim)

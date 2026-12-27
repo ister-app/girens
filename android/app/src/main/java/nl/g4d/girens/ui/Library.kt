@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.key
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -28,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import nl.g4d.girens.Core
@@ -152,7 +153,8 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, of:
                 else -> 104.dp
             },
         ),
-        Modifier.fillMaxSize(),
+        // On a television the remote comes into it where it left it, or at its beginning.
+        Modifier.fillMaxSize().tvEnterTop(),
         // A line keeps its own distance.
         contentPadding = PaddingValues(if (lines) 0.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(if (lines) 0.dp else if (alone) 14.dp else 12.dp),
@@ -298,17 +300,28 @@ fun LibraryTopBar(model: AppModel) {
 @Composable
 fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
     val section = model.librarySection ?: model.sections.firstOrNull()
-    // A library opens on what there is to discover in it.
-    LaunchedEffect(server) { model.browsing = false }
+    // A library opens on what there is to discover in it. Not again when the
+    // tab shows once more, back from an item: the user is where they were.
+    LaunchedEffect(server) {
+        if (model.libraryServer != server) {
+            model.libraryServer = server
+            model.browsing = false
+        }
+    }
     // What the library was browsed by last, and in which order.
     LaunchedEffect(section?.uuid, section?.let(model::browsedBy)) { section?.let { model.recallView(it) } }
     Column(Modifier.fillMaxSize().padding(padding)) {
+        // The remote of a television comes among them at the one that shows.
+        val shown = remember { FocusRequester() }
+        fun Modifier.shown(mine: Boolean) = if (mine) focusRequester(shown) else this
         LazyRow(
+            Modifier.tvEnter(shown, ends = true),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(model.sections, key = { it.id }) { one ->
                 FilterChip(
+                    modifier = Modifier.shown(one.id == section?.id && !model.inPhotos && model.inComics == null),
                     selected = one.id == section?.id && !model.inPhotos && model.inComics == null,
                     onClick = {
                         if (one.id != section?.id) model.browsing = false
@@ -321,6 +334,7 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
             }
             items(model.comicLibraries, key = { "comics-${it.id}" }) { comics ->
                 FilterChip(
+                    modifier = Modifier.shown(model.inComics?.id == comics.id),
                     selected = model.inComics?.id == comics.id,
                     onClick = {
                         model.inComics = comics
@@ -332,6 +346,7 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
             if (model.photoConfig?.available == true) {
                 item(key = "photos") {
                     FilterChip(
+                        modifier = Modifier.shown(model.inPhotos),
                         selected = model.inPhotos,
                         onClick = {
                             model.inPhotos = true
@@ -354,8 +369,10 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
         // or the library itself by one of the kinds it can be browsed by.
         val kinds = section?.kinds?.ifEmpty { listOf(section.kind) }.orEmpty()
         val by = section?.let { model.browsedBy(it) ?: it.kind }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val chosen = remember { FocusRequester() }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).tvEnter(chosen, ends = true)) {
             SegmentedButton(
+                modifier = if (!model.browsing) Modifier.focusRequester(chosen) else Modifier,
                 selected = !model.browsing,
                 onClick = { model.browsing = false },
                 shape = SegmentedButtonDefaults.itemShape(0, kinds.size + 1),
@@ -364,6 +381,7 @@ fun LibraryTab(model: AppModel, server: String, padding: PaddingValues) {
             ) { Text(stringResource(R.string.discover), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             for ((index, kind) in kinds.withIndex()) {
                 SegmentedButton(
+                    modifier = if (model.browsing && kind == by) Modifier.focusRequester(chosen) else Modifier,
                     selected = model.browsing && kind == by,
                     onClick = {
                         section?.let { model.browseBy(it, kind) }
@@ -441,10 +459,15 @@ private fun DiscoverScreen(model: AppModel, section: Section) {
         // remote can go on to the next one while the page still moves.
         // Room below, so that the last row comes as high as the others.
         // The row the remote comes in is the first in view.
-        TvPivoted {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 300.dp)) {
+        // Moved by the row alone, not by the card in it besides: the page
+        // would go to the card first and then back to the heading of its row.
+        val under = rememberTvRows()
+        TvStill {
+            Column(Modifier.fillMaxSize().verticalScroll(under.scroll).padding(bottom = 300.dp)) {
                 for ((title, items) in rows) key(title) {
-                    ItemRow(stringResource(title), items) { model.open(Page.Details(it)) }
+                    Box(under.place(title)) {
+                        ItemRow(stringResource(title), items, onRow = under.top(title)) { model.open(Page.Details(it)) }
+                    }
                 }
             }
         }

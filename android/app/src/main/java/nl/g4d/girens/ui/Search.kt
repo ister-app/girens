@@ -31,6 +31,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -55,10 +62,20 @@ fun SearchField(query: String, onChange: (String) -> Unit) {
     // is for looking at the others.
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
     val container = MaterialTheme.colorScheme.surfaceContainerHigh
+    // A field keeps left and right for moving within its text: with nothing
+    // in it, left is the way of the remote of a television to the tabs.
+    val manager = LocalFocusManager.current
+    val leaves = if (LocalTv.current) {
+        Modifier.onPreviewKeyEvent {
+            query.isEmpty() && it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown && manager.moveFocus(FocusDirection.Left)
+        }
+    } else {
+        Modifier
+    }
     TextField(
         query,
         onValueChange = onChange,
-        Modifier.fillMaxWidth().padding(end = 16.dp).focusRequester(focus),
+        Modifier.fillMaxWidth().padding(end = 16.dp).focusRequester(focus).then(leaves),
         placeholder = { Text(stringResource(R.string.search_hint)) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         trailingIcon = {

@@ -15,11 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.remember
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -97,31 +92,36 @@ fun ItemCard(item: Item, modifier: Modifier = Modifier, still: Boolean = false, 
 
 /** A row of cards that scrolls sideways, under a heading. */
 @Composable
-fun ItemRow(title: String, items: List<Item>?, cardWidth: Dp = 116.dp, onClick: (Item) -> Unit) {
+fun ItemRow(
+    title: String,
+    items: List<Item>?,
+    cardWidth: Dp = 116.dp,
+    onRow: (() -> Unit)? = null,
+    onClick: (Item) -> Unit,
+) {
     // Not answered yet: the row is there already, in bones.
     if (items == null) {
         SkeletonRow(title, cardWidth)
         return
     }
     if (items.isEmpty()) return
-    // On a television the whole row comes in view when the remote comes into
-    // it, heading and all: asked for the row, which does not grow as a card does.
-    val whole = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    Column(Modifier.bringIntoViewRequester(whole)) {
+    // On a television `onRow` hears that the remote came into the row: what
+    // shows rows under each other brings the whole row in view then, heading
+    // and all. Not asked for here besides: the page would move twice.
+    Column {
         Heading(title)
         if (LocalTv.current) {
             // On a television the card the remote is on is the first of the row, and larger than its place.
             val lead = rememberTvLead()
             TvStill {
                 LazyRow(
-                    Modifier.tvEnter(lead.enter),
+                    Modifier.tvRow(title, lead.enter),
                     lead.state,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
-                        TvRow(title) { ItemCard(item, lead.at(index) { scope.launch { whole.bringIntoView() } }.width(cardWidth)) { onClick(item) } }
+                        TvRow(title) { ItemCard(item, lead.at(index, onRow).width(cardWidth)) { onClick(item) } }
                     }
                 }
             }
@@ -151,7 +151,7 @@ fun Heading(title: String) {
 @Composable
 fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().tvKey(item.id).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().tvKey(item.id).tvInto().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (numbered) {

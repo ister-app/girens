@@ -71,6 +71,11 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import kotlinx.coroutines.delay
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -244,7 +249,16 @@ private fun Shell(model: AppModel, stage: Stage.Connected, snackbar: SnackbarHos
                 var among by remember { mutableStateOf(false) }
                 NavigationRail(
                     if (tv) {
-                        Modifier.onFocusChanged { among = it.hasFocus }.focusProperties { onEnter = { shownTab.requestFocus() } }.focusGroup()
+                        // Right goes to the page, where the remote left it, and not to
+                        // what is level with the tab in the bar above the page. A page
+                        // with nothing to go to leaves the way to that bar.
+                        Modifier
+                            .onFocusChanged { among = it.hasFocus }
+                            .onPreviewKeyEvent {
+                                it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && runCatching { inPage.requestFocus() }.getOrDefault(false)
+                            }
+                            .focusProperties { onEnter = { shownTab.requestFocus() } }
+                            .focusGroup()
                     } else {
                         Modifier
                     },
@@ -498,7 +512,9 @@ private fun TvPage(
         memory.arriving = false
     }
     CompositionLocalProvider(LocalTvMemory provides memory) {
-        Box(Modifier.fillMaxSize().focusRequester(inPage).focusGroup()) { content() }
+        // The remote comes back on the page where it left it, from the tabs
+        // as from the bar above the page.
+        Box(Modifier.fillMaxSize().tvPart(row = null, self = inPage)) { content() }
     }
 }
 

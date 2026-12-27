@@ -44,6 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -100,8 +103,13 @@ fun TvLoading(item: Item) {
  * It stays where it is while the list beside it moves.
  */
 @Composable
-internal fun TvMusicSide(model: AppModel, item: Item, modifier: Modifier = Modifier) {
-    Column(modifier.padding(start = 16.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun TvMusicSide(model: AppModel, item: Item, play: FocusRequester, modifier: Modifier = Modifier) {
+    // Each of these has a name, in the row "side": the list beside them sends
+    // the remote back to the one it left, or to `play`, the button to play.
+    Column(
+        modifier.padding(start = 16.dp, end = 20.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) { TvRow("side") {
         val shape = if (item.kind == Kind.ARTIST) CircleShape else tvCorner
         Box(
             Modifier
@@ -123,7 +131,7 @@ internal fun TvMusicSide(model: AppModel, item: Item, modifier: Modifier = Modif
         if (artist != null) {
             Text(
                 artist,
-                Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = item.parentId != null) {
+                Modifier.tvKey("artist").clip(RoundedCornerShape(4.dp)).clickable(enabled = item.parentId != null) {
                     model.act { model.open(Page.Details(Core.bridge.item(item.parentId!!))) }
                 },
                 style = MaterialTheme.typography.titleMedium,
@@ -143,7 +151,7 @@ internal fun TvMusicSide(model: AppModel, item: Item, modifier: Modifier = Modif
         // Someone of a cast has the page of an artist: without albums there is nothing to play either.
         val nothing = item.kind == Kind.ARTIST && item.childCount == 0u
         if ((!item.id.startsWith("book-") || (item.leafCount ?: 1u) > 0u) && !nothing) {
-            Actions(model, item, Modifier.fillMaxWidth())
+            Actions(model, item, Modifier.fillMaxWidth(), main = Modifier.focusRequester(play))
         }
         BookReading(model, item)
         // Not left of the buttons above them: the remote would go there on its way to the tabs.
@@ -157,7 +165,7 @@ internal fun TvMusicSide(model: AppModel, item: Item, modifier: Modifier = Modif
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
+    } }
 }
 
 /**
@@ -190,8 +198,23 @@ internal fun TvVideoDetails(model: AppModel, item: Item, padding: PaddingValues)
 
     val list = rememberLazyListState()
     TvPinned(item) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
-    // The head stays whole while the remote is on it; a row it goes down to comes up to a fixed height.
-    TvPivoted(part = 0.2f, settled = true) {
+    // The page is moved by the part the remote comes in, and by nothing
+    // else: the head shows whole while the remote is on it, and a row comes
+    // up to a fixed height, a fifth from the top. A row that could also
+    // move the page for the card in it would move it twice.
+    val scope = rememberCoroutineScope()
+    fun shows(key: String) = Modifier.onFocusChanged { focus ->
+        if (!focus.hasFocus) return@onFocusChanged
+        scope.launch {
+            val at = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@launch
+            if (at.index == 0) {
+                list.animateScrollToItem(0)
+            } else {
+                list.animateScrollToItem(at.index, -(list.layoutInfo.viewportSize.height / 5))
+            }
+        }
+    }
+    TvStill {
     LazyColumn(
         Modifier.fillMaxSize(),
         list,
@@ -199,7 +222,7 @@ internal fun TvVideoDetails(model: AppModel, item: Item, padding: PaddingValues)
     ) {
         // The head leaves the top of the screen to the picture, and a little
         // at the bottom to show that there is more.
-        item(key = "head") { TvHead(model, item, Modifier.fillParentMaxHeight(0.86f)) }
+        item(key = "head") { TvHead(model, item, Modifier.fillParentMaxHeight(0.86f).then(shows("head"))) }
         if (item.kind == Kind.SHOW && children == null) {
             item(key = "loading") {
                 Column {
@@ -210,7 +233,7 @@ internal fun TvVideoDetails(model: AppModel, item: Item, padding: PaddingValues)
         }
         if (seasons.size > 1) {
             item(key = "seasons") {
-                Column {
+                Column(shows("seasons")) {
                     Heading(stringResource(R.string.seasons))
                     SeasonPicker(seasons, season) { chosen = it.id }
                 }
@@ -218,7 +241,8 @@ internal fun TvVideoDetails(model: AppModel, item: Item, padding: PaddingValues)
         }
         if (holds && (season != null || item.kind == Kind.SEASON)) {
             item(key = "episodes") {
-                Column {
+                // Under the seasons the episodes stay where they are: both are in view.
+                Column(shows(if (seasons.size > 1) "seasons" else "episodes")) {
                     Heading(season?.title?.takeIf { seasons.size > 1 } ?: stringResource(R.string.episodes))
                     val shown = episodes
                     if (shown == null) {
@@ -228,15 +252,17 @@ internal fun TvVideoDetails(model: AppModel, item: Item, padding: PaddingValues)
                         val next = shown.indexOfFirst { !it.watched }.coerceAtLeast(0)
                         androidx.compose.runtime.key(season?.id) {
                             val current = remember { FocusRequester() }
-                            TvRowPivot { LazyRow(
-                                Modifier.tvEnter(current),
-                                state = rememberLazyListState(next),
+                            // The episode the remote is on is the first in view.
+                            val lead = rememberTvLead(next)
+                            TvStill { LazyRow(
+                                Modifier.tvRow("episodes", current),
+                                state = lead.state,
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 itemsIndexed(shown, key = { _, it -> it.id }) { index, episode ->
                                     TvRow("episodes") {
-                                        TvEpisode(episode, if (index == next) Modifier.focusRequester(current) else Modifier) {
+                                        TvEpisode(episode, lead.at(index).then(if (index == next) Modifier.focusRequester(current) else Modifier)) {
                                             model.open(Page.Details(episode))
                                         }
                                     }
@@ -249,21 +275,22 @@ internal fun TvVideoDetails(model: AppModel, item: Item, padding: PaddingValues)
         }
         if (cast.isNotEmpty()) {
             item(key = "cast") {
-                Column {
+                Column(shows("cast")) {
                     Heading(stringResource(R.string.cast))
                     TvRowPivot { LazyRow(
+                        Modifier.tvPart("cast", ends = true),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(cast, key = { it.id + it.role }) { member ->
-                            CastCard(member) { model.open(Page.Details(member.page)) }
+                            TvRow("cast") { CastCard(member) { model.open(Page.Details(member.page)) } }
                         }
                     } }
                 }
             }
         }
         item(key = "related") {
-            ItemRow(stringResource(R.string.related), relatedAnswer.orEmpty()) { model.open(Page.Details(it)) }
+            Box(shows("related")) { ItemRow(stringResource(R.string.related), relatedAnswer.orEmpty()) { model.open(Page.Details(it)) } }
         }
     }
     }

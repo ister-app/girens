@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -33,19 +32,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
-import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -89,14 +81,11 @@ fun TvHomeScreen(model: AppModel, padding: PaddingValues) {
     val onDeck by answered("deck", version) { Core.bridge.onDeck() }
     val playlists by answered("playlists", version) { Core.bridge.playlists() }
     val stage = LocalTvStage.current
-    val rows = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    // Where each row begins, as the page laid them out.
-    val tops = remember { mutableStateMapOf<Int, Int>() }
-    // The row the remote comes in goes to the top of the rows, by where it
-    // lies in the page: so it is there to the dot, whatever the card does.
-    fun top(row: Int): () -> Unit = { scope.launch { tops[row]?.let { rows.animateScrollTo(it) } } }
-    fun Modifier.row(index: Int) = onGloballyPositioned { tops[index] = it.positionInParent().y.roundToInt() }
+    // The row the remote comes in goes to the top of the rows.
+    val under = rememberTvRows()
+    val rows = under.scroll
+    fun top(row: Int) = under.top(row)
+    fun Modifier.row(index: Int) = then(under.place(index))
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         TvFeatured(stage?.item, waits = onDeck == null, Modifier.fillMaxWidth().height(FEATURED))
         // All the rows are there from the start, not only those in view: the
@@ -283,7 +272,7 @@ private fun TvShelf(
         }
         TvStill {
             LazyRow(
-                Modifier.tvEnter(lead.enter),
+                Modifier.tvRow(title, lead.enter),
                 lead.state,
                 // The card the remote is on is larger than its place.
                 contentPadding = PaddingValues(horizontal = EDGE, vertical = GROWS),
