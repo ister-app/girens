@@ -1,0 +1,25 @@
+[package]
+name = "girens-cast"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Speaks to a Chromecast as a sender, without the SDK of Google"
+
+[features]
+default = ["discover"]
+# Finding the receivers on the network.
+discover = ["dep:mdns-sd"]
+
+[dependencies]
+log = "0.4"
+mdns-sd = { version = "0.23", default-features = false, optional = true }
+rustls = { version = "0.23", default-features = false, features = ["std", "aws-lc-rs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread"] }
