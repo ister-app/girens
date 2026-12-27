@@ -25,6 +25,16 @@ internal sealed class PlayerView : Grid
     private readonly TextBlock title = Ui.Text("", "Subtitle", wrap: false);
     private readonly TextBlock under = Ui.Text("", "Body", dim: true, wrap: false);
     private readonly ProgressRing loading = new() { Width = 48, Height = 48, IsActive = false };
+    // Where the picture went, when a Chromecast shows it: said in the place of the picture, which stays black here.
+    private readonly TextBlock castingOn = Ui.Text("", "Subtitle");
+    private readonly StackPanel casting = new()
+    {
+        Spacing = 12,
+        Visibility = Visibility.Collapsed,
+        IsHitTestVisible = false,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
     private readonly Button playPause;
     private readonly Button previous;
     private readonly Button next;
@@ -45,6 +55,16 @@ internal sealed class PlayerView : Grid
         music.Children.Add(sleeve);
         stage.Children.Add(music);
         stage.Children.Add(loading);
+        var screen = Ui.Icon("\uE7F4");
+        screen.FontSize = 72;
+        screen.HorizontalAlignment = HorizontalAlignment.Center;
+        castingOn.HorizontalAlignment = HorizontalAlignment.Center;
+        var steer = Ui.Text(Texts.Get("cast_steer_here"), dim: true);
+        steer.HorizontalAlignment = HorizontalAlignment.Center;
+        casting.Children.Add(screen);
+        casting.Children.Add(castingOn);
+        casting.Children.Add(steer);
+        stage.Children.Add(casting);
 
         var bridge = Hub.Bridge;
         // On top: back to the pages, and what plays.
@@ -127,7 +147,7 @@ internal sealed class PlayerView : Grid
         IDisposable? watching = null;
         Loaded += (_, _) =>
         {
-            watching ??= model.Watch(Show, nameof(AppModel.Playing), nameof(AppModel.Player));
+            watching ??= model.Watch(Show, nameof(AppModel.Playing), nameof(AppModel.Player), nameof(AppModel.Remote));
             Wake();
             playPause.Focus(FocusState.Programmatic);
         };
@@ -170,6 +190,9 @@ internal sealed class PlayerView : Grid
         }
         music.Visibility = isVideo ? Visibility.Collapsed : Visibility.Visible;
         loading.IsActive = playing.Loading;
+        var receiver = model.Remote?.Receivers.FirstOrDefault(receiver => receiver.Chosen);
+        if (receiver != null) castingOn.Text = Texts.Get("cast_playing_on", receiver.Name);
+        casting.Visibility = receiver != null && isVideo && !playing.Loading ? Visibility.Visible : Visibility.Collapsed;
         if (showing != playing.Item.Id)
         {
             showing = playing.Item.Id;

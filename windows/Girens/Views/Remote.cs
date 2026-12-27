@@ -142,10 +142,20 @@ internal sealed class NowPlayingView : Grid
         column.Children.Add(casts);
         foreach (var receiver in state.Receivers)
         {
-            var button = receiver.Chosen
-                ? Ui.Button(Texts.Get("play_here"), () => model.Act(() => Hub.Bridge.LeaveReceiver()), accent: true)
-                : Ui.Button(Texts.Get("play_there"), () => model.Act(() => Hub.Bridge.PlayOnReceiver(receiver.Id)));
-            column.Children.Add(SettingsView.Line("\uE7F4", receiver.Name, receiver.Model.Length > 0 ? receiver.Model : null, button));
+            // Connecting takes a moment: the button tells so, and cannot be pressed twice.
+            Button? button = null;
+            void Go(Func<Task> work)
+            {
+                button!.IsEnabled = false;
+                if (!receiver.Chosen) button.Content = Texts.Get("cast_connecting");
+                model.Act(work);
+            }
+            button = receiver.Chosen
+                ? Ui.Button(Texts.Get("cast_disconnect"), () => Go(() => Hub.Bridge.LeaveReceiver()))
+                : Ui.Button(Texts.Get("cast_connect"), () => Go(() => Hub.Bridge.PlayOnReceiver(receiver.Id)), accent: true);
+            // Which one plays in place of this device is said under its name.
+            var about = receiver.Chosen ? Texts.Get("cast_connected") : receiver.Model.Length > 0 ? receiver.Model : null;
+            column.Children.Add(SettingsView.Line("\uE7F4", receiver.Name, about, button));
         }
     }
 
