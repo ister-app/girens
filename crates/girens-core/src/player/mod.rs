@@ -1558,6 +1558,8 @@ impl Inner {
         // is a format the output is not set up for refused: mpv's own
         // PipeWire output opens the stream anyway and then loads it anew
         // forever ("no target node available"), with the clock running free.
+        // Elsewhere the output of the system knows what it is wired to.
+        #[cfg(target_os = "linux")]
         self.set_mpv("ao", if formats.is_empty() { "" } else { "pulse" });
         self.set_mpv("audio-spdif", formats);
     }
