@@ -4,9 +4,10 @@
     ci/set-version.py <version> [<build>] [--code <number>]
 
 The version (`3.2.0`) goes into the workspace, the Meson project, the page
-for a browser, the Windows app and the apps for Apple's systems. The build
-number, when given, is what tells two builds of one version apart for a
-store: `CFBundleVersion` on Apple's systems.
+for a browser, the application for an LG television, the Windows app and
+the apps for Apple's systems. The build number, when given, is what tells
+two builds of one version apart for a store: `CFBundleVersion` on Apple's
+systems.
 
 `--code` is the same for Android, its version code: a release writes it
 down, as the number of commits up to it, so that F-Droid can read it. A
@@ -87,6 +88,7 @@ def main() -> None:
     # The package itself, twice: at the top and as the root of the tree.
     change("web/package-lock.json", r'^(  "version": ")[^"]+(",)', rf"\g<1>{version}\g<2>")
     change("web/package-lock.json", r'^(      "version": ")[^"]+(",)', rf"\g<1>{version}\g<2>")
+    change("webos/appinfo.json", r'^(    "version": ")[^"]+(",)', rf"\g<1>{version}\g<2>")
     change("windows/Girens/Girens.csproj", r"(<Version>)[^<]+(</Version>)", rf"\g<1>{version}\g<2>")
     # The Store wants four numbers, the last of which it keeps for itself.
     change(

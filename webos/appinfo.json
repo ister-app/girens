@@ -1,0 +1,15 @@
+{
+    "id": "nl.g4d.girens",
+    "version": "3.1.0",
+    "vendor": "Gerben Droogers",
+    "type": "web",
+    "main": "index.html",
+    "title": "Girens",
+    "icon": "icon.png",
+    "largeIcon": "largeIcon.png",
+    "bgColor": "#15130c",
+    "iconColor": "#15130c",
+    "resolution": "1920x1080",
+    "disableBackHistoryAPI": true,
+    "requiredACG": []
+}

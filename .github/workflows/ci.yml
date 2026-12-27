@@ -234,7 +234,8 @@ jobs:
           path: Girens-*-android.apk
           if-no-files-found: error
 
-  # The page for a browser: dist/ as an archive, to put on any static host.
+  # The page for a browser: dist/ as an archive, to put on any static host,
+  # and as a package for an LG television.
   web:
     name: Web
     if: ${{ inputs.release || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
@@ -274,6 +275,19 @@ jobs:
         with:
           name: girens-web
           path: girens-web-*.tar.gz
+          if-no-files-found: error
+      # The page as the application of an LG television (webOS), built once
+      # more for the older browser of one.
+      - name: Pack for an LG television
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/webos-tools" @webos-tools/cli@3.2.6
+          PATH="$RUNNER_TEMP/webos-tools/node_modules/.bin:$PATH" webos/build.sh "$RUNNER_TEMP/webos"
+          mv "$RUNNER_TEMP"/webos/*.ipk "girens-webos-${version}.ipk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: girens-webos
+          path: girens-webos-*.ipk
           if-no-files-found: error
 
   # The zip to run without installing anything, and the package for the
