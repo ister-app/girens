@@ -6,7 +6,8 @@ fn main() {
     // page of a browser does and the application on iOS and macOS.
     println!("cargo:rustc-check-cfg=cfg(page_player)");
     // `chosen_player`: both are there, and which plays is chosen for every
-    // item: mpv or the player of the interface, as on Android.
+    // item: mpv or the player of the interface, as on Android. On a
+    // desktop the other one is only ever a Chromecast.
     println!("cargo:rustc-check-cfg=cfg(chosen_player)");
     let os = std::env::var("CARGO_CFG_TARGET_OS");
     let vendor = std::env::var("CARGO_CFG_TARGET_VENDOR");
@@ -23,6 +24,7 @@ fn main() {
     }
     // Nor for Windows, where libmpv comes ready-made (see
     // `windows/build-core.ps1`).
+    println!("cargo:rustc-cfg=chosen_player");
     if os.as_deref() == Ok("windows") {
         return;
     }

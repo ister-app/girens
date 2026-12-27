@@ -521,6 +521,7 @@ impl Inner {
                 self.set_revealed(false);
             }
             Event::PassedThrough(passed) => self.show_passed_through(*passed),
+            Event::ReceiverChanged => {}
             _ if self.item.borrow().is_none() => {}
             Event::Paused(paused) => self.show_paused(*paused),
             Event::Position(position) => self.show_position(*position),

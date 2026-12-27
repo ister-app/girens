@@ -45,6 +45,7 @@ pub enum Told {
 
 thread_local! {
     static PAGE: RefCell<Option<Rc<dyn Page>>> = const { RefCell::new(None) };
+    static STAND_IN: RefCell<Option<Rc<dyn Page>>> = const { RefCell::new(None) };
     static TOLD: RefCell<VecDeque<Told>> = const { RefCell::new(VecDeque::new()) };
     static WAKE: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static WAKING: Cell<bool> = const { Cell::new(false) };
@@ -53,6 +54,20 @@ thread_local! {
 /// Hands in what plays in the page, before the first playback.
 pub fn set_page(page: Rc<dyn Page>) {
     PAGE.set(Some(page));
+}
+
+/// Has `page` play in place of the page of the interface, as a Chromecast
+/// does, until it is taken away again with `None`. Whoever calls this has
+/// stopped what played before.
+pub fn set_stand_in(page: Option<Rc<dyn Page>>) {
+    STAND_IN.set(page);
+    // What the one before still told is not about what plays from here on.
+    TOLD.with_borrow_mut(VecDeque::clear);
+}
+
+/// Whether something plays in place of the page of the interface.
+pub fn stands_in() -> bool {
+    STAND_IN.with_borrow(Option::is_some)
 }
 
 /// Called by the page when something happens. The player hears it soon,
@@ -153,33 +168,48 @@ impl GetData for String {
 
 /// The player of the page, by the name the rest knows it under.
 pub struct Mpv {
-    page: Rc<dyn Page>,
+    /// The page of the interface, where it has a player.
+    page: Option<Rc<dyn Page>>,
 }
 
 impl Mpv {
     /// `wake` is called, on the main loop, when the page told something.
     pub fn new(wake: impl Fn() + 'static) -> Result<Self, Error> {
-        let page = PAGE
-            .with_borrow(Clone::clone)
-            .ok_or_else(|| Error("the page has no player".into()))?;
+        let page = PAGE.with_borrow(Clone::clone);
+        if page.is_none() && !stands_in() {
+            return Err(Error("the page has no player".into()));
+        }
         WAKE.set(Some(Rc::new(wake)));
         Ok(Self { page })
     }
 
+    /// What plays: what stands in for the page, else the page.
+    fn playing(&self) -> Result<Rc<dyn Page>, Error> {
+        STAND_IN
+            .with_borrow(Clone::clone)
+            .or_else(|| self.page.clone())
+            .ok_or_else(|| Error("the page has no player".into()))
+    }
+
+    /// Whether the interface has a player of its own.
+    pub fn has_page(&self) -> bool {
+        self.page.is_some()
+    }
+
     pub fn set_property<T: SetData>(&self, name: &str, value: T) -> Result<(), Error> {
-        self.page.set(name, value.value());
+        self.playing()?.set(name, value.value());
         Ok(())
     }
 
     pub fn get_property<T: GetData>(&self, name: &str) -> Result<T, Error> {
-        self.page
+        self.playing()?
             .get(name)
             .and_then(T::read)
             .ok_or_else(|| Error(format!("no property {name}")))
     }
 
     pub fn command(&self, name: &str, args: &[&str]) -> Result<(), Error> {
-        self.page.command(name, args).map_err(Error)
+        self.playing()?.command(name, args).map_err(Error)
     }
 
     /// The next thing the page told, if any.

@@ -1041,6 +1041,7 @@ name = "girens-core"
 version = "3.1.0"
 dependencies = [
  "getrandom 0.4.4",
+ "girens-cast",
  "girens-ister",
  "girens-jellyfin",
  "girens-model",

@@ -20,6 +20,8 @@ tokio = { version = "1", features = ["sync", "macros"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "fs", "time"] }
+# Plays on a Chromecast; a browser cannot open the connection for it.
+girens-cast = { path = "../girens-cast" }
 
 # On iOS the interface plays, as the page does in a browser.
 [target.'cfg(not(any(target_arch = "wasm32", target_vendor = "apple")))'.dependencies]

@@ -15,6 +15,8 @@ pub const TRANSCODE_RESOLUTIONS: [(&str, &str); 5] = [
     ("240p", "427x240"),
 ];
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod cast;
 #[cfg(any(page_player, chosen_player))]
 pub mod engine;
 #[cfg(chosen_player)]
@@ -147,6 +149,9 @@ pub enum PlayTarget {
 
 #[derive(Debug, Clone)]
 pub enum Event {
+    /// A receiver was chosen to play on, or let go of: see
+    /// [`Player::on_receiver`].
+    ReceiverChanged,
     /// Something was asked for that takes the server a moment: `true` from
     /// the click until there is something else to show for it.
     Busy(bool),
@@ -361,6 +366,13 @@ struct Inner {
     /// Called with the new mpv core, before it opens its first file; the
     /// video page connects its renderer here.
     on_mpv_created: RefCell<Option<Box<dyn Fn(Arc<MadeMpv>)>>>,
+    /// The receiver that plays in place of this device, when one was chosen.
+    #[cfg(not(target_arch = "wasm32"))]
+    receiver: RefCell<Option<cast::CastPage>>,
+    /// The choice of a receiver changed, and what plays next has yet to go
+    /// to the one that plays from here on.
+    #[cfg(not(target_arch = "wasm32"))]
+    receiver_changed: Cell<bool>,
     /// The `--deinterlace` option, applied when mpv is created.
     deinterlace: RefCell<Option<String>>,
     settings: Rc<dyn Settings>,
@@ -457,6 +469,10 @@ impl Player {
         let inner = Rc::new(Inner {
             mpv: OnceCell::new(),
             on_mpv_created: RefCell::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            receiver: RefCell::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            receiver_changed: Cell::new(false),
             deinterlace: RefCell::default(),
             state: RefCell::new(State {
                 prefer_music_clips: settings.boolean("prefer-music-clips"),
@@ -1280,6 +1296,60 @@ impl Player {
         .await;
     }
 
+    /// Plays on a receiver from here on: what plays now goes on there,
+    /// from where it is, and so does all that is played after it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn play_on_receiver(&self, page: cast::CastPage) {
+        let weak = Rc::downgrade(&self.inner);
+        page.on_gone(move || {
+            // It left by itself: what played there is over, and nothing
+            // starts here unasked.
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            inner.receiver.take();
+            inner.receiver_changed.set(true);
+            if let Some(playing) = inner.state.borrow_mut().current.as_mut() {
+                playing.end_action = EndAction::Stop;
+            }
+            inner.emit(Event::ReceiverChanged);
+        });
+        let before = self.inner.receiver.replace(Some(page));
+        self.inner.receiver_changed.set(true);
+        self.go_on_elsewhere();
+        if let Some(before) = before {
+            before.leave();
+        }
+        self.inner.emit(Event::ReceiverChanged);
+    }
+
+    /// Plays on this device again; what plays on the receiver goes on here.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn leave_receiver(&self) {
+        let Some(before) = self.inner.receiver.take() else {
+            return;
+        };
+        self.inner.receiver_changed.set(true);
+        self.go_on_elsewhere();
+        before.leave();
+        self.inner.emit(Event::ReceiverChanged);
+    }
+
+    /// Whether a receiver plays in place of this device.
+    pub fn on_receiver(&self) -> bool {
+        self.inner.on_receiver()
+    }
+
+    /// Starts what plays anew from where it is, which takes it to the
+    /// player that was chosen meanwhile.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn go_on_elsewhere(&self) {
+        let position = self.inner.state.borrow().current.as_ref().map(|playing| playing.position);
+        if let Some(position) = position {
+            self.inner.end_with(EndAction::Restart((position * 1000.0) as u64));
+        }
+    }
+
     /// Plays another of the files the loaded item comes in, from where
     /// playback is now.
     pub fn set_version(&self, media: ItemId) {
@@ -1315,6 +1385,24 @@ impl Player {
 }
 
 impl Inner {
+    fn on_receiver(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.receiver.borrow().is_some();
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
+    /// Has the receiver that was chosen, or this device when it was let go
+    /// of, play what is loaded from here on. What played before has ended.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn apply_receiver(&self) {
+        if !self.receiver_changed.replace(false) {
+            return;
+        }
+        let page = self.receiver.borrow().clone();
+        engine::set_stand_in(page.map(|page| Rc::new(page) as Rc<dyn engine::Page>));
+    }
+
     /// The mpv core, created on first use.
     #[cfg(not(chosen_player))]
     fn ensure_mpv(&self) -> Result<&Arc<Mpv>, String> {
@@ -1741,10 +1829,14 @@ impl Inner {
             if failed.is_some_and(|failed| failed != loading.rating_key) {
                 self.state.borrow_mut().page_failed = None;
             }
-            let page = self.settings.boolean("system-player")
-                && failed != Some(loading.rating_key);
+            self.apply_receiver();
+            // A receiver plays all there is to play while it is chosen.
+            let page = engine::stands_in()
+                || (self.settings.boolean("system-player") && failed != Some(loading.rating_key));
             self.choose_player(page)?
         };
+        #[cfg(all(page_player, not(target_arch = "wasm32")))]
+        self.apply_receiver();
         #[cfg(not(chosen_player))]
         let sound = None;
 
@@ -1794,6 +1886,7 @@ impl Inner {
                 keep_surround: self.settings.boolean("audio-passthrough")
                     || self.settings.boolean("keep-surround"),
                 sound,
+                receiver: self.on_receiver(),
             };
             let loading = loading.clone();
             runtime::run(async move { server.open_stream(&loading, &options).await })
@@ -2209,7 +2302,7 @@ impl Inner {
         // What the player of the interface cannot start, mpv may: it knows
         // more formats.
         #[cfg(chosen_player)]
-        if self.mpv.get().is_some_and(|mpv| mpv.on_page()) {
+        if self.mpv.get().is_some_and(|mpv| mpv.on_page()) && !engine::stands_in() {
             let again = {
                 let mut state = self.state.borrow_mut();
                 let again = state.current.as_mut().filter(|playing| !playing.started).map(|playing| {

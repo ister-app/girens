@@ -42,6 +42,9 @@ pub struct StreamOptions {
     /// all: other sound is converted by a server that can do so apart from
     /// the video.
     pub sound: Option<Vec<String>>,
+    /// A receiver fetches and plays it, not this device: text it shows has
+    /// to be in the stream, in a form it knows.
+    pub receiver: bool,
 }
 
 /// A stream the server opened for an item.
@@ -520,9 +523,18 @@ impl Server {
             }
             // The server converts by itself, without a session to look after.
             Server::Ister(server) => Ok(Opened {
-                url: server
-                    .stream_url_to_play(item, options.direct, options.keep_surround, options.sound.as_deref())
-                    .await?,
+                url: {
+                    let url = server
+                        .stream_url_to_play(item, options.direct, options.keep_surround, options.sound.as_deref())
+                        .await?;
+                    if options.receiver {
+                        // mpv is given the subtitles apart, as SRT; a
+                        // receiver takes them from the stream, as WebVTT.
+                        url.replace("subtitleFormat=SRT", "subtitleFormat=WEBVTT")
+                    } else {
+                        url
+                    }
+                },
                 session: None,
                 subtitle_delay: girens_ister::SUBTITLE_DELAY,
                 segmented: true,

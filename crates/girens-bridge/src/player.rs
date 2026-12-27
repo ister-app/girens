@@ -112,6 +112,8 @@ pub enum PlayerEvent {
     /// Whether the sound goes to the receiver as it is in the file; the
     /// volume here changes nothing then.
     PassedThrough { passed_through: bool },
+    /// A receiver was chosen to play on, or let go of.
+    ReceiverChanged,
     /// Nothing is playing any more.
     Stopped,
 }
@@ -119,6 +121,7 @@ pub enum PlayerEvent {
 impl From<&player::Event> for PlayerEvent {
     fn from(event: &player::Event) -> Self {
         match event {
+            player::Event::ReceiverChanged => Self::ReceiverChanged,
             player::Event::Busy(busy) => Self::Busy { busy: *busy },
             player::Event::Loading(item) => Self::Loading {
                 item: Item::from(&**item),

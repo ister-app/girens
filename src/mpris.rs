@@ -189,6 +189,7 @@ async fn report(
         | Event::Subtitles(_)
         | Event::Following(_)
         | Event::PassedThrough(_)
+        | Event::ReceiverChanged
         | Event::StreamsChanged => {}
         Event::Stopped => {
             service.set_playback_status(PlaybackStatus::Stopped).await?;
