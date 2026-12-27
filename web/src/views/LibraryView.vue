@@ -530,6 +530,11 @@ onBeforeUnmount(() => observer?.disconnect());
     color: var(--text);
 }
 
+:root[data-tv] .kind {
+    min-height: 2.75rem;
+    font-size: var(--text-m);
+}
+
 .kind[aria-selected="true"] {
     background: var(--accent);
     color: var(--on-accent);
