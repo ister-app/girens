@@ -2790,6 +2790,19 @@ msgstr "Speelt nu af"
 msgid "Continue there"
 msgstr "Daar verdergaan"
 
+#: src/views/remote.rs:257
+msgid "Play here"
+msgstr "Hier afspelen"
+
+#: src/views/remote.rs:257
+msgid "Play there"
+msgstr "Daar afspelen"
+
+#. To be read as "Plays on Living room".
+#: crates/girens-core/src/remote/cast.rs:138
+msgid "Plays on {}"
+msgstr "Speelt af op {}"
+
 #: src/views/remote.rs:244
 msgid "Nothing plays, and no other device is on"
 msgstr "Er speelt niets af en er staat geen ander apparaat aan"

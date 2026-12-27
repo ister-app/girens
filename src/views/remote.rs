@@ -148,9 +148,11 @@ pub fn setup_button(button: &gtk::MenuButton) {
             else {
                 return;
             };
-            button.set_visible(link.has_company());
-            // Marked while this player plays along with another.
-            if link.following().is_some() {
+            let receivers = link.receivers();
+            button.set_visible(link.has_company() || !receivers.is_empty());
+            // Marked while this player plays along with another, or a
+            // Chromecast plays in its place.
+            if link.following().is_some() || receivers.iter().any(|receiver| receiver.chosen) {
                 button.add_css_class("accent");
             } else {
                 button.remove_css_class("accent");
@@ -171,6 +173,8 @@ pub fn setup_button(button: &gtk::MenuButton) {
     update();
     // The button stays for as long as the window does.
     link.connect_changed(update);
+    // What it finds is told as a change.
+    link.watch_receivers();
 }
 
 fn fill(content: &gtk::Box, popover: &gtk::Popover, link: &Link) {
@@ -239,7 +243,41 @@ fn fill(content: &gtk::Box, popover: &gtk::Popover, link: &Link) {
         content.append(&list);
     }
 
-    if sessions.is_empty() && others.is_empty() {
+    // The receivers on the network play in place of this device.
+    let receivers = link.receivers();
+    if !receivers.is_empty() {
+        content.append(&heading("Chromecast"));
+        let list = boxed_list();
+        for receiver in &receivers {
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(&receiver.name))
+                .subtitle(glib::markup_escape_text(&receiver.model))
+                .build();
+            let go = gtk::Button::builder()
+                .label(if receiver.chosen { gettext("Play here") } else { gettext("Play there") })
+                .valign(gtk::Align::Center)
+                .build();
+            go.connect_clicked({
+                let (link, id, chosen, popover) =
+                    (link.clone(), receiver.id.clone(), receiver.chosen, popover.downgrade());
+                move |_| {
+                    if chosen {
+                        link.leave_receiver();
+                    } else {
+                        link.play_on_receiver(&id);
+                    }
+                    if let Some(popover) = popover.upgrade() {
+                        popover.popdown();
+                    }
+                }
+            });
+            row.add_suffix(&go);
+            list.append(&row);
+        }
+        content.append(&list);
+    }
+
+    if sessions.is_empty() && others.is_empty() && receivers.is_empty() {
         let label = gtk::Label::builder()
             .label(gettext("Nothing plays, and no other device is on"))
             .margin_top(12)
