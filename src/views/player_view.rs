@@ -85,6 +85,10 @@ mod imp {
         #[template_child]
         pub _resume_box: TemplateChild<gtk::Box>,
         #[template_child]
+        pub _cast_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub _cast_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub _resume_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub _resume_button: TemplateChild<gtk::Button>,
@@ -935,7 +939,23 @@ impl PlayerView {
 
     // Player events
 
+    /// Where the picture went, when a Chromecast shows it: said in the
+    /// place of the picture, which stays black here.
+    fn show_receiver(&self) {
+        let imp = self.imp();
+        let receiver = crate::remote::Link::current()
+            .and_then(|link| link.receivers().into_iter().find(|receiver| receiver.chosen));
+        if let Some(receiver) = &receiver {
+            // To be read as "Playing on Living room".
+            imp._cast_label.set_label(&gettext_f("Playing on {}", &[&receiver.name]));
+        }
+        imp._cast_box.set_visible(receiver.is_some());
+    }
+
     fn on_player_event(&self, event: &Event) {
+        if matches!(event, Event::ReceiverChanged | Event::Started { .. } | Event::Loading(_)) {
+            self.show_receiver();
+        }
         match event {
             Event::AskResume(item) if !item.kind.is_audio() => self.ask_resume(item),
             Event::Loading(item) => {

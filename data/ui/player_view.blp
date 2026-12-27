@@ -155,6 +155,44 @@ template $player_view : Adw.Bin {
         }
 
         [overlay]
+        Box _cast_box {
+          visible: false;
+          can-target: false;
+          orientation: vertical;
+          spacing: 12;
+          halign: center;
+          valign: center;
+
+          Image {
+            icon-name: "video-display-symbolic";
+            pixel-size: 96;
+
+            styles [
+              "dim-label",
+            ]
+          }
+
+          Label _cast_label {
+            wrap: true;
+            justify: center;
+
+            styles [
+              "title-2",
+            ]
+          }
+
+          Label {
+            label: _("The picture is on the television; steer it from here");
+            wrap: true;
+            justify: center;
+
+            styles [
+              "dim-label",
+            ]
+          }
+        }
+
+        [overlay]
         Picture _subtitle_picture {
           can-target: false;
           content-fit: contain;

@@ -249,14 +249,22 @@ fn fill(content: &gtk::Box, popover: &gtk::Popover, link: &Link) {
         content.append(&heading("Chromecast"));
         let list = boxed_list();
         for receiver in &receivers {
+            // Which one plays in place of this device is said under its name.
+            let about = if receiver.chosen { gettext("Connected") } else { receiver.model.clone() };
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(&receiver.name))
-                .subtitle(glib::markup_escape_text(&receiver.model))
+                .subtitle(glib::markup_escape_text(&about))
                 .build();
+            row.add_prefix(&gtk::Image::from_icon_name("video-display-symbolic"));
             let go = gtk::Button::builder()
-                .label(if receiver.chosen { gettext("Play here") } else { gettext("Play there") })
+                .label(if receiver.chosen { gettext("Stop casting") } else { gettext("Connect") })
                 .valign(gtk::Align::Center)
                 .build();
+            if receiver.chosen {
+                row.add_css_class("accent");
+            } else {
+                go.add_css_class("suggested-action");
+            }
             go.connect_clicked({
                 let (link, id, chosen, popover) =
                     (link.clone(), receiver.id.clone(), receiver.chosen, popover.downgrade());

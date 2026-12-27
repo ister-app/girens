@@ -2847,12 +2847,12 @@ msgid "Continue there"
 msgstr "Daar verdergaan"
 
 #: src/views/remote.rs:257
-msgid "Play here"
-msgstr "Hier afspelen"
+msgid "Stop casting"
+msgstr "Casten stoppen"
 
 #: src/views/remote.rs:257
-msgid "Play there"
-msgstr "Daar afspelen"
+msgid "Connected"
+msgstr "Verbonden"
 
 #. To be read as "Plays on Living room".
 #: crates/girens-core/src/remote/cast.rs:138
@@ -5190,3 +5190,10 @@ msgstr "Dynamische afspeellijst bewerken"
 
 #~ msgid "Use dark GTK theme."
 #~ msgstr "Gebruik een donker GTK thema."
+
+#. To be read as "Playing on Living room".
+msgid "Playing on {}"
+msgstr "Speelt af op {}"
+
+msgid "The picture is on the television; steer it from here"
+msgstr "Het beeld staat op de televisie; bedien het vanaf hier"
