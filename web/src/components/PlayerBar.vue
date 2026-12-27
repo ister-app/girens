@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // What plays, at the bottom of every page.
-import { computed } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ChevronUp, LoaderCircle, Pause, Play, SkipBack, SkipForward, Square } from "@lucide/vue";
+import { showVideo } from "@/core/player-engine";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
@@ -11,13 +12,25 @@ import VolumeControl from "./VolumeControl.vue";
 
 const player = usePlayer();
 const item = computed(() => player.playing!.item);
+const video = computed(() => player.playing!.video);
+const screen = ref<HTMLElement>();
+
+/** A video goes on small in the bar, where its cover would be. */
+function place(): void {
+    showVideo(video.value ? screen.value : undefined);
+}
+
+onMounted(place);
+watch(video, place, { flush: "post" });
+onBeforeUnmount(() => showVideo(undefined));
 </script>
 
 <template>
     <footer class="playing-bar" :aria-label="t('Player')">
         <div class="now">
-            <button class="art" tabindex="-1" aria-hidden="true" @click="player.open = true">
+            <button ref="screen" class="art" :class="{ video }" tabindex="-1" aria-hidden="true" @click="player.open = true">
                 <CoverImage
+                    v-if="!video"
                     :id="item.id"
                     :picture="item.cover ?? item.still"
                     :blur="item.coverBlur"
@@ -100,6 +113,14 @@ const item = computed(() => player.playing!.item);
 .art {
     flex: none;
     width: 52px;
+}
+
+.art.video {
+    width: auto;
+    height: 52px;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: var(--radius);
 }
 
 .text {

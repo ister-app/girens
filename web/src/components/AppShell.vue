@@ -2,7 +2,7 @@
 const logo = `${import.meta.env.BASE_URL}girens.svg`;
 // What is around every page once a server is connected: where to go, what
 // to look for, and what plays.
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
     DropdownMenuContent,
@@ -70,6 +70,17 @@ function iconOf(section: { id: string; kind: Kind }) {
 }
 
 const serverName = computed(() => session.server?.name ?? session.server?.host ?? "Girens");
+
+// Going back in the browser while the player covers the page leaves the
+// player, and what plays goes on in the bar. A link in the player closes
+// it before it leads anywhere.
+onBeforeUnmount(
+    router.beforeEach(() => {
+        if (!player.open || !player.playing) return true;
+        player.open = false;
+        return false;
+    }),
+);
 
 let typing: ReturnType<typeof setTimeout> | undefined;
 watch(query, (text) => {

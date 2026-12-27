@@ -168,3 +168,52 @@ test("the file, the sound and the subtitles are chosen before something plays", 
     await expect(subtitles.locator(".chosen")).toHaveText("None");
     expect(errors).toEqual([]);
 });
+
+test("a film goes on in the bar when its page is left", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await page.getByRole("navigation").getByRole("link", { name: "Movies" }).click();
+    await page.getByRole("tab", { name: "Everything" }).click();
+    await page.locator(".grid .tile a.open").first().click();
+    await expect(page.locator("article.item h1")).toBeVisible();
+    const address = page.url();
+    await page.locator("article.item .actions .button.primary").click();
+
+    const beginning = page.getByRole("button", { name: /beginning/i });
+    const player = page.getByRole("dialog", { name: "Player" });
+    await expect(player.or(beginning).first()).toBeVisible({ timeout: 30_000 });
+    if (await beginning.isVisible()) await beginning.click();
+    const video = page.locator("video.girens-video");
+    const position = () => video.evaluate((element: HTMLVideoElement) => element.currentTime);
+    await expect.poll(position, { timeout: 40_000 }).toBeGreaterThan(1);
+
+    // Closing the page leaves the picture small in the bar, and it runs on.
+    await player.getByRole("button", { name: "Close" }).click();
+    await expect(player).toBeHidden();
+    const bar = page.getByRole("contentinfo", { name: "Player" });
+    await expect(bar.locator("video.girens-video")).toBeVisible();
+    expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
+    const left = await position();
+    await expect.poll(position, { timeout: 20_000 }).toBeGreaterThan(left + 1);
+    await page.screenshot({ path: "test-results/video-bar.png" });
+
+    // Other pages can be gone to meanwhile.
+    await page.getByRole("navigation").getByRole("link", { name: "Home" }).click();
+    await expect(page).not.toHaveURL(address);
+    expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
+
+    // The browser's own way back closes the player and no more than that.
+    await bar.getByRole("button", { name: /Open the player/ }).click();
+    await expect(player.locator("video.girens-video")).toBeVisible();
+    const behind = page.url();
+    await page.goBack();
+    await expect(player).toBeHidden();
+    await expect(bar).toBeVisible();
+    expect(page.url()).toBe(behind);
+    expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
+
+    await bar.getByRole("button", { name: "Stop" }).click();
+    await expect(bar).toBeHidden();
+    await expect(page.locator("video.girens-video")).toHaveCount(0);
+    expect(errors).toEqual([]);
+});

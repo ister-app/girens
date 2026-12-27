@@ -24,6 +24,7 @@ import {
     Pause,
     Play,
     Proportions,
+    Square,
     Repeat,
     RotateCcw,
     RotateCw,
@@ -34,7 +35,7 @@ import {
 } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
 import { clock, subtitleOf } from "@/core/format";
-import { videoElement } from "@/core/player-engine";
+import { showVideo } from "@/core/player-engine";
 import { n, t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
@@ -70,9 +71,7 @@ function awake(): void {
 }
 
 function place(): void {
-    if (video.value && stage.value && videoElement.parentElement !== stage.value) {
-        stage.value.prepend(videoElement);
-    }
+    showVideo(video.value ? stage.value : undefined);
 }
 
 function toggleFull(): void {
@@ -84,11 +83,10 @@ function onFull(): void {
     full.value = !!document.fullscreenElement;
 }
 
+/** Back to the pages; what plays goes on in the bar under them. */
 function close(): void {
     if (document.fullscreenElement) void document.exitFullscreen();
-    // Video has nowhere else to be shown: closing its page stops it.
-    if (video.value) player.stop();
-    else player.open = false;
+    player.open = false;
 }
 
 function set(work: () => Promise<unknown>): void {
@@ -157,7 +155,8 @@ onBeforeUnmount(() => {
     document.removeEventListener("fullscreenchange", onFull);
     window.removeEventListener("keydown", key);
     if (document.fullscreenElement) void document.exitFullscreen();
-    videoElement.remove();
+    // The bar that comes in its place takes the picture from there.
+    showVideo(undefined);
 });
 
 watch(video, place, { flush: "post" });
@@ -201,16 +200,13 @@ const sleepText = computed(() => {
         </div>
 
         <header class="top">
-            <button class="icon-button" :aria-label="video ? t('Stop') : t('Close')" @click="close">
-                <X v-if="video" :size="22" />
-                <ChevronDown v-else :size="22" />
+            <button class="icon-button" :aria-label="t('Close')" @click="close">
+                <ChevronDown :size="22" />
             </button>
             <div class="what">
                 <div class="title">{{ item.title }}</div>
                 <div class="subtitle">
-                    <!-- Video has no other place to be: leaving its page would stop it. -->
-                    <template v-if="video">{{ subtitleOf(item) }}</template>
-                    <ItemSubtitle v-else :item="item" @go="player.open = false" />
+                    <ItemSubtitle :item="item" @go="close" />
                 </div>
             </div>
         </header>
@@ -370,6 +366,9 @@ const sleepText = computed(() => {
                     </DropdownMenuRoot>
                     <button class="icon-button" :aria-label="t('Play queue')" :aria-pressed="showQueue" @click="showQueue = !showQueue">
                         <ListMusic :size="20" />
+                    </button>
+                    <button class="icon-button" :aria-label="t('Stop')" @click="player.stop()">
+                        <Square :size="18" fill="currentColor" />
                     </button>
                     <template v-if="video">
                         <button class="icon-button" :aria-label="t('Fill window')" :aria-pressed="fill" @click="toggleFill">

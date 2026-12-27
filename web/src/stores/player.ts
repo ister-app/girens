@@ -13,6 +13,7 @@ import type {
 } from "@/core/bridge";
 import { coverUrl } from "@/core/covers";
 import { subtitleOf } from "@/core/format";
+import { videoElement } from "@/core/player-engine";
 import { useSession } from "./session";
 import { useToasts } from "./toasts";
 
@@ -130,6 +131,8 @@ export const usePlayer = defineStore("player", () => {
                 started = undefined;
                 playing.value = undefined;
                 open.value = false;
+                // The picture was kept in the document for as long as it could go on.
+                videoElement.remove();
                 asksResume.value = undefined;
                 subtitles.value = undefined;
                 sleepIn(undefined);

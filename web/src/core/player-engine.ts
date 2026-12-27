@@ -29,6 +29,26 @@ element.className = "girens-video";
 /** The element everything plays in; a page that shows video puts it in view. */
 export const videoElement: HTMLVideoElement = element;
 
+let aside: HTMLElement | undefined;
+
+/**
+ * Puts the picture in view in `host`, or out of sight without one. It
+ * stays in the document between two places: a browser pauses what is
+ * taken out of it.
+ */
+export function showVideo(host: HTMLElement | undefined): void {
+    if (!host) {
+        if (!element.isConnected) return;
+        if (!aside) {
+            aside = document.createElement("div");
+            aside.hidden = true;
+            document.body.append(aside);
+        }
+        host = aside;
+    }
+    if (element.parentElement !== host) host.prepend(element);
+}
+
 let bridge: Bridge | undefined;
 let loaded = false;
 /** Counts what was loaded, so that what comes late for the last one is dropped. */
