@@ -1,0 +1,5 @@
+Girens is a media player for Plex, Ister and Jellyfin servers. Watch and listen to the films, shows and music on your own server, on a phone, a tablet or a television.
+
+Several accounts can be signed in next to each other, and an Ister server also brings its audiobooks and podcasts.
+
+Girens is free software, without advertisements and without tracking. It needs a server to connect to: it has no media of its own.

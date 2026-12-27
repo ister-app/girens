@@ -135,8 +135,14 @@ jobs:
             echo "ref=v${VERSION}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          ci/set-version.py "$VERSION"
+          # The version code of Android is the number of commits up to the
+          # release, which the commit made here is the last of.
+          code=$(( $(git rev-list --count HEAD) + 1 ))
+          ci/set-version.py "$VERSION" --code "$code"
           ci/release-notes.py "$VERSION" "$PREV"
+          # What is new, as F-Droid shows it with this version.
+          mkdir -p fastlane/metadata/android/en-US/changelogs
+          ci/release-notes.py --store "$VERSION" > "fastlane/metadata/android/en-US/changelogs/${code}.txt"
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A -- . ':!RELEASE_NOTES.md'

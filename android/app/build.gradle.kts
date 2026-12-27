@@ -3,11 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-/** The version of Girens, which the workspace keeps. */
-val girensVersion: String = rootProject.file("../Cargo.toml").readLines()
-    .first { it.startsWith("version = ") }
-    .substringAfter('"').substringBefore('"')
-
 android {
     namespace = "nl.g4d.girens"
     compileSdk {
@@ -19,10 +14,13 @@ android {
         // The same as `api` in `build-core.sh`.
         minSdk = 26
         targetSdk = 37
-        // A build for a store counts on by itself (`GIRENS_VERSION_CODE`).
-        versionCode = System.getenv("GIRENS_VERSION_CODE")?.toInt()
-            ?: girensVersion.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
-        versionName = girensVersion
+        // Both written by `ci/set-version.py`, as plain values: F-Droid reads
+        // them from this file. The code of a release is the number of commits
+        // up to it; a build of main in between counts on the same way, by
+        // `GIRENS_VERSION_CODE`.
+        versionCode = 932
+        versionName = "3.1.0"
+        System.getenv("GIRENS_VERSION_CODE")?.let { versionCode = it.toInt() }
         ndk { abiFilters += (System.getenv("GIRENS_ABIS") ?: "arm64-v8a").split(' ') }
     }
 
@@ -57,6 +55,13 @@ android {
     }
 
     buildFeatures { compose = true }
+
+    // Not the list of dependencies that only Google can read: F-Droid
+    // refuses an apk with it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
 
     sourceSets["main"].kotlin.directories += "src/generated/kotlin"
 

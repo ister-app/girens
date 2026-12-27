@@ -3,6 +3,7 @@
 
     ci/release-notes.py <version> [<previous tag>]
     ci/release-notes.py --told <version>
+    ci/release-notes.py --store <version>
 
 It writes `RELEASE_NOTES.md` (what the release on GitHub says), puts the
 same at the top of `CHANGELOG.md`, and gives the version its entry in the
@@ -14,7 +15,9 @@ One that does not follow the convention is listed all the same: a commit
 that silently goes missing is worse than a section that looks odd.
 
 With `--told` it only prints what the metainfo tells of a version, as plain
-text: what a store shows as "what is new".
+text: what a store shows as "what is new". `--store` prints the same in the
+500 characters F-Droid and Google Play leave for it: whole lines, as many
+as fit.
 """
 import datetime
 import html
@@ -67,11 +70,26 @@ def entry_as_markdown(entry: str) -> str:
     return "\n".join(lines)
 
 
+def shortened(text: str, room: int = 500) -> str:
+    """As many whole lines of the text as fit in the room a store leaves."""
+    kept: list[str] = []
+    for line in text.splitlines():
+        if len("\n".join([*kept, line])) > room:
+            break
+        kept.append(line)
+    # A first line that is too long by itself is cut, rather than left out.
+    return "\n".join(kept).rstrip() or text[: room - 1].rstrip() + "…"
+
+
 def main() -> None:
     if len(sys.argv) == 3 and sys.argv[1] == "--told":
         # What the metainfo tells of a version, as plain text: for a store.
         entry = written_entry(sys.argv[2].removeprefix("v"))
         print(entry_as_markdown(entry) if entry else "Small improvements.")
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "--store":
+        entry = written_entry(sys.argv[2].removeprefix("v"))
+        print(shortened(entry_as_markdown(entry)) if entry else "Small improvements.")
         return
     if len(sys.argv) not in (2, 3):
         sys.exit("usage: ci/release-notes.py <version> [<previous tag>]")

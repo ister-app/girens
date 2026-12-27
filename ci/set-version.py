@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Writes the version of Girens everywhere it is kept.
 
-    ci/set-version.py <version> [<build>]
+    ci/set-version.py <version> [<build>] [--code <number>]
 
 The version (`3.2.0`) goes into the workspace, the Meson project, the page
 for a browser, the Windows app and the apps for Apple's systems. The build
 number, when given, is what tells two builds of one version apart for a
-store: `CFBundleVersion` on Apple's systems (Android reads its own from
-`GIRENS_VERSION_CODE`).
+store: `CFBundleVersion` on Apple's systems.
+
+`--code` is the same for Android, its version code: a release writes it
+down, as the number of commits up to it, so that F-Droid can read it. A
+build in between gets its own from `GIRENS_VERSION_CODE`.
 
 The release notes and the entry in the metainfo are another script's:
 `ci/release-notes.sh`.
@@ -48,10 +51,18 @@ def plist(path: str, key: str, value: str, add_after: str | None = None) -> None
 
 
 def main() -> None:
-    if len(sys.argv) not in (2, 3) or not re.fullmatch(r"\d+\.\d+\.\d+", sys.argv[1]):
-        sys.exit("usage: ci/set-version.py <major.minor.patch> [<build>]")
-    version = sys.argv[1]
-    build = sys.argv[2] if len(sys.argv) == 3 else None
+    arguments = sys.argv[1:]
+    code = None
+    if "--code" in arguments:
+        at = arguments.index("--code")
+        if at + 1 >= len(arguments) or not re.fullmatch(r"[1-9]\d*", arguments[at + 1]):
+            sys.exit("--code takes a whole number")
+        code = arguments[at + 1]
+        del arguments[at : at + 2]
+    if len(arguments) not in (1, 2) or not re.fullmatch(r"\d+\.\d+\.\d+", arguments[0]):
+        sys.exit("usage: ci/set-version.py <major.minor.patch> [<build>] [--code <number>]")
+    version = arguments[0]
+    build = arguments[1] if len(arguments) == 2 else None
     # Apple takes up to three whole numbers with dots between them.
     if build is not None and not re.fullmatch(r"\d+(\.\d+){0,2}", build):
         sys.exit("the build number is one to three whole numbers with dots between them")
@@ -83,6 +94,10 @@ def main() -> None:
         r'^(    Version=")[^"]+(" />)',
         rf"\g<1>{version}.0\g<2>",
     )
+    gradle = "android/app/build.gradle.kts"
+    change(gradle, r'^(        versionName = ")[^"]+(")', rf"\g<1>{version}\g<2>")
+    if code is not None:
+        change(gradle, r"^(        versionCode = )\d+$", rf"\g<1>{code}")
     for file in ("ios/Info.plist", "ios/Info-macos.plist"):
         plist(file, "CFBundleShortVersionString", version)
         if build is not None:
