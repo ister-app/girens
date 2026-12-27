@@ -630,6 +630,13 @@ internal sealed class AppModel : Observable
 
     public void Open(Page page)
     {
+        // A chapter stands for its book, which is what it opens: a book is
+        // taken as a whole.
+        if (page is Page.Details { Item: { ParentId: { } book } chapter } && chapter.Id.StartsWith("chapter-"))
+        {
+            OpenItem(book);
+            return;
+        }
         Pages.Add(page);
         Navigated?.Invoke();
     }

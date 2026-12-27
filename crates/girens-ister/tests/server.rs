@@ -819,6 +819,9 @@ async fn a_book_to_listen_to_is_an_album_of_chapters() {
     }));
 
     let book = server.item("book-any".into()).await.unwrap();
+    // Who wrote it has a page to go to, as who made an album has.
+    assert!(book.parent_title.is_some());
+    assert!(book.parent_rating_key.is_some_and(|author| author.as_str().starts_with("artist-")));
     let chapters = server.children(book.rating_key).await.unwrap();
     assert_eq!(Some(chapters.len() as u32), book.leaf_count);
     let chapter = &chapters[0];

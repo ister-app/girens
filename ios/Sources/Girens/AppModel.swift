@@ -948,6 +948,12 @@ final class AppModel: ObservableObject {
     // MARK: Where the user is
 
     func open(_ page: Page) {
+        // A chapter stands for its book, which is what it opens: a book is
+        // taken as a whole.
+        if case .details(let item) = page, item.id.hasPrefix("chapter-"), let book = item.parentId {
+            act { self.pages.append(.details(item: try await bridge.item(id: book))) }
+            return
+        }
         pages.append(page)
     }
 

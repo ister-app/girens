@@ -276,10 +276,8 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
     };
     let shape = if backdrop { Shape::Wide } else { shape };
 
-    // Who made an album or a track is one click away. A book has no page
-    // for who wrote it.
+    // Who made an album or a track, or wrote a book, is one click away.
     let link = match item.kind {
-        _ if item.rating_key.as_str().starts_with("book-") => None,
         ItemKind::Album => item.parent_rating_key,
         ItemKind::Track => item.grandparent_rating_key,
         _ => None,
@@ -288,6 +286,11 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
     let action = match item.kind {
         // Among the episodes that follow what plays, an episode plays.
         ItemKind::Episode if in_show_view => Some(("win.play-item", item.rating_key)),
+        // A chapter stands for its book, which is what it opens: a book
+        // is taken as a whole.
+        ItemKind::Track if item.rating_key.as_str().starts_with("chapter-") && item.parent_rating_key.is_some() => {
+            item.parent_rating_key.map(|book| ("win.show-album-by-id", book))
+        }
         ItemKind::Clip | ItemKind::Track => Some(("win.play-item", item.rating_key)),
         // A film, a season and an episode have a page, as a show has: what
         // it is about and who is in it.
@@ -906,6 +909,13 @@ mod tests {
         assert_eq!(opens(ItemKind::Playlist), Some("win.show-playlist-by-id"));
         // A track by itself, as among what the user was listening to, plays.
         assert_eq!(opens(ItemKind::Track), Some("win.play-item"));
+        // A chapter opens its book: a book is taken as a whole.
+        let chapter = Item {
+            rating_key: "chapter-1".into(),
+            parent_rating_key: Some("book-7".into()),
+            ..item(ItemKind::Track)
+        };
+        assert_eq!(present(&chapter, false, false).action, Some(("win.show-album-by-id", "book-7".into())));
         // A season opens its own page, under the name of its show.
         let season = Item {
             parent_rating_key: Some("7".into()),

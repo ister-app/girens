@@ -385,10 +385,9 @@ impl AlbumHeader {
             header.offer_reading(album.rating_key, tracks > 0);
         }
 
-        // Whose it is, one click away. A book has no page for who wrote it.
-        let book = album.rating_key.as_str().starts_with("book-");
+        // Whose it is, one click away: who made an album, who wrote a book.
         match (album.parent_rating_key, &album.parent_title) {
-            (Some(artist), Some(name)) if link_to_artist && !book => {
+            (Some(artist), Some(name)) if link_to_artist => {
                 imp._artist_label.set_markup(&format!(
                     "<a href=\"artist\">{}</a>",
                     glib::markup_escape_text(name)

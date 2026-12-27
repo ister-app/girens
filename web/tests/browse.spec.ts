@@ -94,3 +94,47 @@ test("someone of a cast has the page of an artist, with what else they are in", 
     await page.screenshot({ path: "test-results/person.png" });
     expect(errors).toEqual([]);
 });
+
+test("a book names who wrote it, which leads to the page of the writer", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await expect(page.locator(".tile").first()).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Books" }).click();
+    await expect(page).toHaveURL(/\/s\/[^/]+\/library\//);
+    await page.locator(".tile a.open").first().click();
+    await expect(page).toHaveURL(/\/item\/book-/);
+    const writer = page.locator(".parents a").first();
+    const name = await writer.innerText();
+    await writer.click();
+    await expect(page).toHaveURL(/\/item\/artist-/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+    // The book is among what the writer wrote.
+    await expect(page.locator(".books .tile").first()).toBeVisible();
+    await page.screenshot({ path: "test-results/writer.png" });
+    expect(errors).toEqual([]);
+});
+
+test("a chapter that is listened to opens its book from the home page", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await expect(page.locator(".tile").first()).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Books" }).click();
+    await expect(page).toHaveURL(/\/s\/[^/]+\/library\//);
+    await page.locator(".tile a.open").first().click();
+    await expect(page).toHaveURL(/\/item\/book-/);
+    const book = /item\/(book-[^/?#]+)/.exec(page.url())![1];
+    const title = await page.getByRole("heading", { level: 1 }).innerText();
+    // Long enough for the server to hear where the chapter is.
+    const lines = page.locator(".tracks li");
+    await lines.first().locator(".track").click();
+    await expect(lines.first()).toHaveClass(/now/, { timeout: 30_000 });
+    await page.waitForTimeout(15_000);
+    await page.getByRole("button", { name: "Pause", exact: true }).first().click();
+    await page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Home" }).click();
+    // The chapter goes by the name of its book, and leads to it rather than playing.
+    const chapter = page.locator(".tile", { hasText: title }).locator(`a.open[href*="${book}"]`).first();
+    await chapter.click({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/item\/book-/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    expect(errors).toEqual([]);
+});

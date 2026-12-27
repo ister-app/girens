@@ -714,6 +714,8 @@ impl Context {
             thumb: cover(&book.images),
             thumb_blur_hash: cover_blur(&book.images),
             parent_title: book.author.as_ref().map(|author| author.name.clone()),
+            // Who wrote it has a page, as who made an album has.
+            parent_rating_key: book.author.as_ref().map(|author| id(Kind::Artist, &author.id)),
             leaf_count: Some(book.chapters.len() as u32),
             ..Item::default()
         };

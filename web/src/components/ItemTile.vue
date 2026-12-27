@@ -36,9 +36,14 @@ const blur = computed(() =>
 );
 const progress = computed(() => progressOf(props.item));
 const playsNow = computed(() => player.current?.id === props.item.id);
-const opens = computed(() =>
-    props.item.kind === "track" ? undefined : { name: "item", params: { id: props.item.id } },
-);
+const opens = computed(() => {
+    // A chapter stands for its book, which is what it opens: a book is
+    // taken as a whole.
+    if (props.item.id.startsWith("chapter-") && props.item.parentId) {
+        return { name: "item", params: { id: props.item.parentId } };
+    }
+    return props.item.kind === "track" ? undefined : { name: "item", params: { id: props.item.id } };
+});
 
 function activate(event: MouseEvent): void {
     // A track has no page of its own: it plays.
