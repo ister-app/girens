@@ -8,6 +8,7 @@ import { bridge } from "@/core/bridge";
 import type { AccountSettings, Attribution, ControlScope, Resolution, SharingSettings, VisibleScope } from "@/core/bridge";
 import { languageChoices, languageName } from "@/core/languages";
 import { t } from "@/i18n";
+import { give } from "@/core/spatial";
 import { setTv, television, tv } from "@/core/tv";
 import { useSession } from "@/stores/session";
 import DeviceList from "@/components/DeviceList.vue";
@@ -149,7 +150,11 @@ function signOut(): void {
 }
 
 function show(id: string): void {
-    document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const group = document.getElementById(`settings-${id}`);
+    // A remote goes along, to the first thing of the group.
+    const first = tv.value ? group?.querySelector<HTMLElement>("input, select, button, a[href]") : undefined;
+    if (first) give(first);
+    else group?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 </script>
 
@@ -676,5 +681,48 @@ input[role="switch"]:checked {
 input[role="switch"]:checked::after {
     transform: translate(18px, 0);
     background: var(--on-accent);
+}
+
+/* On a television: everything larger, and the list of groups always there. */
+:root[data-tv] .settings {
+    max-width: 68rem;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    column-gap: var(--gap-6);
+}
+
+:root[data-tv] h1 {
+    grid-column: 1 / -1;
+}
+
+:root[data-tv] .groups {
+    max-width: 48rem;
+}
+
+:root[data-tv] .jump {
+    display: grid;
+    gap: var(--gap-1);
+    align-content: start;
+    position: sticky;
+    top: var(--gap-4);
+    align-self: start;
+}
+
+:root[data-tv] .jump .button {
+    justify-content: flex-start;
+    text-align: start;
+    min-height: 2.75rem;
+    color: var(--text-dim);
+}
+
+:root[data-tv] section {
+    scroll-margin-top: var(--gap-4);
+}
+
+:root[data-tv] input[role="switch"] {
+    zoom: var(--tv-scale);
+}
+
+:root[data-tv] .row:focus-within {
+    background: var(--surface-2);
 }
 </style>

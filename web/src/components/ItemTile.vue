@@ -107,7 +107,8 @@ function activate(event: MouseEvent): void {
                 <EllipsisVertical :size="18" />
             </DropdownMenuTrigger>
             <DropdownMenuPortal>
-                <DropdownMenuContent class="menu" align="end" :side-offset="4">
+                <!-- On a television beside what it is of, which stays in view. -->
+                <DropdownMenuContent class="menu" :side="tv ? 'right' : 'bottom'" :align="tv ? 'start' : 'end'" :side-offset="tv ? 12 : 4">
                     <ItemMenu :item="item" @changed="emit('changed')"><slot name="menu" /></ItemMenu>
                 </DropdownMenuContent>
             </DropdownMenuPortal>

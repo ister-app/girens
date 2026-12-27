@@ -70,7 +70,8 @@ const menuOf = ref<string>();
             <DropdownMenuRoot :open="menuOf === episode.id" @update:open="(open) => (menuOf = open ? episode.id : undefined)">
                 <DropdownMenuTrigger class="icon-button more" :tabindex="tv ? -1 : undefined" :aria-label="t('More')"><EllipsisVertical :size="18" /></DropdownMenuTrigger>
                 <DropdownMenuPortal>
-                    <DropdownMenuContent class="menu" align="end" :side-offset="4">
+                    <!-- On a television beside what it is of, which stays in view. -->
+                <DropdownMenuContent class="menu" :side="tv ? 'right' : 'bottom'" :align="tv ? 'start' : 'end'" :side-offset="tv ? 12 : 4">
                         <DropdownMenuItem v-if="tv" class="menu-item" @select="router.push({ name: 'item', params: { id: episode.id } })">
                             <Info :size="18" /> {{ t("Details") }}
                         </DropdownMenuItem>

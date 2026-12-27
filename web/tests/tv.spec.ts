@@ -147,6 +147,49 @@ test("OK opens what the remote is on, and back returns to it", async ({ page }) 
     expect(errors).toEqual([]);
 });
 
+test("down from what plays a series are its episodes, whose menu opens when OK is held", async ({ page }) => {
+    await television(page);
+    await press(page, "ArrowLeft", 3);
+    await expect(page.locator("nav a[aria-current='page']")).toBeFocused();
+    const shows = await page.locator("nav a[href*='/library/']").filter({ hasText: /show|serie/i }).first().getAttribute("href");
+    for (let step = 0; step < 12; step++) {
+        if ((await page.evaluate(() => document.activeElement?.getAttribute("href"))) === shows) break;
+        await press(page, "ArrowDown");
+    }
+    await press(page, "Enter");
+    await expect
+        .poll(() => page.evaluate(() => document.activeElement?.getAttribute("href") ?? ""), { timeout: 15_000 })
+        .toContain("/item/show-");
+    await press(page, "Enter");
+    const play = page.locator("article.item [data-tv-start]").first();
+    await expect(play).toBeFocused({ timeout: 10_000 });
+    await expect(page.locator(".episodes li, li .still").first()).toBeVisible({ timeout: 15_000 });
+
+    // Down, past the seasons, to the first episode: not into the menu at
+    // the side, which lies that way as well.
+    for (let step = 0; step < 4; step++) {
+        if (await page.evaluate(() => document.activeElement?.classList.contains("still"))) break;
+        await press(page, "ArrowDown");
+    }
+    const episode = await held(page);
+    expect(episode).toMatch(/^button /);
+    expect(await page.evaluate(() => !!document.activeElement?.closest("li"))).toBe(true);
+
+    // Holding OK gives the menu of the episode; back closes it, and the
+    // remote is on the episode again.
+    await page.keyboard.down("Enter");
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.up("Enter");
+    await expect(page.getByRole("menuitem").first()).toBeFocused();
+    await press(page, "Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect.poll(() => held(page)).toBe(episode);
+
+    // And up again to what plays the series.
+    await press(page, "ArrowUp", 4);
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".actions, .hero, header"))).toBe(true);
+});
+
 test("a film plays and stops with the remote", async ({ page }) => {
     await television(page);
     // By way of the menu to the library of films.

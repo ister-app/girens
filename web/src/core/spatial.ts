@@ -170,8 +170,13 @@ function nearest(from: Box, arrow: Arrow, among: HTMLElement[], self?: HTMLEleme
     let bestScore = Infinity;
     let beside: HTMLElement | undefined;
     let besideScore = Infinity;
+    // The menu at the side is a list: up and down stay in it, however
+    // wide it opens over the page.
+    const home = self ? group(self) : null;
+    const list = !sideways && home?.getAttribute("data-tv-group") === "menu" ? home : undefined;
     for (const one of among) {
         if (one === self) continue;
+        if (list && group(one) !== list) continue;
         const to = boxOf(one);
         const middleX = to.left + to.width / 2;
         const middleY = to.top + to.height / 2;
@@ -207,6 +212,9 @@ function nearest(from: Box, arrow: Arrow, among: HTMLElement[], self?: HTMLEleme
                 bestScore = score;
             }
         } else {
+            // Not out of the menu at the side into the page, or the other
+            // way, for something that only happens to lie further up or down.
+            if (self && group(one) !== home) continue;
             const score = ahead + aside * 2;
             if (score < besideScore) {
                 beside = one;
@@ -215,13 +223,8 @@ function nearest(from: Box, arrow: Arrow, among: HTMLElement[], self?: HTMLEleme
         }
     }
     if (best || !beside) return best;
-    if (self) {
-        // Not out of the menu at the side into the page, or the other way,
-        // for something that only happens to lie further up or down.
-        if (group(self) !== group(beside)) return undefined;
-        // At the end of a row nothing is to the right of it.
-        if (sideways && within && inRow(self, within)) return undefined;
-    }
+    // At the end of a row nothing is to the right of it.
+    if (self && sideways && within && inRow(self, within)) return undefined;
     return beside;
 }
 
@@ -630,8 +633,22 @@ export function startSpatial(router: Router, out: () => void): void {
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("keyup", released, true);
     document.addEventListener("focusout", (event) => disarm(event.target as Element), true);
+    // What had the remote on the page itself, under any menu or dialog. A
+    // menu that closes hands the remote to the button that opened it; on
+    // a television that button is not shown, and the remote would be
+    // nowhere. Then it goes back to where it was on the page.
+    let onPage: HTMLElement | undefined;
+    document.addEventListener("focusout", () => {
+        if (!tv.value) return;
+        setTimeout(() => {
+            if (holder() || !onPage || scope() !== document.body) return;
+            if (document.querySelector("[role=menu], [role=listbox]")) return;
+            if (onPage.isConnected && usable(onPage)) give(onPage);
+        }, 80);
+    });
     document.addEventListener("focusin", (event) => {
         if (!(event.target instanceof HTMLElement)) return;
+        if (!event.target.closest("[role=menu], [role=listbox], [role=dialog], [role=alertdialog]")) onPage = event.target;
         last = event.target.getBoundingClientRect();
         const part = group(event.target);
         if (part) left.set(part, event.target);
