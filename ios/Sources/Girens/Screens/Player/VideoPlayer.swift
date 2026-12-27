@@ -265,6 +265,7 @@ struct VideoPlayerView: View {
             }
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
+            CastButton()
             if model.player?.following == true {
                 Text(L("following_now"))
                     .font(.caption)

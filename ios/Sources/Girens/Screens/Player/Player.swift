@@ -174,14 +174,15 @@ struct PlayerScreen: View {
     var body: some View {
         let video = playing.video || (playing.loading && playing.item.isVideo)
         Group {
-            if video {
+            // A Chromecast shows the picture: here is its cover and what to steer it with.
+            if video && model.receiver == nil {
                 VideoPlayerView(playing: playing)
             } else {
                 SoundPlayer(playing: playing)
             }
         }
         // The pages show behind what sounds while it is dragged away.
-        .presentationBackground(video ? Color.black : Color.clear)
+        .presentationBackground(video && model.receiver == nil ? Color.black : Color.clear)
         .modifier(AsksResume(active: true))
         #if os(macOS)
         .modifier(PlayerKeys())
@@ -334,6 +335,11 @@ private struct SoundPlayer: View {
             }
             .accessibilityLabel(L("close"))
             Spacer()
+            if let receiver = model.receiver {
+                CastingPill(receiver: receiver).padding(.trailing, 8)
+            } else {
+                CastButton().font(.title3)
+            }
         }
         .padding(.horizontal, 4)
     }
@@ -616,7 +622,13 @@ struct MiniPlayer: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(playing.item.title).lineLimit(1)
-                    if let under = playing.item.subtitle {
+                    // Where it plays, when that is not here, before who made it.
+                    if let receiver = model.receiver {
+                        Label(L("cast_playing_on", receiver.name), systemImage: "tv.fill")
+                            .font(.caption)
+                            .foregroundStyle(.tint)
+                            .lineLimit(1)
+                    } else if let under = playing.item.subtitle {
                         Text(under).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }

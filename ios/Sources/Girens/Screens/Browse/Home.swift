@@ -108,6 +108,8 @@ struct HomeScreen: View {
         // their own, one tap from the first page. A Mac has them down its side.
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                // Always in this place, as the guidelines of Google Cast ask.
+                CastButton()
                 if server.canRemote {
                     Button {
                         model.open(.settings(part: .nowPlaying))
