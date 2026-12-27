@@ -56,7 +56,8 @@ function pass(): void {
                 <TabsTrigger class="tab" value="jellyfin">Jellyfin</TabsTrigger>
             </TabsList>
             <TabsContent value="plex" class="panel">
-                <!-- Every way to sign in is in view, each with what it is for. -->
+                <!-- The usual way is in view; the other two open when asked for,
+                     one at a time, so the page stays low. -->
                 <section class="way">
                     <h2>{{ t("Sign in on plex.tv") }}</h2>
                     <p>{{ t("Opens a page of plex.tv; also for accounts with two-factor authentication") }}</p>
@@ -64,9 +65,11 @@ function pass(): void {
                         {{ t("Sign in on plex.tv") }}
                     </button>
                 </section>
-                <section class="way">
-                    <h2>{{ t("Username and password") }}</h2>
-                    <p>{{ t("Sign in here, without the browser") }}</p>
+                <details class="way more" name="plex-way">
+                    <summary>
+                        <h2>{{ t("Username and password") }}</h2>
+                        <p>{{ t("Sign in here, without the browser") }}</p>
+                    </summary>
                     <form class="form" @submit.prevent="session.signInWithPassword(login, password, code)">
                         <label>
                             <span>{{ t("Username or Email") }}</span>
@@ -83,10 +86,12 @@ function pass(): void {
                         </label>
                         <button class="button" :disabled="session.busy">{{ t("Sign in") }}</button>
                     </form>
-                </section>
-                <section class="way">
-                    <h2>{{ t("Server address and token") }}</h2>
-                    <p>{{ t("Without a plex.tv account") }}</p>
+                </details>
+                <details class="way more" name="plex-way">
+                    <summary>
+                        <h2>{{ t("Server address and token") }}</h2>
+                        <p>{{ t("Without a plex.tv account") }}</p>
+                    </summary>
                     <form class="form" @submit.prevent="session.connectWithToken(url, token)">
                         <label>
                             <span>{{ t("The URL to the Plex server with the port number") }}</span>
@@ -98,7 +103,7 @@ function pass(): void {
                         </label>
                         <button class="button" :disabled="session.busy">{{ t("Connect") }}</button>
                     </form>
-                </section>
+                </details>
             </TabsContent>
             <TabsContent value="ister" class="panel">
                 <form class="form" @submit.prevent="session.signInIster(address)">
@@ -215,6 +220,56 @@ label {
     padding: var(--gap-4);
     border-radius: var(--radius);
     background: var(--surface-2);
+}
+
+/* A way that is closed shows its title and what it is for, and an arrow. */
+.more {
+    display: block;
+}
+
+.more summary {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--gap-2) var(--gap-3);
+    align-items: center;
+    margin: calc(-1 * var(--gap-4));
+    padding: var(--gap-4);
+    border-radius: var(--radius);
+    cursor: pointer;
+    list-style: none;
+}
+
+.more summary::-webkit-details-marker {
+    display: none;
+}
+
+.more summary::after {
+    content: "";
+    grid-area: 1 / 2 / span 2;
+    width: 8px;
+    height: 8px;
+    border: solid var(--text-dim);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    transition: transform 0.15s;
+}
+
+.more[open] summary::after {
+    transform: rotate(225deg);
+}
+
+.more summary h2,
+.more summary p {
+    grid-column: 1;
+}
+
+.more[open] summary {
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+.more[open] .form {
+    margin-top: var(--gap-4);
 }
 
 .offered {
