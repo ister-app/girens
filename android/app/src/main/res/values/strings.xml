@@ -158,6 +158,8 @@
     <string name="watch_along">Watch along</string>
     <string name="stop_watching_along">Stop watching along</string>
     <string name="bring_here">Continue here</string>
+    <string name="play_here">Play here</string>
+    <string name="play_there">Play there</string>
     <string name="play_on">Play on…</string>
     <string name="move_to">Move to…</string>
     <string name="volume">Volume</string>

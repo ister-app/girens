@@ -71,6 +71,11 @@ import androidx.compose.ui.text.font.FontWeight
 import nl.g4d.girens.R
 import nl.g4d.girens.core.RemoteControl
 import nl.g4d.girens.core.RemoteDevice
+import nl.g4d.girens.core.RemoteReceiver
+import nl.g4d.girens.CastFinder
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import nl.g4d.girens.core.RemoteSession
 
 /** Who plays what where, in a line. */
@@ -120,6 +125,14 @@ private fun Status(on: Boolean, text: String) {
  */
 @Composable
 fun NowPlayingScreen(model: AppModel, padding: PaddingValues) {
+    // The Chromecasts on the network are looked for while this is shown.
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    DisposableEffect(Unit) {
+        val finder = CastFinder(context, scope)
+        finder.start()
+        onDispose { finder.stop() }
+    }
     val state = model.remote
     if (state == null || !state.available) {
         Nothing(stringResource(R.string.no_remote), Modifier.fillMaxSize().padding(padding))
@@ -146,7 +159,57 @@ fun NowPlayingScreen(model: AppModel, padding: PaddingValues) {
                 }
             }
         }
+        // They play in place of this device, whatever the server.
+        if (state.receivers.isNotEmpty()) {
+            item(key = "receivers") { Heading("Chromecast") }
+            item(key = "receiver-list") {
+                OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    for ((index, receiver) in state.receivers.withIndex()) {
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ReceiverLine(receiver) {
+                            model.act {
+                                if (receiver.chosen) Core.bridge.leaveReceiver() else Core.bridge.playOnReceiver(receiver.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item(key = "end") { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/** A Chromecast, with the button that has it play, or this device again. */
+@Composable
+private fun ReceiverLine(receiver: RemoteReceiver, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_devices), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(receiver.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (receiver.model.isNotBlank()) {
+                Text(
+                    receiver.model,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (receiver.chosen) {
+            FilledTonalButton(onClick = onClick) { Text(stringResource(R.string.play_here)) }
+        } else {
+            OutlinedButton(onClick = onClick) { Text(stringResource(R.string.play_there)) }
+        }
     }
 }
 

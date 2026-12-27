@@ -157,6 +157,8 @@
     <string name="watch_along">Meekijken</string>
     <string name="stop_watching_along">Stoppen met meekijken</string>
     <string name="bring_here">Hier verder afspelen</string>
+    <string name="play_here">Hier afspelen</string>
+    <string name="play_there">Daar afspelen</string>
     <string name="play_on">Afspelen op…</string>
     <string name="move_to">Verplaatsen naar…</string>
     <string name="volume">Volume</string>
