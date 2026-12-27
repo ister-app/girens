@@ -418,6 +418,7 @@ impl Bridge {
         self.on_core(|| async {
             let waiting = STATE.with_borrow_mut(|state| {
                 state.plex_login = None;
+                state.ister_code = None;
                 state.jellyfin_code = None;
                 #[cfg(not(target_arch = "wasm32"))]
                 {

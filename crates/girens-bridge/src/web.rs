@@ -317,6 +317,60 @@ impl WebBridge {
 
 #[girens_bridge_macros::web]
 impl Bridge {
+    /// Asks for a code to sign in to the Ister server at `address` with,
+    /// on another device: for a page that shows as a television does,
+    /// which has no browser to send the user to. Show the code and the
+    /// page to type it at (`url` has the code in it, for a QR code), and
+    /// ask [`Self::finish_ister_code`] until it says so.
+    pub async fn start_ister_code(&self, address: String) -> Result<crate::BrowserLogin, BridgeError> {
+        self.on_core(|| async {
+            let pending = Session::current().start_ister_code(address).await?;
+            let login = crate::BrowserLogin {
+                url: pending.url.clone(),
+                link_code: Some(pending.code.clone()),
+                link_page: Some(pending.page.clone()),
+            };
+            crate::STATE.with_borrow_mut(|state| state.ister_code = Some(pending));
+            Ok(login)
+        })
+        .await
+    }
+
+    /// Waits as long as the provider asks between two questions, then
+    /// tells whether the code of [`Self::start_ister_code`] was used by
+    /// now; if so, the account is signed in and connected. Ask again
+    /// while it is not. An error means the code is no longer good, or the
+    /// sign-in was given up: start again.
+    pub async fn finish_ister_code(&self) -> Result<bool, BridgeError> {
+        self.on_core(|| async {
+            let gone = || BridgeError::Stopped {
+                message: "the sign-in was given up".into(),
+            };
+            let wait = crate::STATE
+                .with_borrow(|state| state.ister_code.as_ref().map(|code| code.interval()))
+                .ok_or_else(|| BridgeError::NotConnected {
+                    message: "no sign-in with a code was started".into(),
+                })?;
+            girens_model::time::sleep(wait).await;
+            // Unless it was given up meanwhile.
+            let pending = crate::STATE
+                .with_borrow_mut(|state| state.ister_code.take())
+                .ok_or_else(gone)?;
+            match Session::current().check_ister_code(pending).await? {
+                None => {
+                    crate::reset_for_user_change();
+                    crate::session::after_connect();
+                    Ok(true)
+                }
+                Some(pending) => {
+                    crate::STATE.with_borrow_mut(|state| state.ister_code = Some(pending));
+                    Ok(false)
+                }
+            }
+        })
+        .await
+    }
+
     /// Finds the Ister server at `address` and gives the page to sign in
     /// at: go there. The provider sends the browser back to `redirect`,
     /// the address of this page; when it is loaded again, hand the address

@@ -84,6 +84,29 @@ pub struct JellyfinCode {
     pending: girens_jellyfin::auth::QuickConnect,
 }
 
+/// A sign-in to an Ister server with a code that is typed on another
+/// device, asked about time after time: for a page shown as a television
+/// does, which has no browser to send the user to and cannot wait itself.
+pub struct IsterCode {
+    /// The page with the code in it already, for a QR code.
+    pub url: String,
+    /// The page to go to on another device.
+    pub page: String,
+    /// The code to type there.
+    pub code: String,
+    address: String,
+    well_known: WellKnown,
+    provider: Provider,
+    login: girens_ister::auth::DeviceLogin,
+}
+
+impl IsterCode {
+    /// How long to wait before asking whether the code was used.
+    pub fn interval(&self) -> std::time::Duration {
+        self.login.interval()
+    }
+}
+
 /// A sign-in to an Ister server that waits for the browser, of this device
 /// or of another one.
 #[cfg(not(target_arch = "wasm32"))]
@@ -636,6 +659,64 @@ impl Session {
             })
         })
         .await
+    }
+
+    /// Asks the provider of the Ister server at `address` for a code to
+    /// sign in with on another device. Show [`IsterCode::page`] and
+    /// [`IsterCode::code`], and ask [`Self::check_ister_code`] every
+    /// [`IsterCode::interval`] whether it was used.
+    pub async fn start_ister_code(&self, address: String) -> Result<IsterCode> {
+        runtime::run(async move {
+            let http = Self::http();
+            let well_known = girens_ister::auth::discover(&http, &address).await?;
+            let provider = Provider::fetch(&http, &well_known.openid_url).await?;
+            let login = girens_ister::auth::DeviceLogin::start(&http, provider.clone()).await?;
+            Ok(IsterCode {
+                url: login.url.clone(),
+                page: login.page.clone(),
+                code: login.code.clone(),
+                address,
+                well_known,
+                provider,
+                login,
+            })
+        })
+        .await
+    }
+
+    /// Whether the code was used: then the account is signed in and
+    /// remembered, and `None` is given. Otherwise the sign-in is given
+    /// back, to ask again later. An error means the code is no longer good.
+    pub async fn check_ister_code(&self, pending: IsterCode) -> Result<Option<IsterCode>> {
+        let IsterCode {
+            url,
+            page,
+            code,
+            address,
+            well_known,
+            provider,
+            mut login,
+        } = pending;
+        let (login, answer) = runtime::run(async move {
+            let answer = login.check(&Self::http()).await;
+            (login, answer)
+        })
+        .await;
+        match answer? {
+            Some(tokens) => {
+                self.remember_ister(address, well_known, provider, tokens).await?;
+                Ok(None)
+            }
+            None => Ok(Some(IsterCode {
+                url,
+                page,
+                code,
+                address,
+                well_known,
+                provider,
+                login,
+            })),
+        }
     }
 
     /// The Ister servers someone is signed in to.

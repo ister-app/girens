@@ -210,7 +210,6 @@ pub async fn revoke(http: &girens_model::http::Client, provider: &Provider, refr
 }
 
 /// What the provider answers a device that asks to sign in with a code.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Deserialize)]
 struct DeviceAnswer {
     device_code: String,
@@ -222,7 +221,6 @@ struct DeviceAnswer {
 }
 
 /// Why the provider refuses, in its own words.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Deserialize)]
 struct Refusal {
     error: String,
@@ -233,7 +231,6 @@ struct Refusal {
 /// the user goes to [`DeviceLogin::page`] on another device and types
 /// [`DeviceLogin::code`] there, or opens [`DeviceLogin::url`], which has
 /// the code in it, from a QR code.
-#[cfg(not(target_arch = "wasm32"))]
 pub struct DeviceLogin {
     /// The page with the code in it already.
     pub url: String,
@@ -251,7 +248,6 @@ pub struct DeviceLogin {
     expires: Instant,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl DeviceLogin {
     /// Asks the provider for a code. Like a sign-in in the browser it asks
     /// for a session that lasts, and without when the provider refuses that.
@@ -271,7 +267,16 @@ impl DeviceLogin {
                 ("code_challenge", challenge.as_str()),
                 ("code_challenge_method", "S256"),
             ];
-            let response = http.post(&endpoint).form(&form).send().await?;
+            let response = match http.post(&endpoint).form(&form).send().await {
+                Ok(response) => response,
+                // A page is not shown why a provider refuses, as that
+                // comes without leave to read it: to a page it looks as if
+                // the provider was not reached. So the plain question is
+                // tried before giving up.
+                #[cfg(target_arch = "wasm32")]
+                Err(_) if scope != "openid" => continue,
+                Err(error) => return Err(error.into()),
+            };
             let status = response.status();
             let text = response.text().await?;
             if status.is_success() {
@@ -318,6 +323,27 @@ impl DeviceLogin {
     /// Waits until the user has signed in on the other device, and gives
     /// the tokens. Dropping the future gives up the sign-in.
     pub async fn finish(mut self, http: &girens_model::http::Client) -> Result<Tokens> {
+        loop {
+            girens_model::time::sleep(self.interval).await;
+            if let Some(tokens) = self.check(http).await? {
+                return Ok(tokens);
+            }
+        }
+    }
+
+    /// How long to wait before asking [`Self::check`] once more.
+    pub fn interval(&self) -> Duration {
+        self.interval
+    }
+
+    /// Asks once whether the user has signed in on the other device by
+    /// now, and gives the tokens when so. For a page, which asks time
+    /// after time instead of waiting in [`Self::finish`]. An error means
+    /// the code is no longer good.
+    pub async fn check(&mut self, http: &girens_model::http::Client) -> Result<Option<Tokens>> {
+        if Instant::now() >= self.expires {
+            return Err(Error::Server("the code to sign in with has expired".into()));
+        }
         let form = [
             ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
             ("client_id", CLIENT_ID),
@@ -325,42 +351,35 @@ impl DeviceLogin {
             ("code_verifier", self.verifier.as_str()),
         ];
         let endpoint = self.provider.token_endpoint.clone();
-        loop {
-            tokio::time::sleep(self.interval).await;
-            if Instant::now() >= self.expires {
-                return Err(Error::Server("the code to sign in with has expired".into()));
+        let response = http.post(&endpoint).form(&form).send().await?;
+        let status = response.status();
+        let text = response.text().await?;
+        if status.is_success() {
+            let response = serde_json::from_str(&text).map_err(|source| Error::Decode {
+                url: endpoint.clone(),
+                source,
+            })?;
+            return Tokens::new(response, None).map(Some);
+        }
+        let Ok(refusal) = serde_json::from_str::<Refusal>(&text) else {
+            return Err(Error::Status {
+                status,
+                url: endpoint,
+            });
+        };
+        match refusal.error.as_str() {
+            // Not yet.
+            "authorization_pending" => Ok(None),
+            // Asked too often: the provider wants more time between.
+            "slow_down" => {
+                self.interval += Duration::from_secs(5);
+                Ok(None)
             }
-            let response = http.post(&endpoint).form(&form).send().await?;
-            let status = response.status();
-            let text = response.text().await?;
-            if status.is_success() {
-                let response = serde_json::from_str(&text).map_err(|source| Error::Decode {
-                    url: endpoint.clone(),
-                    source,
-                })?;
-                return Tokens::new(response, None);
-            }
-            let Ok(refusal) = serde_json::from_str::<Refusal>(&text) else {
-                return Err(Error::Status {
-                    status,
-                    url: endpoint,
-                });
-            };
-            match refusal.error.as_str() {
-                // Not yet.
-                "authorization_pending" => {}
-                // Asked too often: the provider wants more time between.
-                "slow_down" => self.interval += Duration::from_secs(5),
-                "access_denied" => return Err(Error::Unauthorized),
-                "expired_token" => {
-                    return Err(Error::Server("the code to sign in with has expired".into()))
-                }
-                _ => {
-                    return Err(Error::Server(
-                        refusal.error_description.unwrap_or(refusal.error),
-                    ))
-                }
-            }
+            "access_denied" => Err(Error::Unauthorized),
+            "expired_token" => Err(Error::Server("the code to sign in with has expired".into())),
+            _ => Err(Error::Server(
+                refusal.error_description.unwrap_or(refusal.error),
+            )),
         }
     }
 }
