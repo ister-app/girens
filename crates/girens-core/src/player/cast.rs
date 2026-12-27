@@ -11,13 +11,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use girens_cast::{Event, Load, MediaStatus, PlayerState, Receiver, Session};
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use super::engine::{self, Page, Told, Value};
 use crate::{runtime, task};
 
 /// How often the place in what plays is told.
 const TICK: Duration = Duration::from_secs(1);
+
+/// How long the receiver gets to do a pause or play that was asked for,
+/// before what it tells counts again.
+const SETTLE: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, PartialEq)]
 struct Track {
@@ -48,6 +52,9 @@ struct Known {
     start: f64,
     /// A load or a seek was asked for, and the receiver has yet to go on.
     restarting: bool,
+    /// When pause or play was last asked for here: what the receiver tells
+    /// right after may still be of before it.
+    asked: Option<Instant>,
     /// What the receiver told while a load was not answered yet: which of
     /// it is about what was loaded shows once the answer names it.
     early: Vec<MediaStatus>,
@@ -62,9 +69,15 @@ struct Inner {
     session: Session,
     known: RefCell<Known>,
     tasks: RefCell<Vec<task::JoinHandle>>,
+    /// What is sent to the receiver, one after the other: a play that was
+    /// asked for after a pause arrives after it.
+    sends: UnboundedSender<Job>,
     /// Called once when the receiver is gone, or stopped the application.
     gone: RefCell<Option<Box<dyn FnOnce()>>>,
 }
+
+/// Something to send, and what to call it when it fails.
+type Job = (&'static str, std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), girens_cast::Error>> + Send>>);
 
 /// The receiver as a player. Cloning gives another hold on the same one.
 #[derive(Clone)]
@@ -113,7 +126,20 @@ impl CastPage {
 
     /// The same for a receiver that is connected to already.
     pub fn over(receiver: Receiver, mut events: UnboundedReceiver<Event>, session: Session) -> Self {
+        let (sends, mut jobs) = tokio::sync::mpsc::unbounded_channel::<Job>();
+        // Ends by itself when the last hold on the receiver is let go of.
+        task::spawn_local(async move {
+            runtime::run(async move {
+                while let Some((what, job)) = jobs.recv().await {
+                    if let Err(error) = job.await {
+                        log::warn!("The receiver did not {what}: {error}");
+                    }
+                }
+            })
+            .await;
+        });
         let page = CastPage(Rc::new(Inner {
+            sends,
             receiver: Arc::new(receiver),
             session,
             known: RefCell::new(Known {
@@ -131,6 +157,7 @@ impl CastPage {
                 text: None,
                 start: 0.0,
                 restarting: false,
+                asked: None,
                 early: Vec::new(),
                 title: None,
                 subtitle: None,
@@ -187,10 +214,8 @@ impl CastPage {
             task.abort();
         }
         self.0.gone.take();
-        let (receiver, session) = (self.0.receiver.clone(), self.0.session.clone());
-        task::spawn_local(async move {
-            let _ = runtime::run(async move { receiver.quit(&session).await }).await;
-        });
+        // After what was sent before it, the stop of what played among it.
+        self.send("close", |receiver, session| async move { receiver.quit(&session).await });
     }
 
     fn place(known: &Known) -> f64 {
@@ -205,12 +230,7 @@ impl CastPage {
         F: FnOnce(Arc<Receiver>, Session) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = Result<(), girens_cast::Error>> + Send + 'static,
     {
-        let (receiver, session) = (self.0.receiver.clone(), self.0.session.clone());
-        task::spawn_local(async move {
-            if let Err(error) = runtime::run(async move { work(receiver, session).await }).await {
-                log::warn!("The receiver did not {what}: {error}");
-            }
-        });
+        let _ = self.0.sends.send((what, Box::pin(work(self.0.receiver.clone(), self.0.session.clone()))));
     }
 
     fn heard_volume(&self, volume: girens_cast::Volume) {
@@ -310,8 +330,17 @@ impl CastPage {
                     if std::mem::take(&mut known.restarting) {
                         tell.push(Told::PlaybackRestart);
                     }
-                    if std::mem::replace(&mut known.paused, paused) != paused {
-                        tell.push(Told::Property { name: "pause".into(), value: Value::Flag(paused) });
+                    // What was just asked for here stands until the receiver
+                    // had the time to do it; a remote control of the
+                    // television is heard after that.
+                    let settling = known.asked.is_some_and(|asked| asked.elapsed() < SETTLE);
+                    if settling && paused != known.paused {
+                        known.running = false;
+                    } else {
+                        known.asked = None;
+                        if std::mem::replace(&mut known.paused, paused) != paused {
+                            tell.push(Told::Property { name: "pause".into(), value: Value::Flag(paused) });
+                        }
                     }
                     tell.push(Told::Property { name: "time-pos".into(), value: Value::Double(status.current_time) });
                 }
@@ -383,9 +412,16 @@ impl CastPage {
                     };
                     let page = CastPage(inner);
                     let media = status.media_session_id;
+                    // What was asked for while it loaded could not be sent.
+                    let wanted = page.0.known.borrow().paused;
+                    page.0.known.borrow_mut().asked = None;
                     page.heard_media(status);
                     for status in early.into_iter().filter(|status| status.media_session_id == media) {
                         page.heard_media(status);
+                    }
+                    let now = page.0.known.borrow().paused;
+                    if now != wanted {
+                        page.set("pause", Value::Flag(wanted));
                     }
                     return;
                 }
@@ -447,8 +483,12 @@ impl Page for CastPage {
                     known.time = Self::place(&known);
                     known.told = Instant::now();
                     known.running = false;
+                    known.asked = Some(Instant::now());
                     known.media.filter(|_| known.loaded)
                 };
+                // As mpv tells of a property that was set: who shows the
+                // button hears it at once.
+                engine::tell(Told::Property { name: "pause".into(), value: Value::Flag(paused) });
                 let Some(media) = media else {
                     return;
                 };
@@ -470,6 +510,7 @@ impl Page for CastPage {
                     return;
                 };
                 self.0.known.borrow_mut().volume = volume;
+                engine::tell(Told::Property { name: "volume".into(), value: Value::Double(volume) });
                 self.send("change the volume", move |receiver, _| async move { receiver.set_volume(volume / 100.0).await });
             }
             "mute" => {
@@ -477,6 +518,7 @@ impl Page for CastPage {
                     return;
                 };
                 self.0.known.borrow_mut().muted = muted;
+                engine::tell(Told::Property { name: "mute".into(), value: Value::Flag(muted) });
                 self.send("mute", move |receiver, _| async move { receiver.set_muted(muted).await });
             }
             "aid" | "sid" => {
@@ -679,6 +721,8 @@ mod tests {
             assert_eq!(mpv.get_property::<f64>("time-pos").unwrap(), 12.0);
 
             mpv.set_property("pause", false).unwrap();
+            // Told at once, as mpv does: the button of the interface follows.
+            until(&mpv, Told::Property { name: "pause".into(), value: Value::Flag(false) }).await;
             // The place counts on while it plays, and is told.
             loop {
                 if let Told::Property { name, value: Value::Double(place) } = next(&mpv).await {
