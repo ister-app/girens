@@ -29,6 +29,9 @@ webkit = { package = "webkit6", version = "0.6" }
 gettext-rs = { version = "0.9", features = ["gettext-system"] }
 libmpv2 = { version = "7", features = ["render"] }
 libloading = "0.9"
+# Asks the sound server why it does not take surround sound as it is.
+libpulse-binding = { version = "2.30", features = ["pa_v13"] }
+libpulse-sys = "1.23"
 log = "0.4"
 libsecret = "0.9"
 serde = { version = "1", features = ["derive"] }

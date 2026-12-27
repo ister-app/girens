@@ -36,3 +36,28 @@ pub fn failure_with_retry(text: &str, detail: &dyn Display, retry: impl Fn() + '
     });
     girens_core::notify::failed();
 }
+
+/// Shows `text` for long enough to read and act on it. With `button`, the
+/// toast has one that calls `act`.
+pub fn offer(text: &str, button: Option<&str>, act: impl Fn() + 'static) {
+    OVERLAY.with_borrow(|overlay| {
+        if let Some(overlay) = overlay {
+            // A toast cuts a title off at one line; these are sentences.
+            let label = gtk::Label::builder()
+                .label(text)
+                .wrap(true)
+                .xalign(0.0)
+                .max_width_chars(50)
+                .build();
+            let toast = adw::Toast::new(text);
+            toast.set_custom_title(Some(&label));
+            toast.set_timeout(20);
+            toast.set_priority(adw::ToastPriority::High);
+            if let Some(button) = button {
+                toast.set_button_label(Some(button));
+                toast.connect_button_clicked(move |_| act());
+            }
+            overlay.add_toast(toast);
+        }
+    });
+}

@@ -787,6 +787,7 @@ impl PlexWindow {
         match (command, argument) {
             (Some("skip"), _) => player.skip_segment(),
             (Some("next"), _) => player.next(),
+            (Some("stop"), _) => player.stop(),
             (Some("pause"), _) => player.pause(),
             (Some("mute"), _) => player.set_muted(!player.is_muted()),
             // In percent: `speed 150`.

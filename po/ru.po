@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 16:48+0100\n"
+"POT-Creation-Date: 2026-12-27 23:09+0100\n"
 "PO-Revision-Date: 2025-05-05 06:44+0000\n"
 "Last-Translator: Yurt Page <yurtpage@gmail.com>\n"
 "Language-Team: Russian <https://hosted.weblate.org/projects/girens/girens/ru/"
@@ -24,7 +24,7 @@ msgstr ""
 msgid "Girens"
 msgstr ""
 
-#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:914
+#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:915
 msgid "Play the movies, shows and music of your Plex, Ister or Jellyfin server"
 msgstr ""
 
@@ -275,7 +275,7 @@ msgid "About Girens"
 msgstr "О Girens"
 
 #: data/ui/media_box_music.blp:176 data/ui/media_box_video_bottom.blp:99
-#: src/views/media_box.rs:546 src/views/now_playing.rs:303
+#: src/views/media_box.rs:547 src/views/now_playing.rs:303
 #: src/views/now_playing.rs:365
 msgid "Volume"
 msgstr ""
@@ -340,7 +340,7 @@ msgid ""
 msgstr ""
 
 #: data/ui/player_view.blp:148 src/views/cover_box.rs:406
-#: src/window/playback.rs:194
+#: src/window/playback.rs:195
 msgid "Start from the beginning"
 msgstr "Начать сначала"
 
@@ -1102,6 +1102,63 @@ msgstr "Удалить стрелку из всплывающего меню"
 
 #: src/notify.rs:32
 msgid "Retry"
+msgstr ""
+
+#: src/passthrough/prompt.rs:105
+msgid ""
+"The sound output turns everything into Dolby Digital, so surround sound is "
+"not passed through"
+msgstr ""
+
+#: src/passthrough/prompt.rs:106
+msgid "Change Output"
+msgstr ""
+
+#: src/passthrough/prompt.rs:108
+msgid "Pass Through Anyway"
+msgstr ""
+
+#: src/passthrough/prompt.rs:110
+msgid "Dolby and DTS are switched off for this sound output"
+msgstr ""
+
+#: src/passthrough/prompt.rs:111
+msgid "Switch On"
+msgstr ""
+
+#: src/passthrough/prompt.rs:114
+msgid ""
+"Dolby and DTS are switched off for this sound output. Allow them in "
+"PulseAudio Volume Control, under Output Devices › Advanced."
+msgstr ""
+
+#: src/passthrough/prompt.rs:141
+msgid "The sound output now leaves surround sound as it is, and stays that way"
+msgstr ""
+
+#: src/passthrough/prompt.rs:155
+msgid "Other apps are silent until this has played"
+msgstr ""
+
+#: src/passthrough/prompt.rs:172
+#, fuzzy
+msgid "Could not change the sound output"
+msgstr "Подключение к {}."
+
+#: src/passthrough/prompt.rs:255
+#, rust-format
+msgid "Surround sound is not passed through while {} uses the sound output"
+msgstr ""
+
+#: src/passthrough/prompt.rs:259
+#, rust-format
+msgid ""
+"Surround sound is not passed through while {0} and {1} use the sound output"
+msgstr ""
+
+#: src/passthrough/prompt.rs:262
+msgid ""
+"Surround sound is not passed through while other apps use the sound output"
 msgstr ""
 
 #: crates/girens-core/src/diagnostics.rs:78
@@ -1889,34 +1946,34 @@ msgstr " не удалось."
 msgid "{0} of {1} files · {2} of {3}"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:658
-#: crates/girens-core/src/player/mod.rs:806
+#: crates/girens-core/src/player/mod.rs:692
+#: crates/girens-core/src/player/mod.rs:840
 msgid "Nothing to play"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:669
+#: crates/girens-core/src/player/mod.rs:703
 msgid "Could not create a play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:782
+#: crates/girens-core/src/player/mod.rs:816
 #, fuzzy
 msgid "Plays next"
 msgstr "Плейлисты"
 
-#: crates/girens-core/src/player/mod.rs:784 src/views/remote.rs:965
+#: crates/girens-core/src/player/mod.rs:818 src/views/remote.rs:965
 msgid "Added to the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:788 src/views/remote.rs:967
+#: crates/girens-core/src/player/mod.rs:822 src/views/remote.rs:967
 msgid "Could not add to the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:1224
+#: crates/girens-core/src/player/mod.rs:1258
 msgid "Could not shuffle the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:1687
-#: crates/girens-core/src/player/mod.rs:2268
+#: crates/girens-core/src/player/mod.rs:1797
+#: crates/girens-core/src/player/mod.rs:2383
 msgid "Could not start playback"
 msgstr ""
 
@@ -1925,21 +1982,21 @@ msgid "Could not load the subtitles"
 msgstr ""
 
 #. The list is whole: a session that is not in it has ended.
-#: crates/girens-core/src/remote/mod.rs:720
-#: crates/girens-core/src/remote/mod.rs:1107
-#: crates/girens-core/src/remote/mod.rs:1132
+#: crates/girens-core/src/remote/mod.rs:724
+#: crates/girens-core/src/remote/mod.rs:1111
+#: crates/girens-core/src/remote/mod.rs:1136
 msgid "What you played along with has stopped"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:730
+#: crates/girens-core/src/remote/mod.rs:734
 msgid "You were taken out of the session"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:772
+#: crates/girens-core/src/remote/mod.rs:776
 msgid "You may not control this session"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:774
+#: crates/girens-core/src/remote/mod.rs:778
 #: crates/girens-core/src/remote/plex.rs:470
 #, fuzzy
 msgid "Could not reach the other player"
@@ -1947,90 +2004,90 @@ msgstr "Подключение к {}."
 
 #. / Plays what a remote control asks for: an entry of a play queue, or
 #. / just an item.
-#: crates/girens-core/src/remote/mod.rs:833
+#: crates/girens-core/src/remote/mod.rs:837
 #: crates/girens-core/src/remote/plex.rs:267
 msgid "Could not play what another device asked for"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:858
+#: crates/girens-core/src/remote/mod.rs:862
 #: crates/girens-core/src/remote/plex.rs:615
 #, fuzzy
 msgid "Could not take over what played elsewhere"
 msgstr "Подключение к {}."
 
-#: crates/girens-core/src/remote/mod.rs:909
+#: crates/girens-core/src/remote/mod.rs:913
 #: crates/girens-core/src/remote/plex.rs:545
 msgid "Plays on the other device"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:916
+#: crates/girens-core/src/remote/mod.rs:920
 #: crates/girens-core/src/remote/plex.rs:468
 msgid "The other device does not answer"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:917
+#: crates/girens-core/src/remote/mod.rs:921
 #, fuzzy
 msgid "Could not reach the other device"
 msgstr "Подключение к {}."
 
-#: crates/girens-core/src/remote/mod.rs:952
+#: crates/girens-core/src/remote/mod.rs:956
 #: crates/girens-core/src/remote/plex.rs:570
 msgid "Goes on at the other device"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:1003
+#: crates/girens-core/src/remote/mod.rs:1007
 msgid "You have no access to the library this plays from"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:1008
+#: crates/girens-core/src/remote/mod.rs:1012
 msgid "This session cannot be played along with"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:1012
+#: crates/girens-core/src/remote/mod.rs:1016
 #, fuzzy
 msgid "Could not play along"
 msgstr "Подключение к {}."
 
-#: crates/girens-core/src/remote/mod.rs:1047
+#: crates/girens-core/src/remote/mod.rs:1051
 #, rust-format
 msgid "Playing along with {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:597
+#: crates/girens-core/src/session.rs:620
 msgid "You are signed in. You can close this page and return to Girens."
 msgstr ""
 
-#: crates/girens-core/src/session.rs:598
+#: crates/girens-core/src/session.rs:621
 msgid "Signing in did not work. Return to Girens to try again."
 msgstr ""
 
-#: crates/girens-core/src/session.rs:796 src/util.rs:28
+#: crates/girens-core/src/session.rs:877 src/util.rs:28
 #, rust-format
 msgid "Season {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:797
+#: crates/girens-core/src/session.rs:878
 #, rust-format
 msgid "Episode {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:798
+#: crates/girens-core/src/session.rs:879
 #, rust-format
 msgid "Track {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:799 src/views/player_view.rs:773
+#: crates/girens-core/src/session.rs:880 src/views/player_view.rs:773
 #, rust-format
 msgid "Chapter {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:800 src/views/remote.rs:85
+#: crates/girens-core/src/session.rs:881 src/views/remote.rs:85
 #: src/views/remote.rs:1024 src/views/remote.rs:1131 src/views/remote.rs:1438
 msgid "Unknown"
 msgstr ""
 
 #. Subtitles that are pictures rather than text; {} is their name.
-#: crates/girens-core/src/session.rs:802
+#: crates/girens-core/src/session.rs:883
 #, rust-format
 msgid "{} (pictures)"
 msgstr ""
@@ -2434,7 +2491,7 @@ msgid "Pause"
 msgstr "Воспроизведение/Пауза"
 
 #: src/views/album_view.rs:199 src/views/player_view.rs:1016
-#: src/window/playback.rs:195
+#: src/window/playback.rs:196
 msgid "Resume"
 msgstr "Продолжить"
 
@@ -2609,7 +2666,7 @@ msgstr ""
 msgid "No Jellyfin server answers at this address"
 msgstr ""
 
-#: src/views/media_box.rs:544
+#: src/views/media_box.rs:545
 msgid "The receiver sets the volume while the sound is passed through"
 msgstr ""
 
@@ -3557,11 +3614,11 @@ msgid "This item is on a server that is not in use"
 msgstr ""
 
 #. Translators put their names here.
-#: src/window/mod.rs:919
+#: src/window/mod.rs:920
 msgid "translator-credits"
 msgstr ""
 
-#: src/window/mod.rs:922
+#: src/window/mod.rs:923
 msgid "Help with translating"
 msgstr "Помочь с переводом"
 
@@ -3569,7 +3626,7 @@ msgstr "Помочь с переводом"
 #. / browser, with a way to get to that page again and to give up. With
 #. / a `code`, that can be typed at plex.tv/link on another device
 #. / instead.
-#: src/window/mod.rs:955
+#: src/window/mod.rs:956
 msgid "Waiting for you to sign in in the browser…"
 msgstr ""
 
@@ -3616,11 +3673,11 @@ msgstr ""
 msgid "Where to search"
 msgstr ""
 
-#: src/window/playback.rs:110
+#: src/window/playback.rs:111
 msgid "This is not available without a connection to the server"
 msgstr ""
 
-#: src/window/playback.rs:191
+#: src/window/playback.rs:192
 msgid "Do you want to resume watching or start from the beginning?"
 msgstr "Продолжить просмотр или начать с начала?"
 

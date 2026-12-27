@@ -12,6 +12,7 @@ mod images;
 mod messages;
 mod mpris;
 mod notify;
+mod passthrough;
 mod player;
 mod secrets;
 mod util;

@@ -22,6 +22,8 @@ The sound server only lets through the formats that are enabled for the output. 
 
 While sound is passed through, the receiver sets the volume. Muting, another playback speed and playing along with someone else make Girens decode the sound itself for as long as they last.
 
+On Linux Girens tells when the sound output does not take the sound as it is, with a button that sets it right: an output that turns everything into Dolby Digital itself (as a Steam Deck on a television does) is changed to the one that leaves the sound alone, the formats the receiver decodes are switched on where they were off, and other apps that keep the output busy are silenced for as long as the item plays. PipeWire only passes sound through while nothing else plays on that output.
+
 ## Why this app
 
 Plex has a website and players of its own, and Ister has a web player. Girens adds what those lack on a Linux desktop or phone: a layout that adapts to a small screen, copies to watch without a connection, and an interface that fits in with GNOME (GTK 4 and libadwaita).

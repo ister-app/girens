@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: girens\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 16:48+0100\n"
+"POT-Creation-Date: 2026-12-27 23:09+0100\n"
 "PO-Revision-Date: 2024-05-11 15:00+0000\n"
 "Last-Translator: Philip Goto <philip.goto@gmail.com>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/girens/girens/nl/"
@@ -23,7 +23,7 @@ msgstr ""
 msgid "Girens"
 msgstr ""
 
-#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:914
+#: data/nl.g4d.Girens.desktop.in:3 src/window/mod.rs:915
 msgid "Play the movies, shows and music of your Plex, Ister or Jellyfin server"
 msgstr ""
 "Speel de films, series en muziek van je Plex-, Ister- of Jellyfin-server af"
@@ -281,7 +281,7 @@ msgid "About Girens"
 msgstr "Over Girens"
 
 #: data/ui/media_box_music.blp:176 data/ui/media_box_video_bottom.blp:99
-#: src/views/media_box.rs:546 src/views/now_playing.rs:303
+#: src/views/media_box.rs:547 src/views/now_playing.rs:303
 #: src/views/now_playing.rs:365
 msgid "Volume"
 msgstr "Volume"
@@ -349,7 +349,7 @@ msgstr ""
 "grafische stuurprogramma's van Flatpak, kan dit oplossen."
 
 #: data/ui/player_view.blp:148 src/views/cover_box.rs:406
-#: src/window/playback.rs:194
+#: src/window/playback.rs:195
 msgid "Start from the beginning"
 msgstr "Starten vanaf het begin"
 
@@ -1074,6 +1074,62 @@ msgstr "Deze afbeelding verwijderen"
 #: src/notify.rs:32
 msgid "Retry"
 msgstr "Opnieuw proberen"
+
+#: src/passthrough/prompt.rs:105
+msgid ""
+"The sound output turns everything into Dolby Digital, so surround sound is "
+"not passed through"
+msgstr "De geluidsuitvoer zet alles om naar Dolby Digital en geeft surroundgeluid daardoor niet door"
+
+#: src/passthrough/prompt.rs:106
+msgid "Change Output"
+msgstr "Uitvoer aanpassen"
+
+#: src/passthrough/prompt.rs:108
+msgid "Pass Through Anyway"
+msgstr "Toch doorgeven"
+
+#: src/passthrough/prompt.rs:110
+msgid "Dolby and DTS are switched off for this sound output"
+msgstr "Dolby en DTS staan uit voor deze geluidsuitvoer"
+
+#: src/passthrough/prompt.rs:111
+msgid "Switch On"
+msgstr "Aanzetten"
+
+#: src/passthrough/prompt.rs:114
+msgid ""
+"Dolby and DTS are switched off for this sound output. Allow them in "
+"PulseAudio Volume Control, under Output Devices › Advanced."
+msgstr "Dolby en DTS staan uit voor deze geluidsuitvoer. Zet ze aan in PulseAudio-volumeregeling, onder Uitvoerapparaten › Geavanceerd."
+
+#: src/passthrough/prompt.rs:141
+msgid "The sound output now leaves surround sound as it is, and stays that way"
+msgstr "De geluidsuitvoer laat surroundgeluid nu zoals het is, en dat blijft zo"
+
+#: src/passthrough/prompt.rs:155
+msgid "Other apps are silent until this has played"
+msgstr "Andere apps zijn stil tot dit is afgespeeld"
+
+#: src/passthrough/prompt.rs:172
+msgid "Could not change the sound output"
+msgstr "De geluidsuitvoer kon niet worden aangepast"
+
+#: src/passthrough/prompt.rs:255
+#, rust-format
+msgid "Surround sound is not passed through while {} uses the sound output"
+msgstr "Surroundgeluid wordt niet doorgegeven zolang {} de geluidsuitvoer gebruikt"
+
+#: src/passthrough/prompt.rs:259
+#, rust-format
+msgid ""
+"Surround sound is not passed through while {0} and {1} use the sound output"
+msgstr "Surroundgeluid wordt niet doorgegeven zolang {0} en {1} de geluidsuitvoer gebruiken"
+
+#: src/passthrough/prompt.rs:262
+msgid ""
+"Surround sound is not passed through while other apps use the sound output"
+msgstr "Surroundgeluid wordt niet doorgegeven zolang andere apps de geluidsuitvoer gebruiken"
 
 #: crates/girens-core/src/diagnostics.rs:78
 msgid "just now"
@@ -1845,33 +1901,33 @@ msgstr "{} vrij"
 msgid "{0} of {1} files · {2} of {3}"
 msgstr "{0} van {1} bestanden · {2} van {3}"
 
-#: crates/girens-core/src/player/mod.rs:658
-#: crates/girens-core/src/player/mod.rs:806
+#: crates/girens-core/src/player/mod.rs:692
+#: crates/girens-core/src/player/mod.rs:840
 msgid "Nothing to play"
 msgstr "Er is niets om af te spelen"
 
-#: crates/girens-core/src/player/mod.rs:669
+#: crates/girens-core/src/player/mod.rs:703
 msgid "Could not create a play queue"
 msgstr "De wachtrij kon niet worden aangemaakt"
 
-#: crates/girens-core/src/player/mod.rs:782
+#: crates/girens-core/src/player/mod.rs:816
 msgid "Plays next"
 msgstr "Wordt hierna afgespeeld"
 
-#: crates/girens-core/src/player/mod.rs:784 src/views/remote.rs:965
+#: crates/girens-core/src/player/mod.rs:818 src/views/remote.rs:965
 msgid "Added to the play queue"
 msgstr "Toegevoegd aan de wachtrij"
 
-#: crates/girens-core/src/player/mod.rs:788 src/views/remote.rs:967
+#: crates/girens-core/src/player/mod.rs:822 src/views/remote.rs:967
 msgid "Could not add to the play queue"
 msgstr "Kon niet aan de wachtrij toevoegen"
 
-#: crates/girens-core/src/player/mod.rs:1224
+#: crates/girens-core/src/player/mod.rs:1258
 msgid "Could not shuffle the play queue"
 msgstr "De wachtrij kon niet worden geschud"
 
-#: crates/girens-core/src/player/mod.rs:1687
-#: crates/girens-core/src/player/mod.rs:2268
+#: crates/girens-core/src/player/mod.rs:1797
+#: crates/girens-core/src/player/mod.rs:2383
 msgid "Could not start playback"
 msgstr "Het afspelen kon niet worden gestart"
 
@@ -1880,110 +1936,110 @@ msgid "Could not load the subtitles"
 msgstr "Kan de ondertitels niet laden"
 
 #. The list is whole: a session that is not in it has ended.
-#: crates/girens-core/src/remote/mod.rs:720
-#: crates/girens-core/src/remote/mod.rs:1107
-#: crates/girens-core/src/remote/mod.rs:1132
+#: crates/girens-core/src/remote/mod.rs:724
+#: crates/girens-core/src/remote/mod.rs:1111
+#: crates/girens-core/src/remote/mod.rs:1136
 msgid "What you played along with has stopped"
 msgstr "Waar je mee meekeek is gestopt"
 
-#: crates/girens-core/src/remote/mod.rs:730
+#: crates/girens-core/src/remote/mod.rs:734
 msgid "You were taken out of the session"
 msgstr "Je bent uit de sessie gehaald"
 
-#: crates/girens-core/src/remote/mod.rs:772
+#: crates/girens-core/src/remote/mod.rs:776
 msgid "You may not control this session"
 msgstr "Je mag deze sessie niet bedienen"
 
-#: crates/girens-core/src/remote/mod.rs:774
+#: crates/girens-core/src/remote/mod.rs:778
 #: crates/girens-core/src/remote/plex.rs:470
 msgid "Could not reach the other player"
 msgstr "Kon de andere speler niet bereiken"
 
 #. / Plays what a remote control asks for: an entry of a play queue, or
 #. / just an item.
-#: crates/girens-core/src/remote/mod.rs:833
+#: crates/girens-core/src/remote/mod.rs:837
 #: crates/girens-core/src/remote/plex.rs:267
 msgid "Could not play what another device asked for"
 msgstr "Kon niet afspelen wat een ander apparaat vroeg"
 
-#: crates/girens-core/src/remote/mod.rs:858
+#: crates/girens-core/src/remote/mod.rs:862
 #: crates/girens-core/src/remote/plex.rs:615
 msgid "Could not take over what played elsewhere"
 msgstr "Kon niet overnemen wat elders afspeelde"
 
-#: crates/girens-core/src/remote/mod.rs:909
+#: crates/girens-core/src/remote/mod.rs:913
 #: crates/girens-core/src/remote/plex.rs:545
 msgid "Plays on the other device"
 msgstr "Speelt af op het andere apparaat"
 
-#: crates/girens-core/src/remote/mod.rs:916
+#: crates/girens-core/src/remote/mod.rs:920
 #: crates/girens-core/src/remote/plex.rs:468
 msgid "The other device does not answer"
 msgstr "Het andere apparaat antwoordt niet"
 
-#: crates/girens-core/src/remote/mod.rs:917
+#: crates/girens-core/src/remote/mod.rs:921
 msgid "Could not reach the other device"
 msgstr "Kon het andere apparaat niet bereiken"
 
-#: crates/girens-core/src/remote/mod.rs:952
+#: crates/girens-core/src/remote/mod.rs:956
 #: crates/girens-core/src/remote/plex.rs:570
 msgid "Goes on at the other device"
 msgstr "Gaat verder op het andere apparaat"
 
-#: crates/girens-core/src/remote/mod.rs:1003
+#: crates/girens-core/src/remote/mod.rs:1007
 msgid "You have no access to the library this plays from"
 msgstr "Je hebt geen toegang tot de bibliotheek waaruit dit wordt afgespeeld"
 
-#: crates/girens-core/src/remote/mod.rs:1008
+#: crates/girens-core/src/remote/mod.rs:1012
 msgid "This session cannot be played along with"
 msgstr "Met deze sessie kan niet worden meegekeken"
 
-#: crates/girens-core/src/remote/mod.rs:1012
+#: crates/girens-core/src/remote/mod.rs:1016
 msgid "Could not play along"
 msgstr "Kon niet meekijken"
 
-#: crates/girens-core/src/remote/mod.rs:1047
+#: crates/girens-core/src/remote/mod.rs:1051
 #, rust-format
 msgid "Playing along with {}"
 msgstr "Kijkt mee met {}"
 
-#: crates/girens-core/src/session.rs:597
+#: crates/girens-core/src/session.rs:620
 msgid "You are signed in. You can close this page and return to Girens."
 msgstr ""
 "Je bent aangemeld. Je kunt deze pagina sluiten en teruggaan naar Girens."
 
-#: crates/girens-core/src/session.rs:598
+#: crates/girens-core/src/session.rs:621
 msgid "Signing in did not work. Return to Girens to try again."
 msgstr ""
 "Aanmelden is niet gelukt. Ga terug naar Girens om het opnieuw te proberen."
 
-#: crates/girens-core/src/session.rs:796 src/util.rs:28
+#: crates/girens-core/src/session.rs:877 src/util.rs:28
 #, rust-format
 msgid "Season {}"
 msgstr "Seizoen {}"
 
-#: crates/girens-core/src/session.rs:797
+#: crates/girens-core/src/session.rs:878
 #, rust-format
 msgid "Episode {}"
 msgstr "Aflevering {}"
 
-#: crates/girens-core/src/session.rs:798
+#: crates/girens-core/src/session.rs:879
 #, rust-format
 msgid "Track {}"
 msgstr "Nummer {}"
 
-#: crates/girens-core/src/session.rs:799 src/views/player_view.rs:773
+#: crates/girens-core/src/session.rs:880 src/views/player_view.rs:773
 #, rust-format
 msgid "Chapter {}"
 msgstr "Hoofdstuk {}"
 
-#: crates/girens-core/src/session.rs:800 src/views/remote.rs:85
+#: crates/girens-core/src/session.rs:881 src/views/remote.rs:85
 #: src/views/remote.rs:1024 src/views/remote.rs:1131 src/views/remote.rs:1438
 msgid "Unknown"
 msgstr "Onbekend"
 
 #. Subtitles that are pictures rather than text; {} is their name.
-#: crates/girens-core/src/session.rs:802
+#: crates/girens-core/src/session.rs:883
 #, rust-format
 msgid "{} (pictures)"
 msgstr "{} (plaatjes)"
@@ -2389,7 +2445,7 @@ msgid "Pause"
 msgstr "Pauzeren"
 
 #: src/views/album_view.rs:199 src/views/player_view.rs:1016
-#: src/window/playback.rs:195
+#: src/window/playback.rs:196
 msgid "Resume"
 msgstr "Hervatten"
 
@@ -2562,7 +2618,7 @@ msgstr "{} gevonden"
 msgid "No Jellyfin server answers at this address"
 msgstr "Op dit adres antwoordt geen Jellyfin-server"
 
-#: src/views/media_box.rs:544
+#: src/views/media_box.rs:545
 msgid "The receiver sets the volume while the sound is passed through"
 msgstr "De receiver bepaalt het volume zolang het geluid wordt doorgegeven"
 
@@ -3521,11 +3577,11 @@ msgid "This item is on a server that is not in use"
 msgstr "Dit item staat op een server die niet in gebruik is"
 
 #. Translators put their names here.
-#: src/window/mod.rs:919
+#: src/window/mod.rs:920
 msgid "translator-credits"
 msgstr ""
 
-#: src/window/mod.rs:922
+#: src/window/mod.rs:923
 msgid "Help with translating"
 msgstr "Help mee vertalen"
 
@@ -3533,7 +3589,7 @@ msgstr "Help mee vertalen"
 #. / browser, with a way to get to that page again and to give up. With
 #. / a `code`, that can be typed at plex.tv/link on another device
 #. / instead.
-#: src/window/mod.rs:955
+#: src/window/mod.rs:956
 msgid "Waiting for you to sign in in the browser…"
 msgstr "Wachten tot je bent aangemeld in de browser…"
 
@@ -3578,11 +3634,11 @@ msgstr "Overal"
 msgid "Where to search"
 msgstr "Waar er gezocht wordt"
 
-#: src/window/playback.rs:110
+#: src/window/playback.rs:111
 msgid "This is not available without a connection to the server"
 msgstr "Dit is niet beschikbaar zonder verbinding met de server"
 
-#: src/window/playback.rs:191
+#: src/window/playback.rs:192
 msgid "Do you want to resume watching or start from the beginning?"
 msgstr "Wilt u verder kĳken of vanaf het begin beginnen?"
 

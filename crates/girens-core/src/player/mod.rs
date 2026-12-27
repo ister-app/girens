@@ -366,6 +366,8 @@ struct Inner {
     /// Called with the new mpv core, before it opens its first file; the
     /// video page connects its renderer here.
     on_mpv_created: RefCell<Option<Box<dyn Fn(Arc<MadeMpv>)>>>,
+    /// Called with the codec the output did not take as it is.
+    on_passthrough_refused: RefCell<Option<Rc<dyn Fn(&str)>>>,
     /// The receiver that plays in place of this device, when one was chosen.
     #[cfg(not(target_arch = "wasm32"))]
     receiver: RefCell<Option<cast::CastPage>>,
@@ -471,6 +473,7 @@ impl Player {
         let inner = Rc::new(Inner {
             mpv: OnceCell::new(),
             on_mpv_created: RefCell::default(),
+            on_passthrough_refused: RefCell::default(),
             #[cfg(not(target_arch = "wasm32"))]
             receiver: RefCell::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -523,6 +526,21 @@ impl Player {
     /// when mpv is created for the first playback.
     pub fn connect_mpv_created(&self, callback: impl Fn(Arc<MadeMpv>) + 'static) {
         self.inner.on_mpv_created.replace(Some(Box::new(callback)));
+    }
+
+    /// Registers what hears that the output did not take the sound as it
+    /// is, with the codec as mpv names it. The sound is decoded from then
+    /// on; [`Self::retry_passthrough`] has it tried again, once the output
+    /// was set up for it.
+    pub fn connect_passthrough_refused(&self, callback: impl Fn(&str) + 'static) {
+        self.inner
+            .on_passthrough_refused
+            .replace(Some(Rc::new(callback)));
+    }
+
+    /// Offers the output every format again, also what it refused before.
+    pub fn retry_passthrough(&self) {
+        self.inner.apply_passthrough();
     }
 
     /// Registers a callback for everything the player reports.
@@ -1684,6 +1702,10 @@ impl Inner {
         let left = without_refused(&formats, &codec);
         log::info!("The output does not take {codec} as it is; passing on: {left:?}");
         self.set_passthrough(&left);
+        let callback = self.on_passthrough_refused.borrow().clone();
+        if let Some(callback) = callback {
+            callback(&codec);
+        }
     }
 
     /// The id of the queue and of the entry that is playing, when something
