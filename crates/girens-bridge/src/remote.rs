@@ -59,6 +59,18 @@ pub struct RemoteDevice {
     pub own: bool,
 }
 
+/// A Chromecast, or what else receives Google Cast, on the network: it
+/// plays in place of this device, whatever the server.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RemoteReceiver {
+    pub id: String,
+    pub name: String,
+    pub model: String,
+    /// Whether it plays in place of this device.
+    pub chosen: bool,
+}
+
 /// What there is besides this player.
 #[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
@@ -69,6 +81,8 @@ pub struct RemoteState {
     pub can_follow: bool,
     pub sessions: Vec<RemoteSession>,
     pub devices: Vec<RemoteDevice>,
+    /// The receivers that were found on the network; none in a browser.
+    pub receivers: Vec<RemoteReceiver>,
     /// The session this player plays along with.
     pub following: Option<String>,
     /// Whether something plays here that can go on elsewhere.
@@ -144,11 +158,27 @@ impl Bridge {
                     online: device.online,
                 })
                 .collect();
+            #[cfg(not(target_arch = "wasm32"))]
+            let receivers: Vec<RemoteReceiver> = {
+                link.watch_receivers();
+                link.receivers()
+                    .into_iter()
+                    .map(|receiver| RemoteReceiver {
+                        id: receiver.id,
+                        name: receiver.name,
+                        model: receiver.model,
+                        chosen: receiver.chosen,
+                    })
+                    .collect()
+            };
+            #[cfg(target_arch = "wasm32")]
+            let receivers = Vec::new();
             Ok(RemoteState {
-                available: Link::tied(),
+                available: Link::tied() || !receivers.is_empty(),
                 can_follow: link.shares(),
                 sessions,
                 devices,
+                receivers,
                 following: link.following().map(|queue| queue.to_string()),
                 can_move: link.leads(),
             })
@@ -267,6 +297,29 @@ impl Bridge {
     pub async fn play_on(&self, device_id: String, item_id: String) -> Result<(), BridgeError> {
         self.on_core(move || async move {
             link()?.play_on(&device_id, ItemId::new(&item_id));
+            Ok(())
+        })
+        .await
+    }
+
+    /// Plays on a receiver from here on: what plays now goes on there, and
+    /// so does what is played after it.
+    pub async fn play_on_receiver(&self, receiver_id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            #[cfg(not(target_arch = "wasm32"))]
+            link()?.play_on_receiver(&receiver_id);
+            #[cfg(target_arch = "wasm32")]
+            let _ = receiver_id;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Plays on this device again; what plays on the receiver goes on here.
+    pub async fn leave_receiver(&self) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            #[cfg(not(target_arch = "wasm32"))]
+            link()?.leave_receiver();
             Ok(())
         })
         .await

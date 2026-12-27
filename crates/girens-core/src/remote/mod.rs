@@ -27,6 +27,8 @@ use crate::i18n::gettext;
 use crate::player::{Event, Player, StartMode, Transport};
 use crate::{runtime, task};
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod cast;
 mod plex;
 
 /// Seconds between the times this device says that it is there, and that
@@ -84,6 +86,8 @@ struct State {
     /// they know, or it goes on elsewhere.
     quiet: bool,
     following: Option<Following>,
+    #[cfg(not(target_arch = "wasm32"))]
+    receivers: cast::Receivers,
 }
 
 struct Inner {
@@ -1280,6 +1284,28 @@ impl Link {
             .into_iter()
             .find(|device| device.online && Some(&device.id) != own.as_ref());
         let number = second.and_then(|word| word.parse::<u64>().ok());
+        #[cfg(not(target_arch = "wasm32"))]
+        match (verb, first) {
+            // `receivers`, `cast <part of a name>` and `uncast`: the
+            // Chromecasts on the network.
+            (Some("receivers"), _) => {
+                self.watch_receivers();
+                for receiver in self.receivers() {
+                    eprintln!("receiver: {receiver:?}");
+                }
+                return;
+            }
+            (Some("cast"), Some(name)) => {
+                let wanted = name.to_lowercase();
+                match self.receivers().into_iter().find(|receiver| receiver.name.to_lowercase().contains(&wanted)) {
+                    Some(receiver) => self.play_on_receiver(&receiver.id),
+                    None => eprintln!("receiver: none named {name}"),
+                }
+                return;
+            }
+            (Some("uncast"), _) => return self.leave_receiver(),
+            _ => {}
+        }
         match (verb, first) {
             (Some("sessions"), _) => {
                 for session in self.sessions() {
