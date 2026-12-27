@@ -475,6 +475,21 @@ enum MacProbe {
         #if os(iOS)
         case "watch":
             try await watch(rest, into: folder)
+        case "photo":
+            // The photos of the newest month over the whole screen: `photo 3` shows the fourth.
+            let filter = PhotoFilter(
+                scope: .mine, albumId: nil, directoryId: nil, folder: nil, favorite: false, placeId: nil
+            )
+            if let month = try await bridge.photoMonths(filter: filter).first {
+                let photos = try await bridge.photosOfMonth(filter: filter, month: month.month)
+                model.viewer = PhotoViewer(photos: photos, index: min(Int(rest) ?? 0, max(0, photos.count - 1)))
+            }
+        case "turn":
+            // Turns the screen as if the device were turned: `turn landscape`, `turn portrait`.
+            guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
+            else { throw ProbeError.noWindow }
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: rest == "landscape" ? .landscapeRight : .portrait))
+            try await Task.sleep(nanoseconds: 1_200_000_000)
         #endif
         case "loud":
             PlayerEngine.shared.silenced = false

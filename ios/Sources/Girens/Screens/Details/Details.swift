@@ -678,18 +678,18 @@ private struct VideoDetails: View {
         // The picture runs to the top of the screen, under the bar.
         GeometryReader { room in
             let top = room.safeAreaInsets.top
-            page(top: top).modifier(BarOverHead(title: item.title, away: away))
+            page(top: top, room: room.size).modifier(BarOverHead(title: item.title, away: away))
         }
         #endif
     }
 
-    private func page(top: CGFloat) -> some View {
+    private func page(top: CGFloat, room: CGSize = .zero) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 #if os(macOS)
                 wideHead
                 #else
-                DetailsHero(item: item, top: top).background(HeadMark(top: top, away: $away))
+                DetailsHero(item: item, top: top, room: room).background(HeadMark(top: top, away: $away))
                 about
                 #endif
                 if item.kind == .show {
@@ -1255,13 +1255,17 @@ private struct DetailsHero: View {
     @EnvironmentObject private var model: AppModel
     let item: Item
     var top: CGFloat = 0
+    /// The room the page has. Given by the page, which follows the screen
+    /// when it is turned: a width the picture asks for itself stays the one
+    /// of the screen on its side after it is upright again.
+    let room: CGSize
 
     var body: some View {
         // An episode and a clip have a wide picture of their own.
         let own = item.kind == .episode || item.kind == .clip
-        GeometryReader { room in
+        GeometryReader { space in
             Cover(item: item, art: !own, still: true)
-                .frame(width: room.size.width, height: room.size.height)
+                .frame(width: space.size.width, height: space.size.height)
                 .clipped()
         }
             .overlay {
@@ -1305,9 +1309,8 @@ private struct DetailsHero: View {
             }
             // Higher than the picture is wide for, so that it has room under
             // the bar; on a wide page no more than leaves the page in view.
-            .containerRelativeFrame(.horizontal) { width, _ in width }
-            .aspectRatio(4.0 / 3.0, contentMode: .fit)
-            .frame(maxHeight: 420)
+            .frame(height: max(160, min(room.width * 0.75, 420, room.height * 0.7)))
+            .frame(maxWidth: .infinity)
             .padding(.top, -top)
     }
 }
