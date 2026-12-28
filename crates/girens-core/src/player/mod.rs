@@ -1896,9 +1896,11 @@ impl Inner {
         let mut local_subtitles = Vec::new();
         #[cfg(page_player)]
         let mut as_it_is = false;
-        let opened = if let Some(path) =
-            crate::sync::local_file(&machine, &user, loading.rating_key)
-        {
+        // A receiver fetches what it plays from the server: a copy kept on
+        // this device is out of its reach.
+        let kept = crate::sync::local_file(&machine, &user, loading.rating_key)
+            .filter(|_| !(self.on_receiver() && server.is_some()));
+        let opened = if let Some(path) = kept {
             // An offline copy plays without the server. The copy of a
             // stream is a folder, with its subtitles beside the list.
             let stream = path.is_dir();
