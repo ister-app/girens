@@ -92,6 +92,12 @@ impl PlexWindow {
             return;
         };
         if imp.session.server().is_some() {
+            // With another player chosen to play on, it starts there.
+            if let (PlayTarget::Item(key), false) = (&target, shuffle) {
+                if crate::remote::Link::current().is_some_and(|link| link.play_on_steered(*key)) {
+                    return;
+                }
+            }
             player.play(target, shuffle, mode);
             return;
         }

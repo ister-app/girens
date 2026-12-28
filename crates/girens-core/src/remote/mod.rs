@@ -1317,6 +1317,23 @@ impl Link {
             _ => {}
         }
         match (verb, first) {
+            // What there is to play on, and the ways onto it and off it.
+            (Some("targets"), _) => {
+                for target in self.targets() {
+                    eprintln!("target: {target:?}");
+                }
+                eprintln!("targets: steers {}, plays {:?}", self.steers(), self.steered_session().map(|session| session.title));
+                return;
+            }
+            (Some("target"), Some(nth)) => {
+                match nth.parse().ok().and_then(|nth: usize| self.targets().into_iter().nth(nth)) {
+                    Some(target) => self.play_on_target(&target.id),
+                    None => eprintln!("target: there is no {nth}"),
+                }
+                return;
+            }
+            (Some("here"), _) => return self.play_here(),
+            (Some("leave"), _) => return self.leave_there(),
             (Some("sessions"), _) => {
                 for session in self.sessions() {
                     eprintln!(

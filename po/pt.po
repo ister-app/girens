@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Girens 2.0.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 23:09+0100\n"
+"POT-Creation-Date: 2026-12-28 14:25+0100\n"
 "PO-Revision-Date: 2024-02-15 19:02+0000\n"
 "Last-Translator: Thiago Fernandes <thiago@avila-fernandes.com>\n"
 "Language-Team: Portuguese <https://hosted.weblate.org/projects/girens/girens/"
@@ -64,7 +64,7 @@ msgstr ""
 #: data/ui/media_box_music.blp:105 data/ui/media_box_video_bottom.blp:142
 #: data/ui/section_view.blp:26 data/ui/show_view.blp:171
 #: src/views/album_view.rs:197 src/views/cover_box.rs:395
-#: src/views/now_playing.rs:316 src/views/remote.rs:429 src/views/remote.rs:677
+#: src/views/now_playing.rs:316 src/views/remote.rs:484 src/views/remote.rs:732
 #: src/views/show_view.rs:829
 msgid "Play"
 msgstr ""
@@ -72,7 +72,7 @@ msgstr ""
 #: data/ui/album_header.blp:129 data/ui/music_popover_menu.blp:58
 #: data/ui/section_view.blp:33 data/ui/show_view.blp:191
 #: src/views/cover_box.rs:401 src/views/now_playing.rs:307
-#: src/views/player_view.rs:554
+#: src/views/player_view.rs:558
 msgid "Shuffle"
 msgstr ""
 
@@ -100,13 +100,13 @@ msgstr ""
 
 #: data/ui/list.blp:32 data/ui/media_box_music.blp:93
 #: data/ui/media_box_video_bottom.blp:120 src/views/now_playing.rs:308
-#: src/views/remote.rs:428 src/views/show_view.rs:1208 src/views/photos.rs:2085
+#: src/views/remote.rs:483 src/views/show_view.rs:1208 src/views/photos.rs:2085
 msgid "Previous"
 msgstr ""
 
 #: data/ui/list.blp:47 data/ui/media_box_music.blp:119
 #: data/ui/media_box_video_bottom.blp:169 src/views/now_playing.rs:321
-#: src/views/remote.rs:433 src/views/show_view.rs:1212 src/views/photos.rs:2086
+#: src/views/remote.rs:488 src/views/show_view.rs:1212 src/views/photos.rs:2086
 msgid "Next"
 msgstr ""
 
@@ -184,7 +184,7 @@ msgstr ""
 msgid "Token"
 msgstr ""
 
-#: data/ui/login_view.blp:112
+#: data/ui/login_view.blp:112 src/views/remote.rs:288
 msgid "Connect"
 msgstr ""
 
@@ -279,7 +279,7 @@ msgid "Volume"
 msgstr ""
 
 #: data/ui/media_box_music.blp:193 data/ui/media_box_video_bottom.blp:210
-#: src/views/now_playing.rs:344 src/views/remote.rs:478
+#: src/views/now_playing.rs:344 src/views/remote.rs:533
 msgid "Play queue"
 msgstr ""
 
@@ -316,13 +316,13 @@ msgid "Fill window"
 msgstr ""
 
 #: data/ui/media_box_video_top.blp:79 data/ui/music_popover_menu.blp:75
-#: src/views/now_playing.rs:343 src/views/remote.rs:187 src/views/remote.rs:434
+#: src/views/now_playing.rs:343 src/views/remote.rs:193 src/views/remote.rs:489
 #: src/views/server_manage.rs:554
 msgid "Stop"
 msgstr ""
 
 #: data/ui/music_popover_menu.blp:67 src/views/now_playing.rs:322
-#: src/views/player_view.rs:555 src/views/remote.rs:435
+#: src/views/player_view.rs:559 src/views/remote.rs:490
 msgid "Repeat"
 msgstr ""
 
@@ -338,61 +338,65 @@ msgid ""
 msgstr ""
 
 #: data/ui/player_view.blp:148 src/views/cover_box.rs:406
-#: src/window/playback.rs:195
+#: src/window/playback.rs:201
 msgid "Start from the beginning"
 msgstr ""
 
-#: data/ui/player_view.blp:204
+#: data/ui/player_view.blp:185
+msgid "The picture is on the television; steer it from here"
+msgstr ""
+
+#: data/ui/player_view.blp:242
 msgid "Keep watching"
 msgstr ""
 
-#: data/ui/player_view.blp:213
+#: data/ui/player_view.blp:251
 msgid "Play now"
 msgstr ""
 
 #. / What a rule can look at in a library that holds `kind`, by the name
 #. / the server knows it by.
-#: data/ui/player_view.blp:258 src/views/section_view.rs:25
+#: data/ui/player_view.blp:296 src/views/section_view.rs:25
 #: src/views/smart_playlist.rs:30
 msgid "Title"
 msgstr ""
 
-#: data/ui/player_view.blp:263
+#: data/ui/player_view.blp:301
 msgid "Release date"
 msgstr ""
 
-#: data/ui/player_view.blp:268 src/views/smart_playlist.rs:35
+#: data/ui/player_view.blp:306 src/views/smart_playlist.rs:35
 msgid "Genre"
 msgstr ""
 
-#: data/ui/player_view.blp:273 src/views/section_view.rs:31
+#: data/ui/player_view.blp:311 src/views/section_view.rs:31
 msgid "Duration"
 msgstr ""
 
-#: data/ui/player_view.blp:278 crates/girens-core/src/upload.rs:16
+#: data/ui/player_view.blp:316 crates/girens-core/src/upload.rs:16
 msgid "Description"
 msgstr ""
 
-#: data/ui/player_view.blp:291 data/ui/show_view.blp:227
-#: data/ui/show_view.blp:242 src/views/player_view.rs:516
+#: data/ui/player_view.blp:329 data/ui/show_view.blp:227
+#: data/ui/show_view.blp:242 src/views/player_view.rs:520
 msgid "Version"
 msgstr ""
 
-#: data/ui/player_view.blp:295
+#: data/ui/player_view.blp:333
 msgid "Audio "
 msgstr ""
 
-#: data/ui/player_view.blp:298
+#: data/ui/player_view.blp:336
 msgid "Subtitle "
 msgstr ""
 
-#: data/ui/player_view.blp:301 src/views/now_playing.rs:340
-#: src/views/player_view.rs:519
+#: data/ui/player_view.blp:339 src/views/now_playing.rs:340
+#: src/views/player_view.rs:523
 msgid "Speed"
 msgstr ""
 
-#: data/ui/player_view.blp:313 src/messages.rs:312
-#: src/views/player_view.rs:1149 src/views/discover_view.rs:161
+#: data/ui/player_view.blp:351 src/messages.rs:312
+#: src/views/player_view.rs:1169 src/views/discover_view.rs:161
 msgid "Continue watching"
 msgstr ""
 
@@ -578,7 +582,7 @@ msgid "From the Beginning"
 msgstr ""
 
 #: data/ui/show_view.blp:258 data/ui/show_view.blp:273
-#: src/views/player_view.rs:517
+#: src/views/player_view.rs:521
 msgid "Audio"
 msgstr ""
 
@@ -984,11 +988,11 @@ msgstr[1] "Remover seta do menu de sobreposição"
 msgid "{0} tracks, {1}"
 msgstr ""
 
-#: src/messages.rs:295 src/views/remote.rs:452
+#: src/messages.rs:295 src/views/remote.rs:507
 msgid "Continue here"
 msgstr ""
 
-#: src/messages.rs:299 src/views/remote.rs:451
+#: src/messages.rs:299 src/views/remote.rs:506
 msgid "Play along"
 msgstr ""
 
@@ -1544,7 +1548,7 @@ msgid "Details"
 msgstr ""
 
 #: crates/girens-core/src/diagnostics.rs:590
-#: crates/girens-core/src/diagnostics.rs:608 src/views/player_view.rs:1082
+#: crates/girens-core/src/diagnostics.rs:608 src/views/player_view.rs:1102
 #: src/views/show_view.rs:526
 msgid "None"
 msgstr ""
@@ -1874,33 +1878,33 @@ msgstr ""
 msgid "{0} of {1} files · {2} of {3}"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:692
-#: crates/girens-core/src/player/mod.rs:840
+#: crates/girens-core/src/player/mod.rs:706
+#: crates/girens-core/src/player/mod.rs:854
 msgid "Nothing to play"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:703
+#: crates/girens-core/src/player/mod.rs:717
 msgid "Could not create a play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:816
+#: crates/girens-core/src/player/mod.rs:830
 msgid "Plays next"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:818 src/views/remote.rs:965
+#: crates/girens-core/src/player/mod.rs:832 src/views/remote.rs:1020
 msgid "Added to the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:822 src/views/remote.rs:967
+#: crates/girens-core/src/player/mod.rs:836 src/views/remote.rs:1022
 msgid "Could not add to the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:1258
+#: crates/girens-core/src/player/mod.rs:1272
 msgid "Could not shuffle the play queue"
 msgstr ""
 
-#: crates/girens-core/src/player/mod.rs:1797
-#: crates/girens-core/src/player/mod.rs:2383
+#: crates/girens-core/src/player/mod.rs:1843
+#: crates/girens-core/src/player/mod.rs:2446
 msgid "Could not start playback"
 msgstr ""
 
@@ -1908,70 +1912,77 @@ msgstr ""
 msgid "Could not load the subtitles"
 msgstr ""
 
+#. To be read as "Plays on Living room".
+#: crates/girens-core/src/remote/cast.rs:160
+#, rust-format
+msgid "Plays on {}"
+msgstr ""
+
+#: crates/girens-core/src/remote/cast.rs:164
+#: crates/girens-core/src/remote/mod.rs:926
+msgid "Could not reach the other device"
+msgstr ""
+
 #. The list is whole: a session that is not in it has ended.
-#: crates/girens-core/src/remote/mod.rs:724
-#: crates/girens-core/src/remote/mod.rs:1111
-#: crates/girens-core/src/remote/mod.rs:1136
+#: crates/girens-core/src/remote/mod.rs:729
+#: crates/girens-core/src/remote/mod.rs:1116
+#: crates/girens-core/src/remote/mod.rs:1141
 msgid "What you played along with has stopped"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:734
+#: crates/girens-core/src/remote/mod.rs:739
 msgid "You were taken out of the session"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:776
+#: crates/girens-core/src/remote/mod.rs:781
 msgid "You may not control this session"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:778
+#: crates/girens-core/src/remote/mod.rs:783
 #: crates/girens-core/src/remote/plex.rs:470
 msgid "Could not reach the other player"
 msgstr ""
 
 #. / Plays what a remote control asks for: an entry of a play queue, or
 #. / just an item.
-#: crates/girens-core/src/remote/mod.rs:837
+#: crates/girens-core/src/remote/mod.rs:842
 #: crates/girens-core/src/remote/plex.rs:267
 msgid "Could not play what another device asked for"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:862
+#: crates/girens-core/src/remote/mod.rs:867
 #: crates/girens-core/src/remote/plex.rs:615
 msgid "Could not take over what played elsewhere"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:913
+#: crates/girens-core/src/remote/mod.rs:918
 #: crates/girens-core/src/remote/plex.rs:545
 msgid "Plays on the other device"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:920
+#: crates/girens-core/src/remote/mod.rs:925
 #: crates/girens-core/src/remote/plex.rs:468
 msgid "The other device does not answer"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:921
-msgid "Could not reach the other device"
-msgstr ""
-
-#: crates/girens-core/src/remote/mod.rs:956
+#: crates/girens-core/src/remote/mod.rs:961
 #: crates/girens-core/src/remote/plex.rs:570
 msgid "Goes on at the other device"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:1007
+#: crates/girens-core/src/remote/mod.rs:1012
 msgid "You have no access to the library this plays from"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:1012
+#: crates/girens-core/src/remote/mod.rs:1017
 msgid "This session cannot be played along with"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:1016
+#: crates/girens-core/src/remote/mod.rs:1021
 msgid "Could not play along"
 msgstr ""
 
-#: crates/girens-core/src/remote/mod.rs:1051
+#: crates/girens-core/src/remote/mod.rs:1056
 #, rust-format
 msgid "Playing along with {}"
 msgstr ""
@@ -1999,13 +2010,13 @@ msgstr ""
 msgid "Track {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:880 src/views/player_view.rs:773
+#: crates/girens-core/src/session.rs:880 src/views/player_view.rs:777
 #, rust-format
 msgid "Chapter {}"
 msgstr ""
 
-#: crates/girens-core/src/session.rs:881 src/views/remote.rs:85
-#: src/views/remote.rs:1024 src/views/remote.rs:1131 src/views/remote.rs:1438
+#: crates/girens-core/src/session.rs:881 src/views/remote.rs:88
+#: src/views/remote.rs:1079 src/views/remote.rs:1186 src/views/remote.rs:1493
 msgid "Unknown"
 msgstr ""
 
@@ -2393,12 +2404,12 @@ msgstr ""
 msgid "{0} h {1} min"
 msgstr ""
 
-#: src/views/album_view.rs:198 src/views/remote.rs:675
+#: src/views/album_view.rs:198 src/views/remote.rs:730
 msgid "Pause"
 msgstr ""
 
-#: src/views/album_view.rs:199 src/views/player_view.rs:1016
-#: src/window/playback.rs:196
+#: src/views/album_view.rs:199 src/views/player_view.rs:1036
+#: src/window/playback.rs:202
 msgid "Resume"
 msgstr ""
 
@@ -2605,40 +2616,46 @@ msgstr ""
 msgid "The photo has no picture"
 msgstr ""
 
-#: src/views/player_view.rs:518
+#: src/views/player_view.rs:522
 msgid "Subtitle"
 msgstr ""
 
-#: src/views/player_view.rs:556
+#: src/views/player_view.rs:560
 msgid "Fill the screen"
 msgstr ""
 
-#: src/views/player_view.rs:558
+#: src/views/player_view.rs:562
 msgid "Cuts off the sides of the picture where it would leave black bars"
 msgstr ""
 
-#: src/views/player_view.rs:565
+#: src/views/player_view.rs:569
 msgid "Sleep Timer…"
 msgstr ""
 
-#: src/views/player_view.rs:666
+#: src/views/player_view.rs:670
 msgid "Skip intro"
 msgstr ""
 
-#: src/views/player_view.rs:673
+#: src/views/player_view.rs:677
 msgid "Skip credits"
 msgstr ""
 
-#: src/views/player_view.rs:738
+#: src/views/player_view.rs:742
 #, rust-format
 msgid "Next in {0} s: {1}"
 msgstr ""
 
-#: src/views/player_view.rs:1147
+#. To be read as "Playing on Living room".
+#: src/views/player_view.rs:950
+#, rust-format
+msgid "Playing on {}"
+msgstr ""
+
+#: src/views/player_view.rs:1167
 msgid "More of this season"
 msgstr ""
 
-#: src/views/player_view.rs:1222
+#: src/views/player_view.rs:1242
 #, rust-format
 msgid "Speed {}×"
 msgstr ""
@@ -2656,7 +2673,7 @@ msgstr ""
 msgid "Could not add to the playlist"
 msgstr ""
 
-#: src/views/playlist_dialog.rs:151 src/views/remote.rs:1274
+#: src/views/playlist_dialog.rs:151 src/views/remote.rs:1329
 #: src/views/photos.rs:1853 src/views/smart_playlist.rs:558
 msgid "Name"
 msgstr ""
@@ -2747,7 +2764,7 @@ msgstr ""
 msgid "Profiles"
 msgstr ""
 
-#: src/views/remote.rs:63 src/views/remote.rs:1226
+#: src/views/remote.rs:63 src/views/remote.rs:1281
 msgid "This device"
 msgstr ""
 
@@ -2767,191 +2784,199 @@ msgstr ""
 msgid "Paused"
 msgstr ""
 
-#: src/views/remote.rs:119 src/views/remote.rs:215 src/views/remote.rs:1232
+#: src/views/remote.rs:79
+msgid "Controlled from here"
+msgstr ""
+
+#: src/views/remote.rs:122 src/views/remote.rs:1287
 msgid "Other devices"
 msgstr ""
 
-#: src/views/remote.rs:183 src/views/remote.rs:990
+#: src/views/remote.rs:189 src/views/remote.rs:1045
 msgid "Playing along"
 msgstr ""
 
-#: src/views/remote.rs:201
+#: src/views/remote.rs:207
 msgid "Playing now"
 msgstr ""
 
-#: src/views/remote.rs:222
-msgid "Continue there"
-msgstr ""
-
-#: src/views/remote.rs:244
-msgid "Nothing plays, and no other device is on"
-msgstr ""
-
-#: src/views/remote.rs:296
-msgid "Who plays along and who may control"
-msgstr ""
-
-#: src/views/remote.rs:491 src/views/remote.rs:1065
-msgid "Remote control"
-msgstr ""
-
-#: src/views/remote.rs:811
-msgid "Remove from the play queue"
-msgstr ""
-
-#: src/views/remote.rs:858
-msgid "Could not change the play queue"
-msgstr ""
-
-#: src/views/remote.rs:891
-msgid "No other device is on"
-msgstr ""
-
-#: src/views/remote.rs:907
-msgid "Play on another device"
-msgstr ""
-
-#: src/views/remote.rs:913
+#: src/views/remote.rs:219 src/views/remote.rs:968
 msgid "Play on"
 msgstr ""
 
-#: src/views/remote.rs:935
+#: src/views/remote.rs:229
+msgid "Nothing plays, and no other device is on"
+msgstr ""
+
+#: src/views/remote.rs:259
+msgid "Connected"
+msgstr ""
+
+#: src/views/remote.rs:304
+msgid "Disconnect"
+msgstr ""
+
+#: src/views/remote.rs:351
+msgid "Who plays along and who may control"
+msgstr ""
+
+#: src/views/remote.rs:546 src/views/remote.rs:1120
+msgid "Remote control"
+msgstr ""
+
+#: src/views/remote.rs:866
+msgid "Remove from the play queue"
+msgstr ""
+
+#: src/views/remote.rs:913
+msgid "Could not change the play queue"
+msgstr ""
+
+#: src/views/remote.rs:946
+msgid "No other device is on"
+msgstr ""
+
+#: src/views/remote.rs:962
+msgid "Play on another device"
+msgstr ""
+
+#: src/views/remote.rs:990
 msgid "Add to the play queue of"
 msgstr ""
 
-#: src/views/remote.rs:1014
+#: src/views/remote.rs:1069
 msgid "Nobody plays along with this"
 msgstr ""
 
-#: src/views/remote.rs:1031
+#: src/views/remote.rs:1086
 msgid "Send away"
 msgstr ""
 
-#: src/views/remote.rs:1047
+#: src/views/remote.rs:1102
 msgid "Could not send the device away"
 msgstr ""
 
-#: src/views/remote.rs:1066
+#: src/views/remote.rs:1121
 msgid "Who may control this session, until it ends."
 msgstr ""
 
-#: src/views/remote.rs:1069
+#: src/views/remote.rs:1124
 msgid "May control"
 msgstr ""
 
-#: src/views/remote.rs:1071
+#: src/views/remote.rs:1126
 msgid "As set in the preferences"
 msgstr ""
 
-#: src/views/remote.rs:1072 src/views/remote.rs:1352
+#: src/views/remote.rs:1127 src/views/remote.rs:1407
 msgid "Only me"
 msgstr ""
 
-#: src/views/remote.rs:1073 src/views/remote.rs:1343 src/views/remote.rs:1354
+#: src/views/remote.rs:1128 src/views/remote.rs:1398 src/views/remote.rs:1409
 msgid "Everyone"
 msgstr ""
 
-#: src/views/remote.rs:1074 src/views/remote.rs:1344 src/views/remote.rs:1355
+#: src/views/remote.rs:1129 src/views/remote.rs:1399 src/views/remote.rs:1410
 msgid "People I choose"
 msgstr ""
 
-#: src/views/remote.rs:1080 src/views/server_prefs.rs:292
+#: src/views/remote.rs:1135 src/views/server_prefs.rs:292
 msgid "People"
 msgstr ""
 
-#: src/views/remote.rs:1103
+#: src/views/remote.rs:1158
 msgid "Could not set who may control"
 msgstr ""
 
-#: src/views/remote.rs:1153
+#: src/views/remote.rs:1208
 #, rust-format
 msgid "Playing {}"
 msgstr ""
 
-#: src/views/remote.rs:1197
+#: src/views/remote.rs:1252
 msgid "Sharing and Devices"
 msgstr ""
 
-#: src/views/remote.rs:1228
+#: src/views/remote.rs:1283
 msgid ""
 "The name other devices show for this one, to play on it or to control it."
 msgstr ""
 
-#: src/views/remote.rs:1248
+#: src/views/remote.rs:1303
 msgid "Could not rename the device"
 msgstr ""
 
-#: src/views/remote.rs:1267
+#: src/views/remote.rs:1322
 msgid "Could not load the devices"
 msgstr ""
 
-#: src/views/remote.rs:1286
+#: src/views/remote.rs:1341
 msgid "On now"
 msgstr ""
 
-#: src/views/remote.rs:1290
+#: src/views/remote.rs:1345
 msgid "Not on"
 msgstr ""
 
-#: src/views/remote.rs:1300
+#: src/views/remote.rs:1355
 msgid "Forget this device"
 msgstr ""
 
-#: src/views/remote.rs:1315
+#: src/views/remote.rs:1370
 msgid "Could not forget the device"
 msgstr ""
 
-#: src/views/remote.rs:1328
+#: src/views/remote.rs:1383
 msgid "No other device has signed in to this server yet."
 msgstr ""
 
-#: src/views/remote.rs:1341
+#: src/views/remote.rs:1396
 msgid "Who sees what I play"
 msgstr ""
 
-#: src/views/remote.rs:1345 src/views/server_manage.rs:55
+#: src/views/remote.rs:1400 src/views/server_manage.rs:55
 msgid "Nobody"
 msgstr ""
 
-#: src/views/remote.rs:1349
+#: src/views/remote.rs:1404
 msgid "Who may control what I play"
 msgstr ""
 
-#: src/views/remote.rs:1350
+#: src/views/remote.rs:1405
 msgid "Whoever may control it may also play along."
 msgstr ""
 
-#: src/views/remote.rs:1353
+#: src/views/remote.rs:1408
 msgid "Whoever sees it"
 msgstr ""
 
-#: src/views/remote.rs:1359
+#: src/views/remote.rs:1414
 msgid "What I play"
 msgstr ""
 
-#: src/views/remote.rs:1361
+#: src/views/remote.rs:1416
 msgid ""
 "Other people on this server can see what you play, and control it, as far as "
 "you let them."
 msgstr ""
 
-#: src/views/remote.rs:1367
+#: src/views/remote.rs:1422
 msgid "May see what I play"
 msgstr ""
 
-#: src/views/remote.rs:1371
+#: src/views/remote.rs:1426
 msgid "May control what I play"
 msgstr ""
 
-#: src/views/remote.rs:1391
+#: src/views/remote.rs:1446
 msgid "Could not save who may see and control"
 msgstr ""
 
-#: src/views/remote.rs:1423
+#: src/views/remote.rs:1478
 msgid "Could not load who may see and control"
 msgstr ""
 
-#: src/views/remote.rs:1470
+#: src/views/remote.rs:1525
 msgid "Nobody else has signed in to this server yet."
 msgstr ""
 
@@ -3532,11 +3557,11 @@ msgstr ""
 msgid "Where to search"
 msgstr ""
 
-#: src/window/playback.rs:111
+#: src/window/playback.rs:117
 msgid "This is not available without a connection to the server"
 msgstr ""
 
-#: src/window/playback.rs:192
+#: src/window/playback.rs:198
 msgid "Do you want to resume watching or start from the beginning?"
 msgstr ""
 

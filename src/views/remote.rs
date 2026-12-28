@@ -14,7 +14,7 @@ use girens_model::ItemId;
 use gtk::glib;
 
 use crate::i18n::{gettext, gettext_f};
-use crate::remote::Link;
+use crate::remote::{Link, Target, TargetKind};
 use crate::{images, runtime, util};
 
 /// The size of a cover in a list.
@@ -70,10 +70,13 @@ fn describe(link: &Link, session: &Session) -> String {
         (_, PlayState::Playing) => gettext("Playing"),
         (_, PlayState::Paused) => gettext("Paused"),
     };
+    // What is pressed here is done on the player that was chosen.
+    let steered = link.steered_session().is_some_and(|steered| steered.queue == session.queue);
     util::detail_line([
         session.user_name.clone().filter(|_| !own_user),
         device,
         Some(state),
+        steered.then(|| gettext("Controlled from here")),
     ])
 }
 
@@ -148,11 +151,11 @@ pub fn setup_button(button: &gtk::MenuButton) {
             else {
                 return;
             };
-            let receivers = link.receivers();
-            button.set_visible(link.has_company() || !receivers.is_empty());
-            // Marked while this player plays along with another, or a
-            // Chromecast plays in its place.
-            if link.following().is_some() || receivers.iter().any(|receiver| receiver.chosen) {
+            let targets = link.targets();
+            button.set_visible(link.has_company() || !targets.is_empty());
+            // Marked while this player plays along with another, or
+            // something else plays in its place.
+            if link.following().is_some() || targets.iter().any(|target| target.chosen) {
                 button.add_css_class("accent");
             } else {
                 button.remove_css_class("accent");
@@ -179,7 +182,6 @@ pub fn setup_button(button: &gtk::MenuButton) {
 
 fn fill(content: &gtk::Box, popover: &gtk::Popover, link: &Link) {
     clear(content);
-    let own_device = link.own_device();
     let sessions = link.sessions();
 
     if let Some(leader) = link.leader() {
@@ -210,82 +212,19 @@ fn fill(content: &gtk::Box, popover: &gtk::Popover, link: &Link) {
         content.append(&list);
     }
 
-    let others: Vec<Device> = link
-        .devices()
-        .into_iter()
-        .filter(|device| device.online && Some(&device.id) != own_device.as_ref())
-        .collect();
-    if !others.is_empty() {
-        content.append(&heading(&gettext("Other devices")));
+    // One list of what can play in place of this device: the receivers on
+    // the network and the other players of the user that are on.
+    let targets = link.targets();
+    if !targets.is_empty() {
+        content.append(&heading(&gettext("Play on")));
         let list = boxed_list();
-        for device in &others {
-            let row = adw::ActionRow::builder().title(&device.name).build();
-            // What plays here can go on there.
-            if link.leads() {
-                let go = gtk::Button::builder()
-                    .label(gettext("Continue there"))
-                    .valign(gtk::Align::Center)
-                    .build();
-                go.connect_clicked({
-                    let (link, device, popover) =
-                        (link.clone(), device.id.clone(), popover.downgrade());
-                    move |_| {
-                        link.move_to(&device);
-                        if let Some(popover) = popover.upgrade() {
-                            popover.popdown();
-                        }
-                    }
-                });
-                row.add_suffix(&go);
-            }
-            list.append(&row);
+        for target in &targets {
+            list.append(&target_row(link, target, popover));
         }
         content.append(&list);
     }
 
-    // The receivers on the network play in place of this device.
-    let receivers = link.receivers();
-    if !receivers.is_empty() {
-        content.append(&heading("Chromecast"));
-        let list = boxed_list();
-        for receiver in &receivers {
-            // Which one plays in place of this device is said under its name.
-            let about = if receiver.chosen { gettext("Connected") } else { receiver.model.clone() };
-            let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(&receiver.name))
-                .subtitle(glib::markup_escape_text(&about))
-                .build();
-            row.add_prefix(&gtk::Image::from_icon_name("video-display-symbolic"));
-            let go = gtk::Button::builder()
-                .label(if receiver.chosen { gettext("Stop casting") } else { gettext("Connect") })
-                .valign(gtk::Align::Center)
-                .build();
-            if receiver.chosen {
-                row.add_css_class("accent");
-            } else {
-                go.add_css_class("suggested-action");
-            }
-            go.connect_clicked({
-                let (link, id, chosen, popover) =
-                    (link.clone(), receiver.id.clone(), receiver.chosen, popover.downgrade());
-                move |_| {
-                    if chosen {
-                        link.leave_receiver();
-                    } else {
-                        link.play_on_receiver(&id);
-                    }
-                    if let Some(popover) = popover.upgrade() {
-                        popover.popdown();
-                    }
-                }
-            });
-            row.add_suffix(&go);
-            list.append(&row);
-        }
-        content.append(&list);
-    }
-
-    if sessions.is_empty() && others.is_empty() && receivers.is_empty() {
+    if sessions.is_empty() && targets.is_empty() {
         let label = gtk::Label::builder()
             .label(gettext("Nothing plays, and no other device is on"))
             .margin_top(12)
@@ -294,6 +233,76 @@ fn fill(content: &gtk::Box, popover: &gtk::Popover, link: &Link) {
         label.add_css_class("dim-label");
         content.append(&label);
     }
+}
+
+/// The platform of a player as it is written, of what the server tells
+/// in capitals.
+fn platform_name(platform: &str) -> String {
+    let lower = platform.to_lowercase();
+    match lower.as_str() {
+        "ios" => "iOS".into(),
+        "ipados" => "iPadOS".into(),
+        "macos" => "macOS".into(),
+        "tvos" => "tvOS".into(),
+        _ => {
+            let mut letters = lower.chars();
+            letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
+        }
+    }
+}
+
+/// A row for something to play on. One that is chosen has two ways out:
+/// to leave it playing by itself, or to go on here with what it plays.
+fn target_row(link: &Link, target: &Target, popover: &gtk::Popover) -> adw::ActionRow {
+    // What it is: the model of a Chromecast, or the application of a player.
+    let about = if target.chosen {
+        gettext("Connected")
+    } else if target.kind == TargetKind::Player && !target.detail.is_empty() {
+        format!("Girens · {}", platform_name(&target.detail))
+    } else {
+        target.detail.clone()
+    };
+    let row = adw::ActionRow::builder()
+        .title(glib::markup_escape_text(&target.name))
+        .subtitle(glib::markup_escape_text(&about))
+        .title_lines(1)
+        .build();
+    row.add_prefix(&gtk::Image::from_icon_name(match target.kind {
+        TargetKind::Receiver => "video-display-symbolic",
+        TargetKind::Player => "computer-symbolic",
+    }));
+    let button = |label: String, act: fn(&Link, &str)| {
+        let button = gtk::Button::builder().label(label).valign(gtk::Align::Center).build();
+        button.connect_clicked({
+            let (link, id, popover) = (link.clone(), target.id.clone(), popover.downgrade());
+            move |_| {
+                act(&link, &id);
+                if let Some(popover) = popover.upgrade() {
+                    popover.popdown();
+                }
+            }
+        });
+        button
+    };
+    if !target.chosen {
+        let go = button(gettext("Connect"), |link, id| link.play_on_target(id));
+        go.add_css_class("suggested-action");
+        row.add_suffix(&go);
+        return row;
+    }
+    row.add_css_class("accent");
+    // Only with something that plays there is there something to go on with.
+    let plays = match target.kind {
+        TargetKind::Receiver => link.leads(),
+        TargetKind::Player => link.steered_session().is_some_and(|session| link.can_fetch(&session)),
+    };
+    if plays {
+        let here = button(crate::messages::continue_here(), |link, _| link.play_here());
+        here.add_css_class("flat");
+        row.add_suffix(&here);
+    }
+    row.add_suffix(&button(gettext("Disconnect"), |link, _| link.leave_there()));
+    row
 }
 
 fn session_row(link: &Link, session: &Session, popover: &gtk::Popover) -> adw::ActionRow {
