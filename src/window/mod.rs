@@ -803,6 +803,8 @@ impl PlexWindow {
             ),
             (Some("previous"), _) => player.previous(),
             (Some("remove"), Some(index)) => player.remove_queued(index as usize),
+            // What `remove` took out goes back where it was.
+            (Some("restore"), _) => player.restore_queued(),
             // `tolast <n>`: the n-th of the queue goes to its end.
             (Some("tolast"), Some(index)) => {
                 let last = player.queue_items().len().saturating_sub(1);

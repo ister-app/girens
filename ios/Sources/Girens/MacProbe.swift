@@ -697,6 +697,9 @@ enum MacProbe {
                     + "paused \(playing.paused) loading \(playing.loading) video \(playing.video)"
             )
         }
+        if let player = model.player {
+            lines.append("queued \(player.queueIndex): " + player.queue.map(\.title).joined(separator: " | "))
+        }
         lines.append("player open \(model.playerOpen)")
         lines.append("last failure \(PlayerEngine.shared.lastFailure ?? "-")")
         #if os(iOS)
