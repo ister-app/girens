@@ -47,6 +47,16 @@ pub struct StreamOptions {
     pub receiver: bool,
 }
 
+/// Whether a receiver plays the video of `item` out of the stream of the
+/// file as it is: H.264 is what every one of them does, in the form the
+/// stream has it.
+fn receiver_plays(item: &Item) -> bool {
+    item.parts()
+        .next()
+        .and_then(girens_ister::video_codec)
+        .is_none_or(|codec| codec == "h264")
+}
+
 /// A stream the server opened for an item.
 #[derive(Debug, Clone)]
 pub struct Opened {
@@ -524,8 +534,13 @@ impl Server {
             // The server converts by itself, without a session to look after.
             Server::Ister(server) => Ok(Opened {
                 url: {
+                    // A receiver takes the stream as it is only with video
+                    // it plays out of it; a DVD's it leaves out, and only
+                    // the sound is heard. Sound it gets converted always.
+                    let direct = options.direct && (!options.receiver || receiver_plays(item));
+                    let keep_surround = options.keep_surround && !options.receiver;
                     let url = server
-                        .stream_url_to_play(item, options.direct, options.keep_surround, options.sound.as_deref())
+                        .stream_url_to_play(item, direct, keep_surround, options.sound.as_deref())
                         .await?;
                     if options.receiver {
                         // mpv is given the subtitles apart, as SRT; a

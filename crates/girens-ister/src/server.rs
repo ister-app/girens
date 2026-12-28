@@ -49,8 +49,9 @@ pub fn carried_as_it_is(part: &girens_model::model::Part) -> bool {
     video_carried(part) && sound_plays(part, None)
 }
 
-/// Whether the stream carries the video of `part` as it is.
-fn video_carried(part: &girens_model::model::Part) -> bool {
+/// The codec of the video of `part`, in small letters; none when it only
+/// sounds.
+pub fn video_codec(part: &girens_model::model::Part) -> Option<String> {
     part.streams
         .iter()
         .filter(|stream| stream.stream_type == 1)
@@ -58,7 +59,11 @@ fn video_carried(part: &girens_model::model::Part) -> bool {
         // A cover kept in the file counts as a video there, but is not
         // what plays.
         .find(|codec| !COVER_CODECS.contains(&codec.as_str()))
-        .is_none_or(|codec| COPIED_CODECS.contains(&codec.as_str()))
+}
+
+/// Whether the stream carries the video of `part` as it is.
+fn video_carried(part: &girens_model::model::Part) -> bool {
+    video_codec(part).is_none_or(|codec| COPIED_CODECS.contains(&codec.as_str()))
 }
 
 /// The formats of sound the player of an Apple device plays out of the
