@@ -111,9 +111,13 @@ impl CastPage {
     /// Connects to the receiver at `address` and starts its media receiver.
     pub async fn connect(address: std::net::SocketAddr) -> Result<Self, girens_cast::Error> {
         let (receiver, events, session, volume) = runtime::run(async move {
-            let (receiver, events) = Receiver::connect(address).await?;
+            let (receiver, mut events) = Receiver::connect(address).await?;
             let session = receiver.launch(girens_cast::DEFAULT_MEDIA_RECEIVER).await?;
             let volume = receiver.status().await.ok().and_then(|status| status.volume);
+            // While the application starts the receiver tells what ran
+            // before it: heard later, that would read as the application
+            // being gone, and the receiver would be let go of at once.
+            while events.try_recv().is_ok() {}
             Ok::<_, girens_cast::Error>((receiver, events, session, volume))
         })
         .await?;
