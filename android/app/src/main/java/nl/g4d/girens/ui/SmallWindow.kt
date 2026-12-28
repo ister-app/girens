@@ -179,7 +179,8 @@ fun SmallWindowKeeper(model: AppModel) {
     val aspect = videoAspect(playing)
     val video = playing?.video == true
     val paused = playing?.paused == true
-    val auto = PlaybackPrefs.smallWindow && video && !paused && playing?.loading != true
+    // What a Chromecast shows is not here to go small with.
+    val auto = PlaybackPrefs.smallWindow && video && !paused && playing?.loading != true && model.receiver() == null
     // Where the video was before the window went small: it grows back to
     // there. While it is small Android is not told of every size the
     // fingers of the user give it.
