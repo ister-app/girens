@@ -1,0 +1,5 @@
+Girens can control other players, be controlled and, on an Ister server, play along with someone else.
+
+- A button in the header bar lists what plays elsewhere and the other devices: control a player, continue here what plays there, or send what plays here to another device
+- "Play on another device…" in the menu of an item starts it elsewhere or adds it to the queue there
+- Girens itself can be controlled from other Plex and Ister apps while its window is open

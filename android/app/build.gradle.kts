@@ -18,7 +18,7 @@ android {
         // them from this file. The code of a release is the number of commits
         // up to it; a build of main in between counts on the same way, by
         // `GIRENS_VERSION_CODE`.
-        versionCode = 932
+        versionCode = 968
         versionName = "3.1.0"
         System.getenv("GIRENS_VERSION_CODE")?.let { versionCode = it.toInt() }
         ndk { abiFilters += (System.getenv("GIRENS_ABIS") ?: "arm64-v8a").split(' ') }
