@@ -36,10 +36,8 @@ import {
     Shuffle,
     SkipBack,
     SkipForward,
-    X,
 } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
-import { clock, subtitleOf } from "@/core/format";
 import { showVideo } from "@/core/player-engine";
 import { give, onRemoteKey, remoteHolder, settleStart } from "@/core/spatial";
 import type { RemoteKey } from "@/core/spatial";
@@ -50,6 +48,7 @@ import { useRemote } from "@/stores/remote";
 import { useSession } from "@/stores/session";
 import CoverImage from "./CoverImage.vue";
 import ItemSubtitle from "./ItemSubtitle.vue";
+import QueueList from "./QueueList.vue";
 import SeekBar from "./SeekBar.vue";
 import SubtitlePictures from "./SubtitlePictures.vue";
 import TargetList from "./TargetList.vue";
@@ -514,31 +513,7 @@ const sleepText = computed(() => {
             </div>
         </footer>
 
-        <aside v-if="showQueue && state" class="queue-list" :aria-label="t('Play queue')" @click.stop>
-            <h2>{{ t("Play queue") }}</h2>
-            <ol>
-                <li v-for="(queued, index) in state.queue" :key="index + queued.id" :class="{ now: index === state.queueIndex }">
-                    <button class="queued" @click="player.act(() => bridge().playIndex(index))">
-                        <span class="thumb">
-                            <CoverImage :id="queued.id" :picture="queued.cover ?? queued.still" :blur="queued.coverBlur" :ratio="1" :width="44" />
-                        </span>
-                        <span class="names">
-                            <span class="title">{{ queued.title }}</span>
-                            <span class="subtitle">{{ subtitleOf(queued) }}</span>
-                        </span>
-                        <span class="length">{{ queued.durationMs ? clock(queued.durationMs) : "" }}</span>
-                    </button>
-                    <button
-                        v-if="index !== state.queueIndex && !elsewhere.steers"
-                        class="icon-button"
-                        :aria-label="t('Remove')"
-                        @click="player.act(() => bridge().removeQueued(index))"
-                    >
-                        <X :size="16" />
-                    </button>
-                </li>
-            </ol>
-        </aside>
+        <QueueList v-if="showQueue && state" :state="state" />
     </div>
 </template>
 
@@ -749,62 +724,6 @@ const sleepText = computed(() => {
     background: rgb(20 18 12 / 0.92);
 }
 
-.queue-list h2 {
-    margin-bottom: var(--gap-3);
-}
-
-ol {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
-li {
-    display: flex;
-    align-items: center;
-    border-radius: var(--radius);
-}
-
-li:hover {
-    background: var(--surface-2);
-}
-
-.queued {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: var(--gap-3);
-    padding: 6px;
-    text-align: start;
-}
-
-.thumb {
-    flex: none;
-    width: 44px;
-}
-
-.names {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-}
-
-.names .title {
-    font-weight: 600;
-    font-size: var(--text-s);
-}
-
-.now .names .title {
-    color: var(--accent);
-}
-
-.length {
-    font-size: var(--text-xs);
-    color: var(--text-dim);
-    font-variant-numeric: tabular-nums;
-}
-
 /* On a television. */
 :root[data-tv] .main {
     width: 3.75rem;
@@ -832,15 +751,6 @@ li:hover {
     width: min(26rem, 100vw);
 }
 
-:root[data-tv] .thumb {
-    width: 2.75rem;
-}
-
-:root[data-tv] .queued:focus {
-    border-radius: var(--radius);
-    background: var(--surface-3);
-}
-
 @media (max-width: 860px) {
     .row {
         grid-template-columns: 1fr;
@@ -851,10 +761,11 @@ li:hover {
         display: none;
     }
 
+    /* Over what plays, between the title and the buttons: those stay to be used. */
     .queue-list {
-        position: absolute;
-        inset: 0;
+        grid-area: stage;
         width: auto;
+        border-inline-start: 0;
     }
 
     .controls {
