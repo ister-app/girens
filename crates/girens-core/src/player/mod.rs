@@ -326,6 +326,11 @@ struct State {
     /// Counts the changes the user made to the queue, so that what the
     /// server made of an older one does not undo a newer one on show.
     edits: u64,
+    /// How many of those changes the server has not answered yet.
+    editing: u32,
+    /// Counts how often the queue was told anew or asked for again, so
+    /// that an answer that was overtaken is not taken for the newest.
+    told: u64,
     /// What was last taken out of the queue, to put back.
     removed: Option<Removed>,
     current: Option<Playing>,
@@ -839,8 +844,13 @@ impl Player {
         let (Some(server), Some((queue, edits)), Some(edit)) = (Session::current().server(), queue, edit) else {
             return;
         };
+        inner.state.borrow_mut().editing += 1;
         task::spawn_local(async move {
             let changed = runtime::run(async move { server.edit_play_queue(queue, edit).await }).await;
+            {
+                let mut state = inner.state.borrow_mut();
+                state.editing = state.editing.saturating_sub(1);
+            }
             // Something else may have been started in the meantime.
             if inner.state.borrow().queue.as_ref().map(|queue| queue.id) != Some(queue) {
                 return;
@@ -1829,6 +1839,7 @@ impl Inner {
     fn replace_queue(&self, queue: PlayQueue) {
         {
             let mut state = self.state.borrow_mut();
+            state.told += 1;
             let playing = state
                 .current
                 .as_ref()
@@ -2574,10 +2585,26 @@ impl Inner {
         ) else {
             return;
         };
+        let asked = {
+            let mut state = self.state.borrow_mut();
+            state.told += 1;
+            state.told
+        };
         let inner = self.clone();
         task::spawn_local(async move {
             match runtime::run(async move { server.refresh_play_queue(id).await }).await {
-                Ok(queue) => inner.replace_queue(queue),
+                Ok(queue) => {
+                    let state = inner.state.borrow();
+                    // What the server said before a newer answer came is
+                    // not how the queue is now; nor is what it says halfway
+                    // a change that was made here, whose own answer follows.
+                    let overtaken = state.told != asked || state.editing > 0;
+                    let another = state.queue.as_ref().map(|queue| queue.id) != Some(id);
+                    drop(state);
+                    if !overtaken && !another {
+                        inner.replace_queue(queue);
+                    }
+                }
                 Err(err) => log::warn!("Could not refresh the play queue: {err}"),
             }
         });
