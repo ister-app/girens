@@ -433,7 +433,7 @@ async function deleteList(): Promise<void> {
 
         <section v-if="children.value.value?.length" class="children">
             <ol v-if="rows" class="tracks">
-                <li v-for="(child, index) in children.value.value" :key="child.playlistEntry ?? child.id" :class="{ now: player.current?.id === child.id }">
+                <li v-for="(child, index) in children.value.value" :key="child.playlistEntry ?? child.id" data-tv-box :class="{ now: player.current?.id === child.id }">
                     <!-- The whole line plays; the names in it that lead somewhere are links. -->
                     <div class="track" @click="playChild(child)">
                         <button class="number" :aria-label="t('Play')">
@@ -452,7 +452,7 @@ async function deleteList(): Promise<void> {
                             <span class="name" :class="{ pending: child.pending }">{{ child.title }}</span>
                             <span v-if="detailOf(child)" class="by">{{ detailOf(child) }}</span>
                             <span v-if="kind === 'playlist' || child.grandparentTitle !== item.parentTitle" class="by">
-                                <ItemSubtitle :item="child" />
+                                <ItemSubtitle :item="child" passed />
                             </span>
                         </span>
                         <span class="time">{{ child.durationMs ? clock(child.durationMs) : "" }}</span>

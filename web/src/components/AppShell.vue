@@ -180,7 +180,7 @@ watch(
         </aside>
         <button class="scrim" :aria-label="t('Close')" tabindex="-1" @click="menuOpen = false" />
 
-        <header v-if="!tv" class="bar">
+        <header v-if="!tv" class="bar" data-tv-group>
             <button class="icon-button menu-button" :aria-label="t('Main menu')" @click="menuOpen = true">
                 <Menu :size="22" />
             </button>

@@ -29,7 +29,7 @@ onBeforeUnmount(() => showVideo(undefined));
 </script>
 
 <template>
-    <footer class="playing-bar" :aria-label="t('Player')">
+    <footer class="playing-bar" data-tv-group :aria-label="t('Player')">
         <div class="now">
             <button ref="screen" class="art" :class="{ video }" tabindex="-1" aria-hidden="true" @click="player.open = true">
                 <CoverImage
@@ -65,6 +65,7 @@ onBeforeUnmount(() => showVideo(undefined));
                 </button>
                 <button
                     class="main"
+                    data-tv-start
                     :aria-label="player.playing!.paused ? t('Play') : t('Pause')"
                     @click="player.playPause()"
                 >

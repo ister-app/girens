@@ -139,19 +139,13 @@ function holder(): HTMLElement | undefined {
 type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
 
 /**
- * Where `element` is for the arrows. The handle of a bar is a dot that
- * moves along it: it is found where its bar is (`data-tv-box`).
+ * Where `element` is for the arrows (`data-tv-box`). The handle of a bar is
+ * a dot that moves along it: it is found where its bar is. An episode or a
+ * track is a line of the page, of which only the start can be gone to: it
+ * is found over its whole width.
  */
 function boxOf(element: HTMLElement): Box {
     return (element.closest("[data-tv-box]") ?? element).getBoundingClientRect();
-}
-
-/** Whether what `from` is in runs on sideways, out of view: a row of tiles. */
-function inRow(from: HTMLElement, within: HTMLElement): boolean {
-    for (let node = from.parentElement; node && node !== within; node = node.parentElement) {
-        if (node.scrollWidth > node.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(node).overflowX)) return true;
-    }
-    return false;
 }
 
 function group(element: HTMLElement): Element | null {
@@ -159,24 +153,24 @@ function group(element: HTMLElement): Element | null {
 }
 
 /**
- * What lies nearest to `from` in the direction of `arrow`. What stands
- * straight in that direction, in the beam of `from`, goes before anything
- * that only lies that way: right of a tile is the next tile of its row,
- * never one of the row above.
+ * What lies nearest to `from` in the direction of `arrow`.
+ *
+ * Sideways only what stands straight in that direction, in the beam of
+ * `from`: right of a tile is the next tile of its row, never one of the row
+ * above or a button that happens to lie further right. Up and down lead to
+ * the nearest line of things, whatever it is, and in it to what stands
+ * straight above or below, or else to what is least far aside: below the
+ * buttons of a series are its seasons, not the episodes under those.
  */
-function nearest(from: Box, arrow: Arrow, among: HTMLElement[], self?: HTMLElement, within?: HTMLElement): HTMLElement | undefined {
+function nearest(from: Box, arrow: Arrow, among: HTMLElement[], self?: HTMLElement): HTMLElement | undefined {
     const sideways = arrow === "left" || arrow === "right";
-    let best: HTMLElement | undefined;
-    let bestScore = Infinity;
-    let beside: HTMLElement | undefined;
-    let besideScore = Infinity;
-    // The menu at the side is a list: up and down stay in it, however
-    // wide it opens over the page.
+    // Within the part of the page the remote is in: the menu at the side,
+    // the page, the bar of what plays. Another part is gone to as a whole.
     const home = self ? group(self) : null;
-    const list = !sideways && home?.getAttribute("data-tv-group") === "menu" ? home : undefined;
+    const own = self ? self.getBoundingClientRect() : from;
+    const found: { one: HTMLElement; ahead: number; aside: number; straight: boolean; end: number }[] = [];
     for (const one of among) {
-        if (one === self) continue;
-        if (list && group(one) !== list) continue;
+        if (one === self || (self && group(one) !== home)) continue;
         const to = boxOf(one);
         const middleX = to.left + to.width / 2;
         const middleY = to.top + to.height / 2;
@@ -201,31 +195,101 @@ function nearest(from: Box, arrow: Arrow, among: HTMLElement[], self?: HTMLEleme
         const shared = sideways
             ? Math.min(from.bottom, to.bottom) - Math.max(from.top, to.top)
             : Math.min(from.right, to.right) - Math.max(from.left, to.left);
-        const least = (sideways ? Math.min(from.height, to.height) : Math.min(from.width, to.width)) * 0.25;
+        // Half of the smaller of the two: a bar under a line of buttons is not in that line.
+        const least = (sideways ? Math.min(from.height, to.height) : Math.min(from.width, to.width)) * (sideways ? 0.5 : 0.25);
+        const straight = shared > least;
+        if (!straight && sideways) continue;
+        // How far aside is told by the things themselves: a line is as
+        // wide as the page, and what is on it stands at its start.
+        const its = one.getBoundingClientRect();
         const aside = sideways
-            ? Math.abs(middleY - (from.top + from.height / 2))
-            : Math.abs(middleX - (from.left + from.width / 2));
-        if (shared > least) {
-            const score = ahead + aside * 0.15;
-            if (score < bestScore) {
-                best = one;
-                bestScore = score;
-            }
-        } else {
-            // Not out of the menu at the side into the page, or the other
-            // way, for something that only happens to lie further up or down.
-            if (self && group(one) !== home) continue;
-            const score = ahead + aside * 2;
-            if (score < besideScore) {
-                beside = one;
-                besideScore = score;
-            }
+            ? Math.abs(its.top + its.height / 2 - (own.top + own.height / 2))
+            : Math.abs(its.left + its.width / 2 - (own.left + own.width / 2));
+        found.push({ one, ahead, aside, straight, end: ahead + (sideways ? to.width : to.height) });
+    }
+    // The nearest line: all that begins before the first thing has ended.
+    const line = sideways ? Infinity : Math.min(...found.map((one) => one.end));
+    let best: HTMLElement | undefined;
+    let bestScore = Infinity;
+    for (const { one, ahead, aside, straight } of found) {
+        if (ahead >= line) continue;
+        const score = straight ? ahead + aside * 0.15 : 1e6 + aside;
+        if (score < bestScore) {
+            best = one;
+            bestScore = score;
         }
     }
-    if (best || !beside) return best;
-    // At the end of a row nothing is to the right of it.
-    if (self && sideways && within && inRow(self, within)) return undefined;
-    return beside;
+    return best;
+}
+
+/**
+ * Where there is nothing further in the part of the page the remote is in:
+ * the part that lies beside it in the direction of `arrow`. Right of the
+ * menu is the page, whatever stands at the height of the remote, and left
+ * of anything on the page is the menu.
+ */
+function across(from: HTMLElement, arrow: Arrow, among: HTMLElement[]): HTMLElement | undefined {
+    const home = group(from);
+    const here = home ? areaOf(home) : from.getBoundingClientRect();
+    const sideways = arrow === "left" || arrow === "right";
+    const seen = new Set<Element>();
+    let best: HTMLElement | undefined;
+    let bestGap = Infinity;
+    let bestShared = 0;
+    for (const one of among) {
+        const part = group(one);
+        // Not into what this part is in, or what is in it: those are not beside it.
+        if (!part || part === home || seen.has(part) || (home && (part.contains(home) || home.contains(part)))) continue;
+        seen.add(part);
+        const box = areaOf(part);
+        let gap: number;
+        let beyond: boolean;
+        switch (arrow) {
+            case "right":
+                beyond = box.right > here.right + 1 && box.left > here.left + 1;
+                gap = box.left - here.right;
+                break;
+            case "left":
+                beyond = box.left < here.left - 1 && box.right < here.right - 1;
+                gap = here.left - box.right;
+                break;
+            case "down":
+                beyond = box.bottom > here.bottom + 1 && box.top > here.top + 1;
+                gap = box.top - here.bottom;
+                break;
+            default:
+                beyond = box.top < here.top - 1 && box.bottom < here.bottom - 1;
+                gap = here.top - box.bottom;
+        }
+        if (!beyond) continue;
+        const shared = sideways
+            ? Math.min(here.bottom, box.bottom) - Math.max(here.top, box.top)
+            : Math.min(here.right, box.right) - Math.max(here.left, box.left);
+        if (shared <= 0) continue;
+        // The nearest part, and of two that are as near the one that lies
+        // most beside this one.
+        gap = Math.max(0, Math.round(gap));
+        if (gap < bestGap || (gap === bestGap && shared > bestShared)) {
+            best = one;
+            bestGap = gap;
+            bestShared = shared;
+        }
+    }
+    return best;
+}
+
+/** Where a part of the page is in view: what of it shows in the part it is in. */
+function areaOf(part: Element): Box {
+    const box = part.getBoundingClientRect();
+    let { left, top, right, bottom } = box;
+    for (let outer = part.parentElement?.closest("[data-tv-group]"); outer; outer = outer.parentElement?.closest("[data-tv-group]")) {
+        const around = outer.getBoundingClientRect();
+        left = Math.max(left, around.left);
+        top = Math.max(top, around.top);
+        right = Math.min(right, around.right);
+        bottom = Math.min(bottom, around.bottom);
+    }
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
 
 let last: Box | undefined;
@@ -234,8 +298,8 @@ const left = new WeakMap<Element, HTMLElement>();
 
 /**
  * Where the remote comes into another part of the page than it was in: a
- * menu at the page that shows, any part where it was left, and only the
- * first time at what lies nearest.
+ * menu at the page that shows, any part where it was left, and the first
+ * time at what the part names as its start, or else at what lies nearest.
  */
 function into(to: HTMLElement, from: HTMLElement, arrow: Arrow): HTMLElement {
     const part = group(to);
@@ -245,7 +309,8 @@ function into(to: HTMLElement, from: HTMLElement, arrow: Arrow): HTMLElement {
             if (shown && usable(shown)) return shown;
         }
         const before = left.get(part);
-        return before && before.isConnected && usable(before) ? before : to;
+        if (before && before.isConnected && usable(before)) return before;
+        return startNamed(part as HTMLElement) ?? to;
     }
     // A row of tiles moves under the remote, so what lies straight above or
     // below a tile says little: the remote comes into a row where it left
@@ -274,6 +339,14 @@ function startNamed(page: HTMLElement): HTMLElement | undefined {
         }
     }
     return undefined;
+}
+
+/** The page that shows, in the menu at the side. */
+function menuAt(): HTMLElement | undefined {
+    const menu = document.querySelector<HTMLElement>('[data-tv-group="menu"]');
+    if (!menu) return undefined;
+    const shown = menu.querySelector<HTMLElement>('[aria-current="page"]');
+    return shown && usable(shown) ? shown : candidates(menu)[0];
 }
 
 /** What a page says the remote starts on, or else the first thing of it. */
@@ -427,7 +500,7 @@ function walk(arrow: Arrow, event: KeyboardEvent): void {
     const among = candidates(within);
     let to: HTMLElement | undefined;
     if (active && within.contains(active) && visible(active)) {
-        to = nearest(boxOf(active), arrow, among, active, within);
+        to = nearest(boxOf(active), arrow, among, active) ?? across(active, arrow, among);
         if (to) to = into(to, active, arrow);
     } else {
         to = nearby(among) ?? start(within);
@@ -552,10 +625,11 @@ function onPage(key: RemoteKey, event: KeyboardEvent): void {
     if (active.closest("input, textarea, select, [contenteditable], [role=menu], [role=listbox], [role=slider], [role=tablist], [role=radiogroup]")) return;
     const within = scope();
     if (!within.contains(active)) return;
-    const to = nearest(boxOf(active), key, candidates(within), active, within);
-    if (!to) return;
+    const among = candidates(within);
+    const found = nearest(boxOf(active), key, among, active) ?? across(active, key, among);
+    if (!found) return;
     consume(event);
-    give(to);
+    give(into(found, active, key));
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -621,7 +695,9 @@ export function settleStart(): void {
         if (named) return named;
         // Not on a row that happened to answer first: on the first there is.
         if (page.querySelector('[aria-busy="true"]') && Date.now() - since < 2500) return undefined;
-        return candidates(page)[0];
+        // A page with nothing to go to leaves the remote in the menu, at
+        // that page, rather than nowhere.
+        return candidates(page)[0] ?? (Date.now() - since > 1200 ? menuAt() : undefined);
     }, 6000);
 }
 
@@ -638,14 +714,25 @@ export function startSpatial(router: Router, out: () => void): void {
     // a television that button is not shown, and the remote would be
     // nowhere. Then it goes back to where it was on the page.
     let onPage: HTMLElement | undefined;
-    document.addEventListener("focusout", () => {
-        if (!tv.value) return;
-        setTimeout(() => {
-            if (holder() || !onPage || scope() !== document.body) return;
-            if (document.querySelector("[role=menu], [role=listbox]")) return;
-            if (onPage.isConnected && usable(onPage)) give(onPage);
-        }, 80);
-    });
+    // The same when what had the remote is no longer there: the bar of what
+    // plays after "stop", a line that was removed. Then it goes to what
+    // lies nearest to where it was.
+    const restore = (): void => {
+        if (!tv.value || holder()) return;
+        if (document.querySelector("[role=menu], [role=listbox]")) return;
+        const within = scope();
+        if (within === document.body && onPage?.isConnected && usable(onPage)) {
+            give(onPage);
+            return;
+        }
+        const page = document.getElementById("page");
+        const before = within === document.body && page ? left.get(page) : undefined;
+        const to = before?.isConnected && usable(before) ? before : (nearby(candidates(within)) ?? start(within));
+        if (to) give(to);
+    };
+    document.addEventListener("focusout", () => setTimeout(restore, 80));
+    // Taking something off the page does not always tell that it lost the remote.
+    window.addEventListener("keyup", () => setTimeout(restore, 250), true);
     document.addEventListener("focusin", (event) => {
         if (!(event.target instanceof HTMLElement)) return;
         if (!event.target.closest("[role=menu], [role=listbox], [role=dialog], [role=alertdialog]")) onPage = event.target;

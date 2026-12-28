@@ -7,6 +7,7 @@ import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenu
 import { bridge } from "@/core/bridge";
 import type { ArtistDiscover, ArtistList, Item } from "@/core/bridge";
 import { clock } from "@/core/format";
+import { tv } from "@/core/tv";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import CoverImage from "./CoverImage.vue";
@@ -43,6 +44,10 @@ watch(
     () => (whole.value = false),
 );
 
+// With a remote a track is one thing to go to: OK plays it, and holding OK
+// opens its menu.
+const menuOf = ref<string>();
+
 /** A track plays its list: the rest of it follows. */
 function play(track: Item): void {
     const name = list.value?.name;
@@ -68,7 +73,14 @@ const stars = (track: Item): number => Math.round((track.userRating ?? 0) / 2);
             </button>
         </div>
         <ol class="tracks" role="tabpanel">
-            <li v-for="(track, index) in shown" :key="track.id" :class="{ now: player.current?.id === track.id }">
+            <li
+                v-for="(track, index) in shown"
+                :key="track.id"
+                :class="{ now: player.current?.id === track.id }"
+                data-tv-box
+                data-tv-hold
+                @tv-hold="menuOf = track.id"
+            >
                 <!-- The whole line plays, and the rest of the list after it. -->
                 <div class="track" @click="play(track)">
                     <button class="number" :aria-label="t('Play')">
@@ -84,7 +96,7 @@ const stars = (track: Item): number => Math.round((track.userRating ?? 0) / 2);
                             <span v-if="list.name === 'highestRated' && stars(track)" class="stars" :aria-label="`${stars(track)} / 5`">
                                 <Star v-for="star in 5" :key="star" :size="11" :fill="star <= stars(track) ? 'currentColor' : 'none'" />
                             </span>
-                            <RouterLink v-if="track.parentId" class="to" :to="{ name: 'item', params: { id: track.parentId } }" @click.stop>
+                            <RouterLink v-if="track.parentId" class="to" :tabindex="tv ? -1 : undefined" :to="{ name: 'item', params: { id: track.parentId } }" @click.stop>
                                 {{ track.parentTitle }}
                             </RouterLink>
                             <template v-else>{{ track.parentTitle }}</template>
@@ -93,12 +105,13 @@ const stars = (track: Item): number => Math.round((track.userRating ?? 0) / 2);
                     <span v-if="list.name === 'mostPlayed'" class="time plays"><Play :size="11" fill="currentColor" /> {{ track.viewCount }}</span>
                     <span v-else class="time">{{ track.durationMs ? clock(track.durationMs) : "" }}</span>
                 </div>
-                <DropdownMenuRoot>
-                    <DropdownMenuTrigger class="icon-button" :aria-label="t('More')">
+                <DropdownMenuRoot :open="menuOf === track.id" @update:open="(open) => (menuOf = open ? track.id : undefined)">
+                    <DropdownMenuTrigger class="icon-button menu-of" :tabindex="tv ? -1 : undefined" :aria-label="t('More')">
                         <EllipsisVertical :size="16" />
                     </DropdownMenuTrigger>
                     <DropdownMenuPortal>
-                        <DropdownMenuContent class="menu" align="end" :side-offset="4">
+                        <!-- On a television beside what it is of, which stays in view. -->
+                        <DropdownMenuContent class="menu" :side="tv ? 'left' : 'bottom'" :align="tv ? 'start' : 'end'" :side-offset="tv ? 12 : 4">
                             <ItemMenu :item="track" @changed="emit('changed')" />
                         </DropdownMenuContent>
                     </DropdownMenuPortal>
@@ -265,5 +278,53 @@ const stars = (track: Item): number => Math.round((track.userRating ?? 0) / 2);
     color: var(--accent);
     font-weight: 600;
     font-size: var(--text-s);
+}
+
+:root[data-tv] .kind {
+    min-height: 2.75rem;
+    font-size: var(--text-m);
+}
+
+/* With a remote the whole line shows that it is on it. */
+:root[data-tv] .track {
+    min-height: 3.25rem;
+    padding: 0.25rem var(--gap-3);
+}
+
+:root[data-tv] .tracks li:focus-within {
+    background: var(--surface-3);
+    box-shadow: 0 0 0 0.1875rem var(--ring);
+}
+
+:root[data-tv] .tracks li:focus-within .go {
+    display: block;
+}
+
+:root[data-tv] .tracks li:focus-within .digit {
+    display: none;
+}
+
+:root[data-tv] .number {
+    width: 1.75rem;
+}
+
+:root[data-tv] .number:focus {
+    outline: none;
+    background: none;
+}
+
+:root[data-tv] .thumb {
+    width: 2.5rem;
+}
+
+:root[data-tv] .menu-of {
+    visibility: hidden;
+}
+
+:root[data-tv] .more {
+    min-height: 2.75rem;
+    padding: 0 var(--gap-3);
+    margin-inline: calc(var(--page-pad) - var(--gap-3));
+    font-size: var(--text-m);
 }
 </style>

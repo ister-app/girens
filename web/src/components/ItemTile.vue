@@ -115,7 +115,7 @@ function activate(event: MouseEvent): void {
         </DropdownMenuRoot>
         <div v-if="!bare" class="text">
             <div class="title" :title="item.title">{{ item.title }}</div>
-            <div v-if="!plain" class="subtitle"><ItemSubtitle :item="item" /></div>
+            <div v-if="!plain" class="subtitle"><ItemSubtitle :item="item" passed /></div>
         </div>
     </article>
 </template>

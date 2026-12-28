@@ -400,7 +400,7 @@ onBeforeUnmount(() => observer?.disconnect());
                 <button class="button quiet" @click="deleteView"><Trash2 :size="18" /> {{ t("Delete") }}</button>
                 <button class="icon-button" :aria-label="t('Close')" :title="t('Close')" @click="closeView"><X :size="18" /></button>
             </div>
-            <ItemGrid :items="viewed" :wide="view.holds === 'episode'" />
+            <ItemGrid :items="viewed" :wide="view.holds === 'episode'" data-tv-start />
             <PageState v-if="viewing || !viewed.length" :loading="viewing" :empty="t('Nothing fits this view')" />
         </div>
         <!-- What fits the rules comes instead of the library itself. -->
@@ -411,10 +411,10 @@ onBeforeUnmount(() => observer?.disconnect());
                 <button class="button quiet" @click="savesRules = true"><Plus :size="18" /> {{ t("Save as dynamic playlist") }}</button>
                 <button class="icon-button" :aria-label="t('Close')" :title="t('Close')" @click="clearRules"><X :size="18" /></button>
             </div>
-            <ItemGrid :items="fitting" />
+            <ItemGrid :items="fitting" data-tv-start />
             <PageState v-if="fits || !fitting.length" :loading="fits" :empty="t('Nothing in the library fits these rules')" />
         </div>
-        <div v-else-if="discovers" class="discover">
+        <div v-else-if="discovers" class="discover" data-tv-start>
             <PageState v-if="discovering" loading />
             <ItemShelf :title="t('Continue watching')" :items="onDeck" wide />
             <ItemShelf :title="t('Recently played')" :items="discover?.recentlyPlayed ?? []" />

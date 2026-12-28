@@ -4,8 +4,13 @@
 import { computed } from "vue";
 import type { Item } from "@/core/bridge";
 import { subtitleOf } from "@/core/format";
+import { tv } from "@/core/tv";
 
-const props = defineProps<{ item: Item }>();
+const props = defineProps<{
+    item: Item;
+    /** Under a tile or in a line that is one thing to a remote: it does not stop at these links. */
+    passed?: boolean;
+}>();
 defineEmits<{ go: [] }>();
 
 interface Part {
@@ -50,7 +55,7 @@ const parts = computed<Part[]>(() => {
     <span v-if="parts.length" class="line">
         <template v-for="(part, index) in parts" :key="index">
             <span v-if="index" class="dot"> · </span>
-            <RouterLink v-if="part.id" class="to" :to="{ name: 'item', params: { id: part.id } }" @click.stop="$emit('go')">
+            <RouterLink v-if="part.id" class="to" :tabindex="tv && passed ? -1 : undefined" :to="{ name: 'item', params: { id: part.id } }" @click.stop="$emit('go')">
                 {{ part.text }}
             </RouterLink>
             <template v-else>{{ part.text }}</template>

@@ -47,13 +47,27 @@ browser.
 - `src/core/tv.ts` knows whether the page shows this way and sets `data-tv`
   on the root; the rules of a part for it are in the styles of that part,
   under `:root[data-tv]`, and the sizes in `src/styles/tv.css`.
-- `src/core/spatial.ts` walks the page with the arrows: to the nearest thing
-  in the direction of the arrow. A few attributes tell it more:
-  `data-tv-start` (where the remote starts on a page), `data-tv-row` (a row
-  that is entered where it was left), `data-tv-group` (a part that is left
-  and entered as one, like the menu) and `data-tv-hold` (what gets a
-  `tv-hold` event when OK is held: its menu). Parts hear the other keys of a
-  remote (back, play, pause) with `onRemoteKey`.
+- `src/core/spatial.ts` walks the page with the arrows. Left and right
+  lead to what stands straight beside the remote, and to nothing where
+  there is none: never to a tile of another row. Up and down lead to the
+  nearest line of things, and in it to what stands straight above or
+  below, or else to what is least far aside. A few attributes tell it
+  more: `data-tv-start` (where the remote starts on a page, or in a part
+  of it), `data-tv-row` (a row that is entered where it was left),
+  `data-tv-group` (a part of the page: the menu, the page, the bar of what
+  plays, the two lists of the preferences; the arrows stay in a part, and
+  where it ends they cross to the part beside it, which is entered where
+  it was left), `data-tv-box` (what is found in another place than it
+  shows: the handle of a bar over the whole bar, an episode or a track
+  over its whole line) and `data-tv-hold` (what gets a `tv-hold` event
+  when OK is held: its menu). Parts hear the other keys of a remote (back,
+  play, pause) with `onRemoteKey`.
+- The remote is never on nothing: a page without anything to go to leaves
+  it in the menu, and when what it was on is taken away (the bar after
+  "stop") it goes back to where it was on the page.
+- A line of a list (an episode, a track) is one thing to the remote: OK
+  plays it and holding OK opens its menu. The small links under a tile are
+  passed over.
 - A television signs in with a code that is typed on another device:
   to plex.tv, to an Ister server and to a Jellyfin server alike.
 - `webos/build.sh` makes the package for an LG television

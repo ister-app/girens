@@ -162,11 +162,11 @@ function show(id: string): void {
     <div class="settings">
         <h1>{{ t("Preferences") }}</h1>
 
-        <div class="jump" role="group" :aria-label="t('Preferences')">
+        <div class="jump" role="group" data-tv-group :aria-label="t('Preferences')">
             <button v-for="group in groups" :key="group.id" class="button quiet" @click="show(group.id)">{{ group.title }}</button>
         </div>
 
-        <div class="groups">
+        <div class="groups" data-tv-group>
             <section id="settings-playback">
                 <h2>{{ t("Playback") }}</h2>
                 <div class="card">

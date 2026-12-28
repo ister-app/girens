@@ -94,26 +94,42 @@ test.describe("on a television", () => {
     });
 });
 
+/** What the remote is on, without where on the screen that is. */
+async function on(page: Page): Promise<string> {
+    return (await held(page)).split(" @")[0];
+}
+
+/** How many tiles the row the remote is in has. */
+function inRow(page: Page): Promise<number> {
+    return page.evaluate(() => document.activeElement?.closest("[data-tv-row]")?.querySelectorAll(".tile").length ?? 0);
+}
+
+/** Down to a row of the start page with more than one tile in it. */
+async function toFullRow(page: Page): Promise<void> {
+    for (let step = 0; step < 6 && (await inRow(page)) < 2; step++) await press(page, "ArrowDown");
+    expect(await inRow(page)).toBeGreaterThan(1);
+}
+
 test("the arrows walk the rows of the start page and the menu", async ({ page }) => {
     const errors = watchErrors(page);
     await television(page);
-    const first = await held(page);
-    expect(first).toMatch(/^a /);
+    expect(await held(page)).toMatch(/^a /);
+    await toFullRow(page);
+    const first = await on(page);
 
     // Along the row and back.
     await press(page, "ArrowRight");
-    const second = await held(page);
+    const second = await on(page);
     expect(second).not.toBe(first);
     await press(page, "ArrowLeft");
-    expect((await held(page)).split(" @")[0]).toBe(first.split(" @")[0]);
+    expect(await on(page)).toBe(first);
 
     // Down a row and up again comes back to where the row was left.
     await press(page, "ArrowRight");
     await press(page, "ArrowDown");
-    const below = await held(page);
-    expect(below.split(" @")[0]).not.toBe(second.split(" @")[0]);
+    expect(await on(page)).not.toBe(second);
     await press(page, "ArrowUp");
-    expect((await held(page)).split(" @")[0]).toBe(second.split(" @")[0]);
+    expect(await on(page)).toBe(second);
 
     // What the remote is on is told above the rows.
     await expect(page.locator(".about h1, .about h2").first()).not.toBeEmpty();
@@ -121,14 +137,140 @@ test("the arrows walk the rows of the start page and the menu", async ({ page })
     // Left of the first tile is the menu, entered at the page that is open.
     await press(page, "ArrowLeft", 2);
     await expect(page.locator("nav a[aria-current='page']")).toBeFocused();
+    // Right of the menu is the page, where it was left, from wherever in the menu.
+    await press(page, "ArrowRight");
+    expect(await on(page)).toBe(first);
+    await press(page, "ArrowLeft");
+    await press(page, "ArrowDown", 3);
+    await press(page, "ArrowRight");
+    expect(await on(page)).toBe(first);
+
     // Down the menu and OK opens a library; the remote goes to its tiles.
+    await press(page, "ArrowLeft");
+    await expect(page.locator("nav a[aria-current='page']")).toBeFocused();
     await press(page, "ArrowDown", 2);
     const link = await page.evaluate(() => document.activeElement?.getAttribute("href") ?? "");
     expect(link).toContain("/library/");
     await press(page, "Enter");
     await expect(page).toHaveURL(/\/library\//);
-    await expect.poll(() => held(page), { timeout: 10_000 }).toMatch(/^(a|button) /);
+    await expect.poll(() => held(page), { timeout: 10_000 }).toMatch(/^a /);
     expect(errors).toEqual([]);
+});
+
+test("sideways an arrow stays in its line", async ({ page }) => {
+    await television(page);
+    await toFullRow(page);
+    // At the end of a row nothing is to the right: not a tile of another
+    // row, nor a button that lies further up.
+    const tiles = await inRow(page);
+    await press(page, "ArrowRight", tiles + 1);
+    const last = await on(page);
+    await press(page, "ArrowRight");
+    expect(await on(page)).toBe(last);
+    expect(await inRow(page)).toBe(tiles);
+});
+
+test("the preferences are walked as two lists side by side", async ({ page }) => {
+    await television(page);
+    await press(page, "ArrowLeft", 4);
+    await expect(page.locator("nav a[aria-current='page']")).toBeFocused();
+    for (let step = 0; step < 14; step++) {
+        if ((await page.evaluate(() => document.activeElement?.getAttribute("href") ?? "")).endsWith("/settings")) break;
+        await press(page, "ArrowDown");
+    }
+    await press(page, "Enter");
+    const groups = page.locator(".settings .jump button");
+    await expect(groups.first()).toBeFocused({ timeout: 10_000 });
+    // Down the groups, and right of any of them is what they hold.
+    await press(page, "ArrowDown", 2);
+    await expect(groups.nth(2)).toBeFocused();
+    await press(page, "ArrowRight");
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".settings .groups"))).toBe(true);
+    // Down stays in what they hold, and left is the group that was left.
+    await press(page, "ArrowDown", 3);
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".settings .groups"))).toBe(true);
+    for (let step = 0; step < 4; step++) {
+        if (await page.evaluate(() => !!document.activeElement?.closest(".settings .jump"))) break;
+        await press(page, "ArrowLeft");
+    }
+    await expect(groups.nth(2)).toBeFocused();
+    // Left of the groups is the menu, and right of that the groups again.
+    await press(page, "ArrowLeft");
+    await expect(page.locator("nav a[aria-current='page']")).toBeFocused();
+    await press(page, "ArrowRight");
+    await expect(groups.nth(2)).toBeFocused();
+});
+
+test("a page with nothing to go to leaves the remote in the menu", async ({ page }) => {
+    await television(page);
+    const link = page.locator("nav a[href$='/devices']");
+    test.skip((await link.count()) === 0, "this server has no other players to steer");
+    await press(page, "ArrowLeft", 4);
+    for (let step = 0; step < 14; step++) {
+        if ((await page.evaluate(() => document.activeElement?.getAttribute("href") ?? "")).endsWith("/devices")) break;
+        await press(page, "ArrowDown");
+    }
+    await press(page, "Enter");
+    await expect(page).toHaveURL(/\/devices/);
+    test.skip((await page.locator("#page").locator("a[href], button").count()) > 0, "something plays elsewhere");
+    await expect(link).toBeFocused({ timeout: 10_000 });
+});
+
+test("a track of an artist is one line to the remote, and stopping leaves it on the page", async ({ page }) => {
+    await television(page);
+    await press(page, "ArrowLeft", 4);
+    const music = await page.locator("nav a[href*='/library/artist-']").first().getAttribute("href");
+    for (let step = 0; step < 14; step++) {
+        if ((await page.evaluate(() => document.activeElement?.getAttribute("href"))) === music) break;
+        await press(page, "ArrowDown");
+    }
+    await press(page, "Enter");
+    await expect(page).toHaveURL(/\/library\/artist-/);
+    // The remote starts on a tile, not on the buttons above them.
+    await expect.poll(() => held(page), { timeout: 15_000 }).toMatch(/^a /);
+    // By way of all artists to the page of one.
+    await press(page, "ArrowUp");
+    await press(page, "ArrowRight");
+    await press(page, "Enter");
+    await expect(page.locator("#page a[href*='/item/artist-']").first()).toBeVisible({ timeout: 15_000 });
+    await press(page, "ArrowDown");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("href") ?? "")).toContain("/item/artist-");
+    await press(page, "Enter");
+    await expect(page.locator("article.item [data-tv-start]").first()).toBeFocused({ timeout: 10_000 });
+    const tracks = page.locator(".of-artist .tracks li");
+    await expect(tracks.first()).toBeVisible({ timeout: 15_000 });
+
+    // Down to the first track: every arrow down is one line further.
+    for (let step = 0; step < 5; step++) {
+        if (await page.evaluate(() => !!document.activeElement?.closest(".of-artist .tracks"))) break;
+        await press(page, "ArrowDown");
+    }
+    await expect(tracks.nth(0).locator("button.number")).toBeFocused();
+    await press(page, "ArrowRight");
+    await expect(tracks.nth(0).locator("button.number")).toBeFocused();
+    await press(page, "ArrowDown");
+    await expect(tracks.nth(1).locator("button.number")).toBeFocused();
+
+    // OK plays it; below the page is the bar of what plays, entered at play and pause.
+    await press(page, "Enter");
+    const bar = page.locator("footer.playing-bar");
+    await expect(bar).toBeVisible({ timeout: 15_000 });
+    for (let step = 0; step < 12; step++) {
+        if (await page.evaluate(() => !!document.activeElement?.closest("footer"))) break;
+        await press(page, "ArrowDown");
+    }
+    await expect(bar.locator("button.main")).toBeFocused();
+    // Up is the page again, where it was left.
+    await press(page, "ArrowUp");
+    expect(await page.evaluate(() => !!document.activeElement?.closest("#page"))).toBe(true);
+    const before = await on(page);
+    // Stopping takes the bar away: the remote is on the page, not nowhere.
+    await press(page, "ArrowDown");
+    await press(page, "ArrowRight", 3);
+    await expect(bar.locator("button").last()).toBeFocused();
+    await press(page, "Enter");
+    await expect(bar).toHaveCount(0);
+    await expect.poll(() => on(page), { timeout: 5_000 }).toBe(before);
 });
 
 test("OK opens what the remote is on, and back returns to it", async ({ page }) => {

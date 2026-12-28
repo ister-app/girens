@@ -41,6 +41,7 @@ const menuOf = ref<string>();
             v-for="episode in items"
             :key="episode.id"
             :class="{ now: player.current?.id === episode.id }"
+            data-tv-box
             data-tv-hold
             @tv-hold="menuOf = episode.id"
         >
