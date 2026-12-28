@@ -71,6 +71,31 @@ pub struct RemoteReceiver {
     pub chosen: bool,
 }
 
+/// What a [`RemoteTarget`] is.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum TargetKind {
+    /// A Chromecast, or what else receives Google Cast.
+    Receiver,
+    /// Another player of the server in use.
+    Player,
+}
+
+/// Something to play on instead of this device: a receiver on the network,
+/// or another player of the user that is on. They are chosen and let go of
+/// the same way, with [`Bridge::play_on_target`] and [`Bridge::play_here`].
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RemoteTarget {
+    pub id: String,
+    pub name: String,
+    pub kind: TargetKind,
+    /// The model of a receiver, the platform of a player.
+    pub detail: String,
+    /// Whether it plays in place of this device.
+    pub chosen: bool,
+}
+
 /// What there is besides this player.
 #[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
 #[derive(Debug, Clone, uniffi::Record)]
@@ -83,6 +108,15 @@ pub struct RemoteState {
     pub devices: Vec<RemoteDevice>,
     /// The receivers that were found on the network; none in a browser.
     pub receivers: Vec<RemoteReceiver>,
+    /// Everything there is to play on instead of this device: the
+    /// receivers and the other players of the user that are on.
+    pub targets: Vec<RemoteTarget>,
+    /// The session whose player does what the buttons of the player here
+    /// ask for, and is shown as the player here.
+    pub steered: Option<String>,
+    /// Whether what is pressed here is done elsewhere, also while that
+    /// player is idle.
+    pub steers: bool,
     /// The session this player plays along with.
     pub following: Option<String>,
     /// Whether something plays here that can go on elsewhere.
@@ -173,7 +207,24 @@ impl Bridge {
             };
             #[cfg(target_arch = "wasm32")]
             let receivers = Vec::new();
+            let targets = link
+                .targets()
+                .into_iter()
+                .map(|target| RemoteTarget {
+                    id: target.id,
+                    name: target.name,
+                    kind: match target.kind {
+                        girens_core::remote::TargetKind::Receiver => TargetKind::Receiver,
+                        girens_core::remote::TargetKind::Player => TargetKind::Player,
+                    },
+                    detail: target.detail,
+                    chosen: target.chosen,
+                })
+                .collect();
             Ok(RemoteState {
+                targets,
+                steered: link.steered_session().map(|session| session.queue),
+                steers: link.steers(),
                 available: Link::tied() || !receivers.is_empty(),
                 can_follow: link.shares(),
                 sessions,
@@ -297,6 +348,38 @@ impl Bridge {
     pub async fn play_on(&self, device_id: String, item_id: String) -> Result<(), BridgeError> {
         self.on_core(move || async move {
             link()?.play_on(&device_id, ItemId::new(&item_id));
+            Ok(())
+        })
+        .await
+    }
+
+    /// Plays on a target from here on, a receiver or another player of the
+    /// user: what plays now goes on there, and so does what is played
+    /// after it. The player here then shows what plays there.
+    pub async fn play_on_target(&self, target_id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            link()?.play_on_target(&target_id);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Plays on this device again: what the target played goes on here.
+    pub async fn play_here(&self) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            link()?.play_here();
+            Ok(())
+        })
+        .await
+    }
+
+    /// Takes the controls of a session that plays elsewhere: the player
+    /// here shows it, and its buttons are done there, until
+    /// [`Self::play_here`].
+    pub async fn steer(&self, session_id: String) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            let link = link()?;
+            link.steer(&session(&link, &session_id)?);
             Ok(())
         })
         .await

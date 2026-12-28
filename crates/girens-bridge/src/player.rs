@@ -311,8 +311,17 @@ pub(crate) fn start(listener: std::sync::Arc<dyn Listener>) {
     });
     // Before anything connects: the link ties itself to the server then.
     let link = girens_core::remote::Link::start(&player);
+    crate::steered::watch(&link, listener.clone());
     link.connect_changed(move || listener.event(Event::RemoteChanged));
     STATE.with_borrow_mut(|state| state.player = Some(player));
+}
+
+/// What is started next plays here: a session of someone else that was
+/// steered is let go of.
+fn plays_here() {
+    if let Some(link) = girens_core::remote::Link::current() {
+        link.let_go();
+    }
 }
 
 /// The player, on the thread of the core.
@@ -335,6 +344,22 @@ impl Bridge {
             Ok(player()
                 .choose_stream(ItemId::new(&item), ItemId::new(&version), kind, stream)
                 .await?)
+        })
+        .await
+    }
+
+    /// Has the player that is steered from here do what a button asks, or
+    /// the player here when none is.
+    async fn asked(
+        &self,
+        asked: crate::steered::Asked,
+        act: impl FnOnce(&Player) + MaybeSend + 'static,
+    ) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            if !crate::steered::ask(asked) {
+                act(&player());
+            }
+            Ok(())
         })
         .await
     }
@@ -363,10 +388,16 @@ impl Bridge {
         shown: bool,
     ) -> Result<(), BridgeError> {
         self.player(move |player| {
+            let key = ItemId::new(&id);
+            // On the player that was chosen to play on, when one was.
+            if girens_core::remote::Link::current().is_some_and(|link| link.play_on_steered(key)) {
+                return;
+            }
+            plays_here();
             if shown {
                 player.shows_page();
             }
-            player.play(player::PlayTarget::Item(ItemId::new(&id)), shuffle, start.into());
+            player.play(player::PlayTarget::Item(key), shuffle, start.into());
         })
         .await
     }
@@ -382,6 +413,7 @@ impl Bridge {
                 playlist: ItemId::new(&playlist),
                 item: ItemId::new(&item),
             };
+            plays_here();
             player.play(target, false, StartMode::Ask);
         })
         .await
@@ -402,6 +434,7 @@ impl Bridge {
                 list: list.into(),
                 track: ItemId::new(&track),
             };
+            plays_here();
             player.play(target, false, StartMode::Ask);
         })
         .await
@@ -432,6 +465,7 @@ impl Bridge {
                 of: of.map(Into::into),
                 sort,
             };
+            plays_here();
             player().play(target, shuffle, StartMode::Ask);
             Ok(())
         })
@@ -440,8 +474,17 @@ impl Bridge {
 
     /// Adds an item to the queue: after what plays now, or at the end.
     pub async fn enqueue(&self, id: String, next: bool) -> Result<(), BridgeError> {
-        self.player(move |player| player.enqueue(ItemId::new(&id), next))
-            .await
+        self.on_core(move || async move {
+            let key = ItemId::new(&id);
+            let link = girens_core::remote::Link::current();
+            match link.as_ref().and_then(|link| Some((link, link.steered_session()?))) {
+                // The queue of a player elsewhere is added to at its end.
+                Some((link, session)) => link.add_to_queue(&session, key).await?,
+                None => player().enqueue(key, next),
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// Answers [`PlayerEvent::AskResume`].
@@ -452,41 +495,41 @@ impl Bridge {
 
     /// Plays another entry of the queue.
     pub async fn play_index(&self, index: u32) -> Result<(), BridgeError> {
-        self.player(move |player| player.play_index(index as usize))
+        self.asked(crate::steered::Asked::Index(index), move |player| player.play_index(index as usize))
             .await
     }
 
     pub async fn play_pause(&self) -> Result<(), BridgeError> {
-        self.player(Player::play_pause).await
+        self.asked(crate::steered::Asked::PlayPause, Player::play_pause).await
     }
 
     pub async fn pause(&self) -> Result<(), BridgeError> {
-        self.player(Player::pause).await
+        self.asked(crate::steered::Asked::Pause, Player::pause).await
     }
 
     pub async fn resume(&self) -> Result<(), BridgeError> {
-        self.player(Player::resume).await
+        self.asked(crate::steered::Asked::Resume, Player::resume).await
     }
 
     pub async fn stop(&self) -> Result<(), BridgeError> {
-        self.player(Player::stop).await
+        self.asked(crate::steered::Asked::Stop, Player::stop).await
     }
 
     pub async fn next(&self) -> Result<(), BridgeError> {
-        self.player(Player::next).await
+        self.asked(crate::steered::Asked::Next, Player::next).await
     }
 
     pub async fn previous(&self) -> Result<(), BridgeError> {
-        self.player(Player::previous).await
+        self.asked(crate::steered::Asked::Previous, Player::previous).await
     }
 
     /// Forward by so many seconds, or back for a negative number.
     pub async fn seek_by(&self, seconds: i32) -> Result<(), BridgeError> {
-        self.player(move |player| player.seek_by(seconds)).await
+        self.asked(crate::steered::Asked::SeekBy(seconds), move |player| player.seek_by(seconds)).await
     }
 
     pub async fn seek_to(&self, position_ms: u64) -> Result<(), BridgeError> {
-        self.player(move |player| player.seek_to(position_ms)).await
+        self.asked(crate::steered::Asked::SeekTo(position_ms), move |player| player.seek_to(position_ms)).await
     }
 
     /// Past the intro or the credits that play now.
@@ -534,12 +577,12 @@ impl Bridge {
 
     /// From 0 to 100; it is remembered as the setting `volume-level`.
     pub async fn set_volume(&self, volume: i32) -> Result<(), BridgeError> {
-        self.player(move |player| player.set_volume(volume)).await
+        self.asked(crate::steered::Asked::Volume(volume), move |player| player.set_volume(volume)).await
     }
 
     /// Whether the item that plays starts over when it ends.
     pub async fn set_repeat(&self, repeat: bool) -> Result<(), BridgeError> {
-        self.player(move |player| player.set_repeat(repeat)).await
+        self.asked(crate::steered::Asked::Repeat(repeat), move |player| player.set_repeat(repeat)).await
     }
 
     pub async fn set_shuffle(&self, shuffle: bool) -> Result<(), BridgeError> {
@@ -625,6 +668,9 @@ impl Bridge {
     /// The player as it is now.
     pub async fn player_state(&self) -> Result<PlayerState, BridgeError> {
         self.player(|player| {
+            if let Some(steered) = crate::steered::state() {
+                return steered;
+            }
             let loaded = player.loaded_item();
             PlayerState {
                 current: player.current_item().as_ref().map(Item::from),

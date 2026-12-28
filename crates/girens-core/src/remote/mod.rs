@@ -30,6 +30,9 @@ use crate::{runtime, task};
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cast;
 mod plex;
+mod target;
+
+pub use target::{Target, TargetKind};
 
 /// Seconds between the times this device says that it is there, and that
 /// it still plays along.
@@ -88,6 +91,8 @@ struct State {
     following: Option<Following>,
     #[cfg(not(target_arch = "wasm32"))]
     receivers: cast::Receivers,
+    /// What is steered from here instead of played here.
+    steered: Option<target::Steered>,
 }
 
 struct Inner {

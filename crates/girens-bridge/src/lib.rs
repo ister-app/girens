@@ -33,6 +33,7 @@ mod manage;
 mod photos;
 mod player;
 mod remote;
+mod steered;
 mod session;
 mod texts;
 mod types;
@@ -79,7 +80,7 @@ pub use photos::{
     Photo, PhotoAlbum, PhotoConfig, PhotoFilter, PhotoFolder, PhotoInfo, PhotoKind, PhotoMonth,
     PhotoPlace, PhotoScope,
 };
-pub use remote::{RemoteControl, RemoteDevice, RemoteSession, RemoteState};
+pub use remote::{RemoteControl, RemoteDevice, RemoteSession, RemoteState, RemoteTarget, TargetKind};
 pub use types::*;
 
 /// Something that happened without being asked for.
