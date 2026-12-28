@@ -101,6 +101,10 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
@@ -320,8 +324,22 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
     val queue = state?.queue.orEmpty()
     val current = (state?.queueIndex?.toInt() ?: 0).coerceIn(0, (queue.size - 1).coerceAtLeast(0))
     val list = rememberLazyListState()
-    val drag = remember { QueueDrag() }
     val scope = rememberCoroutineScope()
+    val drag = remember { QueueDrag(model, scope, list) }
+    // What was taken out of the queue can be put back for a moment.
+    val undo = remember { SnackbarHostState() }
+    val removed = stringResource(R.string.removed_from_queue)
+    val back = stringResource(R.string.undo)
+    val tvHere = LocalTv.current
+    drag.onRemoved = {
+        if (!tvHere) {
+            scope.launch {
+                undo.currentSnackbarData?.dismiss()
+                val answer = undo.showSnackbar(removed, actionLabel = back, duration = SnackbarDuration.Short)
+                if (answer == SnackbarResult.ActionPerformed) model.act { Core.bridge.restoreQueued() }
+            }
+        }
+    }
     // How far down the player is: all of its height when it opens, by the finger after that.
     var height by remember { mutableFloatStateOf(0f) }
     var hidden by remember { mutableFloatStateOf(1f) }
@@ -564,7 +582,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                             HorizontalDivider(color = Color.White.copy(alpha = 0.24f))
                         }
                     }
-                    items(lines.size) { at ->
+                    items(lines.size, key = { queueKey(lines[it]) }) { at ->
                         val index = lines[at]
                         QueueLine(model, queue[index], index, plays = false, drag, among = ahead.takeIf { !before })
                     }
@@ -650,6 +668,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                 }
             }
         }
+        SnackbarHost(undo, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing))
     }
     if (sleeps) SleepDialog(model) { sleeps = false }
     if (casts) CastDialog(model) { casts = false }

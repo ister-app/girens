@@ -103,11 +103,15 @@ async function settle(): Promise<void> {
     requestAnimationFrame(() => requestAnimationFrame(() => (still.value = false)));
 }
 
-/** Has the core change the queue, and shows the result once the lines are where they slide to. */
+/**
+ * Has the core change the queue once the lines are where they slide to, and
+ * puts them as the queue then is: nothing is seen to move at that moment.
+ */
 async function change(work: () => Promise<unknown>): Promise<void> {
+    await wait(SLIDE);
     const told = changed();
     player.act(work);
-    await Promise.all([told, wait(SLIDE)]);
+    await told;
     await settle();
 }
 
