@@ -172,17 +172,18 @@ struct PlayerScreen: View {
     let playing: Playing
 
     var body: some View {
-        let video = playing.video || (playing.loading && playing.item.isVideo)
+        // A Chromecast or another player shows the picture: here is its
+        // cover and what to steer it with.
+        let video = (playing.video || (playing.loading && playing.item.isVideo)) && model.elsewhere == nil
         Group {
-            // A Chromecast shows the picture: here is its cover and what to steer it with.
-            if video && model.receiver == nil {
+            if video {
                 VideoPlayerView(playing: playing)
             } else {
                 SoundPlayer(playing: playing)
             }
         }
         // The pages show behind what sounds while it is dragged away.
-        .presentationBackground(video && model.receiver == nil ? Color.black : Color.clear)
+        .presentationBackground(video ? Color.black : Color.clear)
         .modifier(AsksResume(active: true))
         #if os(macOS)
         .modifier(PlayerKeys())
@@ -335,8 +336,8 @@ private struct SoundPlayer: View {
             }
             .accessibilityLabel(L("close"))
             Spacer()
-            if let receiver = model.receiver {
-                CastingPill(receiver: receiver).padding(.trailing, 8)
+            if let elsewhere = model.elsewhere {
+                CastingPill(name: elsewhere).padding(.trailing, 8)
             } else {
                 CastButton().font(.title3)
             }
@@ -623,8 +624,8 @@ struct MiniPlayer: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(playing.item.title).lineLimit(1)
                     // Where it plays, when that is not here, before who made it.
-                    if let receiver = model.receiver {
-                        Label(L("cast_playing_on", receiver.name), systemImage: "tv.fill")
+                    if let elsewhere = model.elsewhere {
+                        Label(L("cast_playing_on", elsewhere), systemImage: "tv.fill")
                             .font(.caption)
                             .foregroundStyle(.tint)
                             .lineLimit(1)

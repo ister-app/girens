@@ -459,6 +459,8 @@ enum MacProbe {
                 "session \($0.id) own \($0.own) paused \($0.paused) at \($0.positionMs) \($0.deviceName ?? "-") \($0.title ?? "-")"
             }
             lines += remote.devices.map { "device \($0.id) own \($0.own) online \($0.online) \($0.name)" }
+            lines += remote.targets.map { "target \($0.id) \($0.kind) chosen \($0.chosen) \($0.name) (\($0.detail))" }
+            lines.append("steered \(remote.steered ?? "-") steers \(remote.steers) elsewhere \(model.elsewhere ?? "-")")
             try lines.joined(separator: "\n").write(
                 to: folder.appendingPathComponent("remote.txt"), atomically: true, encoding: .utf8
             )

@@ -49,8 +49,6 @@ enum Page: Hashable {
     case details(item: Item)
     /// One of the pages behind the settings.
     case settings(part: SettingsPart)
-    /// What plays elsewhere, to control from here.
-    case remote(session: String)
     /// Some of the photos: an album, a folder, a place, the favourites or the trash.
     case photos(title: String, filter: PhotoFilter, album: PhotoAlbum?)
     /// A series of comics with its volumes.

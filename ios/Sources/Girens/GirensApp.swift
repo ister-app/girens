@@ -422,8 +422,6 @@ private struct Shell: View {
             case .libraryUpload: LibraryUploadScreen()
             case .directoryCheck: DirectoryCheckScreen()
             }
-        case .remote(let session):
-            RemoteScreen(id: session)
         case .photos(let title, let filter, let album):
             PhotosPage(title: title, filter: filter, album: album)
         case .series(let series):

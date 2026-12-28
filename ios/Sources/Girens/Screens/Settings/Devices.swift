@@ -11,19 +11,6 @@ private func ago(_ seconds: Int64) -> String {
     return formatter.localizedString(for: min(then, Date()), relativeTo: Date())
 }
 
-/// `ANDROID` as `Android`.
-private func platformName(_ platform: String) -> String? {
-    if platform.trimmingCharacters(in: .whitespaces).isEmpty {
-        return nil
-    }
-    let lower = platform.lowercased()
-    // The names Apple writes in a way of their own.
-    if let written = ["ios": "iOS", "ipados": "iPadOS", "macos": "macOS", "tvos": "tvOS"][lower] {
-        return written
-    }
-    return lower.prefix(1).uppercased() + lower.dropFirst()
-}
-
 /// The devices the user signed in on: which are on now, when the others
 /// were last, and a way to give one another name or to forget it.
 struct DevicesScreen: View {
