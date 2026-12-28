@@ -165,7 +165,11 @@ enum MacProbe {
             }
             model.openAccount(account)
         case "player":
-            model.playerOpen = rest == "open"
+            #if os(iOS)
+            // `player queue` opens it with the sheet of its queue up.
+            queueAtStart = rest == "queue"
+            #endif
+            model.playerOpen = rest == "open" || rest == "queue"
         #if os(iOS)
         case "playfile":
             // A list in a folder under the documents of the app, played by a
@@ -449,6 +453,18 @@ enum MacProbe {
                         notes.append("\(copy ? "copy" : "    ") \(episode.id) \(season.title) \(episode.title) watched \(episode.watched) at \(episode.viewOffsetMs)")
                     }
                 }
+            }
+        case "queued":
+            // `queued move <from> <to>`, `queued remove <index>`, `queued undo`: what the list of the queue asks.
+            let places = rest.split(separator: " ").compactMap { UInt32($0) }
+            if rest.hasPrefix("move"), places.count == 2 {
+                try await bridge.moveQueued(from: places[0], to: places[1])
+            } else if rest.hasPrefix("remove"), places.count == 1 {
+                try await bridge.removeQueued(index: places[0])
+            } else if rest == "undo" {
+                try await bridge.restoreQueued()
+            } else {
+                throw ProbeError.unknown
             }
         case "seekby":
             try await bridge.seekBy(seconds: Int32(rest) ?? 10)

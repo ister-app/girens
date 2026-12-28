@@ -487,97 +487,6 @@ private struct SoundPlayer: View {
     }
 }
 
-/// What played, the last of it first, or what plays next: each with its
-/// place in the queue. What plays next can be put in another order.
-private struct QueueSheet: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    /// Which of the two lists shows: what played, or what plays next.
-    @State private var before = false
-    @StateObject private var drag = QueueDrag()
-
-    var body: some View {
-        let queue = model.player?.queue ?? []
-        let current = min(max(Int(model.player?.queueIndex ?? 0), 0), max(queue.count - 1, 0))
-        let ahead: ClosedRange<Int>? = current + 1 < queue.count ? (current + 1)...(queue.count - 1) : nil
-        let lines: [Int] = before ? Array((0..<current).reversed()) : (ahead.map { Array($0) } ?? [])
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(lines, id: \.self) { index in
-                        QueueLine(
-                            item: queue[index], index: index, plays: false, drag: drag,
-                            among: before ? nil : ahead
-                        )
-                    }
-                }
-            }
-            .overlay {
-                if lines.isEmpty {
-                    Text(L(before ? "no_previous" : "no_up_next")).foregroundStyle(.secondary)
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker(L("queue"), selection: $before) {
-                        Text(L("back_to")).tag(true)
-                        Text(L("up_next")).tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 280)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L("close")) { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-#if os(macOS)
-/// The whole queue down the side of the player, with what plays marked:
-/// a click plays a line, the cross takes it out, and what is still to come
-/// can be dragged to another place.
-struct QueuePanel: View {
-    @EnvironmentObject private var model: AppModel
-    @StateObject private var drag = QueueDrag()
-
-    var body: some View {
-        let queue = model.player?.queue ?? []
-        let current = min(max(Int(model.player?.queueIndex ?? 0), 0), max(queue.count - 1, 0))
-        let ahead: ClosedRange<Int>? = current + 1 < queue.count ? (current + 1)...(queue.count - 1) : nil
-        VStack(alignment: .leading, spacing: 0) {
-            Text(L("queue"))
-                .font(.title2.weight(.semibold))
-                .padding(.horizontal, 16)
-                .padding(.top, 40)
-                .padding(.bottom, 10)
-            ScrollViewReader { reader in
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(queue.enumerated()), id: \.offset) { index, item in
-                            QueueLine(
-                                item: item, index: index, plays: index == current, drag: drag,
-                                among: index > current ? ahead : nil
-                            )
-                            .padding(.leading, 16)
-                            .id(index)
-                        }
-                    }
-                    .padding(.bottom, 12)
-                }
-                .onAppear { reader.scrollTo(current, anchor: .center) }
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.black.opacity(0.45))
-        .overlay(alignment: .leading) { Divider() }
-    }
-}
-#endif
-
 /// A button that is on or off, like repeating and shuffling.
 private struct LitButton: View {
     let symbol: String
@@ -727,5 +636,6 @@ struct ResumeDialog: View {
 #if os(macOS)
 @MainActor var queueAtStart: Bool { ShelfPointer.everywhere }
 #else
-let queueAtStart = false
+/// On an iPhone only when the probe asks for it (`player queue`).
+@MainActor var queueAtStart = false
 #endif
