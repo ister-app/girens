@@ -10,7 +10,9 @@ Een video vult het venster. Beweeg de muis, of tik, voor de bediening: pauzeren,
 
 ## Muziek
 
-Muziek speelt in een balk onderaan terwijl je verder bladert. Open die voor de hoes, de bediening en de wachtrij, waarin je kunt verplaatsen en weghalen wat nog komt.
+Muziek speelt in een balk onderaan terwijl je verder bladert. Open die voor de hoes, de bediening en de wachtrij.
+
+In de wachtrij sleep je wat nog komt naar een andere plek: de regels waar je langs gaat maken ruimte, zodat je ziet waar het terechtkomt. Op een aanraakscherm schuif je een regel opzij om die weg te halen; op een telefoon kun je dat een paar tellen ongedaan maken. Met een muis toont een regel een knop om die weg te halen, en met een toetsenbord haalt Delete de regel weg en verplaatst Alt met een pijl die een plek. Op een televisie biedt een regel dezelfde keuzes: houd OK erop ingedrukt, of kies een van de knoppen die de regel toont. Wat speelt blijft staan. Dit werkt ook voor de wachtrij van een speler die je van hier bedient.
 
 Met een Plex- of Ister-server is wat je aan het luisteren was er weer als je Girens opent: de wachtrij ligt klaar in de balk, gepauzeerd waar je was, tenzij die dan op een ander apparaat speelt.
 

@@ -10,7 +10,9 @@ A video fills the window. Move the pointer, or tap, for the controls: pause, ski
 
 ## Music
 
-Music plays in a bar at the bottom while you browse on. Open it for the cover, the controls and the queue, in which you can move and remove what is to come.
+Music plays in a bar at the bottom while you browse on. Open it for the cover, the controls and the queue.
+
+In the queue you drag what is to come to another place: the lines it passes make room, so you see where it lands. On a touch screen you slide a line aside to take it out; on a phone you can undo that for a few seconds. With a mouse a line shows a button to take it out, and with a keyboard Delete takes it out and Alt with an arrow moves it a place. On a television a line offers the same choices: hold OK on it, or pick one of the buttons it shows. What plays stays where it is. This also works for the queue of a player you steer from here.
 
 With a Plex or Ister server, what you were listening to is there again when you open Girens: the queue lies ready in the bar, paused where you were, unless it plays on another device by then.
 
