@@ -33,6 +33,13 @@ struct Shown {
     heard: Instant,
     volume: Option<i32>,
     repeats: bool,
+    /// Whether its queue is known and can be changed from here.
+    editable: bool,
+    /// Counts the changes made to its queue from here, so that what the
+    /// server made of an older one does not undo a newer one on show.
+    edits: u64,
+    /// What was last taken out of its queue, and where it was.
+    removed: Option<(model::Item, usize)>,
 }
 
 impl Shown {
@@ -129,6 +136,9 @@ fn refresh() {
                 heard: Instant::now(),
                 volume: session.volume,
                 repeats,
+                editable: false,
+                edits: 0,
+                removed: None,
             }));
             task::spawn_local(open(link, session));
         }
@@ -143,6 +153,7 @@ async fn open(link: Link, session: Session) {
         let index = queue.items.iter().position(|item| entry.is_some() && item.play_queue_item_id == entry)?;
         Some((queue.items, index))
     });
+    let editable = found.is_some() && link.edits_queue(&session);
     let found = match found {
         Some(found) => Some(found),
         // Its queue is not known: what it plays is all there is to show.
@@ -161,6 +172,7 @@ async fn open(link: Link, session: Session) {
         let shown = shown.as_mut().filter(|shown| shown.queue == session.queue && shown.entry == session.entry)?;
         shown.items = queued;
         shown.index = index;
+        shown.editable = editable;
         shown.started = true;
         Some((shown.item().map(Item::from)?, shown.paused, shown.position()))
     });
@@ -185,6 +197,7 @@ pub(crate) fn state() -> Option<PlayerState> {
             position_ms: shown.position(),
             queue: items(&shown.items),
             queue_index: shown.index as u32,
+            queue_editable: shown.editable,
             shuffled: false,
             has_next: shown.index + 1 < shown.items.len(),
             has_previous: shown.index > 0,
@@ -293,5 +306,85 @@ pub(crate) fn ask(asked: Asked) -> bool {
         _ => {}
     }
     link.control(&session, control);
+    true
+}
+
+/// A change to the queue of the player, by the places in it.
+pub(crate) enum Edit {
+    Remove(u32),
+    Move(u32, u32),
+    /// Puts back what was last taken out.
+    Restore,
+}
+
+/// Makes a change to the queue of the steered player: shown at once, and
+/// then asked of the server. Tells whether there is such a player: when
+/// not, it is for the player here to do.
+pub(crate) fn edit(edit: Edit) -> bool {
+    use girens_core::backend::QueueEdit;
+    let Some(link) = Link::current() else {
+        return false;
+    };
+    let Some(session) = link.steered_session() else {
+        return link.steers();
+    };
+    let change = SHOWN.with_borrow_mut(|shown| {
+        let shown = shown.as_mut().filter(|shown| shown.started && shown.editable && shown.queue == session.queue)?;
+        let change = match edit {
+            Edit::Remove(index) => {
+                let (item, current) = girens_model::remove_entry(&mut shown.items, shown.index, index as usize)?;
+                shown.index = current;
+                let entry = item.play_queue_item_id;
+                shown.removed = Some((item, index as usize));
+                QueueEdit::Remove(entry?)
+            }
+            Edit::Move(from, to) => {
+                let (from, to) = (from as usize, to as usize);
+                let entry = shown.items.get(from)?.play_queue_item_id?;
+                let after = girens_model::entry_before(&shown.items, from, to)?;
+                shown.index = girens_model::move_entry(&mut shown.items, shown.index, from, to)?;
+                QueueEdit::Move { entry, after }
+            }
+            Edit::Restore => {
+                let (item, index) = shown.removed.take()?;
+                let (at, current) = girens_model::insert_entry(&mut shown.items, shown.index, index, item.clone());
+                shown.index = current;
+                let after = at.checked_sub(1).and_then(|before| shown.items[before].play_queue_item_id);
+                QueueEdit::Restore { item: Box::new(item), after }
+            }
+        };
+        shown.edits += 1;
+        Some((change, shown.edits))
+    });
+    let Some((change, edits)) = change else {
+        return true;
+    };
+    tell(PlayerEvent::QueueChanged);
+    task::spawn_local(async move {
+        let changed = match link.edit_queue(&session, change).await {
+            Ok(changed) => Some(changed),
+            Err(err) => {
+                girens_core::notify::failure(&girens_core::i18n::gettext("Could not change the play queue"), &err);
+                // As the server has it, not as it was shown here.
+                link.queue_of(&session).await.and_then(Result::ok)
+            }
+        };
+        let Some(changed) = changed else {
+            return;
+        };
+        let taken = SHOWN.with_borrow_mut(|shown| {
+            // Not what an older change made of it, while a newer one shows
+            // already, nor when the player went on to another queue.
+            let shown = shown.as_mut().filter(|shown| shown.queue == session.queue && shown.edits == edits)?;
+            let playing = shown.item().and_then(|item| item.play_queue_item_id);
+            let index = changed.items.iter().position(|item| playing.is_some() && item.play_queue_item_id == playing)?;
+            shown.items = changed.items;
+            shown.index = index;
+            Some(())
+        });
+        if taken.is_some() {
+            tell(PlayerEvent::QueueChanged);
+        }
+    });
     true
 }

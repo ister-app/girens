@@ -122,6 +122,18 @@ impl From<JellyfinServer> for Server {
     }
 }
 
+/// One change to a play queue, in the entries as the server names them.
+#[derive(Debug, Clone)]
+pub enum QueueEdit {
+    /// Takes an entry out.
+    Remove(ItemId),
+    /// Puts an entry right after another, or in front of all.
+    Move { entry: ItemId, after: Option<ItemId> },
+    /// Puts back an item that was taken out, right after an entry or in
+    /// front of all.
+    Restore { item: Box<Item>, after: Option<ItemId> },
+}
+
 impl Server {
     /// Directory with everything cached for this server.
     pub fn cache_dir(&self) -> std::path::PathBuf {
@@ -780,6 +792,28 @@ impl Server {
         after: Option<ItemId>,
     ) -> Result<PlayQueue> {
         each!(self, server => server.move_in_play_queue(id, entry, after).await)
+    }
+
+    /// Makes one change to a queue and gives what the queue is then.
+    pub async fn edit_play_queue(&self, id: ItemId, edit: QueueEdit) -> Result<PlayQueue> {
+        match edit {
+            QueueEdit::Remove(entry) => self.remove_from_play_queue(id, entry).await,
+            QueueEdit::Move { entry, after } => self.move_in_play_queue(id, entry, after).await,
+            QueueEdit::Restore { item, after } => {
+                // Not every server adds anywhere but at the end: from there
+                // it is put where it was.
+                let added = self.add_to_play_queue(id, &item, None).await?;
+                let at = added.items.iter().rposition(|queued| queued.rating_key == item.rating_key);
+                let Some(at) = at else {
+                    return Ok(added);
+                };
+                let before = at.checked_sub(1).and_then(|before| added.items[before].play_queue_item_id);
+                match added.items[at].play_queue_item_id {
+                    Some(entry) if before != after => self.move_in_play_queue(id, entry, after).await,
+                    _ => Ok(added),
+                }
+            }
+        }
     }
 
     /// Makes a playlist with `item` as the first in it.

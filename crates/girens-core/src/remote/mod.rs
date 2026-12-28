@@ -307,6 +307,38 @@ impl Link {
         .await
     }
 
+    /// Whether the entries of the play queue of `session` can be moved
+    /// and taken out.
+    pub fn edits_queue(&self, session: &Session) -> bool {
+        match self.plex() {
+            Some(_) => self.plex_knows_queue(session),
+            None => self.server().is_some(),
+        }
+    }
+
+    /// Makes one change to the play queue of `session`, has its player
+    /// hear of it, and gives what the queue is then.
+    pub async fn edit_queue(
+        &self,
+        session: &Session,
+        edit: crate::backend::QueueEdit,
+    ) -> girens_model::Result<girens_model::PlayQueue> {
+        if let Some(server) = self.plex() {
+            return self.plex_edit(server, session, edit).await;
+        }
+        let queue = session.queue_id();
+        let Some(server) = self.server() else {
+            return Err(girens_model::Error::NotFound(queue));
+        };
+        runtime::run(async move {
+            let changed = crate::backend::Server::from(server.clone()).edit_play_queue(queue, edit).await?;
+            // The player itself has to hear that its queue changed.
+            server.send_command(queue, &Control::QueueChanged).await?;
+            Ok(changed)
+        })
+        .await
+    }
+
     /// Has the player of `session` go to `item` of its play queue.
     pub fn skip_to(&self, session: &Session, item: &girens_model::model::Item) {
         if let Some(server) = self.plex() {

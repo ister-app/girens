@@ -12,7 +12,7 @@ pub mod time;
 
 pub use error::{Error, Result};
 pub use id::ItemId;
-pub use queue::PlayQueue;
+pub use queue::{entry_before, insert_entry, move_entry, remove_entry, PlayQueue};
 
 /// What a user played and rated of a library: what its page suggests.
 #[derive(Debug, Clone, Default)]

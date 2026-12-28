@@ -61,10 +61,9 @@ use girens_ister::download::MASTER;
 #[cfg(target_arch = "wasm32")]
 const MASTER: &str = "master.m3u8";
 
-use crate::backend::{Opened, StreamOptions};
+use crate::backend::{Opened, QueueEdit, StreamOptions};
 use crate::host::{self, Settings};
 use crate::session::Session;
-use crate::runtime::MaybeSend;
 use crate::{runtime, task};
 
 /// Seconds between position updates sent to the UI and to the server.
@@ -310,6 +309,13 @@ struct Playing {
     end_action: EndAction,
 }
 
+/// What was taken out of a queue, and where it was.
+struct Removed {
+    queue: ItemId,
+    item: Item,
+    index: usize,
+}
+
 #[derive(Default)]
 struct State {
     /// The file the user chose for an item that comes in several, by the
@@ -317,6 +323,11 @@ struct State {
     version: std::collections::HashMap<ItemId, ItemId>,
     queue: Option<PlayQueue>,
     index: usize,
+    /// Counts the changes the user made to the queue, so that what the
+    /// server made of an older one does not undo a newer one on show.
+    edits: u64,
+    /// What was last taken out of the queue, to put back.
+    removed: Option<Removed>,
     current: Option<Playing>,
     /// Incremented for every start, so that a slow start that was overtaken
     /// by a newer one can notice and give up.
@@ -737,72 +748,112 @@ impl Player {
     }
 
     /// Takes the item at `index` out of the queue that is playing. What
-    /// plays now stays: it is not taken out.
+    /// plays now stays: it is not taken out. The queue shows it at once;
+    /// the server follows, where it keeps the queue.
     pub fn remove_queued(&self, index: usize) {
-        self.change_queue(move |server, queue, items, playing| async move {
-            let entry = items.get(index).and_then(|item| item.play_queue_item_id);
-            match entry {
-                Some(entry) if Some(entry) != playing => {
-                    Some(server.remove_from_play_queue(queue, entry).await)
-                }
-                _ => None,
-            }
-        });
+        let entry = {
+            let mut state = self.inner.state.borrow_mut();
+            let current = state.index;
+            let Some(queue) = state.queue.as_mut() else {
+                return;
+            };
+            let id = queue.id;
+            let Some((item, current)) = girens_model::remove_entry(&mut queue.items, current, index) else {
+                return;
+            };
+            let entry = item.play_queue_item_id;
+            state.index = current;
+            state.removed = Some(Removed { queue: id, item, index });
+            entry
+        };
+        self.inner.emit(Event::QueueChanged);
+        self.edit_queue(entry.map(QueueEdit::Remove));
+    }
+
+    /// Whether something was taken out of the queue that plays, that can
+    /// be put back.
+    pub fn can_restore_queued(&self) -> bool {
+        let state = self.inner.state.borrow();
+        let queue = state.queue.as_ref().map(|queue| queue.id);
+        state.removed.as_ref().is_some_and(|removed| Some(removed.queue) == queue)
+    }
+
+    /// Puts back what was last taken out of the queue that is playing,
+    /// where it was.
+    pub fn restore_queued(&self) {
+        let edit = {
+            let mut state = self.inner.state.borrow_mut();
+            let current = state.index;
+            let Some(removed) = state.removed.take() else {
+                return;
+            };
+            let Some(queue) = state.queue.as_mut().filter(|queue| queue.id == removed.queue) else {
+                return;
+            };
+            let local = queue.is_local();
+            let (at, current) =
+                girens_model::insert_entry(&mut queue.items, current, removed.index, removed.item.clone());
+            let after = at.checked_sub(1).and_then(|before| queue.items[before].play_queue_item_id);
+            state.index = current;
+            (!local).then(|| QueueEdit::Restore { item: Box::new(removed.item), after })
+        };
+        self.inner.emit(Event::QueueChanged);
+        self.edit_queue(edit);
     }
 
     /// Moves the item at `from` in the queue that is playing to where the
-    /// item at `to` is.
+    /// item at `to` is. The queue shows it at once; the server follows,
+    /// where it keeps the queue.
     pub fn move_queued(&self, from: usize, to: usize) {
-        self.change_queue(move |server, queue, items, _| async move {
-            let entry = items.get(from).and_then(|item| item.play_queue_item_id)?;
-            if from == to || to >= items.len() {
-                return None;
-            }
-            // After the one that comes before its new place, the moved one
-            // itself not counted.
-            let before = if to > from { to } else { to.checked_sub(1)? };
-            let after = if to == 0 {
-                None
-            } else {
-                Some(items.get(before).and_then(|item| item.play_queue_item_id)?)
+        let edit = {
+            let mut state = self.inner.state.borrow_mut();
+            let current = state.index;
+            let Some(queue) = state.queue.as_mut() else {
+                return;
             };
-            Some(server.move_in_play_queue(queue, entry, after).await)
-        });
+            let entry = queue.items.get(from).and_then(|item| item.play_queue_item_id);
+            let after = girens_model::entry_before(&queue.items, from, to);
+            let Some(current) = girens_model::move_entry(&mut queue.items, current, from, to) else {
+                return;
+            };
+            state.index = current;
+            match (entry, after) {
+                (Some(entry), Some(after)) => Some(QueueEdit::Move { entry, after }),
+                _ => None,
+            }
+        };
+        self.inner.emit(Event::QueueChanged);
+        self.edit_queue(edit);
     }
 
-    /// Has the server change the queue that is playing and takes over what
-    /// it makes of it. `change` gets the queue, its items and the entry
-    /// that plays; it gives nothing when there is nothing to change.
-    fn change_queue<Change, Changing>(&self, change: Change)
-    where
-        Change: FnOnce(crate::backend::Server, ItemId, Vec<Item>, Option<ItemId>) -> Changing
-            + MaybeSend
-            + 'static,
-        Changing: std::future::Future<Output = Option<girens_model::Result<PlayQueue>>>
-            + MaybeSend
-            + 'static,
-    {
+    /// Has the server make a change the queue here shows already, and
+    /// takes over what it makes of it. A queue that only exists here has
+    /// nothing to tell.
+    fn edit_queue(&self, edit: Option<QueueEdit>) {
         let inner = self.inner.clone();
-        let (Some(server), Some((queue, playing))) =
-            (Session::current().server(), inner.server_queue())
-        else {
+        let queue = {
+            let mut state = inner.state.borrow_mut();
+            state.edits += 1;
+            state.queue.as_ref().filter(|queue| !queue.is_local()).map(|queue| (queue.id, state.edits))
+        };
+        let (Some(server), Some((queue, edits)), Some(edit)) = (Session::current().server(), queue, edit) else {
             return;
         };
-        let items = self.queue_items();
         task::spawn_local(async move {
-            match runtime::run(change(server, queue, items, playing)).await {
-                Some(Ok(changed)) => {
-                    // Something else may have been started in the meantime.
-                    let current = inner.server_queue().map(|(id, _)| id);
-                    if current == Some(changed.id) {
-                        inner.replace_queue(changed);
-                    }
-                }
-                Some(Err(err)) => {
-                    log::warn!("Could not change the play queue: {err}");
+            let changed = runtime::run(async move { server.edit_play_queue(queue, edit).await }).await;
+            // Something else may have been started in the meantime.
+            if inner.state.borrow().queue.as_ref().map(|queue| queue.id) != Some(queue) {
+                return;
+            }
+            match changed {
+                // Not what an older change made of it, while a newer one
+                // shows already.
+                Ok(changed) if inner.state.borrow().edits == edits => inner.replace_queue(changed),
+                Ok(_) => {}
+                Err(err) => {
+                    crate::notify::failure(&crate::i18n::gettext("Could not change the play queue"), &err);
                     inner.refresh_queue();
                 }
-                None => {}
             }
         });
     }
@@ -1769,6 +1820,7 @@ impl Inner {
             let mut state = self.state.borrow_mut();
             state.queue = Some(queue);
             state.index = index;
+            state.removed = None;
         }
         self.emit(Event::QueueChanged);
     }

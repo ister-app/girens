@@ -657,6 +657,34 @@ impl Link {
         .await
     }
 
+    /// Makes one change to the play queue of `session` and has its player
+    /// read it again.
+    pub(super) async fn plex_edit(
+        &self,
+        server: PlexServer,
+        session: &Session,
+        edit: crate::backend::QueueEdit,
+    ) -> girens_model::Result<PlayQueue> {
+        let (Some(queue), Some(device)) = (self.plex_queue_of(session), session.device_id.clone())
+        else {
+            return Err(girens_model::Error::NotFound(session.queue_id()));
+        };
+        let kind = session.media_type.clone().unwrap_or_else(|| "video".into());
+        runtime::run(async move {
+            let changed = crate::backend::Server::from(server.clone()).edit_play_queue(queue, edit).await?;
+            let queue = queue.to_string();
+            server
+                .command_player(
+                    &device,
+                    "playback/refreshPlayQueue",
+                    &[("playQueueID", &queue), ("type", &kind)],
+                )
+                .await?;
+            Ok(changed)
+        })
+        .await
+    }
+
     /// Whether the queue of `session` is known, so that it can be shown
     /// and added to.
     pub(super) fn plex_knows_queue(&self, session: &Session) -> bool {

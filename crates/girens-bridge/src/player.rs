@@ -265,6 +265,8 @@ pub struct PlayerState {
     pub position_ms: u64,
     pub queue: Vec<Item>,
     pub queue_index: u32,
+    /// Whether what is in the queue can be moved and taken out.
+    pub queue_editable: bool,
     pub shuffled: bool,
     pub has_next: bool,
     pub has_previous: bool,
@@ -357,6 +359,22 @@ impl Bridge {
     ) -> Result<(), BridgeError> {
         self.on_core(move || async move {
             if !crate::steered::ask(asked) {
+                act(&player());
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Changes the queue of the player that is steered from here, or of
+    /// the player here when none is.
+    async fn edited(
+        &self,
+        edit: crate::steered::Edit,
+        act: impl FnOnce(&Player) + MaybeSend + 'static,
+    ) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            if !crate::steered::edit(edit) {
                 act(&player());
             }
             Ok(())
@@ -543,16 +561,24 @@ impl Bridge {
     }
 
     /// Takes the item at `index` of the queue out of it; what plays now
-    /// stays.
+    /// stays. The queue shows it at once.
     pub async fn remove_queued(&self, index: u32) -> Result<(), BridgeError> {
-        self.player(move |player| player.remove_queued(index as usize))
+        self.edited(crate::steered::Edit::Remove(index), move |player| player.remove_queued(index as usize))
             .await
     }
 
+    /// Puts back what was last taken out of the queue, where it was.
+    pub async fn restore_queued(&self) -> Result<(), BridgeError> {
+        self.edited(crate::steered::Edit::Restore, Player::restore_queued).await
+    }
+
     /// Moves the item at `from` in the queue to where the item at `to` is.
+    /// The queue shows it at once.
     pub async fn move_queued(&self, from: u32, to: u32) -> Result<(), BridgeError> {
-        self.player(move |player| player.move_queued(from as usize, to as usize))
-            .await
+        self.edited(crate::steered::Edit::Move(from, to), move |player| {
+            player.move_queued(from as usize, to as usize)
+        })
+        .await
     }
 
     /// The playback speed, 1.0 being the normal one.
@@ -679,6 +705,7 @@ impl Bridge {
                 position_ms: player.position(),
                 queue: items(&player.queue_items()),
                 queue_index: player.queue_index() as u32,
+                queue_editable: true,
                 shuffled: player.is_shuffled(),
                 has_next: player.has_next(),
                 has_previous: player.has_previous(),
