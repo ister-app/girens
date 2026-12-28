@@ -113,50 +113,218 @@ internal sealed class SeekBar : Grid
     }
 }
 
-/// <summary>The queue of the player: what plays, what comes, to jump to or take out.</summary>
+/// <summary>
+/// The queue of the player: what played, what plays and what comes. A line
+/// plays at a click. What is still to come is dragged to another place,
+/// the lines it passes making room; a line is taken out by its cross under
+/// the mouse, by sliding it aside with a finger, with Delete, or from its
+/// menu, which also moves it a place. A change shows at once; the player
+/// follows, and what it then tells is what shows.
+/// </summary>
 internal static class QueueFlyout
 {
     public static Flyout For(AppModel model)
     {
-        var list = Ui.Keys(new StackPanel { Spacing = 2, MinWidth = 340 });
+        var lines = new System.Collections.ObjectModel.ObservableCollection<FrameworkElement>();
+        var list = new ListView
+        {
+            ItemsSource = lines,
+            SelectionMode = ListViewSelectionMode.None,
+            IsItemClickEnabled = true,
+            CanReorderItems = true,
+            CanDragItems = true,
+            AllowDrop = true,
+            MinWidth = 360,
+            MaxHeight = 440,
+        };
+        Ui.Name(list, Texts.Get("queue"));
+        ToolTipService.SetToolTip(list, null);
         var flyout = new Flyout
         {
-            Content = new ScrollViewer { Content = list, MaxHeight = 480 },
+            Content = Ui.Column(6, Ui.Text(Texts.Get("up_next"), "BodyStrong"), list),
             Placement = FlyoutPlacementMode.Top,
         };
+
+        // What the lines show: the queue as it was last told, or as it was changed here since.
+        var shown = new List<string>();
+        var playing = -1;
+        var editable = false;
+
+        bool Changes(int at) => editable && at >= 0 && at != playing;
+        bool Moves(int at) => editable && at > playing;
+
+        void Remove(FrameworkElement line)
+        {
+            var at = lines.IndexOf(line);
+            if (!Changes(at)) return;
+            lines.RemoveAt(at);
+            shown.RemoveAt(at);
+            if (at < playing) playing--;
+            model.Act(() => Hub.Bridge.RemoveQueued((uint)at));
+        }
+
+        // Puts a line a place up or down, and keeps the keys on it.
+        void Step(FrameworkElement line, int by)
+        {
+            var at = lines.IndexOf(line);
+            var to = at + by;
+            if (!Moves(at) || !Moves(to) || to >= lines.Count) return;
+            lines.Move(at, to);
+            (shown[at], shown[to]) = (shown[to], shown[at]);
+            model.Act(() => Hub.Bridge.MoveQueued((uint)at, (uint)to));
+            list.UpdateLayout();
+            (list.ContainerFromIndex(to) as Control)?.Focus(FocusState.Keyboard);
+        }
+
+        FrameworkElement Line(Item item, bool plays, bool changes)
+        {
+            var cover = new Cover { Width = 40, Height = 40, CornerRadius = new CornerRadius(4) };
+            cover.Show(item);
+            var (title, under) = item.CardLines();
+            var names = Ui.Column(0,
+                Ui.Text(title, plays ? "BodyStrong" : "Body", wrap: false),
+                Ui.Text(under ?? "", "Caption", dim: true, wrap: false));
+            names.VerticalAlignment = VerticalAlignment.Center;
+            var row = Ui.Across(1, 12, cover, names);
+            row.Padding = new Thickness(0, 6, 0, 6);
+            row.Background = Ui.Brush("SubtleFillColorTransparentBrush");
+            if (!changes) return row;
+
+            // Under a finger the line is slid aside; the lists of Windows know how.
+            var swipe = new SwipeControl { Content = row };
+            var away = new SwipeItem
+            {
+                Text = Texts.Get("remove_from_queue"),
+                IconSource = new SymbolIconSource { Symbol = Symbol.Delete },
+                Background = Ui.Brush("SystemFillColorCriticalBackgroundBrush"),
+                BehaviorOnInvoked = SwipeBehaviorOnInvoked.Close,
+            };
+            away.Invoked += (_, _) => Remove(swipe);
+            swipe.RightItems = new SwipeItems { Mode = SwipeMode.Execute };
+            swipe.RightItems.Add(away);
+
+            // Under the mouse it has a cross.
+            var remove = PlayerParts.IconButton(Glyph.Delete, Texts.Get("remove_from_queue"), () => Remove(swipe), 12);
+            remove.Opacity = 0;
+            remove.IsTabStop = false;
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(remove, row.ColumnDefinitions.Count - 1);
+            row.Children.Add(remove);
+            swipe.PointerEntered += (_, _) => remove.Opacity = 1;
+            swipe.PointerExited += (_, _) => remove.Opacity = 0;
+            swipe.PointerCanceled += (_, _) => remove.Opacity = 0;
+
+            var menu = new MenuFlyout();
+            menu.Opening += (_, _) =>
+            {
+                menu.Items.Clear();
+                var at = lines.IndexOf(swipe);
+                if (Moves(at) && Moves(at - 1)) menu.Items.Add(Entry(Texts.Get("move_up"), "\uE70E", () => Step(swipe, -1)));
+                if (Moves(at) && at + 1 < lines.Count) menu.Items.Add(Entry(Texts.Get("move_down"), "\uE70D", () => Step(swipe, 1)));
+                menu.Items.Add(Entry(Texts.Get("remove_from_queue"), Glyph.Delete, () => Remove(swipe)));
+            };
+            swipe.ContextFlyout = menu;
+            return swipe;
+        }
+
         void Fill()
         {
-            list.Children.Clear();
-            list.Children.Add(Ui.Text(Texts.Get("up_next"), "BodyStrong"));
-            if (model.Player is not { } player) return;
+            if (model.Player is not { } player)
+            {
+                lines.Clear();
+                shown.Clear();
+                playing = -1;
+                return;
+            }
+            // As it shows here already: after a change that was made here, nothing has to move.
+            var ids = player.Queue.Select(item => item.Id).ToList();
+            if (ids.SequenceEqual(shown) && playing == (int)player.QueueIndex && editable == player.QueueEditable) return;
+            shown = ids;
+            playing = (int)player.QueueIndex;
+            editable = player.QueueEditable;
+            lines.Clear();
             for (var at = 0; at < player.Queue.Length; at++)
             {
-                var index = (uint)at;
-                var item = player.Queue[at];
-                var cover = new Cover { Width = 40, Height = 40, CornerRadius = new CornerRadius(4) };
-                cover.Show(item);
-                var (title, under) = item.CardLines();
-                var name = Ui.Text(title, at == player.QueueIndex ? "BodyStrong" : "Body", wrap: false);
-                var line = new Button
-                {
-                    Content = Ui.Across(1, 12, cover, Ui.Column(0, name, Ui.Text(under ?? "", "Caption", dim: true, wrap: false))),
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    Background = Ui.Brush(at == player.QueueIndex ? "SubtleFillColorSecondaryBrush" : "SubtleFillColorTransparentBrush"),
-                    BorderThickness = new Thickness(0),
-                    Padding = new Thickness(6),
-                };
-                line.Click += (_, _) => model.Act(() => Hub.Bridge.PlayIndex(index));
-                var remove = PlayerParts.IconButton(Glyph.Delete, Texts.Get("remove_from_queue"),
-                    () => model.Act(() => Hub.Bridge.RemoveQueued(index)), 12);
-                remove.Visibility = at == player.QueueIndex ? Visibility.Collapsed : Visibility.Visible;
-                list.Children.Add(Ui.Across(0, 4, line, remove));
+                lines.Add(Line(player.Queue[at], at == playing, Changes(at)));
             }
         }
+
+        list.ItemClick += (_, clicked) =>
+        {
+            var at = clicked.ClickedItem is FrameworkElement line ? lines.IndexOf(line) : -1;
+            if (at >= 0) model.Act(() => Hub.Bridge.PlayIndex((uint)at));
+        };
+
+        // Dragged to another place: only what is still to come, and only among that.
+        FrameworkElement? dragged = null;
+        var from = -1;
+        list.DragItemsStarting += (_, starting) =>
+        {
+            dragged = starting.Items.FirstOrDefault() as FrameworkElement;
+            from = dragged == null ? -1 : lines.IndexOf(dragged);
+            if (!Moves(from)) starting.Cancel = true;
+        };
+        list.DragItemsCompleted += (_, _) =>
+        {
+            var to = dragged == null ? -1 : lines.IndexOf(dragged);
+            dragged = null;
+            if (to < 0 || from < 0 || to == from) return;
+            if (!Moves(to))
+            {
+                // Dropped among what played: the lines go back to how the queue is.
+                shown.Clear();
+                Fill();
+                return;
+            }
+            var id = shown[from];
+            shown.RemoveAt(from);
+            shown.Insert(to, id);
+            var (was, now) = ((uint)from, (uint)to);
+            model.Act(() => Hub.Bridge.MoveQueued(was, now));
+        };
+
+        // With the keys: Delete takes the line out, Alt with an arrow moves it.
+        list.KeyDown += (_, pressed) =>
+        {
+            var on = FocusManager.GetFocusedElement(list.XamlRoot) as DependencyObject;
+            if (on == null || list.ItemFromContainer(on) is not FrameworkElement line) return;
+            var alt = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu)
+                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            switch (pressed.Key)
+            {
+                case Windows.System.VirtualKey.Delete:
+                    var at = lines.IndexOf(line);
+                    Remove(line);
+                    list.UpdateLayout();
+                    (list.ContainerFromIndex(Math.Min(at, lines.Count - 1)) as Control)?.Focus(FocusState.Keyboard);
+                    pressed.Handled = true;
+                    break;
+                case Windows.System.VirtualKey.Up when alt:
+                    Step(line, -1);
+                    pressed.Handled = true;
+                    break;
+                case Windows.System.VirtualKey.Down when alt:
+                    Step(line, 1);
+                    pressed.Handled = true;
+                    break;
+            }
+        };
+
         IDisposable? watching = null;
-        flyout.Opening += (_, _) => watching = model.Watch(Fill, nameof(AppModel.Player));
+        flyout.Opening += (_, _) =>
+        {
+            watching = model.Watch(Fill, nameof(AppModel.Player));
+            if (playing >= 0 && playing < lines.Count) list.ScrollIntoView(lines[playing]);
+        };
         flyout.Closed += (_, _) => watching?.Dispose();
         return flyout;
+    }
+
+    private static MenuFlyoutItem Entry(string text, string glyph, Action pressed)
+    {
+        var entry = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+        entry.Click += (_, _) => pressed();
+        return entry;
     }
 }
 
