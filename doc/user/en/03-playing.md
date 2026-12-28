@@ -14,7 +14,11 @@ Music plays in a bar at the bottom while you browse on. Open it for the cover, t
 
 ## On another device
 
-The button at the top lists what plays elsewhere on your account and the other devices. From there you control another player, continue here what plays there, or send what plays here to another device. This is there for Plex and Ister servers.
+The cast button at the top lists what plays elsewhere on your account, and under **Play on** what you can play on: the Chromecasts on your network and your other players that are on. A browser cannot find a Chromecast, so the web page lists other players only.
+
+**Connect** makes a device play in place of this one: what plays goes on there, and so does what you start next. The player here shows it and its buttons act there. There are two ways back. **Disconnect** leaves it playing there; **Continue here** brings it to this device.
+
+Choosing something that plays elsewhere gives you its controls in the same way. Your other players and what plays elsewhere are there for Plex and Ister servers.
 
 With an Ister server you can also play along with someone else: both see the same, at the same moment.
 

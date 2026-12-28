@@ -14,7 +14,11 @@ Muziek speelt in een balk onderaan terwijl je verder bladert. Open die voor de h
 
 ## Op een ander apparaat
 
-De knop bovenaan toont wat er elders op je account speelt en de andere apparaten. Van daaruit bedien je een andere speler, ga je hier verder met wat daar speelt, of stuur je wat hier speelt naar een ander apparaat. Dit is er voor Plex- en Ister-servers.
+De cast-knop bovenaan toont wat er elders op je account speelt, en onder **Afspelen op** waarop je kunt afspelen: de Chromecasts in je netwerk en je andere spelers die aan staan. Een browser kan geen Chromecast vinden, dus de webpagina toont alleen andere spelers.
+
+Met **Verbinden** speelt een apparaat in plaats van dit apparaat: wat speelt gaat daar verder, en wat je daarna start ook. De speler hier toont het en de knoppen werken daar. Terug kan op twee manieren. **Loskoppelen** laat het daar verder spelen; **Hier verder afspelen** haalt het naar dit apparaat.
+
+Kies je iets dat elders speelt, dan krijg je de bediening op dezelfde manier. Je andere spelers en wat er elders speelt zijn er voor Plex- en Ister-servers.
 
 Met een Ister-server kun je ook met iemand anders meekijken: allebei zien jullie hetzelfde, op hetzelfde moment.
 
