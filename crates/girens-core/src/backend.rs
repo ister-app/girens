@@ -800,11 +800,28 @@ impl Server {
             QueueEdit::Remove(entry) => self.remove_from_play_queue(id, entry).await,
             QueueEdit::Move { entry, after } => self.move_in_play_queue(id, entry, after).await,
             QueueEdit::Restore { item, after } => {
-                // Not every server adds anywhere but at the end: from there
-                // it is put where it was.
-                let added = self.add_to_play_queue(id, &item, None).await?;
-                let at = added.items.iter().rposition(|queued| queued.rating_key == item.rating_key);
-                let Some(at) = at else {
+                // Ister and Jellyfin add right after any entry.
+                let plex = matches!(self, Server::Plex(_));
+                if after.is_some() && !plex {
+                    return self.add_to_play_queue(id, &item, after).await;
+                }
+                // Plex adds only right after what plays or at the end, and
+                // nothing is added in front of all: from where it came, the
+                // entry is put where it was. After what plays it is in the
+                // part of a long queue that the server tells of.
+                let added = match self {
+                    Server::Plex(server) => server.add_to_play_queue(id, &item, true).await?,
+                    _ => self.add_to_play_queue(id, &item, None).await?,
+                };
+                let same = |queued: &Item| queued.rating_key == item.rating_key;
+                let next = added
+                    .selected_item_id
+                    .and_then(|playing| {
+                        added.items.iter().position(|queued| queued.play_queue_item_id == Some(playing))
+                    })
+                    .map(|playing| playing + 1)
+                    .filter(|next| plex && added.items.get(*next).is_some_and(same));
+                let Some(at) = next.or_else(|| added.items.iter().rposition(same)) else {
                     return Ok(added);
                 };
                 let before = at.checked_sub(1).and_then(|before| added.items[before].play_queue_item_id);
