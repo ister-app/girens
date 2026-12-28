@@ -232,6 +232,17 @@ enum EndAction {
     Replace(StartMode),
 }
 
+/// Whether two entries are of different queues of a server that names an
+/// entry `<queue>:<entry>`, as Ister does. Entries that do not tell are
+/// taken to be of one queue.
+fn another_queue(before: Option<ItemId>, after: Option<ItemId>) -> bool {
+    let queue = |entry: &ItemId| entry.as_str().split_once(':').map(|(queue, _)| queue.to_owned());
+    match (before.as_ref().and_then(queue), after.as_ref().and_then(queue)) {
+        (Some(before), Some(after)) => before != after,
+        _ => false,
+    }
+}
+
 /// Which queue entry to start, and how, after the entry at `index` of a
 /// queue of `length` ended with `action`. `None` means playback is over.
 fn next_after(
@@ -2450,7 +2461,16 @@ impl Inner {
             )
         };
         let next = next_after(playing.end_action, index, length, failed, repeat_all);
-        self.send_timeline_of(&playing, PlaybackState::Stopped, next.is_none());
+        // The player is done with the queue of what ended when nothing
+        // follows, and also when what follows is of another queue: one that
+        // was started while this played. Its server is told so, or it would
+        // list what played as still playing until it gives up on it.
+        let left = next.is_some_and(|(index, _)| {
+            let state = self.state.borrow();
+            let follows = state.queue.as_ref().and_then(|queue| queue.items.get(index));
+            another_queue(playing.item.play_queue_item_id, follows.and_then(|item| item.play_queue_item_id))
+        });
+        self.send_timeline_of(&playing, PlaybackState::Stopped, next.is_none() || left);
         self.end_transcode_session(&playing);
         match next {
             Some((index, mode)) => {
@@ -2696,6 +2716,16 @@ fn starts_elsewhere(at: Option<f64>, wanted: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_follows_from_another_queue_ends_the_one_before() {
+        let entry = |name: &str| Some(ItemId::new(name));
+        assert!(another_queue(entry("q1:3"), entry("q2:1")));
+        assert!(!another_queue(entry("q1:3"), entry("q1:4")));
+        // A server that does not name the queue in an entry.
+        assert!(!another_queue(entry("17"), entry("18")));
+        assert!(!another_queue(entry("q1:3"), None));
+    }
 
     fn film_with_sound(chosen: Option<u64>) -> Item {
         use girens_model::model::{Media, Part, Stream};
