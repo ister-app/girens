@@ -90,8 +90,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // Sound plays on behind the screen; a film nobody sees waits. One in
         // a small window is seen: the app is not stopped then, until the
-        // window is closed.
-        if (model.playing?.video == true && !isChangingConfigurations) {
+        // window is closed. What a Chromecast shows is seen on its screen.
+        if (model.playing?.video == true && model.receiver() == null && !isChangingConfigurations) {
             model.act { Core.bridge.pause() }
         }
     }
