@@ -1359,17 +1359,15 @@ impl Link {
                     eprintln!("target: {target:?}");
                 }
                 eprintln!("targets: steers {}, plays {:?}", self.steers(), self.steered_session().map(|session| session.title));
-                return;
             }
             (Some("target"), Some(nth)) => {
                 match nth.parse().ok().and_then(|nth: usize| self.targets().into_iter().nth(nth)) {
                     Some(target) => self.play_on_target(&target.id),
                     None => eprintln!("target: there is no {nth}"),
                 }
-                return;
             }
-            (Some("here"), _) => return self.play_here(),
-            (Some("leave"), _) => return self.leave_there(),
+            (Some("here"), _) => self.play_here(),
+            (Some("leave"), _) => self.leave_there(),
             (Some("sessions"), _) => {
                 for session in self.sessions() {
                     eprintln!(

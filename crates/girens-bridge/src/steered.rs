@@ -100,10 +100,7 @@ fn refresh() {
     let paused = session.play_state == PlayState::Paused;
     let repeats = session.repeat_mode.is_some_and(|mode| mode != Repeat::None);
     let same = SHOWN.with_borrow_mut(|shown| {
-        let Some(shown) = shown.as_mut().filter(|shown| shown.queue == session.queue && shown.entry == session.entry)
-        else {
-            return None;
-        };
+        let shown = shown.as_mut().filter(|shown| shown.queue == session.queue && shown.entry == session.entry)?;
         let was = (shown.paused, shown.repeats);
         shown.paused = paused;
         shown.repeats = repeats;
