@@ -296,8 +296,8 @@ fun PlayerScreen(model: AppModel, playing: Playing) {
         view.keepScreenOn = video
         onDispose { view.keepScreenOn = false }
     }
-    // A Chromecast shows the picture: here is its cover and what to steer it with.
-    if (video && model.receiver() == null) VideoPlayer(model, playing) else SoundPlayer(model, playing)
+    // A Chromecast or another player shows the picture: here is its cover and what to steer it with.
+    if (video && model.elsewhere() == null) VideoPlayer(model, playing) else SoundPlayer(model, playing)
 }
 
 /**
@@ -312,7 +312,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
     var sleeps by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     var casts by remember { mutableStateOf(false) }
-    val receiver = model.receiver()
+    val receiver = model.elsewhere()
     // Which of the two lists below shows: what plays next, or what played.
     var before by remember { mutableStateOf(false) }
     val item = playing.item
@@ -426,7 +426,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                                 Icon(painterResource(R.drawable.ic_cast), null, Modifier.size(18.dp), tint = dark)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    stringResource(R.string.cast_playing_on, receiver.name),
+                                    stringResource(R.string.cast_playing_on, receiver),
                                     color = dark,
                                     style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
@@ -743,13 +743,13 @@ fun MiniPlayer(model: AppModel, playing: Playing, lowest: Boolean) {
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(playing.item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
                     // Where it plays, when that is not here, before who made it.
-                    val receiver = model.receiver()
+                    val receiver = model.elsewhere()
                     if (receiver != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(painterResource(R.drawable.ic_cast_connected), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                stringResource(R.string.cast_playing_on, receiver.name),
+                                stringResource(R.string.cast_playing_on, receiver),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall,

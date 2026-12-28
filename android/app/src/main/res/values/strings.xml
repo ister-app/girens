@@ -167,7 +167,9 @@
     <string name="cast_connecting">Connecting…</string>
     <string name="cast_connected">Connected</string>
     <string name="cast_to">Cast to</string>
-    <string name="cast_searching">Looking for Chromecasts…</string>
+    <string name="cast_searching">Looking for devices to play on…</string>
+    <string name="play_on_heading">Play on</string>
+    <string name="steered_here">Controlled from here</string>
     <string name="cast_playing_on">Playing on %1$s</string>
     <string name="play_on">Play on…</string>
     <string name="move_to">Move to…</string>

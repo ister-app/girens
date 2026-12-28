@@ -425,7 +425,6 @@ private fun PageLayer(
                     page is Page.Settings -> BackBar(model) { Text(page.part.title()) }
                     page is Page.FileOnServer -> BackBar(model) { Text(SettingsPart.ServerFile.title()) }
                     page is Page.View -> BackBar(model) { Text(page.view.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    page is Page.Remote -> BackBar(model) { Text(stringResource(R.string.now_playing)) }
                     page is Page.Photos -> BackBar(model) { Text(page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     page is Page.Series -> BackBar(model) { Text(page.series.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     layer.tab == Tab.Home -> HomeTopBar(model, stage)
@@ -453,7 +452,6 @@ private fun PageLayer(
                     is Page.Settings -> SettingsPartPage(model, stage, page.part, padding)
                     is Page.FileOnServer -> ServerFileScreen(model, padding, page.item)
                     is Page.View -> ViewScreen(model, page.view, padding)
-                    is Page.Remote -> RemoteScreen(model, page.session, padding)
                     is Page.Photos -> PhotosPage(model, page, padding)
                     is Page.Series -> SeriesScreen(model, page.series, padding)
                     null -> when (layer.tab) {

@@ -166,7 +166,9 @@
     <string name="cast_connecting">Verbinden…</string>
     <string name="cast_connected">Verbonden</string>
     <string name="cast_to">Casten naar</string>
-    <string name="cast_searching">Zoekt naar Chromecasts…</string>
+    <string name="cast_searching">Zoekt apparaten om op af te spelen…</string>
+    <string name="play_on_heading">Afspelen op</string>
+    <string name="steered_here">Bediening staat hier</string>
     <string name="cast_playing_on">Speelt af op %1$s</string>
     <string name="play_on">Afspelen op…</string>
     <string name="move_to">Verplaatsen naar…</string>

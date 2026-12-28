@@ -77,8 +77,6 @@ sealed interface Page {
     data class Details(val item: Item) : Page
     /** One of the pages behind the settings. */
     data class Settings(val part: SettingsPart) : Page
-    /** What plays elsewhere, to control from here. */
-    data class Remote(val session: String) : Page
     /** Some of the photos: an album, a folder, a place, the favourites or the trash. */
     data class Photos(val title: String, val filter: PhotoFilter, val album: PhotoAlbum? = null) : Page
 
@@ -389,7 +387,7 @@ class AppModel : ViewModel() {
     var remote: RemoteState? by mutableStateOf(null)
         private set
 
-    /** How loud the Chromecast is that plays, 0 to 100, once it was changed here. */
+    /** How loud what plays in place of this device is, 0 to 100, once it was changed here. */
     var castVolume by mutableStateOf<Int?>(null)
         private set
 
@@ -426,11 +424,14 @@ class AppModel : ViewModel() {
     }
 
     private suspend fun refreshRemote() {
+        val before = elsewhere()
         remote = try {
             bridge.remoteState()
         } catch (err: BridgeException) {
             null
         }
+        // How loud the one before was says nothing of the next.
+        if (elsewhere() != before) castVolume = null
     }
 
     /** Keeps nothing on this device any more: no item and no book. */

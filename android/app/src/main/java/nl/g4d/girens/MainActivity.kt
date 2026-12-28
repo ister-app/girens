@@ -18,7 +18,7 @@ import androidx.activity.viewModels
 import androidx.browser.customtabs.CustomTabsIntent
 import nl.g4d.girens.ui.App
 import nl.g4d.girens.ui.AppModel
-import nl.g4d.girens.ui.receiver
+import nl.g4d.girens.ui.elsewhere
 import nl.g4d.girens.ui.CastVolume
 import nl.g4d.girens.ui.GirensTheme
 import nl.g4d.girens.ui.SmallWindow
@@ -30,9 +30,9 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) model.pressed++
-        // While a Chromecast plays, the buttons on the side are for its sound.
+        // While a Chromecast or another player plays, the buttons on the side are for its sound.
         val volume = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
-        if (volume && model.receiver() != null) {
+        if (volume && model.elsewhere() != null) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 model.stepCastVolume(event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
                 model.castVolumeShown++
@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
         // Sound plays on behind the screen; a film nobody sees waits. One in
         // a small window is seen: the app is not stopped then, until the
         // window is closed. What a Chromecast shows is seen on its screen.
-        if (model.playing?.video == true && model.receiver() == null && !isChangingConfigurations) {
+        if (model.playing?.video == true && model.elsewhere() == null && !isChangingConfigurations) {
             model.act { Core.bridge.pause() }
         }
     }
