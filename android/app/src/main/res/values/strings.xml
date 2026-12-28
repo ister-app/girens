@@ -160,10 +160,10 @@
     <string name="bring_here">Continue here</string>
     <string name="cast_stop">Stop casting</string>
     <string name="cast_connected_idle">Connected. What you start plays there.</string>
-    <string name="cast_stop_explained">When you stop casting, what plays goes on here.</string>
+    <string name="cast_stop_explained">Disconnect leaves it playing there. Continue here brings it to this device.</string>
     <string name="cast_steer_here">The picture is on the television; steer it from here.</string>
     <string name="cast_connect">Connect</string>
-    <string name="cast_disconnect">Stop casting</string>
+    <string name="cast_disconnect">Disconnect</string>
     <string name="cast_connecting">Connecting…</string>
     <string name="cast_connected">Connected</string>
     <string name="cast_to">Cast to</string>

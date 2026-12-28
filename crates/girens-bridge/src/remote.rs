@@ -373,6 +373,17 @@ impl Bridge {
         .await
     }
 
+    /// Stops playing elsewhere and leaves what plays there playing: nothing
+    /// comes to this device, and the player here shows nothing of it any
+    /// more.
+    pub async fn leave_there(&self) -> Result<(), BridgeError> {
+        self.on_core(move || async move {
+            link()?.leave_there();
+            Ok(())
+        })
+        .await
+    }
+
     /// Takes the controls of a session that plays elsewhere: the player
     /// here shows it, and its buttons are done there, until
     /// [`Self::play_here`].

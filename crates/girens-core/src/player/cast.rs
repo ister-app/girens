@@ -222,6 +222,18 @@ impl CastPage {
         self.send("close", |receiver, session| async move { receiver.quit(&session).await });
     }
 
+    /// Lets go of the receiver and leaves it playing: nothing is heard of
+    /// it or sent to it any more, and its application is not stopped. What
+    /// is stopped here after this ends here alone.
+    pub fn forget(&self) {
+        for task in self.0.tasks.borrow_mut().drain(..) {
+            task.abort();
+        }
+        self.0.gone.take();
+        // Without a number for what plays, nothing reaches the receiver.
+        self.0.known.borrow_mut().media = None;
+    }
+
     fn place(known: &Known) -> f64 {
         let on = if known.running { known.told.elapsed().as_secs_f64() } else { 0.0 };
         let now = known.time + on;

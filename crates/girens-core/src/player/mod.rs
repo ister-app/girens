@@ -1356,6 +1356,20 @@ impl Player {
         self.inner.emit(Event::ReceiverChanged);
     }
 
+    /// Lets go of the receiver without what it plays coming here: it plays
+    /// on there by itself, and nothing plays here.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn forget_receiver(&self) {
+        let Some(before) = self.inner.receiver.take() else {
+            return;
+        };
+        self.inner.receiver_changed.set(true);
+        before.forget();
+        // Ends here only: the receiver hears nothing of it.
+        self.stop();
+        self.inner.emit(Event::ReceiverChanged);
+    }
+
     /// Whether a receiver plays in place of this device.
     pub fn on_receiver(&self) -> bool {
         self.inner.on_receiver()

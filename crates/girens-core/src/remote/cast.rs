@@ -168,6 +168,17 @@ impl Link {
         });
     }
 
+    /// Lets go of the receiver and leaves it playing what it plays.
+    pub fn forget_receiver(&self) {
+        {
+            let mut state = self.inner.state.borrow_mut();
+            state.receivers.chosen = None;
+            state.receivers.choice += 1;
+        }
+        self.inner.player.forget_receiver();
+        self.changed();
+    }
+
     /// Plays on this device again.
     pub fn leave_receiver(&self) {
         {

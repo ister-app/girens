@@ -162,10 +162,12 @@ private fun LookForReceivers() {
  * connected.
  */
 @Composable
-fun CastButton(model: AppModel, light: Boolean = false) {
+fun CastButton(model: AppModel, light: Boolean = false, page: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val on = model.elsewhere() != null
-    IconButton(onClick = { open = true }) {
+    // On a page of the application it leads to all of it: what plays
+    // elsewhere and what there is to play on. Over the player it is a list.
+    IconButton(onClick = { if (page) model.open(Page.Settings(SettingsPart.NowPlaying)) else open = true }) {
         Icon(
             painterResource(if (on) R.drawable.ic_cast_connected else R.drawable.ic_cast),
             stringResource(R.string.cast_to),
@@ -243,13 +245,20 @@ private fun TargetList(model: AppModel, targets: List<RemoteTarget>) {
             busy = target.id
             scope.launch {
                 try {
-                    if (target.chosen) Core.bridge.playHere() else Core.bridge.playOnTarget(target.id)
+                    // Letting go leaves it playing there.
+                    if (target.chosen) Core.bridge.leaveThere() else Core.bridge.playOnTarget(target.id)
                 } catch (err: BridgeException) {
                     // The core told what went wrong.
                 } finally {
                     busy = null
                 }
             }
+        }
+    }
+    // The other way out: what plays there goes on here.
+    if (targets.any { it.chosen } && model.playing != null) {
+        TextButton(onClick = { model.act { Core.bridge.playHere() } }, Modifier.padding(horizontal = 8.dp)) {
+            Text(stringResource(R.string.bring_here))
         }
     }
 }
@@ -278,12 +287,20 @@ fun CastDialog(model: AppModel, onClose: () -> Unit) {
             onDismissRequest = onClose,
             icon = { Icon(painterResource(R.drawable.ic_cast), null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text(chosen) },
-            confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
-            dismissButton = {
+            // Two ways out: it plays on there, or it goes on here.
+            confirmButton = {
                 TextButton(onClick = {
                     onClose()
-                    model.act { Core.bridge.playHere() }
-                }) { Text(stringResource(R.string.cast_stop)) }
+                    model.act { Core.bridge.leaveThere() }
+                }) { Text(stringResource(R.string.cast_disconnect)) }
+            },
+            dismissButton = {
+                if (playing != null) {
+                    TextButton(onClick = {
+                        onClose()
+                        model.act { Core.bridge.playHere() }
+                    }) { Text(stringResource(R.string.bring_here)) }
+                }
             },
             text = {
                 Column {
@@ -517,6 +534,10 @@ private fun SessionCard(model: AppModel, state: RemoteState, session: RemoteSess
                 }
                 if (session.canFetch) {
                     FilledTonalButton(onClick = { model.act { Core.bridge.fetch(session.id) } }) { Text(stringResource(R.string.bring_here)) }
+                }
+                // Hands the controls back; it plays on where it plays.
+                if (steered) {
+                    OutlinedButton(onClick = { model.act { Core.bridge.leaveThere() } }) { Text(stringResource(R.string.cast_disconnect)) }
                 }
                 // Who may control this session of the user, whatever goes for the others.
                 if (shared) {

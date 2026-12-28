@@ -184,6 +184,17 @@ impl Link {
         self.changed();
     }
 
+    /// Stops playing elsewhere without what plays there coming here: a
+    /// receiver or a steered player goes on by itself, and nothing plays
+    /// here.
+    pub fn leave_there(&self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.inner.player.on_receiver() || self.receivers().iter().any(|receiver| receiver.chosen) {
+            self.forget_receiver();
+        }
+        self.let_go();
+    }
+
     /// Lets go of what is steered without asking for what it plays: what
     /// is started next plays here.
     pub fn let_go(&self) {

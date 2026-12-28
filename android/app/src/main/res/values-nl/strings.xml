@@ -159,10 +159,10 @@
     <string name="bring_here">Hier verder afspelen</string>
     <string name="cast_stop">Casten stoppen</string>
     <string name="cast_connected_idle">Verbonden. Wat je start, speelt daar af.</string>
-    <string name="cast_stop_explained">Als je stopt met casten, speelt het hier verder.</string>
+    <string name="cast_stop_explained">Loskoppelen laat het daar verder spelen. Hier verder afspelen haalt het naar dit apparaat.</string>
     <string name="cast_steer_here">Het beeld staat op de televisie; bedien het vanaf hier.</string>
     <string name="cast_connect">Verbinden</string>
-    <string name="cast_disconnect">Casten stoppen</string>
+    <string name="cast_disconnect">Loskoppelen</string>
     <string name="cast_connecting">Verbinden…</string>
     <string name="cast_connected">Verbonden</string>
     <string name="cast_to">Casten naar</string>
