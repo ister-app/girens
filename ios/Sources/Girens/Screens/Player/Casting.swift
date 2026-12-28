@@ -63,7 +63,8 @@ struct CastButton: View {
         }
         .accessibilityLabel(L("cast_to"))
         .sheet(isPresented: $open) {
-            CastSheet().environmentObject(model)
+            // Not the white of the player it is opened over.
+            CastSheet().environmentObject(model).tint(girensYellow)
         }
     }
 }
@@ -84,12 +85,15 @@ struct CastingPill: View {
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(.tint, in: Capsule())
-                .foregroundStyle(.white)
+                // The player is dark and its tint white: the yellow is named,
+                // with dark letters on it.
+                .background(girensYellowOnDark, in: Capsule())
+                .foregroundStyle(.black)
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $open) {
-            CastSheet().environmentObject(model)
+            // Not the white of the player it is opened over.
+            CastSheet().environmentObject(model).tint(girensYellow)
         }
     }
 }
