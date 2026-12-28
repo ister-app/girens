@@ -11,8 +11,9 @@ use adw::prelude::*;
 use girens_ister::remote::{Activity, Control, Device, PlayState, Repeat, Session};
 use girens_model::model::Item;
 use girens_model::ItemId;
-use gtk::glib;
+use gtk::{gdk, glib};
 
+use crate::backend::QueueEdit;
 use crate::i18n::{gettext, gettext_f};
 use crate::remote::{Link, Target, TargetKind};
 use crate::{images, runtime, util};
@@ -426,6 +427,10 @@ struct Panel {
     fetch: gtk::Button,
     entries: gtk::ListBox,
     queue_heading: gtk::Label,
+    /// The line of the queue that is being dragged, and the one the keys
+    /// go to when the queue is listed anew.
+    dragged: Rc<Cell<Option<usize>>>,
+    focus: Cell<Option<usize>>,
     /// The session as last told, and when.
     shown: RefCell<Option<(Session, Instant)>>,
     /// The picture and the entry of the queue that are on show.
@@ -567,6 +572,8 @@ pub fn present_control(parent: &gtk::Widget, link: &Link, session: &Session) {
         fetch,
         entries,
         queue_heading,
+        dragged: Rc::default(),
+        focus: Cell::new(None),
         shown: RefCell::default(),
         artwork: RefCell::default(),
         entry: RefCell::default(),
@@ -835,20 +842,33 @@ impl Panel {
         });
     }
 
+    /// Lists the queue. A line that does not play is taken out by its
+    /// button or with Delete; one that is still to come is dragged to
+    /// another place, the line it is over making room, or moved a place
+    /// with Alt and an arrow.
     fn show_queue(self: &Rc<Self>, items: &[Item]) {
         clear_list(&self.entries);
         self.queue_heading.set_visible(!items.is_empty());
-        let playing = self
-            .shown
-            .borrow()
-            .as_ref()
-            .and_then(|(session, _)| self.link.entry_of(session));
-        let edits = self.link.edits_queues();
-        for item in items {
+        let shown = self.shown.borrow().as_ref().map(|(session, _)| session.clone());
+        let playing = shown.as_ref().and_then(|session| self.link.entry_of(session));
+        let edits = shown.as_ref().is_some_and(|session| self.link.edits_queue(session));
+        let listed: Rc<Vec<Item>> = Rc::new(
+            items
+                .iter()
+                .filter(|item| item.play_queue_item_id.is_some())
+                .cloned()
+                .collect(),
+        );
+        let current = listed
+            .iter()
+            .position(|item| item.play_queue_item_id == playing);
+        for (at, item) in listed.iter().enumerate() {
             let Some(entry) = item.play_queue_item_id else {
                 continue;
             };
-            let current = Some(entry) == playing;
+            let plays = Some(at) == current;
+            // Only what is still to come goes to another place.
+            let moves = edits && current.is_none_or(|current| at > current);
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(&item.title))
                 .subtitle(glib::markup_escape_text(
@@ -856,9 +876,10 @@ impl Panel {
                 ))
                 .title_lines(1)
                 .subtitle_lines(1)
-                .activatable(!current)
+                .activatable(!plays)
                 .build();
-            if current {
+            row.add_css_class("queue-row");
+            if plays {
                 row.add_prefix(&gtk::Image::from_icon_name("media-playback-start-symbolic"));
             } else if edits {
                 let remove = gtk::Button::builder()
@@ -871,11 +892,110 @@ impl Panel {
                     let weak = Rc::downgrade(self);
                     move |_| {
                         if let Some(control) = weak.upgrade() {
-                            control.remove(entry);
+                            control.edit(QueueEdit::Remove(entry));
                         }
                     }
                 });
                 row.add_suffix(&remove);
+            }
+            if moves {
+                row.add_prefix(&gtk::Image::from_icon_name("list-drag-handle-symbolic"));
+                let drag = gtk::DragSource::builder()
+                    .actions(gdk::DragAction::MOVE)
+                    .build();
+                drag.connect_prepare(move |_, _, _| {
+                    Some(gdk::ContentProvider::for_value(&(at as u32).to_value()))
+                });
+                drag.connect_drag_begin({
+                    let (row, dragged) = (row.downgrade(), self.dragged.clone());
+                    move |drag, _| {
+                        dragged.set(Some(at));
+                        if let Some(row) = row.upgrade() {
+                            drag.set_icon(Some(&gtk::WidgetPaintable::new(Some(&row))), 0, 0);
+                            row.add_css_class("dragged");
+                        }
+                    }
+                });
+                drag.connect_drag_end({
+                    let (row, dragged) = (row.downgrade(), self.dragged.clone());
+                    move |_, _, _| {
+                        dragged.set(None);
+                        if let Some(row) = row.upgrade() {
+                            row.remove_css_class("dragged");
+                        }
+                    }
+                });
+                row.add_controller(drag);
+                let drop = gtk::DropTarget::new(glib::Type::U32, gdk::DragAction::MOVE);
+                drop.connect_enter({
+                    let (row, dragged) = (row.downgrade(), self.dragged.clone());
+                    move |_, _, _| {
+                        let (Some(row), Some(from)) = (row.upgrade(), dragged.get()) else {
+                            return gdk::DragAction::empty();
+                        };
+                        if from == at {
+                            return gdk::DragAction::empty();
+                        }
+                        row.add_css_class(if from < at { "drop-below" } else { "drop-above" });
+                        gdk::DragAction::MOVE
+                    }
+                });
+                drop.connect_leave({
+                    let row = row.downgrade();
+                    move |_| {
+                        if let Some(row) = row.upgrade() {
+                            row.remove_css_class("drop-above");
+                            row.remove_css_class("drop-below");
+                        }
+                    }
+                });
+                drop.connect_drop({
+                    let (weak, listed) = (Rc::downgrade(self), listed.clone());
+                    move |_, value, _, _| {
+                        let (Some(control), Ok(from)) = (weak.upgrade(), value.get::<u32>()) else {
+                            return false;
+                        };
+                        control.move_entry(&listed, from as usize, at)
+                    }
+                });
+                row.add_controller(drop);
+            }
+            if edits && !plays {
+                let keys = gtk::EventControllerKey::new();
+                keys.connect_key_pressed({
+                    let (weak, listed) = (Rc::downgrade(self), listed.clone());
+                    move |_, key, _, modifiers| {
+                        let Some(control) = weak.upgrade() else {
+                            return glib::Propagation::Proceed;
+                        };
+                        let alt = modifiers.contains(gdk::ModifierType::ALT_MASK);
+                        let first = current.map_or(0, |current| current + 1);
+                        let done = match key {
+                            gdk::Key::Delete | gdk::Key::KP_Delete => {
+                                control.focus.set(Some(at.min(listed.len().saturating_sub(2))));
+                                control.edit(QueueEdit::Remove(entry));
+                                true
+                            }
+                            gdk::Key::Up | gdk::Key::KP_Up if alt && moves && at > first => {
+                                control.focus.set(Some(at - 1));
+                                control.move_entry(&listed, at, at - 1)
+                            }
+                            gdk::Key::Down | gdk::Key::KP_Down
+                                if alt && moves && at + 1 < listed.len() =>
+                            {
+                                control.focus.set(Some(at + 1));
+                                control.move_entry(&listed, at, at + 1)
+                            }
+                            _ => false,
+                        };
+                        if done {
+                            glib::Propagation::Stop
+                        } else {
+                            glib::Propagation::Proceed
+                        }
+                    }
+                });
+                row.add_controller(keys);
             }
             row.connect_activated({
                 let (weak, item) = (Rc::downgrade(self), item.clone());
@@ -891,26 +1011,51 @@ impl Panel {
             });
             self.entries.append(&row);
         }
+        // The keys stay on the line that was moved, or where one was taken out.
+        if let Some(row) = self
+            .focus
+            .take()
+            .and_then(|at| self.entries.row_at_index(at as i32))
+        {
+            row.grab_focus();
+        }
     }
 
-    fn remove(self: &Rc<Self>, entry: ItemId) {
-        let Some(server) = self.link.server() else {
+    /// Puts the line at `from` where the one at `to` is; false when it
+    /// cannot go there.
+    fn move_entry(self: &Rc<Self>, listed: &[Item], from: usize, to: usize) -> bool {
+        let (Some(entry), Some(after)) = (
+            listed.get(from).and_then(|item| item.play_queue_item_id),
+            girens_model::entry_before(listed, from, to),
+        ) else {
+            return false;
+        };
+        // At once, as it will be: the player's answer follows.
+        let mut moved = listed.to_vec();
+        let item = moved.remove(from);
+        moved.insert(to, item);
+        self.show_queue(&moved);
+        self.edit(QueueEdit::Move { entry, after });
+        true
+    }
+
+    /// Makes one change to the queue, has its player hear of it, and
+    /// shows what the queue is then.
+    fn edit(self: &Rc<Self>, edit: QueueEdit) {
+        let Some((session, _)) = self.shown.borrow().clone() else {
             return;
         };
-        let queue = self.queue;
         let weak = Rc::downgrade(self);
+        let link = self.link.clone();
         glib::spawn_future_local(async move {
-            let removed = runtime::run(async move {
-                let left = server.remove_from_play_queue(queue, entry).await?;
-                // The player itself has to hear that its queue changed.
-                server.send_command(queue, &Control::QueueChanged).await?;
-                Ok::<_, girens_model::Error>(left)
-            })
-            .await;
-            match (weak.upgrade(), removed) {
-                (Some(control), Ok(left)) => control.show_queue(&left.items),
-                (_, Err(err)) => {
-                    crate::notify::failure(&gettext("Could not change the play queue"), &err)
+            let edited = link.edit_queue(&session, edit).await;
+            match (weak.upgrade(), edited) {
+                (Some(control), Ok(queue)) => control.show_queue(&queue.items),
+                (control, Err(err)) => {
+                    crate::notify::failure(&gettext("Could not change the play queue"), &err);
+                    if let Some(control) = control {
+                        control.load_queue();
+                    }
                 }
                 _ => {}
             }

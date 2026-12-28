@@ -808,6 +808,10 @@ impl PlexWindow {
                 let last = player.queue_items().len().saturating_sub(1);
                 player.move_queued(index as usize, last);
             }
+            // `queuelist`, `queuelist 3`: the queue opened, its third row making room.
+            (Some("queuelist"), room) => {
+                crate::views::debug_queue(room.map(|room| room as usize))
+            }
             (Some("fullscreen"), _) => self.imp()._player_view.debug_fullscreen(),
             (Some("controls"), _) => self.imp()._player_view.debug_controls(),
             (Some("sheet"), _) => self.imp()._sheet.set_open(true),

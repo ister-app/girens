@@ -63,6 +63,8 @@ pub use music_popover_menu::MusicPopoverMenu;
 pub use photo_view::PhotoView;
 pub use player_view::PlayerView;
 pub use profile_dialog::ProfileDialog;
+#[cfg(debug_assertions)]
+pub use queue_popover::debug as debug_queue;
 pub use queue_popover::QueuePopover;
 pub use search_view::SearchView;
 pub use section_grid::SectionGrid;
