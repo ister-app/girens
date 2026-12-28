@@ -2360,6 +2360,24 @@ impl IsterServer {
         Ok(self.play_queue(&answer.get_play_queue.ok_or(Error::NotFound(id))?))
     }
 
+    /// Where the player of a queue last told it was in the entry it played,
+    /// in milliseconds.
+    pub async fn play_queue_progress(&self, id: ItemId) -> Result<u64> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Queue {
+            progress_in_milliseconds: u64,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            get_play_queue: Option<Queue>,
+        }
+        let variables = json!({ "id": id.as_str() });
+        let answer: Answer = self.query(queries::PLAY_QUEUE_PROGRESS, variables).await?;
+        Ok(answer.get_play_queue.ok_or(Error::NotFound(id))?.progress_in_milliseconds)
+    }
+
     /// Adds `item` to a queue: after the entry `after`, or at the end.
     /// What holds several, an album or a show, is added whole and in its
     /// order.

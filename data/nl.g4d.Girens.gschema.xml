@@ -114,6 +114,11 @@
         <summary>The plex server url (no longer used)</summary>
         <description>Only read once, to hand what versions with a single user stored to that user.</description>
     </key>
+    <key type="s" name="last-audio-queue">
+        <default>""</default>
+        <summary>The play queue that last played sound</summary>
+        <description>Server, user and queue, each on a line. It is laid ready again, paused, when the application starts.</description>
+    </key>
     <key type="s" name="client-identifier">
         <default>""</default>
         <summary>Identifier of this installation towards Plex</summary>

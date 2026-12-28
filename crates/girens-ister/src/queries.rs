@@ -691,6 +691,9 @@ pub const CREATE_PLAY_QUEUE: &str = document!(
     file_brief
 );
 
+pub const PLAY_QUEUE_PROGRESS: &str =
+    "query PlayQueueProgress($id: ID!) { getPlayQueue(id: $id) { progressInMilliseconds } }";
+
 pub const GET_PLAY_QUEUE: &str = document!(
     "query GetPlayQueue($id: ID!) { getPlayQueue(id: $id) { ...Queue } }",
     queue,
@@ -1382,6 +1385,7 @@ pub const ALL: &[&str] = &[
     FILTERED_EPISODES,
     CREATE_PLAY_QUEUE,
     GET_PLAY_QUEUE,
+    PLAY_QUEUE_PROGRESS,
     ADD_PLAY_QUEUE_ITEM,
     MOVE_PLAY_QUEUE_ITEM,
     ADD_PLAYLIST_ITEM,

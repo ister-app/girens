@@ -12,6 +12,8 @@ A video fills the window. Move the pointer, or tap, for the controls: pause, ski
 
 Music plays in a bar at the bottom while you browse on. Open it for the cover, the controls and the queue, in which you can move and remove what is to come.
 
+With a Plex or Ister server, what you were listening to is there again when you open Girens: the queue lies ready in the bar, paused where you were, unless it plays on another device by then.
+
 ## On another device
 
 The cast button at the top lists what plays elsewhere on your account, and under **Play on** what you can play on: the Chromecasts on your network and your other players that are on. A browser cannot find a Chromecast, so the web page lists other players only.

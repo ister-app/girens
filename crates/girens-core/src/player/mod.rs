@@ -388,6 +388,9 @@ struct Inner {
     receiver_changed: Cell<bool>,
     /// What starts next stays paused: it was, where it played before.
     stay_paused: Cell<bool>,
+    /// What starts next is not told to the server until it plays: it is
+    /// only laid ready.
+    quiet_start: Cell<bool>,
     /// The `--deinterlace` option, applied when mpv is created.
     deinterlace: RefCell<Option<String>>,
     settings: Rc<dyn Settings>,
@@ -490,6 +493,7 @@ impl Player {
             #[cfg(not(target_arch = "wasm32"))]
             receiver_changed: Cell::new(false),
             stay_paused: Cell::new(false),
+            quiet_start: Cell::new(false),
             deinterlace: RefCell::default(),
             state: RefCell::new(State {
                 prefer_music_clips: settings.boolean("prefer-music-clips"),
@@ -869,6 +873,18 @@ impl Player {
         self.inner.set_following(following);
         self.inner.set_queue(queue, index, None);
         self.inner.start(index, mode);
+    }
+
+    /// Lays a queue of the server ready without playing it: its entry is
+    /// loaded paused, and the server hears of it once it plays. Does
+    /// nothing when something plays or loads already.
+    pub fn lay_ready(&self, queue: PlayQueue, mode: StartMode) {
+        if self.is_playing() || self.inner.state.borrow().queue.is_some() {
+            return;
+        }
+        self.inner.stay_paused.set(true);
+        self.inner.quiet_start.set(true);
+        self.play_queue(queue, None, mode, false);
     }
 
     /// The queue that plays and the entry of it, when the server keeps it.
@@ -2001,7 +2017,7 @@ impl Inner {
                 StartMode::Resume => loading.view_offset as f64 / 1000.0,
                 StartMode::Ask | StartMode::Beginning => 0.0,
             };
-        let reports = !self.state.borrow().following;
+        let reports = !self.state.borrow().following && !self.quiet_start.replace(false);
         self.state.borrow_mut().current = Some(Playing {
             item,
             loading,
@@ -2371,6 +2387,14 @@ impl Inner {
             playing.paused = paused;
             playing.started
         };
+        // What was laid ready is told of from the moment it plays.
+        if !paused {
+            let mut state = self.state.borrow_mut();
+            let following = state.following;
+            if let Some(playing) = state.current.as_mut() {
+                playing.reports = !following;
+            }
+        }
         if started {
             self.emit(Event::Paused(paused));
             self.report_timeline(if paused {

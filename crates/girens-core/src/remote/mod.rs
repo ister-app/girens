@@ -30,6 +30,7 @@ use crate::{runtime, task};
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cast;
 mod plex;
+mod resume;
 mod target;
 
 pub use target::{Target, TargetKind};
@@ -390,11 +391,13 @@ impl Link {
                 state.tasks = tasks;
             }
             self.changed();
+            self.lay_ready_again();
             return;
         }
         let Some(server) = server else {
             return;
         };
+        self.lay_ready_again();
         let tasks = vec![
             task::spawn_local(self.clone().keep_present(server.clone())),
             task::spawn_local(self.clone().hear_sessions(server.clone())),
@@ -581,7 +584,8 @@ impl Link {
     fn on_player_event(&self, event: &Event) {
         self.plex_player_event(event);
         match event {
-            Event::Started { .. } => {
+            Event::Started { item, .. } => {
+                self.remember_queue(item);
                 self.inner.state.borrow_mut().quiet = false;
                 self.watch_queue();
             }

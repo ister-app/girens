@@ -12,6 +12,8 @@ Een video vult het venster. Beweeg de muis, of tik, voor de bediening: pauzeren,
 
 Muziek speelt in een balk onderaan terwijl je verder bladert. Open die voor de hoes, de bediening en de wachtrij, waarin je kunt verplaatsen en weghalen wat nog komt.
 
+Met een Plex- of Ister-server is wat je aan het luisteren was er weer als je Girens opent: de wachtrij ligt klaar in de balk, gepauzeerd waar je was, tenzij die dan op een ander apparaat speelt.
+
 ## Op een ander apparaat
 
 De cast-knop bovenaan toont wat er elders op je account speelt, en onder **Afspelen op** waarop je kunt afspelen: de Chromecasts in je netwerk en je andere spelers die aan staan. Een browser kan geen Chromecast vinden, dus de webpagina toont alleen andere spelers.
