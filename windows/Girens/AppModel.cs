@@ -43,8 +43,6 @@ internal abstract record Place
 internal abstract record Page
 {
     public sealed record Details(Item Item) : Page;
-    /// <summary>What plays elsewhere, to control from here.</summary>
-    public sealed record Remote(string Session) : Page;
     /// <summary>Some of the photos: an album, a folder, a place, the favourites or the trash.</summary>
     public sealed record Photos(string Title, PhotoFilter Filter, PhotoAlbum? Album = null) : Page;
     /// <summary>A series of comics with its volumes.</summary>

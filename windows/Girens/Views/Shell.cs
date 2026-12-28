@@ -153,7 +153,8 @@ internal sealed class Shell : Grid
         items.Add(new NavigationViewItemSeparator());
         items.Add(Entry(Texts.Get("playlists"), Glyph.Playlist, new Place.Playlists()));
         if (model.CanDownload) items.Add(Entry(Texts.Get("downloads"), Glyph.Download, new Place.Downloads()));
-        if (Server.CanRemote) items.Add(Entry(Texts.Get("now_playing"), "\uEC15", new Place.NowPlaying()));
+        // One way to all that plays elsewhere: what plays already and what there is to play on.
+        if (Server.CanRemote) items.Add(Entry(Texts.Get("now_playing"), Glyph.Cast, new Place.NowPlaying()));
 
         navigation.FooterMenuItems.Clear();
         var servers = new NavigationViewItem
@@ -220,7 +221,6 @@ internal sealed class Shell : Grid
         Place.Admin admin => new AdminView(model, admin.Part),
         Page.SavedView saved => new SavedViewPage(model, saved.Section, saved.View),
         Page.Diagnostics diagnostics => new DiagnosticsView(model, diagnostics.Item, diagnostics.Part),
-        Page.Remote remote => new RemoteView(model, remote.Session),
         Place.Photos => new PhotosView(model),
         Page.Photos photos => new PhotosView(model, photos),
         Place.Comics comics => new ComicsView(model, comics.Shelf),

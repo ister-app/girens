@@ -182,10 +182,23 @@ internal static class Debugging
             // `cast 192.168.40.120`: a Chromecast that is not found by itself, by its address.
             case "cast":
                 await Hub.Bridge.ReceiverFound(with, with, "", with, 8009);
-                await Hub.Bridge.PlayOnReceiver(with);
+                await Hub.Bridge.PlayOnTarget(with);
                 break;
+            // `target 1`: the first of what there is to play on; `steer 1`: the controls of the first session elsewhere.
+            case "target":
+                if (model.Remote?.Targets.ElementAtOrDefault(int.Parse(with) - 1) is { } target) await Hub.Bridge.PlayOnTarget(target.Id);
+                break;
+            case "steer":
+                if (model.Remote?.Sessions.Where(session => !session.Own).ElementAtOrDefault(int.Parse(with) - 1) is not { } elsewhere) break;
+                await Hub.Bridge.Steer(elsewhere.Id);
+                model.PlayerOpen = true;
+                break;
+            // `uncast`: lets go and leaves it playing there; `here`: what plays there goes on here.
             case "uncast":
-                await Hub.Bridge.LeaveReceiver();
+                await Hub.Bridge.LeaveThere();
+                break;
+            case "here":
+                await Hub.Bridge.PlayHere();
                 break;
             case "player":
                 model.PlayerOpen = with != "close";

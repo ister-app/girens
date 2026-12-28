@@ -25,8 +25,10 @@ internal sealed class PlayerView : Grid
     private readonly TextBlock title = Ui.Text("", "Subtitle", wrap: false);
     private readonly TextBlock under = Ui.Text("", "Body", dim: true, wrap: false);
     private readonly ProgressRing loading = new() { Width = 48, Height = 48, IsActive = false };
-    // Where the picture went, when a Chromecast shows it: said in the place of the picture, which stays black here.
+    // Where the picture went, when a Chromecast or another player shows it: said in the place of the picture, which stays black here.
     private readonly TextBlock castingOn = Ui.Text("", "Subtitle");
+    // The same under the sleeve, for what is only heard.
+    private readonly TextBlock soundOn = Ui.Text("", "Body", wrap: false);
     private readonly StackPanel casting = new()
     {
         Spacing = 12,
@@ -53,6 +55,9 @@ internal sealed class PlayerView : Grid
         under.Foreground = new SolidColorBrush(Colors.White) { Opacity = 0.75 };
         Children.Add(stage);
         music.Children.Add(sleeve);
+        soundOn.HorizontalAlignment = HorizontalAlignment.Center;
+        soundOn.Foreground = new SolidColorBrush(Colors.White) { Opacity = 0.75 };
+        music.Children.Add(soundOn);
         stage.Children.Add(music);
         stage.Children.Add(loading);
         var screen = Ui.Icon("\uE7F4");
@@ -91,7 +96,7 @@ internal sealed class PlayerView : Grid
         options.Flyout = PlaybackMenu.For(model);
         var stop = PlayerParts.IconButton(Glyph.Stop, Texts.Get("stop"), model.Stop);
         full = PlayerParts.IconButton("\uE740", Texts.Get("fullscreen"), ToggleFullScreen);
-        var right = Ui.Row(2, volume, queue, options, stop, full);
+        var right = Ui.Row(2, CastButton.For(model, onDark: true), volume, queue, options, stop, full);
         right.HorizontalAlignment = HorizontalAlignment.Right;
 
         var buttons = new Grid { Children = { middle, right } };
@@ -190,9 +195,10 @@ internal sealed class PlayerView : Grid
         }
         music.Visibility = isVideo ? Visibility.Collapsed : Visibility.Visible;
         loading.IsActive = playing.Loading;
-        var receiver = model.Remote?.Receivers.FirstOrDefault(receiver => receiver.Chosen);
-        if (receiver != null) castingOn.Text = Texts.Get("cast_playing_on", receiver.Name);
-        casting.Visibility = receiver != null && isVideo && !playing.Loading ? Visibility.Visible : Visibility.Collapsed;
+        var elsewhere = model.Elsewhere();
+        if (elsewhere != null) castingOn.Text = soundOn.Text = Texts.Get("cast_playing_on", elsewhere);
+        casting.Visibility = elsewhere != null && isVideo && !playing.Loading ? Visibility.Visible : Visibility.Collapsed;
+        soundOn.Visibility = elsewhere != null ? Visibility.Visible : Visibility.Collapsed;
         if (showing != playing.Item.Id)
         {
             showing = playing.Item.Id;

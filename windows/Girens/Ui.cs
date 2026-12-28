@@ -432,5 +432,6 @@ internal static class Glyph
     public const string Fetch = "\uEBD3";
     public const string Offline = "\uEB5E";
     public const string Devices = "\uE772";
+    public const string Cast = "\uEC15";
     public const string Podcast = "\uEFA9";
 }

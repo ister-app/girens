@@ -65,7 +65,7 @@ internal sealed class PlayerBar : Grid
         var volume = PlayerParts.IconButton("\uE767", Texts.Get("volume"), () => { });
         volume.Flyout = VolumeFlyout.For(model);
         var stop = PlayerParts.IconButton(Glyph.Stop, Texts.Get("stop"), model.Stop);
-        var right = Ui.Row(2, volume, queue, options, stop);
+        var right = Ui.Row(2, CastButton.For(model), volume, queue, options, stop);
         right.VerticalAlignment = VerticalAlignment.Center;
         SetColumn(right, 3);
         Children.Add(right);
