@@ -14,6 +14,7 @@ import type {
 import { coverUrl } from "@/core/covers";
 import { subtitleOf } from "@/core/format";
 import { videoElement } from "@/core/player-engine";
+import { useRemote } from "./remote";
 import { useSession } from "./session";
 import { useToasts } from "./toasts";
 
@@ -47,6 +48,8 @@ export const usePlayer = defineStore("player", () => {
     const sleepItems = ref<number>();
     let sleepTimer: ReturnType<typeof setTimeout> | undefined;
     let started: string | undefined;
+    /** Whether the page of the player opens when the next item starts, video or not. */
+    let opens = false;
 
     const current = computed(() => playing.value?.item);
     const durationMs = computed(() => current.value?.durationMs ?? 0);
@@ -98,7 +101,8 @@ export const usePlayer = defineStore("player", () => {
                     paused: false,
                     positionMs: playing.value?.item.id === event.item.id ? playing.value.positionMs : 0,
                 };
-                if (event.video) open.value = true;
+                if (event.video || opens) open.value = true;
+                opens = false;
                 void refresh();
                 break;
             }
@@ -216,9 +220,10 @@ export const usePlayer = defineStore("player", () => {
         // The page of a video opens at once: the server takes a moment to make the queue,
         // and until then nothing would tell that the click was taken. Not when the core is
         // to ask where to start first. The core tells when it does not start after all.
+        // Nor when it starts on another player: only that one tells whether it did.
         const shown =
             typeof item !== "string" && isVideo(item) && !playing.value &&
-            (start.type !== "ask" || item.viewOffsetMs <= 0);
+            (start.type !== "ask" || item.viewOffsetMs <= 0) && !useRemote().steers;
         if (shown) {
             playing.value = { item, video: false, loading: true, paused: false, positionMs: 0 };
             open.value = true;
@@ -245,6 +250,14 @@ export const usePlayer = defineStore("player", () => {
         }, minutes * 60_000);
     }
 
+    /**
+     * Opens the page of the player for what another player is about to
+     * tell that it plays: its picture is there, so nothing else opens it.
+     */
+    function openWhenStarted(wanted: boolean): void {
+        opens = wanted;
+    }
+
     function sleepAfter(items: number | undefined): void {
         sleepItems.value = items;
     }
@@ -269,6 +282,7 @@ export const usePlayer = defineStore("player", () => {
         answerResume,
         sleepIn,
         sleepAfter,
+        openWhenStarted,
         act,
         playPause: () => act(() => bridge().playPause()),
         next: () => act(() => bridge().next()),

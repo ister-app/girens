@@ -1,17 +1,19 @@
 <script setup lang="ts">
 // What plays, at the bottom of every page.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ChevronUp, LoaderCircle, Pause, Play, SkipBack, SkipForward, Square } from "@lucide/vue";
+import { Cast, ChevronUp, LoaderCircle, Pause, Play, SkipBack, SkipForward, Square } from "@lucide/vue";
 import { showVideo } from "@/core/player-engine";
 import { tv } from "@/core/tv";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
+import { useRemote } from "@/stores/remote";
 import CoverImage from "./CoverImage.vue";
 import ItemSubtitle from "./ItemSubtitle.vue";
 import SeekBar from "./SeekBar.vue";
 import VolumeControl from "./VolumeControl.vue";
 
 const player = usePlayer();
+const remote = useRemote();
 const item = computed(() => player.playing!.item);
 const video = computed(() => player.playing!.video);
 const screen = ref<HTMLElement>();
@@ -41,7 +43,11 @@ onBeforeUnmount(() => showVideo(undefined));
             </button>
             <div class="text">
                 <button class="title" @click="player.open = true">{{ item.title }}</button>
-                <div class="subtitle"><ItemSubtitle :item="item" /></div>
+                <!-- Where it plays tells more than what it is of, while that is not here. -->
+                <div v-if="remote.elsewhere" class="subtitle there">
+                    <Cast :size="12" /> {{ t("Playing on {name}", { name: remote.elsewhere }) }}
+                </div>
+                <div v-else class="subtitle"><ItemSubtitle :item="item" /></div>
             </div>
             <button class="icon-button up" :aria-label="t('Open the player')" @click="player.open = true">
                 <ChevronUp :size="18" />
@@ -150,6 +156,14 @@ onBeforeUnmount(() => showVideo(undefined));
 .subtitle {
     font-size: var(--text-xs);
     color: var(--text-dim);
+}
+
+.there {
+    color: var(--accent);
+}
+
+.there svg {
+    vertical-align: -1px;
 }
 
 .up {

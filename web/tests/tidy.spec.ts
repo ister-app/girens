@@ -9,7 +9,7 @@ test("the devices the checks left behind are forgotten", async ({ page }) => {
     page.on("dialog", (dialog) => void dialog.accept());
     await signIn(page);
     await toPreferences(page);
-    const left = page.locator(".list li", { hasText: /^\s*Chrome \(Linux\)/ }).filter({ hasNotText: "This device" });
+    const left = page.locator(".list li", { hasText: /^\s*(Chrome \(Linux\)|Edge \(Windows\))/ }).filter({ hasNotText: "This device" });
     await page.waitForTimeout(1500);
     let before = await left.count();
     console.log("left behind:", before);

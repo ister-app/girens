@@ -6,6 +6,7 @@ import { onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
     BookOpen,
+    Cast,
     Clapperboard,
     Film,
     Headphones,
@@ -166,7 +167,8 @@ watch(
                 <RouterLink class="link" :to="{ name: 'playlists' }">
                     <ListMusic :size="20" /> {{ t("Playlists") }}
                 </RouterLink>
-                <RouterLink v-if="session.server?.canRemote" class="link" :to="{ name: 'devices' }">
+                <!-- A television has no button for it above its pages. -->
+                <RouterLink v-if="tv && session.server?.canRemote" class="link" :to="{ name: 'devices' }">
                     <MonitorSmartphone :size="20" /> {{ t("Now playing") }}
                     <span v-if="remote.others.length" class="badge">{{ remote.others.length }}</span>
                 </RouterLink>
@@ -192,7 +194,22 @@ watch(
                     @keydown.escape="query = ''"
                 />
             </label>
-            <div class="at-end"><AccountMenu @profile="choosesProfile = true" /></div>
+            <div class="at-end">
+                <!-- The one button for what plays elsewhere and what there is to play on:
+                     in the colour that stands out while another player is steered from here. -->
+                <RouterLink
+                    v-if="session.server?.canRemote"
+                    class="icon-button cast"
+                    :class="{ active: !!remote.elsewhere }"
+                    :to="{ name: 'devices' }"
+                    :aria-label="t('Now playing')"
+                    :title="remote.elsewhere ? t('Playing on {name}', { name: remote.elsewhere }) : t('Now playing')"
+                >
+                    <Cast :size="20" />
+                    <span v-if="remote.others.length" class="badge">{{ remote.others.length }}</span>
+                </RouterLink>
+                <AccountMenu @profile="choosesProfile = true" />
+            </div>
         </header>
 
         <main id="page" class="page" data-tv-group>
@@ -331,6 +348,21 @@ nav {
 
 .at-end {
     margin-inline-start: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-2);
+}
+
+.cast {
+    position: relative;
+}
+
+.cast .badge {
+    position: absolute;
+    top: 0;
+    inset-inline-end: -2px;
+    min-width: 18px;
+    padding: 0 4px;
 }
 
 .page {

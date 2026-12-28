@@ -10,9 +10,14 @@ import {
     DropdownMenuRoot,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+    PopoverContent,
+    PopoverPortal,
+    PopoverRoot,
+    PopoverTrigger,
 } from "reka-ui";
 import {
     Captions,
+    Cast,
     Check,
     ChevronDown,
     Gauge,
@@ -41,13 +46,19 @@ import type { RemoteKey } from "@/core/spatial";
 import { television, tv } from "@/core/tv";
 import { n, t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
+import { useRemote } from "@/stores/remote";
+import { useSession } from "@/stores/session";
 import CoverImage from "./CoverImage.vue";
 import ItemSubtitle from "./ItemSubtitle.vue";
 import SeekBar from "./SeekBar.vue";
 import SubtitlePictures from "./SubtitlePictures.vue";
+import TargetList from "./TargetList.vue";
 import VolumeControl from "./VolumeControl.vue";
 
 const player = usePlayer();
+const session = useSession();
+/** Where what is shown plays, when that is another player: its buttons are done there. */
+const elsewhere = useRemote();
 const root = ref<HTMLElement>();
 const stage = ref<HTMLElement>();
 const playing = computed(() => player.playing!);
@@ -176,7 +187,7 @@ function toggleFill(): void {
 
 function key(event: KeyboardEvent): void {
     const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, [role=menu], [role=slider]")) return;
+    if (target.closest("input, textarea, [role=menu], [role=slider], .play-on")) return;
     awake();
     switch (event.key) {
         case " ":
@@ -302,7 +313,22 @@ const sleepText = computed(() => {
                 <div class="subtitle">
                     <ItemSubtitle :item="item" @go="close" />
                 </div>
+                <div v-if="elsewhere.elsewhere" class="there">
+                    <Cast :size="14" /> {{ t("Playing on {name}", { name: elsewhere.elsewhere }) }}
+                </div>
             </div>
+            <!-- What to play on, and the ways back. Not on a television, which is played on. -->
+            <PopoverRoot v-if="!tv && session.server?.canRemote">
+                <PopoverTrigger class="icon-button cast" :class="{ active: !!elsewhere.elsewhere }" :aria-label="t('Play on')">
+                    <Cast :size="20" />
+                </PopoverTrigger>
+                <PopoverPortal :to="root">
+                    <PopoverContent class="menu play-on" side="bottom" align="end" :side-offset="8">
+                        <div class="menu-label">{{ t("Play on") }}</div>
+                        <TargetList />
+                    </PopoverContent>
+                </PopoverPortal>
+            </PopoverRoot>
         </header>
 
         <button
@@ -327,7 +353,9 @@ const sleepText = computed(() => {
                     <VolumeControl v-if="!tv" />
                 </div>
                 <div class="group center">
+                    <!-- Another player is not asked to shuffle, nor how fast to play. -->
                     <button
+                        v-if="!elsewhere.steers"
                         class="icon-button"
                         :aria-label="t('Shuffle')"
                         :aria-pressed="state?.shuffled"
@@ -417,7 +445,7 @@ const sleepText = computed(() => {
                             </DropdownMenuContent>
                         </DropdownMenuPortal>
                     </DropdownMenuRoot>
-                    <DropdownMenuRoot>
+                    <DropdownMenuRoot v-if="!elsewhere.steers">
                         <DropdownMenuTrigger class="icon-button" :class="{ active: player.speed !== 1 }" :aria-label="t('Playback speed')">
                             <Gauge :size="20" />
                         </DropdownMenuTrigger>
@@ -460,7 +488,14 @@ const sleepText = computed(() => {
                             </DropdownMenuContent>
                         </DropdownMenuPortal>
                     </DropdownMenuRoot>
-                    <button class="icon-button" :aria-label="t('Play queue')" :aria-pressed="showQueue" @click="showQueue = !showQueue">
+                    <!-- Not every server tells the queue of another player. -->
+                    <button
+                        v-if="!elsewhere.steers || (state?.queue.length ?? 0) > 1"
+                        class="icon-button"
+                        :aria-label="t('Play queue')"
+                        :aria-pressed="showQueue"
+                        @click="showQueue = !showQueue"
+                    >
                         <ListMusic :size="20" />
                     </button>
                     <button class="icon-button" :aria-label="t('Stop')" @click="player.stop()">
@@ -494,7 +529,7 @@ const sleepText = computed(() => {
                         <span class="length">{{ queued.durationMs ? clock(queued.durationMs) : "" }}</span>
                     </button>
                     <button
-                        v-if="index !== state.queueIndex"
+                        v-if="index !== state.queueIndex && !elsewhere.steers"
                         class="icon-button"
                         :aria-label="t('Remove')"
                         @click="player.act(() => bridge().removeQueued(index))"
@@ -596,6 +631,25 @@ const sleepText = computed(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.there {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-1);
+    font-size: var(--text-s);
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.cast {
+    flex: none;
+    margin-inline-start: auto;
+}
+
+.play-on {
+    width: min(360px, calc(100vw - 24px));
+    max-width: none;
 }
 
 .top .title {

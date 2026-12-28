@@ -5,8 +5,14 @@ import { Volume1, Volume2, VolumeX } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
+import { useRemote } from "@/stores/remote";
 
+// How loud it is where it plays: the core has another player that is
+// steered from here set it, and tells how loud that one is.
 const player = usePlayer();
+const remote = useRemote();
+/** How loud another player was before it was silenced from here. */
+let before = 100;
 const muted = computed(() => player.state?.muted ?? false);
 const volume = computed(() => player.state?.volume ?? 100);
 
@@ -19,6 +25,12 @@ function set(value: number[] | undefined): void {
 }
 
 function toggle(): void {
+    // Another player has no switch for it that is known here: silent is as soft as it goes.
+    if (remote.steers) {
+        if (volume.value > 0) before = volume.value;
+        set([volume.value > 0 ? 0 : before]);
+        return;
+    }
     player.act(async () => {
         await bridge().setMuted(!muted.value);
         await player.refresh();

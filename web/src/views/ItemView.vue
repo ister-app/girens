@@ -352,10 +352,10 @@ async function deleteList(): Promise<void> {
                         <DropdownMenuPortal>
                             <DropdownMenuContent class="menu" align="start" :side-offset="6">
                                 <ItemMenu :item="item" @changed="loaded.reload">
-                                    <template v-if="remote.devices.length">
+                                    <template v-if="remote.targets.length">
                                         <DropdownMenuSeparator class="menu-separator" />
                                         <DropdownMenuItem
-                                            v-for="device in remote.devices"
+                                            v-for="device in remote.targets"
                                             :key="device.id"
                                             class="menu-item"
                                             @select="session.guarded(() => bridge().playOn(device.id, item!.id))"

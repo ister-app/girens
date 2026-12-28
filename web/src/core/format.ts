@@ -24,6 +24,13 @@ export function length(ms: number | undefined): string {
     return rest ? `${hours} ${t("{count} min", { count: rest })}` : hours;
 }
 
+/** What a device runs on, as its maker writes it: `iOS`, `Android`. */
+export function platformName(platform: string): string {
+    const lower = platform.toLowerCase();
+    const known: Record<string, string> = { ios: "iOS", ipados: "iPadOS", macos: "macOS", tvos: "tvOS", webos: "webOS" };
+    return known[lower] ?? lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
 /** The line under the title of a tile. */
 export function subtitleOf(item: Item): string {
     switch (item.kind) {
