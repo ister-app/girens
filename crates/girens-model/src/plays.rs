@@ -237,10 +237,11 @@ impl Plays {
     }
 
     /// What has to be done to `part` for this player: its video, the track
-    /// of its sound that is chosen, and what holds them.
+    /// of its sound that is chosen, and what holds them. Music is judged by
+    /// its sound alone: what holds that hardly ever keeps it from playing.
     pub fn verdict(&self, part: &Part) -> Verdict {
         Verdict {
-            holder: self.holder_misses(part.container.as_deref()),
+            holder: part.video().and_then(|_| self.holder_misses(part.container.as_deref())),
             video: self.video_misses(part),
             sound: part.chosen_sound().and_then(|stream| self.sound_misses(stream)),
         }
@@ -441,6 +442,10 @@ mod tests {
         assert_eq!(plays.verdict(&file).step(), Step::File);
         file.streams[0].chroma_subsampling = Some("4:4:4".into());
         assert_eq!(plays.verdict(&file).step(), Step::Video);
+        // Music plays by its sound, whatever holds it.
+        let plays_flac = Plays::told(Some("h264"), Some("flac"), Some("mp4"));
+        assert_eq!(plays_flac.verdict(&part("flac", &[(1, "mjpeg", false), (2, "flac", false)])).step(), Step::File);
+        assert_eq!(plays_flac.verdict(&part("asf", &[(2, "wmav2", false)])).step(), Step::Sound);
         // Dolby Vision with no picture under it goes only to who shows it.
         let mut dolby = part("mp4", &[(1, "hevc", false)]);
         dolby.streams[0].dovi_profile = Some(5);

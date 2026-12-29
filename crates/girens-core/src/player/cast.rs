@@ -592,8 +592,8 @@ impl Page for CastPage {
             "played-video" => Some(Value::Text(played_video(&self.0.model.borrow()).into())),
             // What every receiver plays, of AAC only stereo in a video;
             // other sound the server converts.
-            "played-sound" => Some(Value::Text("aac:2,mp3,opus,vorbis,flac".into())),
-            "played-containers" => Some(Value::Text("mp4,webm,mp3,flac,ogg,wav".into())),
+            "played-sound" => Some(Value::Text("aac:2,mp3,opus,vorbis,flac,pcm".into())),
+            "played-containers" => Some(Value::Text("mp4,webm".into())),
             _ => {
                 let mut parts = name.strip_prefix("track-list/")?.split('/');
                 let track = known.tracks.get(parts.next()?.parse::<usize>().ok()?)?;
