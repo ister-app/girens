@@ -1,5 +1,5 @@
-Girens is a media player for your own media server. Watch and listen to the films, shows and music on your server, on your computer.
+Girens is a media player that works with several kinds of media server, among them Ister. Watch and listen to the films, shows and music on the servers you already have, on your computer.
 
-Several accounts can be signed in next to each other, and an Ister server also brings its audiobooks, podcasts, books, comics and photos.
+Servers of different kinds and several accounts can be signed in next to each other, and you switch between them in the app. An Ister server also brings its audiobooks, podcasts, books, comics and photos.
 
 Girens is free software, without advertisements and without tracking. It needs a server to connect to: it has no media of its own.

@@ -1,5 +1,5 @@
-Girens is een mediaspeler voor je eigen mediaserver. Bekijk en beluister de films, series en muziek op je server, op je computer.
+Girens is een mediaspeler die met meerdere soorten mediaservers werkt, waaronder Ister. Bekijk en beluister de films, series en muziek op de servers die je al hebt, op je computer.
 
-Je kunt met meerdere accounts tegelijk aangemeld zijn, en een Ister-server brengt ook zijn luisterboeken, podcasts, boeken, strips en foto's mee.
+Je kunt bij servers van verschillende soorten en met meerdere accounts tegelijk aangemeld zijn, en wisselt daartussen in de app. Een Ister-server brengt ook zijn luisterboeken, podcasts, boeken, strips en foto's mee.
 
 Girens is vrije software, zonder advertenties en zonder tracking. Het heeft een server nodig om mee te verbinden: het brengt zelf geen media mee.

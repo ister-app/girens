@@ -1,5 +1,5 @@
-Films, series en muziek van je eigen mediaserver
-Meerdere servers en accounts naast elkaar
+Werkt met meerdere soorten mediaservers: films, series en muziek van elk
+Servers van verschillende soorten en meerdere accounts naast elkaar
 Kies het bestand, het geluid en de ondertiteling van wat je kijkt
 Speel af op een televisie of speaker in je netwerk, of bestuur een ander apparaat dat speelt
 Download om zonder verbinding te kijken en te luisteren

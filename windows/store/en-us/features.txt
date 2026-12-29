@@ -1,5 +1,5 @@
-Films, shows and music from your own media server
-Several servers and accounts next to each other
+Works with several kinds of media server: films, shows and music from each
+Servers of different kinds and several accounts next to each other
 Choose the file, the sound and the subtitles of what you watch
 Play on a television or speaker on your network, or steer another device that plays
 Download to watch and listen without a connection
