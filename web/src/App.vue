@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { nextTick, onMounted, watch } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, watch } from "vue";
 import { LoaderCircle } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
 import { forgetCovers } from "@/core/covers";
-import { settleStart } from "@/core/spatial";
-import { tv } from "@/core/tv";
+import { onRemoteKey, settleStart } from "@/core/spatial";
+import { leaveApplication, tv } from "@/core/tv";
 import { t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import { useRemote } from "@/stores/remote";
@@ -35,6 +35,19 @@ if (tv.value) document.documentElement.dataset.theme = "dark";
 watch(
     () => session.stage.is,
     () => void nextTick(settleStart),
+);
+
+// Nor has it a place in the history: "back" there leads to what lies behind
+// it, or out of the application, not through pages that do not show. A view
+// that uses the key itself hears it first.
+onBeforeUnmount(
+    onRemoteKey((key) => {
+        if (key !== "back" || session.stage.is === "connected") return false;
+        if (session.jellyfinCode) void session.cancelJellyfinCode();
+        else if (session.behindOverview) session.leaveOverview();
+        else leaveApplication();
+        return true;
+    }),
 );
 
 onMounted(async () => {

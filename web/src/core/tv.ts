@@ -87,9 +87,12 @@ export function pictureScale(): number {
 /** Leaves the application, where a television has a way to: "back" on its first page. */
 export function leaveApplication(): void {
     const host = window as unknown as {
+        webOSSystem?: { platformBack?: () => void };
         PalmSystem?: { platformBack?: () => void };
         tizen?: { application: { getCurrentApplication(): { exit(): void } } };
     };
-    if (host.PalmSystem?.platformBack) host.PalmSystem.platformBack();
+    // The newer name first; televisions before webOS 5 know only the other.
+    if (host.webOSSystem?.platformBack) host.webOSSystem.platformBack();
+    else if (host.PalmSystem?.platformBack) host.PalmSystem.platformBack();
     else if (host.tizen) host.tizen.application.getCurrentApplication().exit();
 }

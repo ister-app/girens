@@ -265,6 +265,7 @@ function activate(event: MouseEvent): void {
     transform: none;
 }
 
+:root[data-tv][data-tv-pointing] .tile .open:hover,
 :root[data-tv] .open:focus {
     outline: none;
     transform: scale(1.06);

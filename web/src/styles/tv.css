@@ -8,6 +8,10 @@
        everything half as large again. */
     font-size: calc(16px * var(--tv-scale, 1.5));
 
+    /* Nothing smaller than 20 pixels on a screen of 1920, as LG asks. */
+    --text-xs: 0.834rem;
+    --text-s: 0.875rem;
+
     --radius-s: 0.375rem;
     --radius: 0.625rem;
     --radius-l: 1rem;
@@ -48,6 +52,23 @@
 
 :root[data-tv] [tabindex="-1"]:focus {
     outline: none;
+}
+
+/* What the pointer of a remote is over (`data-tv-pointing`, see
+   `core/spatial.ts`): LG asks that all that can be pressed shows it. Within
+   its edge, so that no row or list cuts it off. Written out, as `:is()` is
+   not known to the browser of webOS 22. */
+:root[data-tv][data-tv-pointing] a[href]:hover,
+:root[data-tv][data-tv-pointing] button:not(:disabled):hover,
+:root[data-tv][data-tv-pointing] summary:hover,
+:root[data-tv][data-tv-pointing] input:hover,
+:root[data-tv][data-tv-pointing] select:hover,
+:root[data-tv][data-tv-pointing] textarea:hover,
+:root[data-tv][data-tv-pointing] [role="slider"]:hover,
+:root[data-tv][data-tv-pointing] [role="menuitem"]:hover,
+:root[data-tv][data-tv-pointing] [tabindex="0"]:not([role="tabpanel"]):hover {
+    outline: 0.125rem solid var(--ring);
+    outline-offset: -0.125rem;
 }
 
 /* A field the remote is on shows that OK starts typing in it. */

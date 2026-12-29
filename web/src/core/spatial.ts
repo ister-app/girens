@@ -632,9 +632,18 @@ function onPage(key: RemoteKey, event: KeyboardEvent): void {
     give(into(found, active, key));
 }
 
+/**
+ * Whether the pointer of a remote is in use. The arrows put it away, and
+ * what it was over last is not to look chosen beside what they are on.
+ */
+function pointing(now: boolean): void {
+    document.documentElement.toggleAttribute("data-tv-pointing", now);
+}
+
 function onKey(event: KeyboardEvent): void {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     const key = remoteKey(event);
+    if (key && isArrow(key)) pointing(false);
     if (tv.value) onTelevision(key, event);
     else if (key) onPage(key, event);
 }
@@ -722,6 +731,14 @@ export function settleStart(): void {
 export function startSpatial(router: Router, out: () => void): void {
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("keyup", released, true);
+    window.addEventListener("mousemove", (event) => {
+        // Not when the page moved under a pointer that lies still.
+        if (event.movementX || event.movementY) pointing(true);
+    });
+    // An LG television tells when its pointer comes and goes.
+    document.addEventListener("cursorStateChange", (event) => {
+        if ((event as CustomEvent<{ visibility?: boolean }>).detail?.visibility === false) pointing(false);
+    });
     document.addEventListener("focusout", (event) => disarm(event.target as Element), true);
     // What had the remote on the page itself, under any menu or dialog. A
     // menu that closes hands the remote to the button that opened it; on
@@ -759,8 +776,10 @@ export function startSpatial(router: Router, out: () => void): void {
     });
 
     leave = () => {
+        // The start page is where the application begins, however it was
+        // come to: from there "back" leads out, not to what was seen before.
         const state = history.state as { back?: unknown } | null;
-        if (state?.back != null) router.back();
+        if (state?.back != null && router.currentRoute.value.name !== "home") router.back();
         else out();
     };
 

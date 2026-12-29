@@ -56,6 +56,7 @@ test.describe("on a television", () => {
 
         const code = page.locator(".code strong");
         await expect(code).toHaveText(/\S{4,}/, { timeout: 15_000 });
+        await expect(page.getByRole("img", { name: "Scan this with your phone to sign in" })).toBeVisible();
         const typed = (await code.textContent())!.trim();
         const where = (await page.locator(".code").evaluate((node) => node.firstChild?.textContent ?? ""))
             .trim()
@@ -92,6 +93,33 @@ test.describe("on a television", () => {
         await expect(page.getByRole("tab", { name: "Ister" })).toBeVisible();
         await expect.poll(() => held(page)).not.toBe("");
     });
+});
+
+test("back on the sign-in screen leaves the application, whatever was seen before", async ({ page }) => {
+    await page.addInitScript(() => {
+        const host = window as unknown as { left: number; PalmSystem: { platformBack(): void } };
+        host.left = 0;
+        host.PalmSystem = { platformBack: () => void host.left++ };
+    });
+    // Pages in the history, as after signing out.
+    await page.goto("./?tv");
+    await expect(page.getByRole("tab", { name: "Ister" })).toBeVisible();
+    await page.evaluate(() => history.pushState({ back: "/s/last", position: 5 }, ""));
+    await press(page, "Escape");
+    expect(await page.evaluate(() => (window as unknown as { left: number }).left)).toBe(1);
+});
+
+test("what the pointer is over shows it, until an arrow is pressed", async ({ page }) => {
+    await page.goto("./?tv");
+    const tab = page.getByRole("tab", { name: "Jellyfin" });
+    await expect(tab).toBeVisible();
+    const rim = () => tab.evaluate((node) => getComputedStyle(node).outlineStyle);
+    expect(await rim()).toBe("none");
+    await tab.hover();
+    await page.mouse.move(...(await tab.boundingBox().then((box) => [box!.x + 20, box!.y + 15] as const)));
+    await expect.poll(rim).toBe("solid");
+    await press(page, "ArrowDown");
+    expect(await rim()).toBe("none");
 });
 
 /** What the remote is on, without where on the screen that is. */
@@ -271,6 +299,23 @@ test("a track of an artist is one line to the remote, and stopping leaves it on 
     await press(page, "Enter");
     await expect(bar).toHaveCount(0);
     await expect.poll(() => on(page), { timeout: 5_000 }).toBe(before);
+});
+
+test("back on the start page leaves the application, also when come to by the menu", async ({ page }) => {
+    await page.addInitScript(() => {
+        const host = window as unknown as { left: number; PalmSystem: { platformBack(): void } };
+        host.left = 0;
+        host.PalmSystem = { platformBack: () => void host.left++ };
+    });
+    await television(page);
+    const start = new URL(page.url()).hash;
+    await page.locator(".tile .open").first().click();
+    await expect.poll(() => new URL(page.url()).hash).not.toBe(start);
+    await page.getByRole("navigation").locator(`a[href="${start}"]`).first().click();
+    await expect.poll(() => new URL(page.url()).hash).toBe(start);
+    await press(page, "Escape");
+    expect(await page.evaluate(() => (window as unknown as { left: number }).left)).toBe(1);
+    expect(new URL(page.url()).hash).toBe(start);
 });
 
 test("OK opens what the remote is on, and back returns to it", async ({ page }) => {
