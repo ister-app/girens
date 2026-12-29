@@ -553,6 +553,9 @@ const sleepText = computed(() => {
     grid-area: stage;
     position: relative;
     display: grid;
+    /* One cell of the stage's own size: a cell that took its size from what is in it grew
+       with a picture taller than the screen, which then lost its top and bottom. */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     min-height: 0;
     overflow: hidden;
