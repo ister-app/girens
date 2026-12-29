@@ -664,6 +664,13 @@ function named(name: string): HTMLElement | undefined {
 }
 
 /**
+ * Which settling still looks for where the remote goes, if any. Meanwhile
+ * the remote is nowhere on purpose: it is not handed to whatever happens
+ * to be there, which is the menu while a page is still coming.
+ */
+let awaited = 0;
+
+/**
  * Gives the remote to what `find` gives, as soon as it is on the page:
  * pages fill while they are asked for. Stops when the user moved the
  * remote, or after `patience` milliseconds.
@@ -671,11 +678,16 @@ function named(name: string): HTMLElement | undefined {
 function settle(find: () => HTMLElement | undefined, patience: number): void {
     const mine = ++settling;
     const until = Date.now() + patience;
+    awaited = mine;
     const look = (): void => {
-        if (mine !== settling || !tv.value) return;
+        if (mine !== settling || !tv.value) {
+            if (awaited === mine) awaited = 0;
+            return;
+        }
         const found = find();
         if (found) give(found);
-        else if (Date.now() < until) setTimeout(look, 80);
+        else if (Date.now() < until) return void setTimeout(look, 80);
+        if (awaited === mine) awaited = 0;
     };
     // Not before the page that was asked for is the one that shows.
     void nextTick(() => setTimeout(look, 0));
@@ -694,7 +706,9 @@ export function settleStart(): void {
         const named = startNamed(page);
         if (named) return named;
         // Not on a row that happened to answer first: on the first there is.
-        if (page.querySelector('[aria-busy="true"]') && Date.now() - since < 2500) return undefined;
+        // Nor in the menu while the page has nothing yet and is still asking.
+        const busy = page.querySelector('[aria-busy="true"]');
+        if (busy && Date.now() - since < (candidates(page).length ? 2500 : 5500)) return undefined;
         // A page with nothing to go to leaves the remote in the menu, at
         // that page, rather than nowhere.
         return candidates(page)[0] ?? (Date.now() - since > 1200 ? menuAt() : undefined);
@@ -719,6 +733,7 @@ export function startSpatial(router: Router, out: () => void): void {
     // lies nearest to where it was.
     const restore = (): void => {
         if (!tv.value || holder()) return;
+        if (awaited && awaited === settling) return;
         if (document.querySelector("[role=menu], [role=listbox]")) return;
         const within = scope();
         if (within === document.body && onPage?.isConnected && usable(onPage)) {

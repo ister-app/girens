@@ -14,6 +14,7 @@ import type {
 import { coverUrl } from "@/core/covers";
 import { subtitleOf } from "@/core/format";
 import { videoElement } from "@/core/player-engine";
+import { tv } from "@/core/tv";
 import { useRemote } from "./remote";
 import { useSession } from "./session";
 import { useToasts } from "./toasts";
@@ -71,7 +72,11 @@ export const usePlayer = defineStore("player", () => {
             case "busy":
                 busy.value = event.busy;
                 break;
-            case "loading":
+            case "loading": {
+                // On a television the player comes up when music begins, once:
+                // it is where the remote finds what to press. Not at every
+                // track after that, for who put it away.
+                const begins = tv.value && !playing.value;
                 playing.value = {
                     item: event.item,
                     video: playing.value?.video ?? false,
@@ -79,8 +84,9 @@ export const usePlayer = defineStore("player", () => {
                     paused: false,
                     positionMs: 0,
                 };
-                if (isVideo(event.item)) open.value = true;
+                if (isVideo(event.item) || begins) open.value = true;
                 break;
+            }
             case "askResume":
                 asksResume.value = event.item;
                 break;
@@ -94,6 +100,7 @@ export const usePlayer = defineStore("player", () => {
                     } else sleepItems.value = counted - 1;
                 }
                 started = event.item.id;
+                const begins = tv.value && !playing.value;
                 playing.value = {
                     item: event.item,
                     video: event.video,
@@ -101,7 +108,7 @@ export const usePlayer = defineStore("player", () => {
                     paused: false,
                     positionMs: playing.value?.item.id === event.item.id ? playing.value.positionMs : 0,
                 };
-                if (event.video || opens) open.value = true;
+                if (event.video || opens || begins) open.value = true;
                 opens = false;
                 void refresh();
                 break;

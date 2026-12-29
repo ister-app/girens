@@ -104,14 +104,37 @@ watch(
 </style>
 
 <style>
+/* Drawn once and turned as a picture: turned anew at every step it lands
+   on other dots each time, and seems to move up and down on a television,
+   where everything is enlarged. */
 .spin {
     animation: spin 0.9s linear infinite;
     color: var(--accent);
+    transform-origin: 50% 50%;
+    will-change: transform;
+    backface-visibility: hidden;
 }
 
 @keyframes spin {
     to {
         transform: rotate(360deg);
+    }
+}
+
+/* An icon grows on a television by being enlarged as it is laid out, and
+   what is enlarged that way does not turn about its middle in every
+   browser. This one grows as it turns. */
+:root[data-tv] .lucide.spin {
+    zoom: 1;
+    animation-name: spin-enlarged;
+}
+
+@keyframes spin-enlarged {
+    from {
+        transform: scale(var(--tv-scale, 1.5)) rotate(0deg);
+    }
+    to {
+        transform: scale(var(--tv-scale, 1.5)) rotate(360deg);
     }
 }
 </style>

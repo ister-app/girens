@@ -58,6 +58,17 @@ function place(row: string, shape: Shape, answered: boolean): Shape | undefined 
     return !known.value || known.value.includes(row) ? shape : undefined;
 }
 
+// On a television a row shows what it has once every row above it does:
+// the remote starts on the first thing there is, and that is to be what
+// the user is in the middle of, not a library that answered sooner.
+const deckAnswered = computed(() => deck.value.value !== undefined || !deck.loading.value);
+
+/** Whether the row at `index` among the libraries may show what it has. */
+function turn(index: number): boolean {
+    if (!tv.value) return true;
+    return deckAnswered.value && session.sections.slice(0, index).every((section) => newest.value[section.id] !== undefined);
+}
+
 type Shape = "poster" | "square" | "wide";
 
 function shapeOfSection(section: Section): Shape {
@@ -113,21 +124,21 @@ function reload(): void {
             @changed="reload"
         />
         <ItemShelf
-            v-for="section in session.sections"
+            v-for="(section, index) in session.sections"
             :key="section.id"
             :title="section.title"
-            :items="newest[section.id] ?? []"
+            :items="turn(index) ? (newest[section.id] ?? []) : []"
             :to="{ name: 'library', params: { id: section.id } }"
-            :waiting="place(section.id, shapeOfSection(section), newest[section.id] !== undefined)"
+            :waiting="place(section.id, shapeOfSection(section), turn(index) && newest[section.id] !== undefined)"
             wide
             :bare="tv"
             @changed="reload"
         />
         <ItemShelf
             :title="t('Playlists')"
-            :items="playlists.value.value ?? []"
+            :items="turn(session.sections.length) ? (playlists.value.value ?? []) : []"
             :to="{ name: 'playlists' }"
-            :waiting="place('playlists', 'square', playlists.value.value !== undefined || !playlists.loading.value)"
+            :waiting="place('playlists', 'square', turn(session.sections.length) && (playlists.value.value !== undefined || !playlists.loading.value))"
             :bare="tv"
         />
         </div>
