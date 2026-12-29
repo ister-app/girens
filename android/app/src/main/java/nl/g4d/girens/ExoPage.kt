@@ -2,6 +2,8 @@ package nl.g4d.girens
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.MediaCodecInfo
+import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.net.Uri
@@ -48,6 +50,7 @@ import nl.g4d.girens.core.Bridge
 import nl.g4d.girens.core.PagePlayer
 import nl.g4d.girens.core.PlayerTold
 import nl.g4d.girens.core.PlayerValue
+import nl.g4d.girens.ui.isTelevision
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -178,6 +181,14 @@ object ExoPage : PagePlayer {
         if (name == "played-sound") {
             return PlayerValue.Text(playedSound().also { Log.i(TAG, "The device plays the sound of: $it") })
         }
+        when (name) {
+            "played-video" ->
+                return PlayerValue.Text(playedVideo().also { Log.i(TAG, "The device plays the video of: $it") })
+            "played-containers" -> return PlayerValue.Text("mp4,mkv,webm,ts")
+            // On a phone mpv plays what this does not; on a television it is
+            // too slow for a large picture.
+            "converts-rather" -> return PlayerValue.Flag(context.isTelevision())
+        }
         synchronized(known) {
             when (name) {
                 "pause" -> return PlayerValue.Flag(known.paused)
@@ -268,6 +279,68 @@ object ExoPage : PagePlayer {
         }.keys.joinToString(",")
     }
 
+    /**
+     * The formats of video this device has a decoder for, as the servers name
+     * them, each with the most bits a colour and the largest picture, and the
+     * kinds of HDR its screen shows (see `Plays::told` in the core).
+     */
+    private fun playedVideo(): String = formats + if (showsDolby()) ",dovi" else ""
+
+    private class Video(val mime: String, val deep: Set<Int>)
+
+    private val VIDEO = mapOf(
+        "h264" to Video(MimeTypes.VIDEO_H264, setOf(CodecProfileLevel.AVCProfileHigh10)),
+        "hevc" to Video(
+            MimeTypes.VIDEO_H265,
+            setOf(
+                CodecProfileLevel.HEVCProfileMain10,
+                CodecProfileLevel.HEVCProfileMain10HDR10,
+                CodecProfileLevel.HEVCProfileMain10HDR10Plus,
+            ),
+        ),
+        "vp9" to Video(
+            MimeTypes.VIDEO_VP9,
+            setOf(CodecProfileLevel.VP9Profile2, CodecProfileLevel.VP9Profile2HDR, CodecProfileLevel.VP9Profile2HDR10Plus),
+        ),
+        "av1" to Video(
+            MimeTypes.VIDEO_AV1,
+            setOf(
+                CodecProfileLevel.AV1ProfileMain10,
+                CodecProfileLevel.AV1ProfileMain10HDR10,
+                CodecProfileLevel.AV1ProfileMain10HDR10Plus,
+            ),
+        ),
+        "vp8" to Video(MimeTypes.VIDEO_VP8, emptySet()),
+        "mpeg2video" to Video(MimeTypes.VIDEO_MPEG2, emptySet()),
+    )
+
+    private fun inHardware(codec: MediaCodecInfo): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            codec.isHardwareAccelerated
+        } else {
+            !codec.name.startsWith("OMX.google.") && !codec.name.startsWith("c2.android.")
+        }
+
+    private val formats: String by lazy {
+        val all = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
+        VIDEO.mapNotNull { (name, format) ->
+            val able = all.filter { one -> one.supportedTypes.any { it.equals(format.mime, ignoreCase = true) } }
+            // One in software keeps up with a picture of 1080 lines, not with four times that.
+            val hardware = able.filter(::inHardware)
+            val asked = hardware.ifEmpty { able }.map { it.getCapabilitiesForType(format.mime) }
+            if (asked.isEmpty()) return@mapNotNull null
+            val deep = asked.any { one -> one.profileLevels.any { it.profile in format.deep } }
+            val (width, height) = asked.mapNotNull { it.videoCapabilities }
+                .map { sizes ->
+                    val width = sizes.supportedWidths.upper
+                    width to sizes.getSupportedHeightsFor(width).upper
+                }
+                .maxByOrNull { (width, height) -> width.toLong() * height } ?: (1920 to 1080)
+            val most = if (hardware.isEmpty()) minOf(width, 1920) to minOf(height, 1088) else width to height
+            "$name:${if (deep) 10 else 8}:${most.first}x${most.second}"
+        }.joinToString(",")
+    }
+
     private class Sound(val mime: String, vararg val encodings: Int)
 
     private val SOUND = mapOf(
@@ -282,6 +355,9 @@ object ExoPage : PagePlayer {
         "eac3" to Sound(MimeTypes.AUDIO_E_AC3, C.ENCODING_E_AC3, C.ENCODING_E_AC3_JOC),
         "dts" to Sound(MimeTypes.AUDIO_DTS, C.ENCODING_DTS),
         "truehd" to Sound(MimeTypes.AUDIO_TRUEHD, C.ENCODING_DOLBY_TRUEHD),
+        "pcm" to Sound(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_16BIT),
+        "pcm_s16le" to Sound(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_16BIT),
+        "pcm_s24le" to Sound(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_16BIT),
     )
 
     /** What the device has a decoder for. */

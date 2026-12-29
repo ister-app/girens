@@ -18,7 +18,7 @@ import javax.crypto.spec.GCMParameterSpec
 class PreferenceSettings(context: Context, private val tv: Boolean = false) : SettingsStore {
     private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    override fun read(key: String): String? = preferences.getString(key, null) ?: onTelevision(key)
+    override fun read(key: String): String? = preferences.getString(key, null) ?: preferred(key)
 
     /**
      * What a television starts from, where that is not what a phone starts
@@ -31,6 +31,13 @@ class PreferenceSettings(context: Context, private val tv: Boolean = false) : Se
         key == "play-media-direct" || key == "system-player" -> "true"
         else -> null
     }
+
+    /**
+     * What holds until the user chooses. The player of Android tells what it
+     * plays, so with that one files play as they are as far as they can.
+     */
+    private fun preferred(key: String): String? =
+        onTelevision(key) ?: "true".takeIf { key == "play-media-direct" && read("system-player") == "true" }
 
     override fun write(key: String, value: String) {
         preferences.edit().putString(key, value).apply()
