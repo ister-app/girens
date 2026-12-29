@@ -314,6 +314,11 @@ object ExoPage : PagePlayer {
         "mpeg2video" to Video(MimeTypes.VIDEO_MPEG2, emptySet()),
     )
 
+    /** The sizes a decoder is asked for, from the largest. */
+    private val SIZES = listOf(
+        7680 to 4320, 4096 to 2304, 4096 to 2160, 3840 to 2160, 2560 to 1440, 1920 to 1080, 1280 to 720, 720 to 576,
+    )
+
     private fun inHardware(codec: MediaCodecInfo): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             codec.isHardwareAccelerated
@@ -330,14 +335,14 @@ object ExoPage : PagePlayer {
             val asked = hardware.ifEmpty { able }.map { it.getCapabilitiesForType(format.mime) }
             if (asked.isEmpty()) return@mapNotNull null
             val deep = asked.any { one -> one.profileLevels.any { it.profile in format.deep } }
-            val (width, height) = asked.mapNotNull { it.videoCapabilities }
-                .map { sizes ->
-                    val width = sizes.supportedWidths.upper
-                    width to sizes.getSupportedHeightsFor(width).upper
-                }
-                .maxByOrNull { (width, height) -> width.toLong() * height } ?: (1920 to 1080)
-            val most = if (hardware.isEmpty()) minOf(width, 1920) to minOf(height, 1088) else width to height
-            "$name:${if (deep) 10 else 8}:${most.first}x${most.second}"
+            // Asked by the sizes video comes in: the widest a decoder takes may
+            // leave less height than a common picture has.
+            val sizes = asked.mapNotNull { it.videoCapabilities }
+            val (width, height) = SIZES
+                .filter { (width, _) -> hardware.isNotEmpty() || width <= 1920 }
+                .firstOrNull { (width, height) -> sizes.any { it.isSizeSupported(width, height) } }
+                ?: SIZES.last()
+            "$name:${if (deep) 10 else 8}:${width}x$height"
         }.joinToString(",")
     }
 
