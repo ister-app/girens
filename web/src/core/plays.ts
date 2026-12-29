@@ -308,9 +308,15 @@ export async function televisionAnswers(): Promise<[string, string][]> {
 
 /** What plays here as it is in a file, in the names servers use (`hevc`, `eac3`). */
 export interface Played {
-    /** Formats of video, and the kinds of HDR among them: `hdr10`, `hlg`, `dovi`. */
+    /**
+     * Formats of video, each with the most bits a colour and the largest
+     * picture where those are known (`hevc:10:3840x2160`), and the kinds of
+     * HDR among them: `hdr10`, `hlg`, `dovi`.
+     */
     video: string[];
     sound: string[];
+    /** What a file may be held in to play whole: `mp4`, `mkv`. */
+    containers: string[];
 }
 
 function plays(type: string): boolean {
@@ -319,9 +325,10 @@ function plays(type: string): boolean {
 
 /** What a television of LG plays, by its version and what it told. */
 export function playedOnWebos(version: number | undefined, told: Television | undefined, asks: (type: string) => boolean = plays): Played {
-    // Its own player takes these whatever the browser says of them.
-    const video = ["h264", "hevc", "mpeg2video", "vc1"];
-    if ((version ?? 0) >= 5 || asks('video/mp4; codecs="av01.0.12M.08"')) video.push("av1");
+    // Its own player takes these whatever the browser says of them. H.264
+    // of 10 bits no television decodes.
+    const video = ["h264:8", "hevc:10", "mpeg2video", "vc1"];
+    if ((version ?? 0) >= 5 || asks('video/mp4; codecs="av01.0.12M.08"')) video.push("av1:10");
     if (asks('video/webm; codecs="vp09.00.40.08"') || asks('video/webm; codecs="vp9"')) video.push("vp9");
     // HDR10 on every one of them unless the television says otherwise, and
     // HLG where HDR10 is. Dolby Vision only where it said so.
@@ -335,7 +342,7 @@ export function playedOnWebos(version: number | undefined, told: Television | un
     if (!withoutDts && (asks('video/mp4; codecs="dts-"') || asks('video/mp4; codecs="dts+"'))) sound.push("dts");
     // No television of LG is known to decode TrueHD; one that says it does is believed.
     if (asks('video/mp4; codecs="avc1.640028, mlpa"')) sound.push("truehd");
-    return { video, sound };
+    return { video, sound, containers: ["mp4", "mkv", "ts", "webm"] };
 }
 
 /** Whether the browser can be fed `type` in short files, which is how a stream reaches it. */
@@ -346,19 +353,22 @@ function feeds(type: string): boolean {
 /**
  * What a browser plays of a stream, by what it says it can be fed. Nothing
  * where it cannot be fed at all, or not even H.264: such a browser plays
- * streams by itself, and is left to try.
+ * streams by itself, and is left to try. `opens` is what it says of a file
+ * it is handed whole.
  */
-export function playedInBrowser(asks: (type: string) => boolean = feeds): Played | undefined {
+export function playedInBrowser(asks: (type: string) => boolean = feeds, opens: (type: string) => boolean = plays): Played | undefined {
     const seen = (codec: string) => asks(`video/mp4; codecs="${codec}"`);
     const heard = (codec: string) => asks(`audio/mp4; codecs="${codec}"`);
     if (!seen("avc1.640028")) return undefined;
-    const video = ["h264"];
-    if (seen("hvc1.1.6.L120.90")) video.push("hevc");
+    // Asked for more bits a colour by the profile that has them.
+    const deep = (codec: string, more: string) => `${codec}:${seen(more) ? 10 : 8}`;
+    const video = [deep("h264", "avc1.6E0028")];
+    if (seen("hvc1.1.6.L120.90")) video.push(deep("hevc", "hvc1.2.4.L153.B0"));
     // HDR is 10 bit; a screen without HDR is shown it by the browser as it can.
     if (seen("hvc1.2.4.L153.B0")) video.push("hdr10", "hlg");
     if (seen("dvh1.05.06")) video.push("dovi");
-    if (seen("av01.0.12M.08")) video.push("av1");
-    if (seen("vp09.00.40.08")) video.push("vp9");
+    if (seen("av01.0.12M.08")) video.push(deep("av1", "av01.0.12M.10"));
+    if (seen("vp09.00.40.08")) video.push(deep("vp9", "vp09.02.51.10"));
     const sound: string[] = [];
     if (heard("mp4a.40.2")) sound.push("aac");
     if (asks("audio/mpeg") || heard("mp3")) sound.push("mp3");
@@ -366,7 +376,10 @@ export function playedInBrowser(asks: (type: string) => boolean = feeds): Played
     if (heard("ec-3")) sound.push("eac3");
     if (heard("opus")) sound.push("opus");
     if (heard("flac")) sound.push("flac");
-    return { video, sound };
+    const containers = ["mp4"];
+    if (opens("video/webm")) containers.push("webm");
+    if (opens("video/x-matroska")) containers.push("mkv");
+    return { video, sound, containers };
 }
 
 /**

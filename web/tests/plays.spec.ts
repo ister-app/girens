@@ -12,7 +12,11 @@ const agent = (chrome: number) =>
 interface Played {
     video: string[];
     sound: string[];
+    containers: string[];
 }
+
+/** The formats told, without how far each of them plays. */
+const formats = (told: string[]) => told.map((one) => one.split(":")[0]);
 
 /** A television that answers `configs` when asked what it is. */
 async function withTelevision(page: Page, configs: Record<string, unknown>): Promise<void> {
@@ -51,9 +55,10 @@ async function toldBy(page: Page, fed: string[]): Promise<Played | undefined> {
     return page.evaluate(
         async ([address, fed]) => {
             const plays = (await import(/* @vite-ignore */ address as string)) as {
-                playedInBrowser(asks: (type: string) => boolean): Played | undefined;
+                playedInBrowser(asks: (type: string) => boolean, opens: (type: string) => boolean): Played | undefined;
             };
-            return plays.playedInBrowser((type) => (fed as string[]).some((codec) => type === codec || type.includes(`"${codec}"`)));
+            const asks = (type: string) => (fed as string[]).some((codec) => type === codec || type.includes(`"${codec}"`));
+            return plays.playedInBrowser(asks, asks);
         },
         [new URL("src/core/plays.ts", page.url()).href, fed] as const,
     );
@@ -62,18 +67,24 @@ async function toldBy(page: Page, fed: string[]): Promise<Played | undefined> {
 test("a browser tells what it can be fed", async ({ page }) => {
     // The browser the tests run in: H.264 and AAC at the least.
     const here = (await played(page))!;
-    expect(here.video).toContain("h264");
+    expect(formats(here.video)).toContain("h264");
+    expect(here.containers).toContain("mp4");
     expect(here.sound).toContain("aac");
     // One with only that is given no HEVC, HDR or Dolby sound.
     expect(await toldBy(page, ["avc1.640028", "mp4a.40.2", "audio/mpeg", "opus"])).toEqual({
-        video: ["h264"],
+        video: ["h264:8"],
         sound: ["aac", "mp3", "opus"],
+        containers: ["mp4"],
     });
     // One that plays more gets it as it is, Dolby Vision only where it says so.
     const more = (await toldBy(page, ["avc1.640028", "hvc1.1.6.L120.90", "hvc1.2.4.L153.B0", "mp4a.40.2", "ac-3", "ec-3"]))!;
-    expect(more.video).toEqual(["h264", "hevc", "hdr10", "hlg"]);
+    expect(more.video).toEqual(["h264:8", "hevc:10", "hdr10", "hlg"]);
     expect(more.sound).toEqual(["aac", "ac3", "eac3"]);
     expect((await toldBy(page, ["avc1.640028", "dvh1.05.06"]))!.video).toContain("dovi");
+    // More bits a colour, and a file in Matroska, only where it says so.
+    const deep = (await toldBy(page, ["avc1.640028", "avc1.6E0028", "hvc1.1.6.L120.90", "video/x-matroska"]))!;
+    expect(deep.video).toEqual(["h264:10", "hevc:8"]);
+    expect(deep.containers).toEqual(["mp4", "mkv"]);
     // One that cannot be fed plays streams by itself, and is left to try.
     expect(await toldBy(page, [])).toBeUndefined();
 });
@@ -84,7 +95,7 @@ test.describe("a television of 2022 with Dolby Vision", () => {
     test("plays HEVC with HDR and Dolby sound, and neither DTS nor TrueHD", async ({ page }) => {
         await withTelevision(page, { "tv.model.supportHDR": true, "tv.config.supportDolbyHDRContents": true });
         const told = (await played(page))!;
-        expect(told.video).toEqual(expect.arrayContaining(["h264", "hevc", "av1", "hdr10", "hlg", "dovi"]));
+        expect(formats(told.video)).toEqual(expect.arrayContaining(["h264", "hevc", "av1", "hdr10", "hlg", "dovi"]));
         expect(told.sound).toEqual(expect.arrayContaining(["aac", "ac3", "eac3", "opus"]));
         expect(told.sound).not.toContain("dts");
         expect(told.sound).not.toContain("truehd");
@@ -97,7 +108,7 @@ test.describe("a television that says nothing of itself", () => {
     test("has HDR10 as every one of them, and no Dolby Vision", async ({ page }) => {
         await withTelevision(page, {});
         const told = (await played(page))!;
-        expect(told.video).toEqual(expect.arrayContaining(["hevc", "hdr10", "hlg"]));
+        expect(formats(told.video)).toEqual(expect.arrayContaining(["hevc", "hdr10", "hlg"]));
         expect(told.video).not.toContain("dovi");
     });
 });
@@ -108,7 +119,7 @@ test.describe("a television without HDR", () => {
     test("is not given HDR", async ({ page }) => {
         await withTelevision(page, { "tv.model.supportHDR": false });
         const told = (await played(page))!;
-        expect(told.video).toContain("hevc");
+        expect(formats(told.video)).toContain("hevc");
         expect(told.video).not.toContain("hdr10");
         expect(told.video).not.toContain("hlg");
     });

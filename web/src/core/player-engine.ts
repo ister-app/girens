@@ -410,6 +410,8 @@ export const pagePlayer: PagePlayer = {
                 return played()?.sound.join(",");
             case "played-video":
                 return played()?.video.join(",");
+            case "played-containers":
+                return played()?.containers.join(",");
         }
         const track = /^track-list\/(\d+)\/(type|id|ff-index|title)$/.exec(name);
         if (track) {
