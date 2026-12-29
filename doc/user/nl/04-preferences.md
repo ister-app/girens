@@ -9,7 +9,7 @@ description: "De voorkeuren van Girens: hoe het eruitziet, hoe het afspeelt en w
 ![De voorkeuren in een browser](../images/nl/settings.png)
 
 - **Afspelen**
-    - **Media afspelen zoals ze zijn**: de server stuurt een bestand zoals het is, zonder het eerst om te zetten. Dat geeft het beste beeld en geluid, maar niet elke browser of elk apparaat speelt elk bestand af; laat het uit als iets niet speelt.
+    - **Media afspelen zoals ze zijn**: de server stuurt een bestand zoals het is, zonder het eerst om te zetten. Dat geeft het beste beeld en geluid. Girens bekijkt elk bestand eerst: wat dit apparaat er niet van afspeelt, bijvoorbeeld alleen het geluid, wordt omgezet, en de rest blijft zoals het is. In een browser, op een televisie, op Android met de eigen speler en op Apple-apparaten staat dit aan tot je het uitzet; op Linux en Windows zet je het zelf aan.
     - **Resolutie bij omzetten**: hoe groot het beeld is waarnaar de server omzet, bij een server die de keuze aan jou laat.
     - **Afspelen met de speler van Android** (alleen Android): de speler van het systeem speelt in plaats van die van Girens. Die geeft het beeld rechtstreeks aan het scherm, wat een televisie nodig heeft voor 4K en HDR; een televisie begint er daarom mee. Wat die niet kan afspelen, speelt de speler van Girens alsnog.
     - **Voorkeur voor muziekclips**: heeft een nummer een clip, speel dan die.

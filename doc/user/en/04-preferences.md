@@ -9,7 +9,7 @@ description: "The preferences of Girens: how it looks, how it plays, and the acc
 ![The preferences in a browser](../images/en/settings.png)
 
 - **Playback**
-    - **Play media as it is**: the server sends a file as it is, without converting it first. That is the best picture and sound, but not every browser or device plays every file; leave it off when something does not play.
+    - **Play media as it is**: the server sends a file as it is, without converting it first. That is the best picture and sound. Girens looks at every file first: what this device does not play of it, only the sound for one, is converted, and the rest stays as it is. In a browser, on a television, on Android with its own player and on Apple devices this is on until you turn it off; on Linux and Windows you turn it on yourself.
     - **Resolution when converting**: how large the picture is that the server converts to, on a server that leaves the choice to you.
     - **Play with the player of Android** (Android only): the player of the system plays instead of the one of Girens. It hands the video straight to the screen, which a television needs for 4K and HDR, so a television starts with it. What it cannot play, the player of Girens still plays.
     - **Prefer music clips**: where a track has a clip, play that.

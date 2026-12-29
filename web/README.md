@@ -73,7 +73,8 @@ browser.
 - `src/core/plays.ts` knows what a television plays as it is in a file: for
   one of LG a list by the version of webOS (the one Jellyfin keeps), with
   what the television answers about HDR and Dolby Vision. The page tells it
-  to the player as `played-video` and `played-sound`. A browser on a
+  to the player as `played-video` (`hevc:10`: with the most bits a colour),
+  `played-sound` and `played-containers`. A browser on a
   computer tells what it says it can be fed in short files, which is how
   a stream reaches it; one that cannot be fed tells nothing, and is left
   to try. Where the page tells it, media plays as it is from the first
