@@ -6,6 +6,7 @@ mod id;
 pub mod http;
 pub mod model;
 pub mod net;
+pub mod plays;
 mod queue;
 pub mod subtitles;
 pub mod time;

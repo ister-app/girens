@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 
 use girens_model::model::{Item, StreamKind};
+use girens_model::plays::{Plays, Step};
 use girens_model::PlaybackState;
 
 use crate::map::{self, TICKS_PER_MS};
@@ -79,20 +80,56 @@ fn profile(bitrate: u32, keep_surround: bool) -> Value {
 /// the player says it plays.
 const MADE_SOUND: [&str; 3] = ["eac3", "ac3", "aac"];
 
-/// The video a player is fed as it is in short files.
-const FED_VIDEO: [&str; 2] = ["hevc", "h264"];
+/// The video a player is given as it is in short files. The first it plays
+/// is also what other video becomes, where the server may make that.
+const FED_VIDEO: [&str; 3] = ["hevc", "h264", "av1"];
 
-/// What the server is told a player takes that says what it plays, as the
-/// page on a television does: the video as it is in the file where it is
-/// one of `video`, in short files of MP4, which is how HEVC keeps its HDR
-/// and Dolby Vision; and the sound as it is where it is one of `sound`,
-/// else converted to the best of them.
-fn told_profile(bitrate: u32, video: &[String], sound: &[String]) -> Value {
-    let among = |made: &[&str], played: &[String]| {
-        made.iter().filter(|codec| played.iter().any(|one| one == *codec)).copied().collect::<Vec<_>>().join(",")
+/// How far the player plays each format of video and sound: the server
+/// converts what goes beyond it, and makes nothing that does.
+fn limits(plays: &Plays) -> Vec<Value> {
+    let most = |property: &str, value: u32| {
+        json!({ "Condition": "LessThanEqual", "Property": property, "Value": value.to_string(), "IsRequired": false })
     };
-    let video = among(&FED_VIDEO, video);
-    let sound = among(&MADE_SOUND, sound);
+    let mut limits = Vec::new();
+    for codec in FED_VIDEO {
+        let Some(format) = plays.video(codec) else {
+            continue;
+        };
+        let mut conditions = Vec::new();
+        conditions.extend(format.depth.map(|depth| most("VideoBitDepth", depth)));
+        if let Some((width, height)) = format.size {
+            conditions.extend([most("Width", width), most("Height", height)]);
+        }
+        if codec == "hevc" && !plays.shows_dolby_vision() {
+            // The kind that has no other picture under it.
+            conditions.push(json!({
+                "Condition": "NotEquals", "Property": "VideoRangeType", "Value": "DOVI", "IsRequired": false,
+            }));
+        }
+        if !conditions.is_empty() {
+            limits.push(json!({ "Type": "Video", "Codec": codec, "Conditions": conditions }));
+        }
+    }
+    for codec in MADE_SOUND {
+        if let Some(channels) = plays.sound(codec).and_then(|format| format.channels) {
+            limits.push(json!({
+                "Type": "VideoAudio", "Codec": codec, "Conditions": [most("AudioChannels", channels)],
+            }));
+        }
+    }
+    limits
+}
+
+/// What the server is told a player takes that says what it plays: the
+/// video as it is in the file where it plays that, in short files of MP4,
+/// which is how HEVC keeps its HDR and Dolby Vision; and the sound as it is
+/// where it plays that, else converted to the best it does. After it failed
+/// at something it is given what every player takes.
+fn told_profile(bitrate: u32, plays: &Plays, at_least: Step) -> Value {
+    let video: Vec<&str> = FED_VIDEO.into_iter().filter(|codec| plays.video(codec).is_some()).collect();
+    let sound: Vec<&str> = MADE_SOUND.into_iter().filter(|codec| plays.hears(codec)).collect();
+    let video = if video.is_empty() || at_least.converts_video() { "h264".to_owned() } else { video.join(",") };
+    let sound = if sound.is_empty() || at_least.converts_sound() { "aac".to_owned() } else { sound.join(",") };
     json!({
         "Name": "Girens",
         "MaxStreamingBitrate": bitrate,
@@ -102,8 +139,8 @@ fn told_profile(bitrate: u32, video: &[String], sound: &[String]) -> Value {
         "TranscodingProfiles": [{
             "Container": "mp4",
             "Type": "Video",
-            "VideoCodec": if video.is_empty() { "h264" } else { video.as_str() },
-            "AudioCodec": if sound.is_empty() { "aac" } else { sound.as_str() },
+            "VideoCodec": video,
+            "AudioCodec": sound,
             "Protocol": "hls",
             "Context": "Streaming",
             "MaxAudioChannels": "6",
@@ -111,7 +148,7 @@ fn told_profile(bitrate: u32, video: &[String], sound: &[String]) -> Value {
             "BreakOnNonKeyFrames": true,
         }],
         "ContainerProfiles": [],
-        "CodecProfiles": [],
+        "CodecProfiles": limits(plays),
         "SubtitleProfiles": [],
     })
 }
@@ -140,28 +177,29 @@ pub(crate) fn chosen_index(item: &Item, kind: StreamKind) -> Option<i32> {
 
 /// What to ask the server to make a converted stream of `item`.
 ///
-/// `told` names the video and the sound of a player that says what it
-/// plays, for a stream that keeps of the file what that player takes.
+/// `told` is what a player says it plays, for a stream that keeps of the
+/// file what that player takes, with what is converted in any case.
 pub(crate) fn request(
     item: &Item,
     source: &str,
     size: Option<&Size>,
     keep_surround: bool,
-    told: Option<(&[String], &[String])>,
+    told: Option<(&Plays, Step)>,
 ) -> Value {
     let bitrate = size.map_or(WHOLE, |size| size.bitrate);
     let profile = match told {
-        Some((video, sound)) => told_profile(bitrate, video, sound),
+        Some((plays, at_least)) => told_profile(bitrate, plays, at_least),
         None => profile(bitrate, keep_surround),
     };
+    let at_least = told.map(|(_, at_least)| at_least).unwrap_or_default();
     let mut body = json!({
         "MediaSourceId": source,
         "MaxStreamingBitrate": bitrate,
         "EnableDirectPlay": false,
         "EnableDirectStream": false,
         "EnableTranscoding": true,
-        "AllowVideoStreamCopy": size.is_none(),
-        "AllowAudioStreamCopy": true,
+        "AllowVideoStreamCopy": size.is_none() && !at_least.converts_video(),
+        "AllowAudioStreamCopy": !at_least.converts_sound(),
         "AutoOpenLiveStream": true,
         "AlwaysBurnInSubtitleWhenTranscoding": true,
         // Subtitles from a file of their own are loaded beside the
@@ -239,15 +277,29 @@ mod tests {
 
     #[test]
     fn a_player_that_tells_what_it_plays_keeps_that_of_the_file() {
-        let told = |formats: &[&str]| formats.iter().map(|one| (*one).to_owned()).collect::<Vec<_>>();
-        let video = told(&["h264", "hevc", "hdr10", "dovi"]);
-        let sound = told(&["aac", "mp3", "ac3", "eac3"]);
-        let body = request(&Item::default(), "file", None, false, Some((&video, &sound)));
+        let plays = Plays::told(Some("h264:8:1920x1080,hevc,hdr10"), Some("aac:2,mp3,ac3,eac3"), None);
+        let body = request(&Item::default(), "file", None, false, Some((&plays, Step::File)));
         let stream = &body["DeviceProfile"]["TranscodingProfiles"][0];
         assert_eq!(stream["Container"], "mp4");
         assert_eq!(stream["VideoCodec"], "hevc,h264");
         assert_eq!(stream["AudioCodec"], "eac3,ac3,aac");
         assert_eq!(body["AllowVideoStreamCopy"], true);
+        // How far it plays them is told as well.
+        let limits = body["DeviceProfile"]["CodecProfiles"].as_array().unwrap();
+        let told = |codec: &str| {
+            let limit = limits.iter().find(|limit| limit["Codec"] == codec).unwrap();
+            let conditions = limit["Conditions"].as_array().unwrap().iter();
+            conditions.map(|one| format!("{}={}", one["Property"].as_str().unwrap(), one["Value"].as_str().unwrap())).collect::<Vec<_>>()
+        };
+        assert_eq!(told("h264"), ["VideoBitDepth=8", "Width=1920", "Height=1080"]);
+        assert_eq!(told("hevc"), ["VideoRangeType=DOVI"]);
+        assert_eq!(told("aac"), ["AudioChannels=2"]);
+        // After a failure the sound is made anew, then the video as well.
+        let body = request(&Item::default(), "file", None, false, Some((&plays, Step::Sound)));
+        assert_eq!((&body["AllowVideoStreamCopy"], &body["AllowAudioStreamCopy"]), (&json!(true), &json!(false)));
+        let body = request(&Item::default(), "file", None, false, Some((&plays, Step::All)));
+        assert_eq!((&body["AllowVideoStreamCopy"], &body["AllowAudioStreamCopy"]), (&json!(false), &json!(false)));
+        assert_eq!(body["DeviceProfile"]["TranscodingProfiles"][0]["VideoCodec"], "h264");
         // One that tells nothing gets what it got: H.264 with stereo sound.
         let body = request(&Item::default(), "file", None, false, None);
         let stream = &body["DeviceProfile"]["TranscodingProfiles"][0];

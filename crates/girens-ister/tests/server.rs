@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use girens_ister::auth::{self, Login, Provider};
 use girens_ister::IsterServer;
+use girens_model::plays::{Plays, Step};
 use girens_model::model::{ItemKind, StreamKind};
 use girens_model::{Error, PlaybackState};
 use serde_json::{json, Value};
@@ -622,11 +623,17 @@ async fn a_queue_is_made_played_and_reported() {
         .filter(|stream| stream.stream_type == 2)
         .filter_map(|stream| stream.codec.as_deref().map(str::to_ascii_lowercase))
         .collect();
-    let told = |video: &[&str]| video.iter().map(|codec| (*codec).to_owned()).collect::<Vec<_>>();
+    let told = |video: &str, sound: &str| {
+        let mut plays = Plays::told(Some(video), Some(sound), None);
+        plays.fed = true;
+        plays
+    };
+    let sound = sound.join(",");
     let plays_it = server
-        .stream_url_to_play(&movie, true, false, Some(&sound), Some(&told(&["h264", "hevc"])))
+        .stream_url_to_play(&movie, true, false, &told("h264,hevc", &sound), Step::File)
         .await
-        .unwrap();
+        .unwrap()
+        .0;
     let track = |movie: &girens_model::model::Item| {
         let part = &movie.media[0].parts[0];
         let mut sound = part.streams.iter().filter(|stream| stream.stream_type == 2);
@@ -636,19 +643,21 @@ async fn a_queue_is_made_played_and_reported() {
     let start = format!("&defaultAudio={}", track(&movie));
     assert!(plays_it.contains(&format!("direct=true&transcode=false&subtitleFormat=SRT&fmp4=true{start}&token=")), "{plays_it}");
     let plays_it_not = server
-        .stream_url_to_play(&movie, true, false, Some(&sound), Some(&told(&["h264"])))
+        .stream_url_to_play(&movie, true, false, &told("h264", &sound), Step::File)
         .await
-        .unwrap();
-    assert!(plays_it_not.contains(&format!("direct=false&transcode=true&subtitleFormat=SRT{start}&token=")), "{plays_it_not}");
+        .unwrap()
+        .0;
+    assert!(plays_it_not.contains(&format!("direct=false&transcode=true&subtitleFormat=SRT&maxHeight=1080{start}&token=")), "{plays_it_not}");
     // H.264 it reads out of the stream as that always was.
     let mut older = movie.clone();
     for stream in older.media[0].parts[0].streams.iter_mut().filter(|stream| stream.stream_type == 1) {
         stream.codec = Some("h264".to_owned());
     }
     let as_ever = server
-        .stream_url_to_play(&older, true, false, Some(&sound), Some(&told(&["h264", "hevc"])))
+        .stream_url_to_play(&older, true, false, &told("h264,hevc", &sound), Step::File)
         .await
-        .unwrap();
+        .unwrap()
+        .0;
     assert!(as_ever.contains(&format!("direct=true&transcode=false&subtitleFormat=SRT{start}&token=")), "{as_ever}");
     // Dolby Vision with no picture under it goes only to who shows it.
     let mut dolby = movie.clone();
@@ -656,14 +665,16 @@ async fn a_queue_is_made_played_and_reported() {
         stream.dolby_only = true;
     }
     let wrong_colours = server
-        .stream_url_to_play(&dolby, true, false, Some(&sound), Some(&told(&["h264", "hevc", "hdr10"])))
+        .stream_url_to_play(&dolby, true, false, &told("h264,hevc,hdr10", &sound), Step::File)
         .await
-        .unwrap();
+        .unwrap()
+        .0;
     assert!(wrong_colours.contains("direct=false&transcode=true"), "{wrong_colours}");
     let shown = server
-        .stream_url_to_play(&dolby, true, false, Some(&sound), Some(&told(&["h264", "hevc", "dovi"])))
+        .stream_url_to_play(&dolby, true, false, &told("h264,hevc,dovi", &sound), Step::File)
         .await
-        .unwrap();
+        .unwrap()
+        .0;
     assert!(shown.contains("direct=true&transcode=false"), "{shown}");
     // Sound that is not played as it is.
     let with_sound = |codec: &str, file: &str| {
@@ -676,12 +687,11 @@ async fn a_queue_is_made_played_and_reported() {
     };
     let index = older.media[0].parts[0].streams.iter().filter(|stream| stream.stream_type == 2);
     let index = index.clone().find(|stream| stream.selected).or_else(|| index.clone().next()).unwrap().index.unwrap();
-    let formats = told(&["aac", "ac3", "eac3"]);
-    let video = told(&["h264", "hevc"]);
+    let plays = told("h264,hevc", "aac,ac3,eac3");
     let ask = |codec: &str, file: &str| {
         let (movie, server) = (with_sound(codec, file), &server);
-        let (formats, video) = (&formats, &video);
-        async move { server.stream_url_to_play(&movie, true, false, Some(formats), Some(video)).await.unwrap() }
+        let plays = &plays;
+        async move { server.stream_url_to_play(&movie, true, false, plays, Step::File).await.unwrap().0 }
     };
     // A server that knows of it makes surround sound of DTS, and gives
     // Dolby Digital Plus as it is in fragmented MP4.
@@ -706,7 +716,7 @@ async fn a_queue_is_made_played_and_reported() {
         selected: false,
         ..other
     });
-    let both = server.stream_url_to_play(&mixed, true, false, Some(&formats), Some(&video)).await.unwrap();
+    let both = server.stream_url_to_play(&mixed, true, false, &plays, Step::File).await.unwrap().0;
     assert!(both.contains("direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true&convertAudioTo=ac3"), "{both}");
     // One from before it leaves Dolby Digital Plus where a page cannot
     // read it: that is then converted.
@@ -721,8 +731,30 @@ async fn a_queue_is_made_played_and_reported() {
         .await;
     let atmos = ask("eac3", "older").await;
     assert!(atmos.contains("direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true"), "{atmos}");
+    // After a failure the sound is converted whatever the player says, and
+    // then the video as well.
+    let movie_known = with_sound("ac3", "knows");
+    let (again, step) = server.stream_url_to_play(&movie_known, true, false, &plays, Step::Sound).await.unwrap();
+    assert_eq!(step, Step::Sound);
+    assert!(again.contains("direct=true") && again.contains("convertAudio=true&") && !again.contains("ac3"), "{again}");
+    let (again, step) = server.stream_url_to_play(&movie_known, true, false, &plays, Step::All).await.unwrap();
+    assert_eq!(step, Step::All);
+    assert!(again.contains("direct=false&transcode=true") && !again.contains("convertAudio"), "{again}");
+    // Of a file whose video does not play the sound is kept where it
+    // does, and the picture is asked for as large as the file has it.
+    let mut deep = with_sound("ac3", "knows");
+    for stream in deep.media[0].parts[0].streams.iter_mut().filter(|stream| stream.stream_type == 1) {
+        (stream.bit_depth, stream.width, stream.height) = (Some(10), Some(1920), Some(1080));
+    }
+    let eight = told("h264:8,hevc:10", "aac,ac3");
+    let (address, step) = server.stream_url_to_play(&deep, true, false, &eight, Step::File).await.unwrap();
+    assert_eq!(step, Step::Video);
+    assert!(address.contains(&format!("direct=false&transcode=true&subtitleFormat=SRT&maxHeight=1080&convertAudio=true&convertAudioTo=ac3{start}&token=")), "{address}");
+    // One that asks for everything converted gets no more than it did.
+    let (address, _) = server.stream_url_to_play(&deep, false, false, &eight, Step::File).await.unwrap();
+    assert!(!address.contains("maxHeight") && !address.contains("convertAudio"), "{address}");
     // One that tells nothing is given what it was given before.
-    let tells_nothing = server.stream_url_to_play(&movie, true, false, None, None).await.unwrap();
+    let tells_nothing = server.stream_url_to_play(&movie, true, false, &Plays::default(), Step::File).await.unwrap().0;
     assert_eq!(tells_nothing, server.stream_url(&movie, true, false).unwrap());
 
     Mock::given(method("POST"))

@@ -363,6 +363,12 @@ fn media(item: &str, kind: ItemKind, source: &wire::MediaSource, chosen: &Chosen
                 },
                 pictures: false,
                 dolby_only: false,
+                dovi_profile: stream.dv_profile,
+                bit_depth: stream.bit_depth.filter(|depth| stream_type == 1 && *depth > 0),
+                chroma_subsampling: stream.pixel_format.as_deref().filter(|_| stream_type == 1).and_then(chroma),
+                width: stream.width.filter(|_| stream_type == 1),
+                height: stream.height.filter(|_| stream_type == 1),
+                channels: stream.channels.filter(|channels| stream_type == 2 && *channels > 0),
             })
         })
         .collect();
@@ -384,6 +390,15 @@ fn media(item: &str, kind: ItemKind, source: &wire::MediaSource, chosen: &Chosen
             streams,
         }],
     }
+}
+
+/// How much colour a picture has that is kept as `format`, in the words of
+/// FFmpeg.
+fn chroma(format: &str) -> Option<String> {
+    ["4:2:0", "4:2:2", "4:4:4"]
+        .into_iter()
+        .find(|chroma| format.contains(&format!("{}p", chroma.replace(':', ""))))
+        .map(str::to_owned)
 }
 
 /// The name of a size of picture, as Plex gives it: `1080`, `4k`, `sd`.

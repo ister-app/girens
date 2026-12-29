@@ -65,9 +65,13 @@ pub struct MediaFileStream {
     #[serde(default)]
     pub codec_type: String,
     #[serde(default)]
+    pub width: u32,
+    #[serde(default)]
     pub height: u32,
     pub language: Option<String>,
     pub title: Option<String>,
+    /// How the picture is kept, like `yuv420p10le`.
+    pub pix_fmt: Option<String>,
     /// The profile of Dolby Vision of a video that has it: 5, 7 or 8.
     pub dv_profile: Option<u32>,
 }

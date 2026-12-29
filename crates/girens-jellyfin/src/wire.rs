@@ -129,6 +129,12 @@ pub(crate) struct MediaStream {
     pub is_text_subtitle_stream: bool,
     pub height: Option<u32>,
     pub width: Option<u32>,
+    pub bit_depth: Option<u32>,
+    pub channels: Option<u32>,
+    /// How the picture is kept, like `yuv420p10le`.
+    pub pixel_format: Option<String>,
+    /// The profile of Dolby Vision of a video that has it.
+    pub dv_profile: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -339,85 +339,7 @@ pub struct Part {
 
 /// What a picture kept inside a file is stored as: it counts as a video
 /// there, but is not what plays.
-const COVER_CODECS: [&str; 5] = ["mjpeg", "png", "bmp", "gif", "webp"];
-
-/// A format by the one name players tell it by: servers name DTS two ways.
-fn format_name(codec: &str) -> String {
-    match codec.to_ascii_lowercase().as_str() {
-        "dca" => "dts".to_owned(),
-        "h265" => "hevc".to_owned(),
-        other => other.to_owned(),
-    }
-}
-
-impl Part {
-    /// Whether a player that says it plays the formats `video` and `sound`
-    /// plays this file as it is: its video, and of its sound the track
-    /// that is chosen.
-    pub fn played_by(&self, video: &[String], sound: &[String]) -> bool {
-        let codec = |stream: &Stream| format_name(stream.codec.as_deref().unwrap_or_default());
-        let seen = self
-            .streams
-            .iter()
-            .filter(|stream| stream.kind() == StreamKind::Video)
-            .map(codec)
-            .find(|codec| !COVER_CODECS.contains(&codec.as_str()));
-        let shown = !self.dolby_only() || video.iter().any(|kind| kind == "dovi");
-        seen.is_none_or(|codec| video.contains(&codec)) && shown && self.heard_by(sound)
-    }
-
-    /// Whether the video is Dolby Vision that only a player with Dolby
-    /// Vision shows as it is meant.
-    pub fn dolby_only(&self) -> bool {
-        self.streams.iter().any(|stream| stream.kind() == StreamKind::Video && stream.dolby_only)
-    }
-
-    /// Chooses, where the player does not play the sound that is chosen, a
-    /// track in the same language that it does play: the Dolby Digital that
-    /// a disc carries beside its TrueHD, which sounds from every speaker
-    /// where converting leaves two. Tells whether it chose another.
-    pub fn prefer_heard(&mut self, sound: &[String]) -> bool {
-        if self.heard_by(sound) {
-            return false;
-        }
-        let heard = |stream: &Stream| sound.contains(&format_name(stream.codec.as_deref().unwrap_or_default()));
-        let tracks = || {
-            self.streams
-                .iter()
-                .enumerate()
-                .filter(|(_, stream)| stream.kind() == StreamKind::Audio && !stream.is_external())
-        };
-        let Some((_, chosen)) = tracks().find(|(_, stream)| stream.selected).or_else(|| tracks().next()) else {
-            return false;
-        };
-        let language = chosen.language_code.as_deref().or(chosen.language.as_deref());
-        let better = tracks()
-            .find(|(_, stream)| {
-                heard(stream) && stream.language_code.as_deref().or(stream.language.as_deref()) == language
-            })
-            .map(|(place, _)| place);
-        let Some(better) = better else {
-            return false;
-        };
-        for (place, stream) in self.streams.iter_mut().enumerate() {
-            if stream.kind() == StreamKind::Audio {
-                stream.selected = place == better;
-            }
-        }
-        true
-    }
-
-    /// Whether a player that says it plays the formats `sound` plays the
-    /// sound of this file as it is: the track that is chosen.
-    pub fn heard_by(&self, sound: &[String]) -> bool {
-        let mut tracks = self
-            .streams
-            .iter()
-            .filter(|stream| stream.kind() == StreamKind::Audio && !stream.is_external());
-        let chosen = tracks.clone().find(|stream| stream.selected).or_else(|| tracks.next());
-        chosen.is_none_or(|stream| sound.contains(&format_name(stream.codec.as_deref().unwrap_or_default())))
-    }
-}
+pub(crate) const COVER_CODECS: [&str; 5] = ["mjpeg", "png", "bmp", "gif", "webp"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamKind {
@@ -452,6 +374,22 @@ pub struct Stream {
     /// (profile 5): such a player shows it in the wrong colours.
     #[serde(default)]
     pub dolby_only: bool,
+    /// The profile of Dolby Vision, where a server names it: 5, 7 or 8.
+    #[serde(default, rename = "DOVIProfile", skip_serializing_if = "Option::is_none")]
+    pub dovi_profile: Option<u32>,
+    /// Bits a colour of a video.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bit_depth: Option<u32>,
+    /// How much colour a video has beside its light: `4:2:0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chroma_subsampling: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// Channels of sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
 }
 
 impl Stream {
@@ -506,59 +444,4 @@ pub struct SortOption {
     pub key: String,
     pub title: String,
     pub default_direction: Option<String>,
-}
-
-#[cfg(test)]
-mod played_tests {
-    use super::*;
-
-    fn part(streams: &[(u32, &str, bool)]) -> Part {
-        Part {
-            streams: streams
-                .iter()
-                .map(|(stream_type, codec, selected)| Stream {
-                    stream_type: *stream_type,
-                    codec: Some((*codec).to_owned()),
-                    selected: *selected,
-                    ..Stream::default()
-                })
-                .collect(),
-            ..Part::default()
-        }
-    }
-
-    #[test]
-    fn a_file_plays_where_its_video_and_its_chosen_sound_do() {
-        let told = |formats: &[&str]| formats.iter().map(|one| (*one).to_owned()).collect::<Vec<_>>();
-        let video = told(&["h264", "hevc"]);
-        let sound = told(&["aac", "eac3", "dts"]);
-        // The cover in the file does not count, nor the sound that is not chosen.
-        let film = part(&[(1, "mjpeg", false), (1, "HEVC", false), (2, "truehd", false), (2, "eac3", true)]);
-        assert!(film.played_by(&video, &sound));
-        // Without a choice it is the first that sounds.
-        let first = part(&[(1, "hevc", false), (2, "truehd", false), (2, "eac3", false)]);
-        assert!(!first.played_by(&video, &sound));
-        assert!(!first.heard_by(&sound));
-        // DTS goes by two names.
-        assert!(part(&[(1, "h264", false), (2, "dca", true)]).played_by(&video, &sound));
-        assert!(!part(&[(1, "av1", false), (2, "aac", true)]).played_by(&video, &sound));
-        // A track in the same language that is heard is chosen over one
-        // that is not, and none in another language.
-        let lang = |part: &mut Part, languages: &[&str]| {
-            for (stream, language) in part.streams.iter_mut().filter(|stream| stream.stream_type == 2).zip(languages) {
-                stream.language_code = Some((*language).to_owned());
-            }
-        };
-        let mut disc = part(&[(1, "hevc", false), (2, "truehd", true), (2, "ac3", false), (2, "eac3", false)]);
-        lang(&mut disc, &["eng", "fre", "eng"]);
-        assert!(disc.prefer_heard(&sound));
-        assert_eq!(disc.streams.iter().map(|stream| stream.selected).collect::<Vec<_>>(), [false, false, false, true]);
-        assert!(!disc.prefer_heard(&sound));
-        let mut other = part(&[(1, "hevc", false), (2, "truehd", true), (2, "eac3", false)]);
-        lang(&mut other, &["eng", "fre"]);
-        assert!(!other.prefer_heard(&sound));
-        assert!(other.streams[1].selected);
-        // Sound alone plays where it is heard.
-        assert!(part(&[(2, "aac", true)]).played_by(&video, &sound));
-    }
 }

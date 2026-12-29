@@ -354,7 +354,7 @@ impl Inner {
             };
 
             let mut updated = updated;
-            self.prefer_version(&mut updated);
+            self.prefer_version(&mut updated, &self.known_plays());
             let transcoding = {
                 let mut state = self.state.borrow_mut();
                 match state.current.as_mut() {

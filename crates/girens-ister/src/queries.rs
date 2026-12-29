@@ -28,7 +28,7 @@ macro_rules! file {
     () => {
         "fragment File on MediaFile { id size durationInMilliseconds format \
          directory { servingNode { url } } \
-         mediaFileStreams { id streamIndex codecName codecType width height language title dvProfile } \
+         mediaFileStreams { id streamIndex codecName codecType width height language title pixFmt dvProfile } \
          segments { type startInMilliseconds endInMilliseconds episodeId } }"
     };
 }

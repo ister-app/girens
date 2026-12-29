@@ -26,6 +26,7 @@ mod streams;
 pub use streams::{file_title, stream_title};
 
 use girens_ister::remote::Repeat;
+use girens_model::plays::{Plays, Step};
 use girens_model::ItemId;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
@@ -301,9 +302,10 @@ struct Playing {
     /// at again with the converted stream.
     #[cfg(any(page_player, chosen_player))]
     from: f64,
-    /// Whether the server was asked for the file as it is, video and all.
-    #[cfg(page_player)]
-    as_it_is: bool,
+    /// What to do to it when the player cannot start it the way it was
+    /// given; none when there is nothing left to try.
+    #[cfg(any(page_player, chosen_player))]
+    next_step: Option<Step>,
     tracks_applied: bool,
     queue_refreshed: bool,
     end_action: EndAction,
@@ -341,11 +343,11 @@ struct State {
     /// mpv to play it instead.
     #[cfg(chosen_player)]
     page_failed: Option<ItemId>,
-    /// What the player of the interface could not start as the file is:
-    /// the server converts it for the next try. The name of a codec does
-    /// not tell all a player has to know to play it.
-    #[cfg(page_player)]
-    as_it_is_failed: Option<ItemId>,
+    /// What the player of the interface could not start the way it was
+    /// given, and what is done to it for the next try. What is known of a
+    /// file does not tell all a player has to know to play it.
+    #[cfg(any(page_player, chosen_player))]
+    failed_at: Option<(ItemId, Step)>,
     /// Incremented for every request to play something, so that the answer
     /// to an older one is dropped when the user chose something else since.
     request: u64,
@@ -402,6 +404,9 @@ struct Inner {
     /// to the one that plays from here on.
     #[cfg(not(target_arch = "wasm32"))]
     receiver_changed: Cell<bool>,
+    /// What the player that played last says it plays.
+    #[cfg(chosen_player)]
+    told: RefCell<Plays>,
     /// What starts next stays paused: it was, where it played before.
     stay_paused: Cell<bool>,
     /// What starts next is not told to the server until it plays: it is
@@ -506,6 +511,8 @@ impl Player {
             on_passthrough_refused: RefCell::default(),
             #[cfg(not(target_arch = "wasm32"))]
             receiver: RefCell::default(),
+            #[cfg(chosen_player)]
+            told: RefCell::default(),
             #[cfg(not(target_arch = "wasm32"))]
             receiver_changed: Cell::new(false),
             stay_paused: Cell::new(false),
@@ -1030,7 +1037,7 @@ impl Player {
             .and_then(|playing| item.media.iter().position(|media| media.id == playing));
         match playing {
             Some(playing) => item.media.swap(0, playing),
-            None => self.inner.prefer_version(item),
+            None => self.inner.prefer_version(item, &self.inner.known_plays()),
         }
     }
 
@@ -1575,26 +1582,40 @@ impl Inner {
         }))
     }
 
-    /// The formats the player says it plays, under `name` (`played-sound`,
-    /// `played-video`); nothing when it does not tell, and plays what it
-    /// is given or fails at it.
-    #[cfg(not(chosen_player))]
-    fn played(&self, name: &str) -> Option<Vec<String>> {
-        let formats = self.ensure_mpv().ok()?.get_property::<String>(name).ok()?;
-        Some(
-            formats
-                .split(',')
-                .filter(|format| !format.is_empty())
-                .map(str::to_owned)
-                .collect(),
-        )
+    /// What the player says it plays (`played-video`, `played-sound` and
+    /// `played-containers`, see [`Plays::told`]); nothing when it does not
+    /// tell, and plays what it is given or fails at it.
+    fn plays(&self) -> Plays {
+        let Ok(player) = self.ensure_mpv() else {
+            return Plays::default();
+        };
+        let told = |name: &str| player.get_property::<String>(name).ok();
+        let (video, sound) = (told("played-video"), told("played-sound"));
+        let mut plays = Plays::told(video.as_deref(), sound.as_deref(), told("played-containers").as_deref());
+        plays.fed = cfg!(target_arch = "wasm32") || self.on_receiver();
+        plays
+    }
+
+    /// What the player that plays, or did last, says it plays.
+    fn known_plays(&self) -> Plays {
+        #[cfg(not(chosen_player))]
+        return self.plays();
+        #[cfg(chosen_player)]
+        self.told.borrow().clone()
+    }
+
+    /// Whether the player of the interface would have the server convert
+    /// what it does not play, sooner than have mpv play it.
+    #[cfg(chosen_player)]
+    fn converts_rather(&self) -> bool {
+        self.ensure_mpv().is_ok_and(|player| player.get_property::<bool>("converts-rather").unwrap_or(false))
     }
 
     /// Has the player of the interface play what comes (`page`), or mpv,
-    /// which is made when it is first asked for. Tells which of the formats
-    /// of sound the one that plays can play, when it does not play all.
+    /// which is made when it is first asked for. Tells what the one that
+    /// plays can play, when it does not play all.
     #[cfg(chosen_player)]
-    fn choose_player(&self, page: bool) -> Result<Option<Vec<String>>, String> {
+    fn choose_player(&self, page: bool) -> Result<Plays, String> {
         let mpv = self.ensure_mpv()?;
         let was_on_page = mpv.on_page();
         let on_page = mpv.choose(page, || {
@@ -1614,16 +1635,7 @@ impl Inner {
             // What was set for the one before has to be set anew.
             self.state.borrow_mut().passthrough.clear();
         }
-        if !on_page {
-            return Ok(None);
-        }
-        Ok(mpv.get_property::<String>("played-sound").ok().map(|formats| {
-            formats
-                .split(',')
-                .filter(|format| !format.is_empty())
-                .map(str::to_owned)
-                .collect()
-        }))
+        Ok(if on_page { self.plays() } else { Plays::default() })
     }
 
     /// Tells the listeners that the player is busy with a request, or done.
@@ -1973,26 +1985,21 @@ impl Inner {
         };
         let mut loading = loading;
         let direct = self.settings.boolean("play-media-direct") || loading.kind.is_audio();
-        // A receiver plays few kinds of files. An Ister server hands every
-        // file over as a stream it takes; the others convert the video.
-        let direct = direct
-            && (!self.on_receiver()
-                || loading.kind.is_audio()
-                || matches!(server, Some(crate::backend::Server::Ister(_))));
-        #[cfg(page_player)]
-        let direct = {
+        #[cfg(any(page_player, chosen_player))]
+        let at_least = {
             let mut state = self.state.borrow_mut();
-            if state.as_it_is_failed.is_some_and(|failed| failed != loading.rating_key) {
-                state.as_it_is_failed = None;
+            if state.failed_at.is_some_and(|(failed, _)| failed != loading.rating_key) {
+                state.failed_at = None;
             }
-            direct && state.as_it_is_failed != Some(loading.rating_key)
+            state.failed_at.map(|(_, step)| step).unwrap_or_default()
         };
-        self.prefer_version(&mut loading);
+        #[cfg(not(any(page_player, chosen_player)))]
+        let at_least = Step::File;
 
         // Which of the two plays it, where there are two: the player of the
         // interface when the user wants that one, unless it failed at this.
         #[cfg(chosen_player)]
-        let sound = {
+        let mut plays = {
             let failed = self.state.borrow().page_failed;
             if failed.is_some_and(|failed| failed != loading.rating_key) {
                 self.state.borrow_mut().page_failed = None;
@@ -2002,39 +2009,64 @@ impl Inner {
             // A receiver plays all there is to play while it is chosen.
             let page = engine::stands_in()
                 || (self.settings.boolean("system-player") && failed != Some(loading.rating_key));
-            self.choose_player(page)?
+            let plays = self.choose_player(page)?;
+            // What it says it does not show, mpv does, out of the file as
+            // it is; unless the player asks to have it converted, as on a
+            // television, where mpv is too slow for a large picture.
+            let left_to_mpv = page
+                && direct
+                && !engine::stands_in()
+                && plays.tells_video()
+                && !self.converts_rather()
+                && server.as_ref().is_some_and(|server| {
+                    self.prefer_version(&mut loading, &plays);
+                    let shows = |plays: &Plays| {
+                        !loading.media.first().is_some_and(|media| server.step_for(media, plays).converts_video())
+                    };
+                    !shows(&plays) && shows(&Plays::default())
+                });
+            if left_to_mpv {
+                self.choose_player(false)?
+            } else {
+                plays
+            }
         };
         #[cfg(all(page_player, not(target_arch = "wasm32")))]
         {
             self.apply_receiver();
             self.show_on_receiver(&loading);
         }
-        // The page tells what it plays where it knows: on a television.
         #[cfg(not(chosen_player))]
-        let sound = self.played("played-sound");
-        #[cfg(page_player)]
-        let video = self.played("played-video");
-        #[cfg(not(page_player))]
-        let video = None;
+        let mut plays = self.plays();
+        #[cfg(chosen_player)]
+        self.told.replace(plays.clone());
         // What is fed the stream of an Ister server reads less sound out of
         // it than it plays out of a file.
-        let sound = match (&video, sound) {
-            (Some(_), Some(sound)) if matches!(server, Some(crate::backend::Server::Ister(_))) => {
-                Some(sound.into_iter().filter(|format| girens_ister::fed_sound(format)).collect())
-            }
-            (_, sound) => sound,
-        };
+        if plays.fed && plays.tells_video() && matches!(server, Some(crate::backend::Server::Ister(_))) {
+            plays.retain_sound(girens_ister::fed_sound);
+        }
+        self.prefer_version(&mut loading, &plays);
         // Of sound the player does not play, a track that it does play is
         // taken where there is one, sooner than have a server convert it.
-        if let (Some(_), Some(sound)) = (&video, &sound) {
+        if plays.tells_video() {
             for part in loading.media.iter_mut().flat_map(|media| media.parts.iter_mut()) {
-                part.prefer_heard(sound);
+                part.prefer_heard(&plays);
             }
+        }
+        // A receiver plays few kinds of files. An Ister server hands every
+        // file over as a stream it takes; of the others it gets a file that
+        // it plays whole, and else a stream as every receiver takes it.
+        let whole = |part: &girens_model::model::Part| plays.verdict(part).step().and(at_least) == Step::File;
+        let direct = direct
+            && (!self.on_receiver()
+                || loading.kind.is_audio()
+                || matches!(server, Some(crate::backend::Server::Ister(_)))
+                || loading.parts().next().is_some_and(whole));
+        if let Some(part) = loading.parts().next().filter(|_| direct && !loading.kind.is_audio()) {
+            log::info!("Of {} {}", loading.rating_key, plays.verdict(part));
         }
 
         let mut local_subtitles = Vec::new();
-        #[cfg(page_player)]
-        let mut as_it_is = false;
         // A receiver fetches what it plays from the server: a copy kept on
         // this device is out of its reach.
         let kept = crate::sync::local_file(&machine, &user, loading.rating_key)
@@ -2061,13 +2093,11 @@ impl Inner {
                     0.0
                 },
                 segmented: false,
+                // Nothing lighter or heavier is to be had without a server.
+                step: Step::All,
             }
         } else {
             let server = server.ok_or("not connected to a server")?;
-            #[cfg(page_player)]
-            {
-                as_it_is = direct && !loading.kind.is_audio();
-            }
             let options = StreamOptions {
                 direct,
                 resolution: Some(
@@ -2079,8 +2109,8 @@ impl Inner {
                 // of the computer that are more than two.
                 keep_surround: self.settings.boolean("audio-passthrough")
                     || self.settings.boolean("keep-surround"),
-                sound,
-                video,
+                plays: plays.clone(),
+                at_least,
                 receiver: self.on_receiver(),
             };
             let loading = loading.clone();
@@ -2096,7 +2126,17 @@ impl Inner {
             session,
             subtitle_delay,
             segmented,
+            step,
         } = opened;
+        // What to try when this cannot be started. A player that does not
+        // tell what it plays is not taken through every step: a failure at
+        // the file as it is may well be at anything of it.
+        #[cfg(any(page_player, chosen_player))]
+        let next_step = step.heavier().filter(|_| direct && !loading.kind.is_audio()).map(|next| {
+            if plays.tells_video() { next } else { Step::All }
+        });
+        #[cfg(not(any(page_player, chosen_player)))]
+        let _ = step;
 
         if self.state.borrow().generation != generation {
             // Another start overtook this one.
@@ -2136,8 +2176,8 @@ impl Inner {
             pending_seek: (offset > 0.0).then_some(offset),
             #[cfg(any(page_player, chosen_player))]
             from: offset,
-            #[cfg(page_player)]
-            as_it_is,
+            #[cfg(any(page_player, chosen_player))]
+            next_step,
             tracks_applied: false,
             queue_refreshed: false,
             end_action: EndAction::Advance,
@@ -2366,13 +2406,14 @@ impl Inner {
     }
 
     /// What plays is the first file of an item: puts the one the user chose
-    /// for `item` there, or else one that plays as it is before those the
-    /// server has to convert anyway.
-    fn prefer_version(&self, item: &mut Item) {
+    /// for `item` there, or else the one of which the least has to be
+    /// converted for a player that plays `plays`.
+    fn prefer_version(&self, item: &mut Item, plays: &Plays) {
         if self.settings.boolean("play-media-direct") {
             if let Some(server) = Session::current().server() {
-                let fitting = item.media.iter().position(|media| server.plays_as_it_is(media));
-                if let Some(fitting) = fitting {
+                let steps = item.media.iter().map(|media| server.step_for(media, plays));
+                let fitting = steps.enumerate().min_by_key(|(place, step)| (*step, *place));
+                if let Some((fitting, _)) = fitting {
                     item.media[..=fitting].rotate_right(1);
                 }
             }
@@ -2507,8 +2548,35 @@ impl Inner {
     /// mpv gave up on the file: it could not be opened, or broke off for
     /// good.
     fn on_failure(self: &Rc<Self>, code: impl std::fmt::Display) {
-        // What the player of the interface cannot start, mpv may: it knows
-        // more formats.
+        // What the player of the interface cannot start the way it was
+        // given, it may once the server has done more to it.
+        #[cfg(page_player)]
+        let steps_on = true;
+        #[cfg(chosen_player)]
+        let steps_on =
+            engine::stands_in() || (self.mpv.get().is_some_and(|mpv| mpv.on_page()) && self.converts_rather());
+        #[cfg(any(page_player, chosen_player))]
+        if steps_on {
+            let again = {
+                let mut state = self.state.borrow_mut();
+                let again = state.current.as_mut().filter(|playing| !playing.started).and_then(|playing| {
+                    let next = playing.next_step?;
+                    let from = (playing.from - playing.base).max(0.0);
+                    playing.end_action = EndAction::Restart((from * 1000.0) as u64);
+                    Some((playing.loading.rating_key, next))
+                });
+                if again.is_some() {
+                    state.failed_at = again;
+                }
+                again
+            };
+            if let Some((_, next)) = again {
+                log::warn!("It could not be played the way it was given ({code}): next is {next:?}");
+                self.on_end_file(false);
+                return;
+            }
+        }
+        // What it cannot start at all, mpv may: it knows more formats.
         #[cfg(chosen_player)]
         if self.mpv.get().is_some_and(|mpv| mpv.on_page()) && !engine::stands_in() {
             let again = {
@@ -2520,37 +2588,13 @@ impl Inner {
                 });
                 if again.is_some() {
                     state.page_failed = again;
+                    // mpv starts from the file as it is.
+                    state.failed_at = None;
                 }
                 again
             };
             if again.is_some() {
                 log::warn!("The player of the interface could not start it ({code}): mpv plays it");
-                self.on_end_file(false);
-                return;
-            }
-        }
-        // What the player of the interface cannot start as the file is, it
-        // may once the server has converted it.
-        #[cfg(page_player)]
-        {
-            let again = {
-                let mut state = self.state.borrow_mut();
-                let again = state
-                    .current
-                    .as_mut()
-                    .filter(|playing| !playing.started && playing.as_it_is)
-                    .map(|playing| {
-                        let from = (playing.from - playing.base).max(0.0);
-                        playing.end_action = EndAction::Restart((from * 1000.0) as u64);
-                        playing.loading.rating_key
-                    });
-                if again.is_some() {
-                    state.as_it_is_failed = again;
-                }
-                again
-            };
-            if again.is_some() {
-                log::warn!("The file could not be played as it is ({code}): the server converts it");
                 self.on_end_file(false);
                 return;
             }

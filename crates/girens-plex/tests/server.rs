@@ -3,6 +3,7 @@
 //! `tools/record_fixtures.py`).
 
 use girens_plex::model::{ItemKind, StreamKind};
+use girens_model::plays::{Plays, Step};
 use girens_plex::playback::{PlaybackState, TranscodeRequest};
 use girens_plex::{ClientInfo, Error, PlexServer};
 use wiremock::matchers::{header, method, path, query_param};
@@ -415,6 +416,7 @@ async fn playback_urls_and_timeline() {
         video_resolution: Some("1280x720".into()),
         offset: 90,
         keep_surround: false,
+        ..Default::default()
     };
     let stream = server.transcode_url(&episode, &request);
     assert_eq!(stream.path(), "/video/:/transcode/universal/start.mpd");
@@ -468,6 +470,39 @@ async fn playback_urls_and_timeline() {
         .await;
     server.transcode_decision(&episode, &request).await.unwrap();
 
+    // A player that says what it plays: H.264 is what the transcoder makes,
+    // what plays of the file is kept, and the limits are told with it.
+    let mut film = episode.clone();
+    let streams = &mut film.media[0].parts[0].streams;
+    let video = streams.iter_mut().find(|stream| stream.stream_type == 1).unwrap();
+    (video.codec, video.bit_depth) = (Some("hevc".into()), Some(10));
+    streams.iter_mut().filter(|stream| stream.stream_type == 2).for_each(|stream| stream.codec = Some("dca".into()));
+    let told = |video: &str, sound: &str, at_least| {
+        let request = TranscodeRequest {
+            session: "session-3".into(),
+            plays: Some(Plays::told(Some(video), Some(sound), None)),
+            at_least,
+            ..Default::default()
+        };
+        let stream = server.transcode_url(&film, &request);
+        let extra = stream.query_pairs().find(|(name, _)| name == "X-Plex-Client-Profile-Extra").unwrap().1.into_owned();
+        extra
+    };
+    let target = "add-transcode-target(type=videoProfile&context=streaming&protocol=dash&container=mp4";
+    assert_eq!(told("h264,hevc", "aac,dts", Step::File), format!("{target}&videoCodec=h264,hevc&audioCodec=dca,aac)"));
+    assert_eq!(told("h264,hevc", "aac,ac3", Step::File), format!("{target}&videoCodec=h264,hevc&audioCodec=ac3,aac)"));
+    assert_eq!(told("h264,hevc", "aac,dts", Step::All), format!("{target}&videoCodec=h264&audioCodec=aac)"));
+    assert_eq!(
+        told("h264:8:1920x1080,hevc:8", "aac:2", Step::File),
+        format!(
+            "{target}&videoCodec=h264&audioCodec=aac)\
+             +add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8)\
+             +add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.width&value=1920)\
+             +add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.height&value=1080)\
+             +add-limitation(scope=videoAudioCodec&scopeName=aac&type=upperBound&name=audio.channels&value=2)"
+        )
+    );
+
     Mock::given(method("GET"))
         .and(path("/:/timeline"))
         .and(query_param("ratingKey", episode.rating_key.to_string()))
@@ -494,6 +529,7 @@ async fn an_invalid_resolution_is_left_out() {
         video_resolution: Some("original".into()),
         offset: 0,
         keep_surround: false,
+        ..Default::default()
     };
     let url = server.transcode_url(&episode, &request);
     assert!(!url.query_pairs().any(|(name, _)| name == "videoResolution"));

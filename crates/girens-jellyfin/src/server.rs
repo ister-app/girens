@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use girens_model::plays::{Plays, Step};
 use girens_model::http::Method;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::{json, Value};
@@ -848,25 +849,30 @@ impl JellyfinServer {
     /// what the player opens, and for a converted stream what the server
     /// knows it by.
     ///
-    /// `told` names the video and the sound of a player that says what it
-    /// plays, as the page on a television does. It gets the file as it is
+    /// `plays` is what the player says it plays. It gets the file as it is
     /// only when it plays that; else a stream that keeps of the file what
-    /// it plays, and has only the rest converted.
+    /// it plays, and has only the rest converted. `at_least` is what has to
+    /// be done in any case, as the player failed at less.
+    ///
+    /// Gives as well what the item is converted by.
     pub async fn open_stream(
         &self,
         item: &Item,
         direct: bool,
         resolution: Option<&str>,
         keep_surround: bool,
-        told: Option<(&[String], &[String])>,
-    ) -> Result<(String, Option<String>)> {
+        plays: &Plays,
+        at_least: Step,
+    ) -> Result<(String, Option<String>, Step)> {
         let part = item.parts().next().ok_or(Error::NotFound(item.rating_key))?;
         let source = part.id.to_string();
-        let whole = told.is_none_or(|(video, sound)| {
-            part.played_by(video, sound) && playback::handed_whole(part.container.as_deref())
-        });
+        let mut step = if direct { plays.verdict(part).step().and(at_least) } else { Step::All };
+        if step == Step::File && plays.fed && plays.tells_video() && !playback::handed_whole(part.container.as_deref()) {
+            step = Step::Repack;
+        }
+        let whole = step == Step::File;
         // Asked for as it is, the picture stays as large as it is.
-        let told = told.filter(|_| direct);
+        let told = (direct && plays.tells_video()).then_some((plays, at_least));
         let resolution = if told.is_some() { None } else { resolution };
         if (direct && whole) || item.kind.is_audio() {
             locked(&self.inner.opened).insert(
@@ -877,7 +883,7 @@ impl JellyfinServer {
                     started: false,
                 },
             );
-            return Ok((self.address(&part.key), None));
+            return Ok((self.address(&part.key), None, Step::File));
         }
         let size = playback::size(resolution);
         let body = playback::request(item, &source, size.as_ref(), keep_surround, told);
@@ -905,7 +911,7 @@ impl JellyfinServer {
                 started: false,
             },
         );
-        Ok((url, answer.play_session_id))
+        Ok((url, answer.play_session_id, step))
     }
 
     /// Where to download the file of `item` from, as it is.

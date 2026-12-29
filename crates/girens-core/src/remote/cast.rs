@@ -132,20 +132,23 @@ impl Link {
 
     /// Plays on this receiver from here on: what plays now goes on there.
     pub fn play_on_receiver(&self, id: &str) {
-        let (address, name, choice) = {
+        let (address, name, model, choice) = {
             let mut state = self.inner.state.borrow_mut();
             let Some(found) = state.receivers.found.iter().find(|found| found.id == id) else {
                 return;
             };
-            let (address, name) = (found.address, found.name.clone());
+            let (address, name, model) = (found.address, found.name.clone(), found.model.clone());
             state.receivers.chosen = Some(id.to_owned());
             state.receivers.choice += 1;
-            (address, name, state.receivers.choice)
+            (address, name, model, state.receivers.choice)
         };
         self.changed();
         let link = self.clone();
         task::spawn_local(async move {
             let connected = CastPage::connect(address).await;
+            if let Ok(page) = &connected {
+                page.set_model(&model);
+            }
             if link.inner.state.borrow().receivers.choice != choice {
                 // Something else was chosen while this one took its time.
                 if let Ok(page) = connected {

@@ -65,6 +65,8 @@ struct Known {
 }
 
 struct Inner {
+    /// What it is, as it tells who looks for it: `Chromecast Ultra`.
+    model: RefCell<String>,
     receiver: Arc<Receiver>,
     session: Session,
     known: RefCell<Known>,
@@ -98,6 +100,18 @@ fn content_type(url: &str) -> &'static str {
     }
 }
 
+/// The video a receiver plays, by its model: only of those for a 4K screen
+/// is it known that they play more than H.264. Another gets what every
+/// receiver plays.
+fn played_video(model: &str) -> &'static str {
+    match model {
+        "Chromecast Ultra" | "Chromecast with Google TV" | "Google TV Streamer" => {
+            "h264:8:3840x2160,hevc:10:3840x2160,vp9:10:3840x2160,hdr10,hlg"
+        }
+        _ => "h264:8:1920x1080",
+    }
+}
+
 fn number(value: &Value) -> Option<f64> {
     match value {
         Value::Double(number) => Some(*number),
@@ -128,6 +142,11 @@ impl CastPage {
         Ok(page)
     }
 
+    /// Tells what the receiver is, by which it is known what it plays.
+    pub fn set_model(&self, model: &str) {
+        self.0.model.replace(model.to_owned());
+    }
+
     /// The same for a receiver that is connected to already.
     pub fn over(receiver: Receiver, mut events: UnboundedReceiver<Event>, session: Session) -> Self {
         let (sends, mut jobs) = tokio::sync::mpsc::unbounded_channel::<Job>();
@@ -143,6 +162,7 @@ impl CastPage {
             .await;
         });
         let page = CastPage(Rc::new(Inner {
+            model: RefCell::default(),
             sends,
             receiver: Arc::new(receiver),
             session,
@@ -569,8 +589,11 @@ impl Page for CastPage {
             "aid" => known.audio.map(Value::Int),
             "sid" => known.text.map(Value::Int),
             "track-list/count" => Some(Value::Int(known.tracks.len() as i64)),
-            // What every receiver plays; other sound the server converts.
-            "played-sound" => Some(Value::Text("aac,mp3,opus,vorbis,flac".into())),
+            "played-video" => Some(Value::Text(played_video(&self.0.model.borrow()).into())),
+            // What every receiver plays, of AAC only stereo in a video;
+            // other sound the server converts.
+            "played-sound" => Some(Value::Text("aac:2,mp3,opus,vorbis,flac".into())),
+            "played-containers" => Some(Value::Text("mp4,webm,mp3,flac,ogg,wav".into())),
             _ => {
                 let mut parts = name.strip_prefix("track-list/")?.split('/');
                 let track = known.tracks.get(parts.next()?.parse::<usize>().ok()?)?;
@@ -799,6 +822,13 @@ mod tests {
             assert!(gone.get());
             engine::set_stand_in(None);
         });
+    }
+
+    #[test]
+    fn only_a_receiver_that_is_known_to_plays_more_than_every_one_does() {
+        assert!(played_video("Google TV Streamer").contains("hevc:10"));
+        assert_eq!(played_video("Chromecast"), "h264:8:1920x1080");
+        assert_eq!(played_video(""), "h264:8:1920x1080");
     }
 
     #[test]

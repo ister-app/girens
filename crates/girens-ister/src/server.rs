@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 use girens_model::time::{Duration, Instant};
 
+use girens_model::plays::{Plays, Step};
 use girens_model::model::{
     CastMember, Item, ItemKind, LibrarySection, Part, SmartPlaylist, SortOption,
 };
@@ -54,13 +55,13 @@ const COVER_CODECS: [&str; 5] = ["mjpeg", "png", "bmp", "gif", "webp"];
 
 /// Whether the stream carries the video of `part` as it is, without
 /// converting it.
-pub fn carried_as_it_is(part: &girens_model::model::Part) -> bool {
-    video_carried(part) && sound_plays(part, None)
+pub fn carried_as_it_is(part: &Part) -> bool {
+    video_carried(part) && sound_plays_here(part)
 }
 
 /// The codec of the video of `part`, in small letters; none when it only
 /// sounds.
-pub fn video_codec(part: &girens_model::model::Part) -> Option<String> {
+pub fn video_codec(part: &Part) -> Option<String> {
     part.streams
         .iter()
         .filter(|stream| stream.stream_type == 1)
@@ -71,7 +72,7 @@ pub fn video_codec(part: &girens_model::model::Part) -> Option<String> {
 }
 
 /// Whether the stream carries the video of `part` as it is.
-fn video_carried(part: &girens_model::model::Part) -> bool {
+fn video_carried(part: &Part) -> bool {
     video_codec(part).is_none_or(|codec| COPIED_CODECS.contains(&codec.as_str()))
 }
 
@@ -89,29 +90,36 @@ const FRAGMENTED_SOUND: &str = "&fmp4Audio=true";
 /// from before it could be asked ignores it and makes two channels of it.
 const SURROUND: &str = "&convertAudioTo=ac3";
 
+/// Asks for converted video as large as 1080 lines, where the server would
+/// otherwise stop at 720.
+const SHARP: &str = "&maxHeight=1080";
+
+/// Whether the player gains by more than 720 lines: the file has them and
+/// it plays them.
+fn sharper(part: &Part, plays: &Plays) -> bool {
+    let taller = part.video().is_some_and(|video| video.height.unwrap_or(0) > 720 || video.width.unwrap_or(0) > 1280);
+    let shown = plays.video("h264").is_none_or(|format| format.size.is_none_or(|(width, height)| width >= 1920 && height >= 1080));
+    taller && shown
+}
+
 /// Whether a player that is fed the stream reads the sound `format` out of
 /// it as it is.
 pub fn fed_sound(format: &str) -> bool {
     FED_SOUND.contains(&format)
 }
 
-/// Whether a player that says it plays the formats `played` can be given
-/// the video of `part` as it is.
-fn video_plays(part: &girens_model::model::Part, played: &[String]) -> bool {
-    // Dolby Vision without a picture under it is for who shows Dolby Vision.
-    let shown = !part.dolby_only() || played.iter().any(|kind| kind == "dovi");
-    shown
-        && video_codec(part)
-            .is_none_or(|codec| FED_CODECS.contains(&codec.as_str()) && played.contains(&codec))
+/// Whether a player can be given the video of `part` as it is. One that is
+/// fed only takes what fits in short files.
+fn video_plays(part: &Part, plays: &Plays) -> bool {
+    !plays.tells_video()
+        || (plays.video_misses(part).is_none()
+            && (!plays.fed || video_codec(part).is_none_or(|codec| FED_CODECS.contains(&codec.as_str()))))
 }
 
-/// Whether a player that says it plays the formats `played` plays every
-/// sound track of `part` as it is, not only the one that is chosen.
-fn every_sound_plays(part: &girens_model::model::Part, played: &[String]) -> bool {
-    part.streams.iter().filter(|stream| stream.stream_type == 2).all(|stream| {
-        let codec = stream.codec.as_deref().unwrap_or_default().to_ascii_lowercase();
-        played.contains(&codec)
-    })
+/// Whether a player plays every sound track of `part` as it is, not only
+/// the one that is chosen.
+fn every_sound_plays(part: &Part, plays: &Plays) -> bool {
+    part.streams.iter().filter(|stream| stream.stream_type == 2).all(|stream| plays.sound_misses(stream).is_none())
 }
 
 /// The formats of sound the player of an Apple device plays out of the
@@ -120,32 +128,21 @@ fn every_sound_plays(part: &girens_model::model::Part, played: &[String]) -> boo
 #[cfg(target_vendor = "apple")]
 const PLAYED_SOUND: [&str; 4] = ["aac", "ac3", "eac3", "mp3"];
 
-/// Whether the player can play the sound of `part` as it is. `played`
-/// names the formats a player that says so can play, and it plays the track
-/// that is chosen; without it the player is the one the application was
-/// built with.
-fn sound_plays(part: &girens_model::model::Part, played: Option<&[String]>) -> bool {
-    let Some(played) = played else {
+/// Whether the player can play the sound of `part` as it is: of a player
+/// that tells what it plays the track that is chosen; else the player is
+/// the one the application was built with.
+fn sound_plays(part: &Part, plays: &Plays) -> bool {
+    if !plays.tells_sound() {
         return sound_plays_here(part);
-    };
-    chosen_sound(part).is_none_or(|stream| {
-        let codec = stream.codec.as_deref().unwrap_or_default().to_ascii_lowercase();
-        played.contains(&codec)
-    })
-}
-
-/// The track of sound of `part` that is to play: the one that is chosen,
-/// else the first.
-fn chosen_sound(part: &girens_model::model::Part) -> Option<&girens_model::model::Stream> {
-    let mut sound = part.streams.iter().filter(|stream| stream.stream_type == 2);
-    sound.clone().find(|stream| stream.selected).or_else(|| sound.next())
+    }
+    part.chosen_sound().is_none_or(|stream| plays.sound_misses(stream).is_none())
 }
 
 /// Whether the player of an Apple device can play every sound track of
 /// `part` as it is. It picks a track by itself, so one it cannot play is
 /// enough to convert.
 #[cfg(target_vendor = "apple")]
-fn sound_plays_here(part: &girens_model::model::Part) -> bool {
+fn sound_plays_here(part: &Part) -> bool {
     part.streams
         .iter()
         .filter(|stream| stream.stream_type == 2)
@@ -157,7 +154,7 @@ fn sound_plays_here(part: &girens_model::model::Part) -> bool {
 
 /// mpv plays any sound, and a browser is left to what it did before.
 #[cfg(not(target_vendor = "apple"))]
-fn sound_plays_here(_part: &girens_model::model::Part) -> bool {
+fn sound_plays_here(_part: &Part) -> bool {
     true
 }
 
@@ -2023,40 +2020,37 @@ impl IsterServer {
         Ok(address)
     }
 
-    /// As [`Self::stream_url`], but for a file whose video the player shows
-    /// as it is while it cannot play its sound: the server is then asked for
-    /// the video untouched with the sound converted, which keeps the picture
-    /// at its own resolution. A server from before it could be asked that
-    /// ignores it and answers with the sound of the file; then all of it is
-    /// converted, as before.
+    /// As [`Self::stream_url`], but for a player that tells what it plays:
+    /// what it does not play is converted, and nothing else. A server from
+    /// before it could be asked for the video untouched with the sound
+    /// converted ignores that and answers with the sound of the file; then
+    /// all of it is converted, as before.
     ///
-    /// `played` names the formats of sound a player can play that does not
-    /// play them all, as Ister names them (`ac3`, `aac`); see `sound_plays`.
-    /// `video` names the formats of video of a player that tells so, which
-    /// the page on a television does: it gets the file as it is only with
-    /// video and sound it plays, and then in fragmented MP4.
+    /// `at_least` is what has to be converted in any case, as the player
+    /// failed at less. Gives what the stream is converted by as well.
     pub async fn stream_url_to_play(
         &self,
         item: &Item,
         direct: bool,
         keep_surround: bool,
-        played: Option<&[String]>,
-        video: Option<&[String]>,
-    ) -> Result<String> {
+        plays: &Plays,
+        at_least: Step,
+    ) -> Result<(String, Step)> {
         let part = item.parts().next().ok_or(Error::NotFound(item.rating_key))?;
         // What is fed takes HEVC in fragmented MP4 only. H.264 it reads out
         // of the stream as it always was; of the server's fragments of it a
         // television shows the pictures out of their order.
-        let form = match video {
-            Some(_) if video_codec(part).as_deref() == Some("hevc") => FRAGMENTED,
-            Some(_) => "",
-            None => VIDEO_FORM,
+        let fed = plays.fed && plays.tells_video();
+        let form = match video_codec(part).as_deref() {
+            Some("hevc") if fed => FRAGMENTED,
+            _ if fed => "",
+            _ => VIDEO_FORM,
         };
-        let carried = video_carried(part) && video.is_none_or(|video| video_plays(part, video));
-        let mut sounds = sound_plays(part, played);
+        let carried = video_carried(part) && !at_least.converts_video() && video_plays(part, plays);
+        let mut sounds = !at_least.converts_sound() && sound_plays(part, plays);
         // What is fed starts with the track the list starts with, and is
         // refused for a format named there that it does not play.
-        let chosen = video.and(chosen_sound(part));
+        let chosen = part.chosen_sound().filter(|_| fed);
         let start = chosen.map(|stream| format!("&defaultAudio={}", stream.id.as_str())).unwrap_or_default();
         let mut form = format!("{form}{start}");
         if let Some(stream) = chosen.filter(|stream| {
@@ -2071,16 +2065,24 @@ impl IsterServer {
                 sounds = false;
             }
         }
-        let surround = match (video, played) {
-            (Some(_), Some(played)) if played.iter().any(|format| format == "ac3") => SURROUND,
-            _ => "",
+        // Converted to Dolby Digital, the tracks a player reads as they are
+        // stay that way. Dolby Digital Plus is one of them only for who
+        // takes it in fragmented MP4; what is fed was asked above.
+        // After a failure all of the sound is converted, to be sure.
+        let surrounds = plays.tells_video() && plays.hears("ac3") && !at_least.converts_sound();
+        let surround = match (surrounds, !fed && plays.hears("eac3")) {
+            (true, true) => format!("{SURROUND}{FRAGMENTED_SOUND}"),
+            (true, false) => SURROUND.to_owned(),
+            _ => String::new(),
         };
         // Who is given Dolby Digital for what it does not play is asked
         // that for a file with any such track, also when the one chosen
         // plays: the tracks that play stay as they are, and the others can
         // then be changed to. As they are in the file, changing to one of
-        // them ended the film.
-        let any_other = !surround.is_empty() && !every_sound_plays(part, played.unwrap_or_default());
+        // them ended the film. The player of an Apple device waits forever
+        // on such a track.
+        let picks = fed || cfg!(target_vendor = "apple");
+        let any_other = picks && !surround.is_empty() && !every_sound_plays(part, plays);
         if direct && carried && (!sounds || any_other) {
             let address = format!(
                 "{}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true{surround}{form}&token={}",
@@ -2089,20 +2091,33 @@ impl IsterServer {
             );
             if self.converts_sound(&address).await {
                 self.note_opened(item, &address);
-                return Ok(address);
+                return Ok((address, if sounds { Step::Repack } else { Step::Sound }));
             }
         }
-        if video.is_none() {
-            return self.stream_url(item, direct, keep_surround);
-        }
         // What this player does not play is not handed to it to try.
-        let address = if direct && carried && sounds {
-            self.address_of(part, true, keep_surround, &form)
+        let (address, step) = if direct && carried && sounds {
+            (self.address_of(part, true, keep_surround, &form), Step::Repack)
+        } else if direct {
+            // The user asked for as much of the file as plays: a picture as
+            // large as it can be, and the sound untouched where that plays.
+            // A server from before either could be asked ignores it.
+            let sharp = if sharper(part, plays) { SHARP } else { "" };
+            let sound = if keep_surround || surround.is_empty() {
+                String::new()
+            } else {
+                format!("&convertAudio=true{surround}")
+            };
+            let address = self
+                .address_of(part, false, keep_surround, "")
+                .replace("&token=", &format!("{sharp}{sound}{start}&token="));
+            (address, if sounds { Step::Video } else { Step::All })
         } else {
-            self.address_of(part, false, keep_surround, "").replace("&token=", &format!("{start}&token="))
+            let address =
+                self.address_of(part, false, keep_surround, "").replace("&token=", &format!("{start}&token="));
+            (address, Step::All)
         };
         self.note_opened(item, &address);
-        Ok(address)
+        Ok((address, step))
     }
 
     /// Whether the server answered `address`, which asks for converted
@@ -2172,7 +2187,7 @@ impl IsterServer {
     /// converted.
     fn address_of(
         &self,
-        part: &girens_model::model::Part,
+        part: &Part,
         direct: bool,
         keep_surround: bool,
         form: &str,

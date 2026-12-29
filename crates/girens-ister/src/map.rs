@@ -354,6 +354,8 @@ impl Context {
                 3 => name,
                 _ => format!("{name} ({codec})"),
             };
+            let picture = stream.pix_fmt.as_deref().filter(|_| stream_type == 1).and_then(picture_of);
+            let size = |pixels: u32| (stream_type == 1 && pixels > 0).then_some(pixels);
             streams.push(Stream {
                 id: ItemId::new(&stream.id),
                 stream_type,
@@ -368,6 +370,11 @@ impl Context {
                 selected: false,
                 pictures: picture_streams.contains(&stream.id),
                 dolby_only: stream_type == 1 && stream.dv_profile == Some(5),
+                bit_depth: picture.map(|(depth, _)| depth),
+                chroma_subsampling: picture.map(|(_, chroma)| chroma.to_owned()),
+                width: size(stream.width),
+                height: size(stream.height),
+                ..Stream::default()
             });
         }
 
@@ -947,9 +954,36 @@ pub fn section(library: &wire::Library) -> Option<LibrarySection> {
     })
 }
 
+/// The bits a colour and how much colour there is, of a picture kept as
+/// `format` in the words of FFmpeg: `yuv420p10le` is 10 bits in 4:2:0.
+/// None for one that is not told this way.
+fn picture_of(format: &str) -> Option<(u32, &'static str)> {
+    let format = format.strip_prefix("yuvj").or_else(|| format.strip_prefix("yuv"))?;
+    let (chroma, rest) = format.split_once('p')?;
+    let chroma = match chroma {
+        "420" => "4:2:0",
+        "422" => "4:2:2",
+        "444" => "4:4:4",
+        _ => return None,
+    };
+    let depth = rest.trim_end_matches("le").trim_end_matches("be");
+    Some((if depth.is_empty() { 8 } else { depth.parse().ok()? }, chroma))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_is_told_by_its_format() {
+        assert_eq!(picture_of("yuv420p"), Some((8, "4:2:0")));
+        assert_eq!(picture_of("yuvj420p"), Some((8, "4:2:0")));
+        assert_eq!(picture_of("yuv420p10le"), Some((10, "4:2:0")));
+        assert_eq!(picture_of("yuv422p10le"), Some((10, "4:2:2")));
+        assert_eq!(picture_of("yuv444p"), Some((8, "4:4:4")));
+        assert_eq!(picture_of("unknown"), None);
+        assert_eq!(picture_of("gbrp"), None);
+    }
 
     #[test]
     fn an_id_tells_the_kind() {

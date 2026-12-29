@@ -11,6 +11,7 @@ use girens_model::model::{
 };
 use girens_model::subtitles::PictureSubtitles;
 use girens_model::{ArtistDiscover, ArtistList, Discover, Error, ItemId, Page, PlayQueue, PlaybackState, Result};
+use girens_model::plays::{Plays, Step};
 use girens_plex::playback::TranscodeRequest;
 use girens_plex::PlexServer;
 
@@ -38,24 +39,14 @@ pub struct StreamOptions {
     /// Have a converted stream keep Dolby and DTS sound as it is in the
     /// file, for a receiver to decode.
     pub keep_surround: bool,
-    /// The formats of sound the player plays, when it does not play them
-    /// all: other sound is converted by a server that can do so apart from
-    /// the video.
-    pub sound: Option<Vec<String>>,
-    /// The formats of video the player plays, when it tells so: it is
-    /// given a file as it is only when it plays what is in it.
-    pub video: Option<Vec<String>>,
+    /// What the player says it plays: the rest is converted, as far as the
+    /// server can do that apart from what does play.
+    pub plays: Plays,
+    /// What is converted in any case, as the player failed at less.
+    pub at_least: Step,
     /// A receiver fetches and plays it, not this device: text it shows has
     /// to be in the stream, in a form it knows.
     pub receiver: bool,
-}
-
-impl StreamOptions {
-    /// The video and the sound of a player that tells what it plays.
-    fn told(&self) -> Option<(&[String], &[String])> {
-        let video = self.video.as_deref()?;
-        Some((video, self.sound.as_deref().unwrap_or_default()))
-    }
 }
 
 /// Whether a receiver plays the video of `item` out of the stream of the
@@ -80,6 +71,8 @@ pub struct Opened {
     pub subtitle_delay: f64,
     /// Whether the stream comes as a list of many short files.
     pub segmented: bool,
+    /// What is done to the file for this.
+    pub step: Step,
 }
 
 /// Where a copy of an item comes from.
@@ -509,15 +502,18 @@ impl Server {
 
     // Playing
 
-    /// Whether `media` plays as it is when asked to, rather than converted
-    /// all the same.
-    pub fn plays_as_it_is(&self, media: &girens_model::model::Media) -> bool {
+    /// What has to be done to `media` for a player that says it plays
+    /// `plays`, when it is asked for as it is.
+    pub fn step_for(&self, media: &girens_model::model::Media, plays: &Plays) -> Step {
+        let Some(part) = media.parts.first() else {
+            return Step::All;
+        };
+        let step = plays.verdict(part).step();
         match self {
-            Server::Plex(_) | Server::Jellyfin(_) => true,
-            Server::Ister(_) => media
-                .parts
-                .first()
-                .is_some_and(girens_ister::carried_as_it_is),
+            Server::Plex(_) | Server::Jellyfin(_) => step,
+            // Its stream does not carry every video as it is.
+            Server::Ister(_) if girens_ister::carried_as_it_is(part) => step,
+            Server::Ister(_) => step.and(Step::Video),
         }
     }
 
@@ -526,34 +522,30 @@ impl Server {
     pub async fn open_stream(&self, item: &Item, options: &StreamOptions) -> Result<Opened> {
         match self {
             Server::Plex(server) => {
-                // A player that tells what it plays, as the page on a
-                // television does, gets the file only when it plays it:
-                // it would show the picture of the rest without a sound.
-                let plays = |part: &girens_model::model::Part| {
-                    options.told().is_none_or(|(video, sound)| part.played_by(video, sound))
+                let part = item.parts().next().ok_or(girens_model::Error::NotFound(item.rating_key))?;
+                let step = if options.direct {
+                    options.plays.verdict(part).step().and(options.at_least)
+                } else {
+                    Step::All
                 };
-                if options.direct && item.parts().next().is_none_or(plays) {
-                    let part = item
-                        .parts()
-                        .next()
-                        .ok_or(girens_model::Error::NotFound(item.rating_key))?;
+                if step == Step::File {
                     return Ok(Opened {
                         url: server.part_url(part).to_string(),
                         session: None,
                         subtitle_delay: 0.0,
                         segmented: false,
+                        step,
                     });
                 }
+                // Asked for as it is, the picture stays as large as it is.
+                let plays = (options.direct && options.plays.tells_video()).then(|| options.plays.clone());
                 let request = TranscodeRequest {
                     session: new_session(),
-                    video_resolution: options.resolution.clone(),
+                    video_resolution: if plays.is_some() { None } else { options.resolution.clone() },
                     offset: 0,
-                    // What the page on a television decodes itself stays
-                    // as it is in the file as well.
-                    keep_surround: options.keep_surround
-                        || options.told().is_some_and(|(_, sound)| {
-                            item.parts().next().is_some_and(|part| part.heard_by(sound))
-                        }),
+                    keep_surround: options.keep_surround,
+                    plays,
+                    at_least: options.at_least,
                 };
                 if let Err(err) = server.transcode_decision(item, &request).await {
                     log::warn!("The server did not accept the transcode request: {err}");
@@ -563,45 +555,42 @@ impl Server {
                     session: Some(request.session),
                     subtitle_delay: 0.0,
                     segmented: true,
+                    step,
                 })
             }
             // The server converts by itself, without a session to look after.
-            Server::Ister(server) => Ok(Opened {
-                url: {
-                    // A receiver takes the stream as it is only with video
-                    // it plays out of it; a DVD's it leaves out, and only
-                    // the sound is heard. Sound it gets converted always.
-                    let direct = options.direct && (!options.receiver || receiver_plays(item));
-                    let keep_surround = options.keep_surround && !options.receiver;
-                    let url = server
-                        .stream_url_to_play(
-                            item,
-                            direct,
-                            keep_surround,
-                            options.sound.as_deref(),
-                            options.video.as_deref(),
-                        )
-                        .await?;
-                    if options.receiver {
-                        // mpv is given the subtitles apart, as SRT; a
-                        // receiver takes them from the stream, as WebVTT.
+            Server::Ister(server) => {
+                // A receiver takes the stream as it is only with video it
+                // plays out of it; a DVD's it leaves out, and only the sound
+                // is heard. Sound it gets converted always.
+                let direct = options.direct && (!options.receiver || receiver_plays(item));
+                let keep_surround = options.keep_surround && !options.receiver;
+                let (url, step) = server
+                    .stream_url_to_play(item, direct, keep_surround, &options.plays, options.at_least)
+                    .await?;
+                Ok(Opened {
+                    // mpv is given the subtitles apart, as SRT; a receiver
+                    // takes them from the stream, as WebVTT.
+                    url: if options.receiver {
                         url.replace("subtitleFormat=SRT", "subtitleFormat=WEBVTT")
                     } else {
                         url
-                    }
-                },
-                session: None,
-                subtitle_delay: girens_ister::SUBTITLE_DELAY,
-                segmented: true,
-            }),
+                    },
+                    session: None,
+                    subtitle_delay: girens_ister::SUBTITLE_DELAY,
+                    segmented: true,
+                    step,
+                })
+            }
             Server::Jellyfin(server) => {
-                let (url, session) = server
+                let (url, session, step) = server
                     .open_stream(
                         item,
                         options.direct,
                         options.resolution.as_deref(),
                         options.keep_surround,
-                        options.told(),
+                        &options.plays,
+                        options.at_least,
                     )
                     .await?;
                 Ok(Opened {
@@ -609,6 +598,7 @@ impl Server {
                     segmented: session.is_some(),
                     session,
                     subtitle_delay: 0.0,
+                    step,
                 })
             }
         }
@@ -626,6 +616,7 @@ impl Server {
                         offset: 0,
                         // A copy is also for where there is no receiver.
                         keep_surround: false,
+                        ..TranscodeRequest::default()
                     };
                     Ok(Download {
                         url: server.transcode_download_url(item, &request).to_string(),
@@ -678,6 +669,7 @@ impl Server {
             video_resolution: Some(resolution.to_owned()),
             offset: 0,
             keep_surround: false,
+            ..TranscodeRequest::default()
         };
         Some(Download {
             url: server.transcode_url(item, &request).to_string(),
