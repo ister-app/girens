@@ -362,7 +362,14 @@ impl Part {
             .filter(|stream| stream.kind() == StreamKind::Video)
             .map(codec)
             .find(|codec| !COVER_CODECS.contains(&codec.as_str()));
-        seen.is_none_or(|codec| video.contains(&codec)) && self.heard_by(sound)
+        let shown = !self.dolby_only() || video.iter().any(|kind| kind == "dovi");
+        seen.is_none_or(|codec| video.contains(&codec)) && shown && self.heard_by(sound)
+    }
+
+    /// Whether the video is Dolby Vision that only a player with Dolby
+    /// Vision shows as it is meant.
+    pub fn dolby_only(&self) -> bool {
+        self.streams.iter().any(|stream| stream.kind() == StreamKind::Video && stream.dolby_only)
     }
 
     /// Chooses, where the player does not play the sound that is chosen, a
@@ -441,6 +448,10 @@ pub struct Stream {
     /// the list of them.
     #[serde(default)]
     pub pictures: bool,
+    /// Video in Dolby Vision that is no picture to a player without it
+    /// (profile 5): such a player shows it in the wrong colours.
+    #[serde(default)]
+    pub dolby_only: bool,
 }
 
 impl Stream {

@@ -362,6 +362,7 @@ fn media(item: &str, kind: ItemKind, source: &wire::MediaSource, chosen: &Chosen
                     _ => false,
                 },
                 pictures: false,
+                dolby_only: false,
             })
         })
         .collect();

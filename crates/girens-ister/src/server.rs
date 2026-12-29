@@ -98,8 +98,11 @@ pub fn fed_sound(format: &str) -> bool {
 /// Whether a player that says it plays the formats `played` can be given
 /// the video of `part` as it is.
 fn video_plays(part: &girens_model::model::Part, played: &[String]) -> bool {
-    video_codec(part)
-        .is_none_or(|codec| FED_CODECS.contains(&codec.as_str()) && played.contains(&codec))
+    // Dolby Vision without a picture under it is for who shows Dolby Vision.
+    let shown = !part.dolby_only() || played.iter().any(|kind| kind == "dovi");
+    shown
+        && video_codec(part)
+            .is_none_or(|codec| FED_CODECS.contains(&codec.as_str()) && played.contains(&codec))
 }
 
 /// The formats of sound the player of an Apple device plays out of the

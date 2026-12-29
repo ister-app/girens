@@ -68,6 +68,8 @@ pub struct MediaFileStream {
     pub height: u32,
     pub language: Option<String>,
     pub title: Option<String>,
+    /// The profile of Dolby Vision of a video that has it: 5, 7 or 8.
+    pub dv_profile: Option<u32>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -51,7 +51,8 @@ type Query {
     consistencyReport(check: ConsistencyCheck!, libraryId: ID, limit: Int): ConsistencyReport!
     """
     Admin only. What the last run of each maintenance job made of each directory: the daily cache
-    cleanup (also in dry-run) and the missing-files check.
+    cleanup (also in dry-run) and the missing-files check, plus every scheduled job whose last
+    run failed.
     """
     maintenanceRuns: [MaintenanceRun!]!
     """
@@ -98,6 +99,12 @@ type Query {
     cast(showId: ID, movieId: ID, episodeId: ID, page: Int, size: Int): CreditPage
     getPlayQueue(id: ID!): PlayQueue
     libraries: [Library!]
+    """
+    Persons for an overview. Of a music library only the persons that own an album are listed;
+    one who is only credited on tracks (a guest, one half of a duet) is left out and stays
+    reachable through `personById`, the track's `artists` and search. Persons of other libraries
+    are all listed.
+    """
     persons(page: Int, size: Int, sorting: SortingEnum, sortingOrder: SortingOrder, libraryId: ID, filter: MediaFilterInput): PersonPage
     personById(id: ID): Person
     """
@@ -803,7 +810,7 @@ type ConsistencyItem {
 
 "The outcome of the last run of a maintenance job for one directory."
 type MaintenanceRun {
-    "CACHE_CLEANUP (files in a cache directory that no row references) or MISSING_FILES (rows of a library directory whose file is gone)."
+    "CACHE_CLEANUP (files in a cache directory that no row references), MISSING_FILES (rows of a library directory whose file is gone) or SCHEDULED_TASK (a scheduled job that ended in an exception; directoryName then holds the job as Class.method)."
     job: String!
     directoryName: String!
     "The node that ran it."
@@ -1473,6 +1480,19 @@ type ServerInfo {
     url: String!
     openIdUrl: String!
     nodes: [Node!]!
+    """
+    Whether this server can burn a text subtitle (SRT, ASS/SSA) into the video: the `burnSubtitle`
+    parameter of the HLS master playlist. A last resort for a player that cannot draw subtitles
+    itself — it costs a full video encode per subtitle and quality, never serves the original
+    picture and makes nothing ahead of time. A player that can show the WebVTT/SRT renditions
+    must do that instead.
+    """
+    burnInTextSubtitles: Boolean!
+    """
+    The same for bitmap subtitles (PGS, VobSub, DVB). A player that can draw the sprite sheets
+    (`bsub_…`) in an overlay of its own must do that instead.
+    """
+    burnInBitmapSubtitles: Boolean!
 }
 
 type Node {
@@ -1665,6 +1685,21 @@ type MediaFileStream {
     cropY: Int
     cropWidth: Int
     cropHeight: Int
+    "What a video stream was encoded with, as ffprobe names it: \"Main 10\", and 153 for level 5.1. Null for other streams, and for a file whose format was not read yet."
+    profile: String
+    level: Int
+    "The pixel format, like yuv420p10le; \"unknown\" when it cannot be told."
+    pixFmt: String
+    "How the colours are to be read: smpte2084 (HDR10) or arib-std-b67 (HLG) for HDR, with bt2020 as primaries."
+    colorTransfer: String
+    colorPrimaries: String
+    "Frames per second."
+    frameRate: Float
+    "The Dolby Vision profile (5, 7, 8) and level; null for a stream without Dolby Vision."
+    dvProfile: Int
+    dvLevel: Int
+    "What a stream with Dolby Vision is without it: 1 = HDR10, 2 = SDR, 4 = HLG, 0 = nothing a player without Dolby Vision can show."
+    dvCompatibility: Int
 }
 
 type Metadata {

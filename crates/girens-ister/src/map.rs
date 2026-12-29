@@ -367,6 +367,7 @@ impl Context {
                 language_code: stream.language.as_deref().map(language_code),
                 selected: false,
                 pictures: picture_streams.contains(&stream.id),
+                dolby_only: stream_type == 1 && stream.dv_profile == Some(5),
             });
         }
 

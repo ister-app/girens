@@ -650,6 +650,21 @@ async fn a_queue_is_made_played_and_reported() {
         .await
         .unwrap();
     assert!(as_ever.contains(&format!("direct=true&transcode=false&subtitleFormat=SRT{start}&token=")), "{as_ever}");
+    // Dolby Vision with no picture under it goes only to who shows it.
+    let mut dolby = movie.clone();
+    for stream in dolby.media[0].parts[0].streams.iter_mut().filter(|stream| stream.stream_type == 1) {
+        stream.dolby_only = true;
+    }
+    let wrong_colours = server
+        .stream_url_to_play(&dolby, true, false, Some(&sound), Some(&told(&["h264", "hevc", "hdr10"])))
+        .await
+        .unwrap();
+    assert!(wrong_colours.contains("direct=false&transcode=true"), "{wrong_colours}");
+    let shown = server
+        .stream_url_to_play(&dolby, true, false, Some(&sound), Some(&told(&["h264", "hevc", "dovi"])))
+        .await
+        .unwrap();
+    assert!(shown.contains("direct=true&transcode=false"), "{shown}");
     // Sound that is not played as it is.
     let with_sound = |codec: &str, file: &str| {
         let mut movie = older.clone();
