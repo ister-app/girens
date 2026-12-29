@@ -36,6 +36,11 @@ export const usePlayer = defineStore("player", () => {
     const state = shallowRef<PlayerState>();
     /** Whether the page of the player covers the rest. */
     const open = ref(false);
+    /**
+     * Whether the picture fills the screen. Kept here and not in the player's page: the player
+     * keeps filling when that page closes, and the page that opens next has to show it.
+     */
+    const fill = ref(false);
     const busy = ref(false);
     /** The item the core asks where to start. */
     const asksResume = shallowRef<Item>();
@@ -273,6 +278,7 @@ export const usePlayer = defineStore("player", () => {
         playing,
         state,
         open,
+        fill,
         busy,
         asksResume,
         subtitles,

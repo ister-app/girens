@@ -66,7 +66,6 @@ const video = computed(() => playing.value.video);
 const state = computed(() => player.state);
 const showQueue = ref(false);
 const full = ref(false);
-const fill = ref(false);
 const idle = ref(false);
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -180,8 +179,8 @@ function set(work: () => Promise<unknown>): void {
 }
 
 function toggleFill(): void {
-    fill.value = !fill.value;
-    set(() => bridge().setVideoFill(fill.value));
+    player.fill = !player.fill;
+    set(() => bridge().setVideoFill(player.fill));
 }
 
 function key(event: KeyboardEvent): void {
@@ -502,7 +501,7 @@ const sleepText = computed(() => {
                         <Square :size="18" fill="currentColor" />
                     </button>
                     <template v-if="video && !television">
-                        <button class="icon-button" :aria-label="t('Fill window')" :aria-pressed="fill" @click="toggleFill">
+                        <button class="icon-button" :aria-label="t('Fill window')" :aria-pressed="player.fill" @click="toggleFill">
                             <Proportions :size="20" />
                         </button>
                         <button class="icon-button" :aria-label="t('Fullscreen')" @click="toggleFull">
