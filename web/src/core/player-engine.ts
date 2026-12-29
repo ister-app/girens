@@ -117,6 +117,12 @@ function failed(reason: string, of: number): void {
     tell({ type: "failed", reason });
 }
 
+/** How much video is kept ahead of what plays, in bytes. */
+const AHEAD = 35 * 1000 * 1000;
+
+/** How far, in seconds, the start is moved on to where the picture begins. */
+const START_GAP = 6;
+
 async function playWithHls(url: string, of: number): Promise<void> {
     const { default: Hls } = await import("hls.js");
     if (of !== generation) return;
@@ -130,6 +136,48 @@ async function playWithHls(url: string, of: number): Promise<void> {
     const hls = new Hls({
         enableWorker: true,
         startPosition: startAt > 0 ? startAt : -1,
+        // How far ahead is loaded follows from how large the video is,
+        // see below; until that is known, ten seconds.
+        maxBufferSize: 0,
+        maxBufferLength: 10,
+        maxMaxBufferLength: 10,
+    });
+    // Kept ahead by its size, not by its length. A browser holds only so
+    // much video (a television of LG 86 MB), and what played stays in it
+    // until the browser lets go of it. With more than fits ahead, as half
+    // a minute of a film off a disc is, it throws away pictures that are
+    // yet to play: the picture then stops at every hole and jumps over it.
+    // What a list says of its size is not to go by, so it is measured.
+    let size = 0;
+    hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+        const { frag } = data;
+        if (frag.type !== "main" || !frag.duration) return;
+        size = Math.max(size, frag.stats.total / frag.duration);
+        if (!size) return;
+        const ahead = Math.min(30, Math.max(5, AHEAD / size));
+        hls.config.maxBufferLength = ahead;
+        hls.config.maxMaxBufferLength = ahead;
+    });
+    // Where it starts there may be no picture yet: a browser begins at a
+    // picture that stands alone, and a film off a disc has those seconds
+    // apart, so what lies before the first one in a file is thrown away.
+    // hls.js steps over such a gap only once it plays, and it is not told
+    // to play before there is something to play: it then fetched the same
+    // files over and over, and the film never started.
+    // Only at the start: who seeks later is not moved on from where they went.
+    let begun = false;
+    hls.on(Hls.Events.FRAG_BUFFERED, () => {
+        begun ||= element.readyState >= 3;
+        if (of !== generation || begun) return;
+        const at = element.currentTime;
+        const held = element.buffered;
+        for (let index = 0; index < held.length; index++) {
+            if (held.start(index) <= at && at < held.end(index)) return;
+            if (held.start(index) > at) {
+                if (held.start(index) - at <= START_GAP) element.currentTime = held.start(index) + 0.05;
+                return;
+            }
+        }
     });
     let recovered = 0;
     hls.on(Hls.Events.ERROR, (_event, data) => {
