@@ -3,7 +3,7 @@
 
 import init, { Bridge } from "@/core/pkg/girens_bridge";
 import type { BridgeFailure } from "./pkg/girens_bridge";
-import { televisionOf } from "./tv";
+import { television, televisionOf } from "./tv";
 import { host } from "./host";
 import { connectPlayer } from "./player-engine";
 import { wantedLanguages } from "@/i18n";
@@ -36,6 +36,25 @@ function deviceName(): string {
     return system ? `${browser} (${system})` : browser;
 }
 
+const AS_IT_IS = "girens.tv.as-it-is";
+
+/**
+ * On a television of which it is known what it plays, media plays as it is
+ * from the first time on: the player hands it nothing it does not play, and
+ * what a server converts has lost its HDR and its surround sound. Set once,
+ * so that who turns it off keeps it off.
+ */
+async function preferAsItIs(bridge: Bridge): Promise<void> {
+    if (television !== "webos") return;
+    try {
+        if (localStorage.getItem(AS_IT_IS)) return;
+        await bridge.setSetting("play-media-direct", "true");
+        localStorage.setItem(AS_IT_IS, "1");
+    } catch (failure) {
+        console.warn("Could not prefer media as it is:", failure);
+    }
+}
+
 /** Starts the core, once; every later call gives the same one. */
 export function startBridge(): Promise<Bridge> {
     started ??= (async () => {
@@ -52,6 +71,7 @@ export function startBridge(): Promise<Bridge> {
         );
         connectPlayer(bridge);
         await bridge.prepare();
+        await preferAsItIs(bridge);
         current = bridge;
         return bridge;
     })();

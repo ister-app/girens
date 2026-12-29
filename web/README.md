@@ -77,6 +77,12 @@ browser.
   computer tells nothing, and is left to try. "What this screen plays" in
   the preferences shows all of it, with what the browser answers about
   every format.
+  A player that tells this gets from a server only what it plays: of an
+  Ister server the file as it is in fragmented MP4, with only the sound
+  converted where that is what it lacks; of a Jellyfin server a stream that
+  keeps the video and converts the sound; of a Plex server the file, or
+  else what the server converts. On such a television media plays as it is
+  from the first start, until the user turns that off.
 - `webos/build.sh` makes the package for an LG television
   (`webos/dist/*.ipk`). The browser of a television is some years old, so
   that page is built for it: `./build-core.sh --plain` (the core without
