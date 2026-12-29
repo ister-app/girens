@@ -110,8 +110,3 @@
 :root[data-tv] .dialog.wide {
     width: min(48rem, calc(100vw - 4rem));
 }
-
-/* Nothing is pointed at: what shows under a pointer does not come and go. */
-:root[data-tv] .girens-video::cue {
-    font-size: 1.3em;
-}

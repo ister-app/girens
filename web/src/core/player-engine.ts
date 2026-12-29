@@ -6,16 +6,13 @@
 import type { Bridge, PagePlayer, PlayerTold, PlayerValue } from "./pkg/girens_bridge";
 import { shallowRef } from "vue";
 import { askTelevision, played } from "./plays";
-import { television } from "./tv";
 
 interface Track {
     type: "audio" | "sub";
     id: number;
     ffIndex?: number;
     title?: string;
-    /** For subtitles that were added beside the stream. */
-    element?: HTMLTrackElement;
-    /** The same, where the page shows them itself. */
+    /** The lines of subtitles that were added beside the stream. */
     cues?: Cue[];
 }
 
@@ -27,9 +24,9 @@ interface Cue {
 }
 
 /**
- * The subtitles to show now, where the page shows them itself: on a
- * television, whose browser does not draw them over its video. A page
- * that shows the video shows this over it.
+ * The subtitles to show now. The page shows them itself, over the video:
+ * the browser of a television draws none, and the others each draw them
+ * their own way.
  */
 export const spoken = shallowRef("");
 let shown: Cue[] | undefined;
@@ -86,7 +83,6 @@ let subtitleDelay = 0;
 let wantedPause = true;
 /** Where what is loaded next starts, in seconds; told before it is loaded. */
 let startAt = 0;
-let blobs: string[] = [];
 
 function tell(told: PlayerTold): void {
     bridge?.playerTold(told);
@@ -106,13 +102,10 @@ function tracks(): Track[] {
 function release(): void {
     streaming?.destroy();
     streaming = undefined;
-    for (const track of added) track.element?.remove();
     added = [];
     shown = undefined;
     window.clearInterval(looking);
     spoken.value = "";
-    for (const blob of blobs) URL.revokeObjectURL(blob);
-    blobs = [];
     element.removeAttribute("src");
     element.load();
 }
@@ -243,25 +236,6 @@ function seconds(stamp: string): number {
     return parts.reduce((total, part) => total * 60 + part, 0);
 }
 
-function stamp(time: number): string {
-    const at = Math.max(0, time);
-    const hours = Math.floor(at / 3600);
-    const minutes = Math.floor((at % 3600) / 60);
-    const rest = (at % 60).toFixed(3).padStart(6, "0");
-    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${rest}`;
-}
-
-/** Subtitles as WebVTT, which is what a browser shows, shifted by `delay`. */
-function asWebVtt(text: string, delay: number): string {
-    const body = text.replace(/\r/g, "").replace(/^\uFEFF/, "");
-    const times = /(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{3}\s+-->\s+(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{3}/g;
-    const shifted = body.replace(times, (line) => {
-        const [from, to] = line.split(/\s+-->\s+/);
-        return `${stamp(seconds(from) + delay)} --> ${stamp(seconds(to) + delay)}`;
-    });
-    return shifted.startsWith("WEBVTT") ? shifted : `WEBVTT\n\n${shifted}`;
-}
-
 /** The lines of subtitles in SubRip or WebVTT, without what styles them, shifted by `delay`. */
 export function cuesOf(text: string, delay: number): Cue[] {
     const time = /((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{3})\s+-->\s+((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{3})/;
@@ -291,32 +265,13 @@ async function addSubtitles(url: string, select: boolean, title?: string): Promi
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const text = await response.text();
     if (of !== generation) return;
-    if (television) {
-        const id = 1000 + added.length;
-        added.push({ type: "sub", id, title, cues: cuesOf(text, subtitleDelay) });
-        if (select) selectSubtitles(id);
-        tellProperty("track-list/count", tracks().length);
-        return;
-    }
-    const blob = URL.createObjectURL(
-        new Blob([asWebVtt(text, subtitleDelay)], { type: "text/vtt" }),
-    );
-    blobs.push(blob);
-    const track = document.createElement("track");
-    track.kind = "subtitles";
-    track.label = title ?? "";
-    track.src = blob;
-    element.append(track);
     const id = 1000 + added.length;
-    added.push({ type: "sub", id, title, element: track });
+    added.push({ type: "sub", id, title, cues: cuesOf(text, subtitleDelay) });
     if (select) selectSubtitles(id);
     tellProperty("track-list/count", tracks().length);
 }
 
 function selectSubtitles(id: number | undefined): void {
-    for (const track of added) {
-        if (track.element) track.element.track.mode = track.id === id ? "showing" : "disabled";
-    }
     shown = added.find((track) => track.id === id)?.cues;
     // Looked at more often than the element tells where it is: a line comes
     // and goes on its moment.

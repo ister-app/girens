@@ -322,8 +322,3 @@ button:disabled {
     background: #000;
     object-fit: contain;
 }
-
-.girens-video::cue {
-    font: 600 1.15em var(--font);
-    background: rgb(0 0 0 / 0.55);
-}
