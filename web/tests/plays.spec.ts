@@ -1,0 +1,85 @@
+// What the page says it plays as it is in a file: nothing in a browser,
+// and on a television of LG what its version and its own answers come to.
+// Asked of the part that knows, which needs no server.
+
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+const agent = (chrome: number) =>
+    `Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chrome}.0.0.0 Safari/537.36 WebAppManager`;
+
+interface Played {
+    video: string[];
+    sound: string[];
+}
+
+/** A television that answers `configs` when asked what it is. */
+async function withTelevision(page: Page, configs: Record<string, unknown>): Promise<void> {
+    await page.addInitScript((answer) => {
+        class PalmServiceBridge {
+            onservicecallback: ((answer: string) => void) | null = null;
+            call(address: string, parameters: string): void {
+                const names = (JSON.parse(parameters) as { configNames?: string[] }).configNames ?? [];
+                const found = Object.fromEntries(names.filter((name) => name in answer).map((name) => [name, answer[name]]));
+                const told = address.endsWith("/getConfigs")
+                    ? { returnValue: true, configs: found }
+                    : { returnValue: false, errorText: "Denied" };
+                setTimeout(() => this.onservicecallback?.(JSON.stringify(told)), 0);
+            }
+        }
+        (window as unknown as Record<string, unknown>).PalmServiceBridge = PalmServiceBridge;
+    }, configs);
+}
+
+/** What the page tells the player, after the television was asked. */
+async function played(page: Page): Promise<Played | undefined> {
+    await page.goto("./");
+    return page.evaluate(async (address) => {
+        const plays = (await import(/* @vite-ignore */ address)) as {
+            askTelevision(): Promise<unknown>;
+            played(): Played | undefined;
+        };
+        await plays.askTelevision();
+        return plays.played();
+    }, new URL("src/core/plays.ts", page.url()).href);
+}
+
+test("a browser is left to try", async ({ page }) => {
+    expect(await played(page)).toBeUndefined();
+});
+
+test.describe("a television of 2022 with Dolby Vision", () => {
+    test.use({ userAgent: agent(87) });
+
+    test("plays HEVC with HDR and Dolby sound, and neither DTS nor TrueHD", async ({ page }) => {
+        await withTelevision(page, { "tv.model.supportHDR": true, "tv.config.supportDolbyHDRContents": true });
+        const told = (await played(page))!;
+        expect(told.video).toEqual(expect.arrayContaining(["h264", "hevc", "av1", "hdr10", "hlg", "dovi"]));
+        expect(told.sound).toEqual(expect.arrayContaining(["aac", "ac3", "eac3", "opus"]));
+        expect(told.sound).not.toContain("dts");
+        expect(told.sound).not.toContain("truehd");
+    });
+});
+
+test.describe("a television that says nothing of itself", () => {
+    test.use({ userAgent: agent(108) });
+
+    test("has HDR10 as every one of them, and no Dolby Vision", async ({ page }) => {
+        await withTelevision(page, {});
+        const told = (await played(page))!;
+        expect(told.video).toEqual(expect.arrayContaining(["hevc", "hdr10", "hlg"]));
+        expect(told.video).not.toContain("dovi");
+    });
+});
+
+test.describe("a television without HDR", () => {
+    test.use({ userAgent: agent(68) });
+
+    test("is not given HDR", async ({ page }) => {
+        await withTelevision(page, { "tv.model.supportHDR": false });
+        const told = (await played(page))!;
+        expect(told.video).toContain("hevc");
+        expect(told.video).not.toContain("hdr10");
+        expect(told.video).not.toContain("hlg");
+    });
+});

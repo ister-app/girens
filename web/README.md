@@ -70,6 +70,13 @@ browser.
   passed over.
 - A television signs in with a code that is typed on another device:
   to plex.tv, to an Ister server and to a Jellyfin server alike.
+- `src/core/plays.ts` knows what a television plays as it is in a file: for
+  one of LG a list by the version of webOS (the one Jellyfin keeps), with
+  what the television answers about HDR and Dolby Vision. The page tells it
+  to the player as `played-video` and `played-sound`; a browser on a
+  computer tells nothing, and is left to try. "What this screen plays" in
+  the preferences shows all of it, with what the browser answers about
+  every format.
 - `webos/build.sh` makes the package for an LG television
   (`webos/dist/*.ipk`). The browser of a television is some years old, so
   that page is built for it: `./build-core.sh --plain` (the core without

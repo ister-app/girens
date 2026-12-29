@@ -4,6 +4,7 @@
 // played with hls.js or dash.js, anything else by the browser itself.
 
 import type { Bridge, PagePlayer, PlayerTold, PlayerValue } from "./pkg/girens_bridge";
+import { askTelevision, played } from "./plays";
 
 interface Track {
     type: "audio" | "sub";
@@ -314,6 +315,13 @@ export const pagePlayer: PagePlayer = {
                 return element.videoHeight > 0 ? element.videoWidth / element.videoHeight : undefined;
             case "track-list/count":
                 return tracks().length;
+            // What plays here as it is in a file, where that is known: the
+            // player has the rest converted. Nothing in a browser, which
+            // is left to try.
+            case "played-sound":
+                return played()?.sound.join(",");
+            case "played-video":
+                return played()?.video.join(",");
         }
         const track = /^track-list\/(\d+)\/(type|id|ff-index|title)$/.exec(name);
         if (track) {
@@ -351,6 +359,8 @@ export const pagePlayer: PagePlayer = {
 /** Has the core hear what the element does. Called once, when it started. */
 export function connectPlayer(to: Bridge): void {
     bridge = to;
+    // Asked now, so that it is known by the time something plays.
+    void askTelevision();
     element.addEventListener("loadedmetadata", () => {
         if (loaded) tellProperty("track-list/count", tracks().length);
     });

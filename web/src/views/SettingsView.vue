@@ -3,7 +3,7 @@
 // how things play, in which languages, how this browser looks, who sees
 // what plays, who is signed in, the server for who runs it, and Girens.
 import { computed, onMounted, reactive, ref, shallowRef } from "vue";
-import { ChevronRight, ChevronUp, Stethoscope, Server, Upload, X } from "@lucide/vue";
+import { ChevronRight, ChevronUp, MonitorPlay, Stethoscope, Server, Upload, X } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
 import type { AccountSettings, Attribution, ControlScope, Resolution, SharingSettings, VisibleScope } from "@/core/bridge";
 import { languageChoices, languageName } from "@/core/languages";
@@ -269,6 +269,14 @@ function show(id: string): void {
                         </span>
                         <input type="checkbox" role="switch" :checked="tv" @change="setTv(!tv)" />
                     </label>
+                    <RouterLink class="row link" :to="{ name: 'plays' }">
+                        <MonitorPlay :size="20" />
+                        <span>
+                            {{ t("What this screen plays") }}
+                            <small>{{ t("The formats of video and sound that play here as they are in a file") }}</small>
+                        </span>
+                        <ChevronRight :size="18" />
+                    </RouterLink>
                 </div>
             </section>
 
