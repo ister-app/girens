@@ -627,12 +627,19 @@ async fn a_queue_is_made_played_and_reported() {
         .stream_url_to_play(&movie, true, false, Some(&sound), Some(&told(&["h264", "hevc"])))
         .await
         .unwrap();
-    assert!(plays_it.contains("direct=true&transcode=false&subtitleFormat=SRT&fmp4=true&token="));
+    let track = |movie: &girens_model::model::Item| {
+        let part = &movie.media[0].parts[0];
+        let mut sound = part.streams.iter().filter(|stream| stream.stream_type == 2);
+        sound.clone().find(|stream| stream.selected).or_else(|| sound.next()).unwrap().id.as_str()
+    };
+    // It is told which track to start with, whatever form it gets.
+    let start = format!("&defaultAudio={}", track(&movie));
+    assert!(plays_it.contains(&format!("direct=true&transcode=false&subtitleFormat=SRT&fmp4=true{start}&token=")), "{plays_it}");
     let plays_it_not = server
         .stream_url_to_play(&movie, true, false, Some(&sound), Some(&told(&["h264"])))
         .await
         .unwrap();
-    assert!(plays_it_not.contains("direct=false&transcode=true&subtitleFormat=SRT&token="));
+    assert!(plays_it_not.contains(&format!("direct=false&transcode=true&subtitleFormat=SRT{start}&token=")), "{plays_it_not}");
     // H.264 it reads out of the stream as that always was.
     let mut older = movie.clone();
     for stream in older.media[0].parts[0].streams.iter_mut().filter(|stream| stream.stream_type == 1) {
@@ -642,7 +649,51 @@ async fn a_queue_is_made_played_and_reported() {
         .stream_url_to_play(&older, true, false, Some(&sound), Some(&told(&["h264", "hevc"])))
         .await
         .unwrap();
-    assert!(as_ever.contains("direct=true&transcode=false&subtitleFormat=SRT&token="));
+    assert!(as_ever.contains(&format!("direct=true&transcode=false&subtitleFormat=SRT{start}&token=")), "{as_ever}");
+    // Sound that is not played as it is.
+    let with_sound = |codec: &str, file: &str| {
+        let mut movie = older.clone();
+        movie.media[0].parts[0].key = format!("{}/api/hls/{file}", mock.uri());
+        for stream in movie.media[0].parts[0].streams.iter_mut().filter(|stream| stream.stream_type == 2) {
+            stream.codec = Some(codec.to_owned());
+        }
+        movie
+    };
+    let index = older.media[0].parts[0].streams.iter().filter(|stream| stream.stream_type == 2);
+    let index = index.clone().find(|stream| stream.selected).or_else(|| index.clone().next()).unwrap().index.unwrap();
+    let formats = told(&["aac", "ac3", "eac3"]);
+    let video = told(&["h264", "hevc"]);
+    let ask = |codec: &str, file: &str| {
+        let (movie, server) = (with_sound(codec, file), &server);
+        let (formats, video) = (&formats, &video);
+        async move { server.stream_url_to_play(&movie, true, false, Some(formats), Some(video)).await.unwrap() }
+    };
+    // A server that knows of it makes surround sound of DTS, and gives
+    // Dolby Digital Plus as it is in fragmented MP4.
+    Mock::given(method("GET"))
+        .and(path("/api/hls/knows/master.m3u8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(format!(
+            "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio-ac3\",URI=\"stream_audio_{index}_fmp4.m3u8\"\n#EXT-X-STREAM-INF:AUDIO=\"audio-ac3\"\n"
+        )))
+        .mount(&mock)
+        .await;
+    let dts = ask("dts", "knows").await;
+    assert!(dts.contains(&format!("direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true&convertAudioTo=ac3{start}&token=")), "{dts}");
+    let atmos = ask("eac3", "knows").await;
+    assert!(atmos.contains(&format!("direct=true&transcode=false&subtitleFormat=SRT{start}&fmp4Audio=true&token=")), "{atmos}");
+    // One from before it leaves Dolby Digital Plus where a page cannot
+    // read it: that is then converted.
+    Mock::given(method("GET"))
+        .and(path("/api/hls/older/master.m3u8"))
+        .respond_with(move |request: &Request| {
+            let converted = request.url.query().unwrap_or_default().contains("convertAudio=true");
+            let group = if converted { "audio-192k" } else { "audio-copy" };
+            ResponseTemplate::new(200).set_body_string(format!("#EXTM3U\n#EXT-X-STREAM-INF:AUDIO=\"{group}\"\n"))
+        })
+        .mount(&mock)
+        .await;
+    let atmos = ask("eac3", "older").await;
+    assert!(atmos.contains("direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true"), "{atmos}");
     // One that tells nothing is given what it was given before.
     let tells_nothing = server.stream_url_to_play(&movie, true, false, None, None).await.unwrap();
     assert_eq!(tells_nothing, server.stream_url(&movie, true, false).unwrap());

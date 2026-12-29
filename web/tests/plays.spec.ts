@@ -99,28 +99,3 @@ test("subtitles a television shows itself are read without what styles them", as
         { from: 5, to: 6, text: "- One\n- Two" },
     ]);
 });
-
-test("the list of a stream is fitted to what a television can be fed", async ({ page }) => {
-    await page.goto("./");
-    const fitted = await page.evaluate(async (address) => {
-        const engine = (await import(/* @vite-ignore */ address)) as {
-            fittedList(text: string, start: number, fed: (codec: string) => boolean): string;
-        };
-        const list = [
-            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="TrueHD",DEFAULT=YES,AUTOSELECT=YES,URI="1.m3u8"',
-            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="AC3",DEFAULT=NO,AUTOSELECT=YES,URI="2.m3u8"',
-            '#EXT-X-STREAM-INF:BANDWIDTH=8,CODECS="hvc1.2.4.L153.B0,mlpa",SUPPLEMENTAL-CODECS="dvh1.08.06/db1p",AUDIO="a"',
-            "video.m3u8",
-        ].join("\n");
-        const fed = (codec: string) => codec !== "mlpa";
-        return [engine.fittedList(list, 2, fed), engine.fittedList(list, 0, fed), engine.fittedList(list, 0, () => false)].map((one) => one.split("\n"));
-    }, new URL("src/core/player-engine.ts", page.url()).href);
-    // The track to start with is the one a stream starts on, and sound that cannot be fed is not named.
-    expect(fitted[0][0]).toContain("DEFAULT=NO");
-    expect(fitted[0][1]).toContain("DEFAULT=YES");
-    expect(fitted[0][2]).toContain('CODECS="hvc1.2.4.L153.B0",SUPPLEMENTAL-CODECS="dvh1.08.06/db1p"');
-    // Without a track to start with the stream starts on its own.
-    expect(fitted[1][0]).toContain("DEFAULT=YES");
-    // Where nothing can be fed the list is left to say so itself.
-    expect(fitted[2][2]).toContain('CODECS="hvc1.2.4.L153.B0,mlpa"');
-});

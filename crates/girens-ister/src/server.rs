@@ -77,8 +77,17 @@ fn video_carried(part: &girens_model::model::Part) -> bool {
 
 /// The formats of sound a player that is fed the stream reads out of it:
 /// the stream carries its sound in MPEG-TS, and what feeds a page does
-/// not read Dolby Digital Plus, DTS or TrueHD out of that.
-const FED_SOUND: [&str; 3] = ["aac", "mp3", "ac3"];
+/// not read DTS or TrueHD out of that. Dolby Digital Plus it reads out of
+/// fragmented MP4, see [`FRAGMENTED_SOUND`].
+const FED_SOUND: [&str; 4] = ["aac", "mp3", "ac3", "eac3"];
+
+/// Asks for Dolby Digital Plus in fragmented MP4. A server from before it
+/// could be asked ignores it, which the list it answers with tells.
+const FRAGMENTED_SOUND: &str = "&fmp4Audio=true";
+
+/// Asks for converted sound with its channels, as Dolby Digital. A server
+/// from before it could be asked ignores it and makes two channels of it.
+const SURROUND: &str = "&convertAudioTo=ac3";
 
 /// Whether a player that is fed the stream reads the sound `format` out of
 /// it as it is.
@@ -107,12 +116,17 @@ fn sound_plays(part: &girens_model::model::Part, played: Option<&[String]>) -> b
     let Some(played) = played else {
         return sound_plays_here(part);
     };
-    let mut sound = part.streams.iter().filter(|stream| stream.stream_type == 2);
-    let chosen = sound.clone().find(|stream| stream.selected).or_else(|| sound.next());
-    chosen.is_none_or(|stream| {
+    chosen_sound(part).is_none_or(|stream| {
         let codec = stream.codec.as_deref().unwrap_or_default().to_ascii_lowercase();
         played.contains(&codec)
     })
+}
+
+/// The track of sound of `part` that is to play: the one that is chosen,
+/// else the first.
+fn chosen_sound(part: &girens_model::model::Part) -> Option<&girens_model::model::Stream> {
+    let mut sound = part.streams.iter().filter(|stream| stream.stream_type == 2);
+    sound.clone().find(|stream| stream.selected).or_else(|| sound.next())
 }
 
 /// Whether the player of an Apple device can play every sound track of
@@ -2027,10 +2041,31 @@ impl IsterServer {
             None => VIDEO_FORM,
         };
         let carried = video_carried(part) && video.is_none_or(|video| video_plays(part, video));
-        let sounds = sound_plays(part, played);
+        let mut sounds = sound_plays(part, played);
+        // What is fed starts with the track the list starts with, and is
+        // refused for a format named there that it does not play.
+        let chosen = video.and(chosen_sound(part));
+        let start = chosen.map(|stream| format!("&defaultAudio={}", stream.id.as_str())).unwrap_or_default();
+        let mut form = format!("{form}{start}");
+        if let Some(stream) = chosen.filter(|stream| {
+            direct && carried && sounds && stream.codec.as_deref().is_some_and(|codec| codec.eq_ignore_ascii_case("eac3"))
+        }) {
+            let fragmented = format!("{form}{FRAGMENTED_SOUND}");
+            let address = self.address_of(part, true, keep_surround, &fragmented);
+            let named = format!("stream_audio_{}_fmp4.m3u8", stream.index.unwrap_or_default());
+            if self.list_of(&address).await.is_some_and(|list| list.contains(&named)) {
+                form = fragmented;
+            } else {
+                sounds = false;
+            }
+        }
         if direct && carried && !sounds {
+            let surround = match (video, played) {
+                (Some(_), Some(played)) if played.iter().any(|format| format == "ac3") => SURROUND,
+                _ => "",
+            };
             let address = format!(
-                "{}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true{form}&token={}",
+                "{}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true{surround}{form}&token={}",
                 part.key,
                 self.stream_token()
             );
@@ -2043,7 +2078,11 @@ impl IsterServer {
             return self.stream_url(item, direct, keep_surround);
         }
         // What this player does not play is not handed to it to try.
-        let address = self.address_of(part, direct && carried && sounds, keep_surround, form);
+        let address = if direct && carried && sounds {
+            self.address_of(part, true, keep_surround, &form)
+        } else {
+            self.address_of(part, false, keep_surround, "").replace("&token=", &format!("{start}&token="))
+        };
         self.note_opened(item, &address);
         Ok(address)
     }
@@ -2051,18 +2090,25 @@ impl IsterServer {
     /// Whether the server answered `address`, which asks for converted
     /// sound, with that: no sound as it is in the file is left in the list.
     async fn converts_sound(&self, address: &str) -> bool {
-        let answer = match self.inner.http.get(address).send().await {
-            Ok(answer) if answer.status().is_success() => answer.text().await,
+        self.list_of(address)
+            .await
+            .is_some_and(|list| list.contains("#EXT-X-STREAM-INF") && !list.contains("audio-copy"))
+    }
+
+    /// The list of a stream, to see whether the server gives what it was
+    /// asked for; none when it refuses.
+    async fn list_of(&self, address: &str) -> Option<String> {
+        match self.inner.http.get(address).send().await {
+            Ok(answer) if answer.status().is_success() => answer.text().await.ok(),
             Ok(answer) => {
-                log::warn!("The server refused the stream with converted sound: {}", answer.status());
-                return false;
+                log::warn!("The server refused the stream: {}", answer.status());
+                None
             }
             Err(err) => {
-                log::warn!("Could not ask for the stream with converted sound: {err}");
-                return false;
+                log::warn!("Could not ask for the stream: {err}");
+                None
             }
-        };
-        answer.is_ok_and(|list| list.contains("#EXT-X-STREAM-INF") && !list.contains("audio-copy"))
+        }
     }
 
     /// Keeps what `item` was opened with: it is told to the server with the

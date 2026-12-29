@@ -2179,14 +2179,6 @@ impl Inner {
                 Some(id) => self.set_mpv("aid", id),
                 None => self.set_mpv("aid", "auto"),
             }
-        } else {
-            // One that is fed a stream is told all the same, under a name
-            // of its own: it can then start with that track, where the
-            // first of the stream is one it does not play.
-            match audio {
-                Some(id) => self.set_mpv("start-aid", id),
-                None => self.set_mpv("start-aid", "auto"),
-            }
         }
         // mpv fetches by itself, and Android tells only an application
         // which proxy leads to a server.
