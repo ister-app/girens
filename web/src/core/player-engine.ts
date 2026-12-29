@@ -4,7 +4,9 @@
 // played with hls.js or dash.js, anything else by the browser itself.
 
 import type { Bridge, PagePlayer, PlayerTold, PlayerValue } from "./pkg/girens_bridge";
+import { shallowRef } from "vue";
 import { askTelevision, played } from "./plays";
+import { television } from "./tv";
 
 interface Track {
     type: "audio" | "sub";
@@ -13,6 +15,30 @@ interface Track {
     title?: string;
     /** For subtitles that were added beside the stream. */
     element?: HTMLTrackElement;
+    /** The same, where the page shows them itself. */
+    cues?: Cue[];
+}
+
+/** A line of subtitles and when it shows, in seconds. */
+interface Cue {
+    from: number;
+    to: number;
+    text: string;
+}
+
+/**
+ * The subtitles to show now, where the page shows them itself: on a
+ * television, whose browser does not draw them over its video. A page
+ * that shows the video shows this over it.
+ */
+export const spoken = shallowRef("");
+let shown: Cue[] | undefined;
+let looking = 0;
+
+function tellSpoken(): void {
+    const at = element.currentTime;
+    const now = shown ? shown.filter((cue) => cue.from <= at && at < cue.to).map((cue) => cue.text).join("\n") : "";
+    if (now !== spoken.value) spoken.value = now;
 }
 
 /** What plays a list of short files, whichever library does. */
@@ -82,6 +108,9 @@ function release(): void {
     streaming = undefined;
     for (const track of added) track.element?.remove();
     added = [];
+    shown = undefined;
+    window.clearInterval(looking);
+    spoken.value = "";
     for (const blob of blobs) URL.revokeObjectURL(blob);
     blobs = [];
     element.removeAttribute("src");
@@ -227,12 +256,42 @@ function asWebVtt(text: string, delay: number): string {
     return shifted.startsWith("WEBVTT") ? shifted : `WEBVTT\n\n${shifted}`;
 }
 
+/** The lines of subtitles in SubRip or WebVTT, without what styles them, shifted by `delay`. */
+export function cuesOf(text: string, delay: number): Cue[] {
+    const time = /((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{3})\s+-->\s+((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{3})/;
+    const cues: Cue[] = [];
+    for (const block of text.replace(/\r/g, "").replace(/^\uFEFF/, "").split(/\n{2,}/)) {
+        const lines = block.split("\n");
+        const at = lines.findIndex((line) => time.test(line));
+        if (at < 0) continue;
+        const [, from, to] = time.exec(lines[at])!;
+        const said = lines
+            .slice(at + 1)
+            .join("\n")
+            .replace(/<[^>]*>|\{\\[^}]*\}/g, "")
+            .replace(/&lt;/g, "<")
+            .replace(/&gt;/g, ">")
+            .replace(/&nbsp;/g, " ")
+            .replace(/&amp;/g, "&")
+            .trim();
+        if (said) cues.push({ from: seconds(from) + delay, to: seconds(to) + delay, text: said });
+    }
+    return cues;
+}
+
 async function addSubtitles(url: string, select: boolean, title?: string): Promise<void> {
     const of = generation;
     const response = await fetch(url);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const text = await response.text();
     if (of !== generation) return;
+    if (television) {
+        const id = 1000 + added.length;
+        added.push({ type: "sub", id, title, cues: cuesOf(text, subtitleDelay) });
+        if (select) selectSubtitles(id);
+        tellProperty("track-list/count", tracks().length);
+        return;
+    }
     const blob = URL.createObjectURL(
         new Blob([asWebVtt(text, subtitleDelay)], { type: "text/vtt" }),
     );
@@ -252,6 +311,12 @@ function selectSubtitles(id: number | undefined): void {
     for (const track of added) {
         if (track.element) track.element.track.mode = track.id === id ? "showing" : "disabled";
     }
+    shown = added.find((track) => track.id === id)?.cues;
+    // Looked at more often than the element tells where it is: a line comes
+    // and goes on its moment.
+    window.clearInterval(looking);
+    if (shown) looking = window.setInterval(tellSpoken, 100);
+    tellSpoken();
 }
 
 export const pagePlayer: PagePlayer = {
@@ -370,7 +435,9 @@ export function connectPlayer(to: Bridge): void {
     });
     element.addEventListener("timeupdate", () => {
         if (loaded) tellProperty("time-pos", element.currentTime);
+        tellSpoken();
     });
+    element.addEventListener("seeked", tellSpoken);
     element.addEventListener("pause", () => {
         if (loaded && !element.ended) tellProperty("pause", true);
     });

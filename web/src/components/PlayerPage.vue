@@ -38,7 +38,7 @@ import {
     SkipForward,
 } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
-import { showVideo } from "@/core/player-engine";
+import { showVideo, spoken } from "@/core/player-engine";
 import { give, onRemoteKey, remoteHolder, settleStart } from "@/core/spatial";
 import type { RemoteKey } from "@/core/spatial";
 import { television, tv } from "@/core/tv";
@@ -292,6 +292,7 @@ const sleepText = computed(() => {
     >
         <div ref="stage" class="stage" @click="video && player.playPause()" @dblclick="video && toggleFull()">
             <SubtitlePictures v-if="video && player.subtitles" :pictures="player.subtitles" />
+            <p v-if="video && spoken" class="spoken" aria-hidden="true">{{ spoken }}</p>
             <template v-if="!video">
                 <div class="backdrop">
                     <CoverImage :id="item.id" :picture="item.cover" :blur="item.coverBlur" :ratio="1" :width="64" />
@@ -559,6 +560,25 @@ const sleepText = computed(() => {
 
 .video .stage {
     grid-area: 1 / 1 / -1 / 2;
+}
+
+/* Subtitles the page shows itself, over the video and above the controls. */
+.spoken {
+    position: absolute;
+    z-index: 1;
+    inset: auto 8% 9%;
+    margin: 0;
+    text-align: center;
+    white-space: pre-line;
+    font-weight: 600;
+    font-size: clamp(1.2rem, 4.2vh, 3.4rem);
+    line-height: 1.3;
+    color: #fff;
+    text-shadow:
+        0 0 4px #000,
+        0 0 4px #000,
+        0 2px 6px #000;
+    pointer-events: none;
 }
 
 .video.idle {

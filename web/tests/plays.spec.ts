@@ -83,3 +83,19 @@ test.describe("a television without HDR", () => {
         expect(told.video).not.toContain("hlg");
     });
 });
+
+test("subtitles a television shows itself are read without what styles them", async ({ page }) => {
+    await page.goto("./");
+    const cues = await page.evaluate(async (address) => {
+        const engine = (await import(/* @vite-ignore */ address)) as {
+            cuesOf(text: string, delay: number): { from: number; to: number; text: string }[];
+        };
+        const srt = "1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>Hello</i> {\\an8}there\r\nyou &amp; me\r\n\r\n2\r\n01:02:03,250 --> 01:02:04,000\r\n\r\n";
+        const vtt = "WEBVTT\n\nNOTE made up\n\n00:05.000 --> 00:06.000 line:10%\n- One\n- Two\n";
+        return [...engine.cuesOf(srt, -1), ...engine.cuesOf(vtt, 0)];
+    }, new URL("src/core/player-engine.ts", page.url()).href);
+    expect(cues).toEqual([
+        { from: 0.5, to: 2, text: "Hello there\nyou & me" },
+        { from: 5, to: 6, text: "- One\n- Two" },
+    ]);
+});
