@@ -1,5 +1,6 @@
-// What the page says it plays as it is in a file: nothing in a browser,
-// and on a television of LG what its version and its own answers come to.
+// What the page says it plays as it is in a file: in a browser what that
+// says it can be fed, and on a television of LG what its version and its
+// own answers come to.
 // Asked of the part that knows, which needs no server.
 
 import { expect, test } from "@playwright/test";
@@ -44,8 +45,37 @@ async function played(page: Page): Promise<Played | undefined> {
     }, new URL("src/core/plays.ts", page.url()).href);
 }
 
-test("a browser is left to try", async ({ page }) => {
-    expect(await played(page)).toBeUndefined();
+/** What a browser that can be fed the formats in `fed` tells the player. */
+async function toldBy(page: Page, fed: string[]): Promise<Played | undefined> {
+    await page.goto("./");
+    return page.evaluate(
+        async ([address, fed]) => {
+            const plays = (await import(/* @vite-ignore */ address as string)) as {
+                playedInBrowser(asks: (type: string) => boolean): Played | undefined;
+            };
+            return plays.playedInBrowser((type) => (fed as string[]).some((codec) => type === codec || type.includes(`"${codec}"`)));
+        },
+        [new URL("src/core/plays.ts", page.url()).href, fed] as const,
+    );
+}
+
+test("a browser tells what it can be fed", async ({ page }) => {
+    // The browser the tests run in: H.264 and AAC at the least.
+    const here = (await played(page))!;
+    expect(here.video).toContain("h264");
+    expect(here.sound).toContain("aac");
+    // One with only that is given no HEVC, HDR or Dolby sound.
+    expect(await toldBy(page, ["avc1.640028", "mp4a.40.2", "audio/mpeg", "opus"])).toEqual({
+        video: ["h264"],
+        sound: ["aac", "mp3", "opus"],
+    });
+    // One that plays more gets it as it is, Dolby Vision only where it says so.
+    const more = (await toldBy(page, ["avc1.640028", "hvc1.1.6.L120.90", "hvc1.2.4.L153.B0", "mp4a.40.2", "ac-3", "ec-3"]))!;
+    expect(more.video).toEqual(["h264", "hevc", "hdr10", "hlg"]);
+    expect(more.sound).toEqual(["aac", "ac3", "eac3"]);
+    expect((await toldBy(page, ["avc1.640028", "dvh1.05.06"]))!.video).toContain("dovi");
+    // One that cannot be fed plays streams by itself, and is left to try.
+    expect(await toldBy(page, [])).toBeUndefined();
 });
 
 test.describe("a television of 2022 with Dolby Vision", () => {
@@ -84,7 +114,7 @@ test.describe("a television without HDR", () => {
     });
 });
 
-test("subtitles a television shows itself are read without what styles them", async ({ page }) => {
+test("subtitles the page shows itself are read without what styles them", async ({ page }) => {
     await page.goto("./");
     const cues = await page.evaluate(async (address) => {
         const engine = (await import(/* @vite-ignore */ address)) as {

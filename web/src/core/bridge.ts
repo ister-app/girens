@@ -3,9 +3,10 @@
 
 import init, { Bridge } from "@/core/pkg/girens_bridge";
 import type { BridgeFailure } from "./pkg/girens_bridge";
-import { television, televisionOf } from "./tv";
+import { televisionOf } from "./tv";
 import { host } from "./host";
 import { connectPlayer } from "./player-engine";
+import { played } from "./plays";
 import { wantedLanguages } from "@/i18n";
 
 export type * from "./pkg/girens_bridge";
@@ -39,13 +40,13 @@ function deviceName(): string {
 const AS_IT_IS = "girens.tv.as-it-is";
 
 /**
- * On a television of which it is known what it plays, media plays as it is
- * from the first time on: the player hands it nothing it does not play, and
- * what a server converts has lost its HDR and its surround sound. Set once,
- * so that who turns it off keeps it off.
+ * Where it is known what plays, media plays as it is from the first time
+ * on: the player is handed nothing it does not play, and what a server
+ * converts has lost its resolution, its HDR and its surround sound. Set
+ * once, so that who turns it off keeps it off.
  */
 async function preferAsItIs(bridge: Bridge): Promise<void> {
-    if (television !== "webos") return;
+    if (!played()) return;
     try {
         if (localStorage.getItem(AS_IT_IS)) return;
         await bridge.setSetting("play-media-direct", "true");

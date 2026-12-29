@@ -338,11 +338,43 @@ export function playedOnWebos(version: number | undefined, told: Television | un
     return { video, sound };
 }
 
+/** Whether the browser can be fed `type` in short files, which is how a stream reaches it. */
+function feeds(type: string): boolean {
+    return ask("", type).fed === true;
+}
+
 /**
- * What the page plays as it is, where that is known: on a television of
- * LG. Nothing in a browser, which is left to try and to fall back.
+ * What a browser plays of a stream, by what it says it can be fed. Nothing
+ * where it cannot be fed at all, or not even H.264: such a browser plays
+ * streams by itself, and is left to try.
+ */
+export function playedInBrowser(asks: (type: string) => boolean = feeds): Played | undefined {
+    const seen = (codec: string) => asks(`video/mp4; codecs="${codec}"`);
+    const heard = (codec: string) => asks(`audio/mp4; codecs="${codec}"`);
+    if (!seen("avc1.640028")) return undefined;
+    const video = ["h264"];
+    if (seen("hvc1.1.6.L120.90")) video.push("hevc");
+    // HDR is 10 bit; a screen without HDR is shown it by the browser as it can.
+    if (seen("hvc1.2.4.L153.B0")) video.push("hdr10", "hlg");
+    if (seen("dvh1.05.06")) video.push("dovi");
+    if (seen("av01.0.12M.08")) video.push("av1");
+    if (seen("vp09.00.40.08")) video.push("vp9");
+    const sound: string[] = [];
+    if (heard("mp4a.40.2")) sound.push("aac");
+    if (asks("audio/mpeg") || heard("mp3")) sound.push("mp3");
+    if (heard("ac-3")) sound.push("ac3");
+    if (heard("ec-3")) sound.push("eac3");
+    if (heard("opus")) sound.push("opus");
+    if (heard("flac")) sound.push("flac");
+    return { video, sound };
+}
+
+/**
+ * What the page plays as it is: on a television of LG what its version and
+ * its own answers come to, in a browser what the browser says it can be
+ * fed. Nothing on another television, which is left to try and to fall back.
  */
 export function played(): Played | undefined {
-    if (television !== "webos") return undefined;
-    return playedOnWebos(webosVersion(navigator.userAgent), known);
+    if (television === "webos") return playedOnWebos(webosVersion(navigator.userAgent), known);
+    return television ? undefined : playedInBrowser();
 }
