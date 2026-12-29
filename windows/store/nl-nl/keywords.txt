@@ -1,7 +1,7 @@
-Plex
-Jellyfin
 Ister
+mediaserver
 mediaspeler
 muziekspeler
 videospeler
 luisterboeken
+podcasts

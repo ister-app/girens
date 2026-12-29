@@ -1,4 +1,4 @@
-Girens is een mediaspeler voor Plex-, Ister- en Jellyfin-servers. Bekijk en beluister de films, series en muziek op je eigen server, op je computer.
+Girens is een mediaspeler voor je eigen mediaserver. Bekijk en beluister de films, series en muziek op je server, op je computer.
 
 Je kunt met meerdere accounts tegelijk aangemeld zijn, en een Ister-server brengt ook zijn luisterboeken, podcasts, boeken, strips en foto's mee.
 

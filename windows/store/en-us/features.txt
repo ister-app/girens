@@ -1,7 +1,7 @@
-Films, shows and music from Plex, Ister and Jellyfin servers
+Films, shows and music from your own media server
 Several servers and accounts next to each other
 Choose the file, the sound and the subtitles of what you watch
-Play on a Chromecast, or steer another device that plays
+Play on a television or speaker on your network, or steer another device that plays
 Download to watch and listen without a connection
 Playlists and a queue you put in order by dragging
 Audiobooks, podcasts, books, comics and photos from an Ister server
