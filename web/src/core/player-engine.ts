@@ -87,6 +87,8 @@ let wantedPause = true;
 /** Where what is loaded next starts, in seconds; told before it is loaded. */
 let startAt = 0;
 let blobs: string[] = [];
+/** The track of sound what is loaded next starts with, counted from one; none when it is not known. */
+let startAudio = 0;
 
 function tell(told: PlayerTold): void {
     bridge?.playerTold(told);
@@ -124,6 +126,41 @@ function failed(reason: string, of: number): void {
     tell({ type: "failed", reason });
 }
 
+/**
+ * The list of a stream as a television can be fed it. The sound that is to
+ * play is made the one to start with: the first is often one a television
+ * does not decode, like the TrueHD of a disc, and what feeds would fetch
+ * that. And formats of sound that cannot be fed are no longer named with
+ * the video, or the whole stream is refused for a track that never plays.
+ */
+export function fittedList(text: string, start: number, fed: (codec: string) => boolean): string {
+    let sound = 0;
+    return text
+        .split("\n")
+        .map((line) => {
+            if (line.startsWith("#EXT-X-MEDIA:") && /TYPE=AUDIO/.test(line)) {
+                sound++;
+                return start > 0 ? line.replace(/DEFAULT=(YES|NO)/, `DEFAULT=${sound === start ? "YES" : "NO"}`) : line;
+            }
+            if (line.startsWith("#EXT-X-STREAM-INF:")) {
+                return line.replace(/([:,])CODECS="([^"]*)"/, (_all, before: string, codecs: string) => {
+                    const kept = codecs.split(",").filter((codec) => fed(codec.trim()));
+                    return `${before}CODECS="${(kept.length ? kept : codecs.split(",")).join(",")}"`;
+                });
+            }
+            return line;
+        })
+        .join("\n");
+}
+
+function isFed(codec: string): boolean {
+    try {
+        return MediaSource.isTypeSupported(`video/mp4; codecs="${codec}"`) || MediaSource.isTypeSupported(`audio/mp4; codecs="${codec}"`);
+    } catch {
+        return true;
+    }
+}
+
 async function playWithHls(url: string, of: number): Promise<void> {
     const { default: Hls } = await import("hls.js");
     if (of !== generation) return;
@@ -134,10 +171,34 @@ async function playWithHls(url: string, of: number): Promise<void> {
         return;
     }
     // Started where it is to play: the beginning is then not fetched first.
-    const hls = new Hls({ enableWorker: true, startPosition: startAt > 0 ? startAt : -1 });
+    const start = startAudio;
+    // On a television the list is fitted to it before it is read.
+    type Loader = new (config: unknown) => { load(context: { type?: string }, config: unknown, callbacks: Record<string, unknown>): void };
+    const Plain = Hls.DefaultConfig.loader as unknown as Loader;
+    class Fitting extends Plain {
+        load(context: { type?: string }, config: unknown, callbacks: Record<string, unknown>): void {
+            if (context.type !== "manifest") return super.load(context, config, callbacks);
+            const done = callbacks.onSuccess as (response: { data: unknown }, ...rest: unknown[]) => void;
+            super.load(context, config, {
+                ...callbacks,
+                onSuccess: (response: { data: unknown }, ...rest: unknown[]) => {
+                    if (typeof response.data === "string") response.data = fittedList(response.data, start, isFed);
+                    done(response, ...rest);
+                },
+            });
+        }
+    }
+    const hls = new Hls({
+        enableWorker: true,
+        startPosition: startAt > 0 ? startAt : -1,
+        ...(television ? { pLoader: Fitting as unknown as NonNullable<ConstructorParameters<typeof Hls>[0]>["pLoader"] } : {}),
+    });
+    let recovered = 0;
     hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return;
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        // A fault in what is fed is got over, a few times; a stream of
+        // which nothing can be fed is not, nor one that keeps breaking.
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && data.details !== Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR && recovered++ < 3) {
             hls.recoverMediaError();
             return;
         }
@@ -353,6 +414,9 @@ export const pagePlayer: PagePlayer = {
                 // Seconds, or `none` for the beginning.
                 startAt = Math.max(0, Number(value) || 0);
                 break;
+            case "start-aid":
+                startAudio = typeof value === "number" ? value : 0;
+                break;
             case "aid":
                 if (typeof value === "number") streaming?.selectAudio(value);
                 break;
@@ -412,6 +476,15 @@ export const pagePlayer: PagePlayer = {
             case "stop":
                 stop();
                 break;
+            case "seek": {
+                // So many seconds from where it is, or to that second.
+                const by = Number(args[0]);
+                if (!loaded || !Number.isFinite(by)) break;
+                const to = args[1] === "absolute" ? by : element.currentTime + by;
+                const end = Number.isFinite(element.duration) ? element.duration : Infinity;
+                element.currentTime = Math.min(Math.max(0, to), Math.max(0, end - 1));
+                break;
+            }
             case "sub-add":
                 addSubtitles(args[0], args[1] === "select", args[2]).catch((error: unknown) =>
                     console.warn("Could not load subtitles:", error),

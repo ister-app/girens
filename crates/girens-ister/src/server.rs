@@ -75,6 +75,17 @@ fn video_carried(part: &girens_model::model::Part) -> bool {
     video_codec(part).is_none_or(|codec| COPIED_CODECS.contains(&codec.as_str()))
 }
 
+/// The formats of sound a player that is fed the stream reads out of it:
+/// the stream carries its sound in MPEG-TS, and what feeds a page does
+/// not read Dolby Digital Plus, DTS or TrueHD out of that.
+const FED_SOUND: [&str; 3] = ["aac", "mp3", "ac3"];
+
+/// Whether a player that is fed the stream reads the sound `format` out of
+/// it as it is.
+pub fn fed_sound(format: &str) -> bool {
+    FED_SOUND.contains(&format)
+}
+
 /// Whether a player that says it plays the formats `played` can be given
 /// the video of `part` as it is.
 fn video_plays(part: &girens_model::model::Part, played: &[String]) -> bool {

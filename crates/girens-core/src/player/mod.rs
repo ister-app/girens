@@ -2016,6 +2016,14 @@ impl Inner {
         let video = self.played("played-video");
         #[cfg(not(page_player))]
         let video = None;
+        // What is fed the stream of an Ister server reads less sound out of
+        // it than it plays out of a file.
+        let sound = match (&video, sound) {
+            (Some(_), Some(sound)) if matches!(server, Some(crate::backend::Server::Ister(_))) => {
+                Some(sound.into_iter().filter(|format| girens_ister::fed_sound(format)).collect())
+            }
+            (_, sound) => sound,
+        };
         // Of sound the player does not play, a track that it does play is
         // taken where there is one, sooner than have a server convert it.
         if let (Some(_), Some(sound)) = (&video, &sound) {
@@ -2170,6 +2178,14 @@ impl Inner {
             match audio {
                 Some(id) => self.set_mpv("aid", id),
                 None => self.set_mpv("aid", "auto"),
+            }
+        } else {
+            // One that is fed a stream is told all the same, under a name
+            // of its own: it can then start with that track, where the
+            // first of the stream is one it does not play.
+            match audio {
+                Some(id) => self.set_mpv("start-aid", id),
+                None => self.set_mpv("start-aid", "auto"),
             }
         }
         // mpv fetches by itself, and Android tells only an application

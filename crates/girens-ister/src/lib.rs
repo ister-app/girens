@@ -30,7 +30,7 @@ mod socket;
 mod wire;
 
 pub use map::Labels;
-pub use server::{carried_as_it_is, machine_identifier, video_codec, IsterServer, Player, TokenKeeper, User, SUBTITLE_DELAY};
+pub use server::{carried_as_it_is, fed_sound, machine_identifier, video_codec, IsterServer, Player, TokenKeeper, User, SUBTITLE_DELAY};
 
 /// The documents sent to the server, for checking them against its schema.
 #[doc(hidden)]
