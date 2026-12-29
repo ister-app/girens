@@ -6,6 +6,7 @@ import { onRemoteKey } from "@/core/spatial";
 import { television } from "@/core/tv";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
+import QrCode from "@/components/QrCode.vue";
 import StagePage from "@/components/StagePage.vue";
 
 const props = defineProps<{ login: BrowserLogin; ister?: boolean }>();
@@ -28,10 +29,17 @@ onBeforeUnmount(
         :title="ister ? t('Sign in to an Ister server') : t('Sign in on plex.tv')"
         :text="television && login.linkCode ? undefined : t('Finish signing in on the page that opened.')"
     >
-        <p v-if="television && login.linkCode && page" class="code large">
-            {{ t("Type this code at {page}", { page }) }}
-            <strong>{{ login.linkCode }}</strong>
-        </p>
+        <!-- The address in the picture has the code in it already. -->
+        <div v-if="television && login.linkCode && page" class="ways">
+            <QrCode class="scan" :text="login.url" :label="t('Scan this with your phone to sign in')" />
+            <div class="told">
+                <p>{{ t("Scan this with your phone to sign in") }}</p>
+                <p class="code large">
+                    {{ t("Or type this code at {page}", { page }) }}
+                    <strong>{{ login.linkCode }}</strong>
+                </p>
+            </div>
+        </div>
         <LoaderCircle class="spin wait" :size="32" />
         <template v-if="!television">
             <a class="button" :href="login.url" target="_blank" rel="noopener">
@@ -49,6 +57,27 @@ onBeforeUnmount(
 <style scoped>
 .wait {
     justify-self: center;
+}
+
+.ways {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-5);
+}
+
+.scan {
+    flex: none;
+    width: 13rem;
+    height: 13rem;
+}
+
+.told {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: var(--gap-4);
+    text-align: center;
+    overflow-wrap: anywhere;
 }
 
 .code {
@@ -71,5 +100,8 @@ onBeforeUnmount(
 
 .code.large strong {
     font-size: var(--text-xxl);
+    /* The code of an Ister server is nine long, and stays on one line beside the picture. */
+    letter-spacing: 0.1em;
+    white-space: nowrap;
 }
 </style>
