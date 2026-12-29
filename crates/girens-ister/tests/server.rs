@@ -696,6 +696,18 @@ async fn a_queue_is_made_played_and_reported() {
     assert!(dts.contains(&format!("direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true&convertAudioTo=ac3{start}&token=")), "{dts}");
     let atmos = ask("eac3", "knows").await;
     assert!(atmos.contains(&format!("direct=true&transcode=false&subtitleFormat=SRT{start}&fmp4Audio=true&token=")), "{atmos}");
+    // A file with a track that is not played beside the chosen one that is:
+    // asked the same, so that the other can be changed to.
+    let mut mixed = with_sound("ac3", "knows");
+    let other = mixed.media[0].parts[0].streams.iter().find(|stream| stream.stream_type == 2).cloned().unwrap();
+    mixed.media[0].parts[0].streams.push(girens_model::model::Stream {
+        id: girens_model::ItemId::new("another-track"),
+        codec: Some("truehd".to_owned()),
+        selected: false,
+        ..other
+    });
+    let both = server.stream_url_to_play(&mixed, true, false, Some(&formats), Some(&video)).await.unwrap();
+    assert!(both.contains("direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true&convertAudioTo=ac3"), "{both}");
     // One from before it leaves Dolby Digital Plus where a page cannot
     // read it: that is then converted.
     Mock::given(method("GET"))

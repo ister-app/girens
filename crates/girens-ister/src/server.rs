@@ -105,6 +105,15 @@ fn video_plays(part: &girens_model::model::Part, played: &[String]) -> bool {
             .is_none_or(|codec| FED_CODECS.contains(&codec.as_str()) && played.contains(&codec))
 }
 
+/// Whether a player that says it plays the formats `played` plays every
+/// sound track of `part` as it is, not only the one that is chosen.
+fn every_sound_plays(part: &girens_model::model::Part, played: &[String]) -> bool {
+    part.streams.iter().filter(|stream| stream.stream_type == 2).all(|stream| {
+        let codec = stream.codec.as_deref().unwrap_or_default().to_ascii_lowercase();
+        played.contains(&codec)
+    })
+}
+
 /// The formats of sound the player of an Apple device plays out of the
 /// stream. The stream of a file as it is carries its sound untouched, and
 /// that player waits forever on what it cannot decode, like DTS.
@@ -2062,11 +2071,17 @@ impl IsterServer {
                 sounds = false;
             }
         }
-        if direct && carried && !sounds {
-            let surround = match (video, played) {
-                (Some(_), Some(played)) if played.iter().any(|format| format == "ac3") => SURROUND,
-                _ => "",
-            };
+        let surround = match (video, played) {
+            (Some(_), Some(played)) if played.iter().any(|format| format == "ac3") => SURROUND,
+            _ => "",
+        };
+        // Who is given Dolby Digital for what it does not play is asked
+        // that for a file with any such track, also when the one chosen
+        // plays: the tracks that play stay as they are, and the others can
+        // then be changed to. As they are in the file, changing to one of
+        // them ended the film.
+        let any_other = !surround.is_empty() && !every_sound_plays(part, played.unwrap_or_default());
+        if direct && carried && (!sounds || any_other) {
             let address = format!(
                 "{}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true{surround}{form}&token={}",
                 part.key,

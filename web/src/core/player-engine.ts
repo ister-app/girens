@@ -123,6 +123,9 @@ const AHEAD = 35 * 1000 * 1000;
 /** How far, in seconds, the start is moved on to where the picture begins. */
 const START_GAP = 6;
 
+/** How long, in milliseconds, getting over a fault may take before it has failed. */
+const RECOVERS_IN = 20_000;
+
 async function playWithHls(url: string, of: number): Promise<void> {
     const { default: Hls } = await import("hls.js");
     if (of !== generation) return;
@@ -180,12 +183,20 @@ async function playWithHls(url: string, of: number): Promise<void> {
         }
     });
     let recovered = 0;
+    let back: number | undefined;
     hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return;
         // A fault in what is fed is got over, a few times; a stream of
         // which nothing can be fed is not, nor one that keeps breaking.
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR && data.details !== Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR && recovered++ < 3) {
             hls.recoverMediaError();
+            // Got over only when there is a picture again. Of a sound track
+            // that cannot be fed, hls.js says nothing more after this: it
+            // then waited on it for good, and the screen stayed black.
+            window.clearTimeout(back);
+            back = window.setTimeout(() => {
+                if (element.readyState < 2) failed(data.details, of);
+            }, RECOVERS_IN);
             return;
         }
         failed(data.details, of);
@@ -203,7 +214,10 @@ async function playWithHls(url: string, of: number): Promise<void> {
         selectAudio: (id) => {
             hls.audioTrack = id - 1;
         },
-        destroy: () => hls.destroy(),
+        destroy: () => {
+            window.clearTimeout(back);
+            hls.destroy();
+        },
     };
     hls.loadSource(url);
     hls.attachMedia(element);
