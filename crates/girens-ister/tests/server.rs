@@ -633,6 +633,16 @@ async fn a_queue_is_made_played_and_reported() {
         .await
         .unwrap();
     assert!(plays_it_not.contains("direct=false&transcode=true&subtitleFormat=SRT&token="));
+    // H.264 it reads out of the stream as that always was.
+    let mut older = movie.clone();
+    for stream in older.media[0].parts[0].streams.iter_mut().filter(|stream| stream.stream_type == 1) {
+        stream.codec = Some("h264".to_owned());
+    }
+    let as_ever = server
+        .stream_url_to_play(&older, true, false, Some(&sound), Some(&told(&["h264", "hevc"])))
+        .await
+        .unwrap();
+    assert!(as_ever.contains("direct=true&transcode=false&subtitleFormat=SRT&token="));
     // One that tells nothing is given what it was given before.
     let tells_nothing = server.stream_url_to_play(&movie, true, false, None, None).await.unwrap();
     assert_eq!(tells_nothing, server.stream_url(&movie, true, false).unwrap());

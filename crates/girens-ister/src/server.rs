@@ -37,8 +37,8 @@ const COPIED_CODECS: [&str; 2] = ["h264", "hevc"];
 pub(crate) const VIDEO_FORM: &str = FRAGMENTED;
 
 /// Asks for the video in fragmented MP4. So does a player that tells which
-/// video it plays, like the page on a television: fed in short files, that
-/// is the form it takes HEVC in, with its HDR and Dolby Vision.
+/// video it plays, like the page on a television, for HEVC: fed in short
+/// files, that is the form it takes HEVC in, with its HDR and Dolby Vision.
 const FRAGMENTED: &str = "&fmp4=true";
 
 /// The formats of video a player that is fed fragmented MP4 can be given
@@ -2018,7 +2018,14 @@ impl IsterServer {
         video: Option<&[String]>,
     ) -> Result<String> {
         let part = item.parts().next().ok_or(Error::NotFound(item.rating_key))?;
-        let form = if video.is_some() { FRAGMENTED } else { VIDEO_FORM };
+        // What is fed takes HEVC in fragmented MP4 only. H.264 it reads out
+        // of the stream as it always was; of the server's fragments of it a
+        // television shows the pictures out of their order.
+        let form = match video {
+            Some(_) if video_codec(part).as_deref() == Some("hevc") => FRAGMENTED,
+            Some(_) => "",
+            None => VIDEO_FORM,
+        };
         let carried = video_carried(part) && video.is_none_or(|video| video_plays(part, video));
         let sounds = sound_plays(part, played);
         if direct && carried && !sounds {
