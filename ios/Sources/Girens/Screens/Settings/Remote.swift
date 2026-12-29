@@ -118,7 +118,13 @@ private struct ButtonFlow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let at = place(subviews, in: bounds.width).at
         for (subview, point) in zip(subviews, at) {
-            subview.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+            // The size it was measured at, and no wider than the row: left
+            // to itself a button with a picture stands its text on end.
+            let size = subview.sizeThatFits(.unspecified)
+            subview.place(
+                at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y),
+                proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height)
+            )
         }
     }
 }
@@ -266,7 +272,7 @@ private struct SessionCard: View {
                 Button(role: .destructive) {
                     send(.stop)
                 } label: {
-                    Label(L("stop"), systemImage: "stop.fill")
+                    Label(L("stop"), systemImage: "stop.fill").labelStyle(.titleAndIcon).lineLimit(1).fixedSize()
                 }
             }
         }
