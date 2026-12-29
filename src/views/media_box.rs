@@ -206,6 +206,8 @@ struct Inner {
     on_fullscreen: RefCell<Option<Box<dyn Fn()>>>,
     on_windowed: RefCell<Option<Box<dyn Fn()>>>,
     on_popover: RefCell<Option<Box<dyn Fn(bool)>>>,
+    /// The buttons that open a menu; each tells whether its menu is open.
+    menus: RefCell<Vec<gtk::Widget>>,
 }
 
 /// Connects control widgets to the player.
@@ -227,6 +229,7 @@ impl MediaControls {
             on_fullscreen: RefCell::default(),
             on_windowed: RefCell::default(),
             on_popover: RefCell::default(),
+            menus: RefCell::default(),
         });
         let weak = Rc::downgrade(&inner);
         player.connect(move |event| {
@@ -264,6 +267,7 @@ impl MediaControls {
         self.add_labels(&imp._title_label, &imp._subtitle_label);
         self.add_close(&imp._close_button);
         super::remote::setup_button(&imp._remote_button);
+        self.watch_menu(&imp._remote_button.get());
         let weak = Rc::downgrade(&self.inner);
         imp._fullscreen_button.connect_clicked(move |_| {
             if let Some(inner) = weak.upgrade() {
@@ -303,6 +307,10 @@ impl MediaControls {
         );
         self.add_queue_button(&imp._playqueue_button, &imp._cover_image);
         self.add_volume(&imp._volume_button);
+        self.watch_menu(&imp._playqueue_button.get());
+        self.watch_menu(&imp._volume_button.get());
+        self.watch_menu(&imp._chapters_button.get());
+        self.watch_menu(&imp._tracks_button.get());
         // Silence at a click, and the sound as it was at the next.
         let player = self.inner.player.clone();
         imp._mute_button.connect_toggled(move |button| {
@@ -434,21 +442,6 @@ impl MediaControls {
 
     fn add_queue_button(&self, button: &gtk::MenuButton, cover: &gtk::Image) {
         let popover = QueuePopover::new(&self.inner.player);
-        for shown in [true, false] {
-            let weak = Rc::downgrade(&self.inner);
-            let notify = move |_: &QueuePopover| {
-                if let Some(inner) = weak.upgrade() {
-                    if let Some(callback) = inner.on_popover.borrow().as_ref() {
-                        callback(shown);
-                    }
-                }
-            };
-            if shown {
-                popover.connect_show(notify);
-            } else {
-                popover.connect_hide(notify);
-            }
-        }
         button.set_popover(Some(&popover));
         self.inner
             .parts
@@ -465,9 +458,33 @@ impl MediaControls {
         self.inner.on_windowed.replace(Some(Box::new(callback)));
     }
 
-    /// Called when the play queue popover opens (`true`) or closes.
+    /// Follows a button that opens a menu, whichever menu it is given:
+    /// both a menu button and the volume button say `active` while theirs
+    /// is open.
+    fn watch_menu(&self, button: &impl IsA<gtk::Widget>) {
+        let weak = Rc::downgrade(&self.inner);
+        button.connect_notify_local(Some("active"), move |button, _| {
+            if let Some(inner) = weak.upgrade() {
+                if let Some(callback) = inner.on_popover.borrow().as_ref() {
+                    callback(button.property::<bool>("active"));
+                }
+            }
+        });
+        self.inner.menus.borrow_mut().push(button.clone().upcast());
+    }
+
+    /// Called when a menu of these controls opens (`true`) or closes.
     pub fn connect_popover(&self, callback: impl Fn(bool) + 'static) {
         self.inner.on_popover.replace(Some(Box::new(callback)));
+    }
+
+    /// Whether a menu of these controls is open.
+    pub fn menu_open(&self) -> bool {
+        self.inner
+            .menus
+            .borrow()
+            .iter()
+            .any(|button| button.property::<bool>("active"))
     }
 
     /// Whether an item for these controls is playing.

@@ -34,6 +34,8 @@ struct VideoPlayerView: View {
     @State private var tracks = false
     @State private var sleeps = false
     @State private var seeking = false
+    /// The list of what to play on is open: it hangs on a button of the controls.
+    @State private var casting = false
     @State private var fill = false
     /// The queue down the side of the film, on a Mac.
     @State private var queue = queueAtStart
@@ -70,7 +72,7 @@ struct VideoPlayerView: View {
     private var duration: Int64 { Int64(playing.item.durationMs ?? 0) }
 
     var body: some View {
-        let mayHide = !playing.paused && !playing.loading && !tracks && !sleeps && !seeking && !queue
+        let mayHide = !playing.paused && !playing.loading && !tracks && !sleeps && !seeking && !queue && !casting
         ZStack {
             Color.black.ignoresSafeArea()
             VideoSurface(fill: fill, pictureInPicture: small).ignoresSafeArea()
@@ -265,7 +267,7 @@ struct VideoPlayerView: View {
             }
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            CastButton()
+            CastButton(shown: $casting)
             if model.player?.following == true {
                 Text(L("following_now"))
                     .font(.caption)

@@ -125,6 +125,8 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
     var tracks by remember { mutableStateOf(false) }
     var sleeps by remember { mutableStateOf(false) }
     var seeking by remember { mutableStateOf(false) }
+    // The list of what to play on is open: it hangs on a button of the controls.
+    var casting by remember { mutableStateOf(false) }
     var fill by rememberSaveable { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Feedback?>(null) }
     // Counts the touches of the controls: each postpones their leaving.
@@ -134,7 +136,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
     // In a small window above other apps there is the picture and nothing
     // else: Android puts its own buttons over it.
     val small = model.small
-    val mayHide = !playing.paused && !playing.loading && !tracks && !sleeps && !seeking
+    val mayHide = !playing.paused && !playing.loading && !tracks && !sleeps && !seeking && !casting
     LaunchedEffect(controls, mayHide, touched) {
         if (controls && mayHide) {
             // A remote takes longer to get somewhere than a finger.
@@ -368,7 +370,7 @@ fun VideoPlayer(model: AppModel, playing: Playing) {
                                     Icon(painterResource(R.drawable.ic_small_window), stringResource(R.string.to_small_window))
                                 }
                             }
-                            if (!tv) CastButton(model, light = true)
+                            if (!tv) CastButton(model, light = true, onOpen = { casting = it })
                             IconButton(onClick = model::stop) { Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop)) }
                         }
                         // Not in the way of the cover while there is nothing to pause yet.

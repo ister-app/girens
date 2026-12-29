@@ -159,11 +159,15 @@ private fun LookForReceivers() {
  * The cast button, the same wherever it stands: an outline while this
  * device plays, filled in the colour that stands out while a Chromecast or
  * another player does. It opens the list to choose from, or what is
- * connected.
+ * connected. Controls that leave by themselves are told while the list is
+ * open (`onOpen`): the button is theirs, and the list would go with it.
  */
 @Composable
-fun CastButton(model: AppModel, light: Boolean = false, page: Boolean = false) {
+fun CastButton(model: AppModel, light: Boolean = false, page: Boolean = false, onOpen: (Boolean) -> Unit = {}) {
     var open by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { onOpen(open) }
+    // Gone with the list open, as in a small window: it is not open any more.
+    DisposableEffect(Unit) { onDispose { onOpen(false) } }
     val on = model.elsewhere() != null
     // On a page of the application it leads to all of it: what plays
     // elsewhere and what there is to play on. Over the player it is a list.

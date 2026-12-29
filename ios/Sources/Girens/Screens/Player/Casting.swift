@@ -45,15 +45,19 @@ func platformName(_ platform: String) -> String? {
 struct CastButton: View {
     @EnvironmentObject private var model: AppModel
     var page = false
+    /// Whether the list is open, for controls that leave by themselves:
+    /// the button is theirs, and the list would go with it.
+    var shown: Binding<Bool>?
     @State private var open = false
 
     var body: some View {
         let on = model.elsewhere != nil
+        let open = shown ?? $open
         Button {
             if page {
                 model.open(.settings(part: .nowPlaying))
             } else {
-                open = true
+                open.wrappedValue = true
             }
         } label: {
             Image(systemName: on ? "tv.fill" : "tv.badge.wifi")
@@ -62,7 +66,7 @@ struct CastButton: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(L("cast_to"))
-        .sheet(isPresented: $open) {
+        .sheet(isPresented: open) {
             // Not the white of the player it is opened over.
             CastSheet().environmentObject(model).tint(girensYellow)
         }

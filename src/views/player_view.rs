@@ -248,7 +248,7 @@ impl PlayerView {
             self,
             move || view.toggle_windowed()
         ));
-        // Keep the controls up while the play queue is open.
+        // Keep the controls up while one of their menus is open.
         controls.connect_popover(glib::clone!(
             #[weak(rename_to = view)]
             self,
@@ -637,20 +637,6 @@ impl PlayerView {
                 }
             }
         ));
-        // Keep the controls up while the choice is open.
-        popover.connect_show(glib::clone!(
-            #[weak(rename_to = view)]
-            self,
-            move |_| view.stop_hide_timeout()
-        ));
-        popover.connect_closed(glib::clone!(
-            #[weak(rename_to = view)]
-            self,
-            move |_| {
-                view.stop_hide_timeout();
-                view.start_hide_timeout();
-            }
-        ));
     }
 
     fn is_playing_video(&self) -> bool {
@@ -802,19 +788,6 @@ impl PlayerView {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .build();
         let popover = gtk::Popover::builder().child(&scrolled).build();
-        popover.connect_show(glib::clone!(
-            #[weak(rename_to = view)]
-            self,
-            move |_| view.stop_hide_timeout()
-        ));
-        popover.connect_closed(glib::clone!(
-            #[weak(rename_to = view)]
-            self,
-            move |_| {
-                view.stop_hide_timeout();
-                view.start_hide_timeout();
-            }
-        ));
         button.set_popover(Some(&popover));
     }
 
@@ -1262,7 +1235,13 @@ impl PlayerView {
         }
     }
 
+    /// Not while a menu of the controls is open: they stay for as long as
+    /// it does, also when the pointer moves meanwhile, and the count
+    /// starts when it closes.
     fn start_hide_timeout(&self) {
+        if self.imp().controls.get().is_some_and(|controls| controls.menu_open()) {
+            return;
+        }
         let timeout = glib::timeout_add_local_once(
             CONTROLS_HIDE_DELAY,
             glib::clone!(
