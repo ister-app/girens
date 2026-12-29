@@ -5,8 +5,12 @@ import Security
 final class DefaultsSettings: SettingsStore, @unchecked Sendable {
     private let defaults = UserDefaults.standard
 
+    /// What holds until the user chooses. The player tells what it plays, so
+    /// a file is only converted as far as that is needed.
+    private static let preferred = ["play-media-direct": "true"]
+
     func read(key: String) -> String? {
-        defaults.string(forKey: "setting." + key)
+        defaults.string(forKey: "setting." + key) ?? Self.preferred[key]
     }
 
     func write(key: String, value: String) {

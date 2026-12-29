@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import VideoToolbox
 
 /// What plays on iOS: the player of the system, which the core speaks to in
 /// the words of mpv (see `PagePlayer` in the bindings). It plays what the
@@ -115,7 +116,33 @@ final class PlayerEngine: NSObject, PagePlayer, @unchecked Sendable {
         DispatchQueue.main.async { self.apply(name, value) }
     }
 
+    /// The video the system plays as it is, as the servers name it, with the
+    /// most bits a colour and the largest picture (see `Plays::told` in the
+    /// core). H.264 is decoded everywhere; the rest is asked.
+    private static let playedVideo: String = {
+        var formats = ["h264:8:4096x2304"]
+        if VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) {
+            formats += ["hevc:10", "hdr10", "hlg"]
+            // Dolby Vision with no other picture under it needs a screen for it.
+            #if os(macOS)
+            let dolby = AVPlayer.eligibleForHDRPlayback
+            #else
+            let dolby = AVPlayer.availableHDRModes.contains(.dolbyVision)
+            #endif
+            if dolby { formats.append("dovi") }
+        }
+        if VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) { formats.append("av1:10") }
+        return formats.joined(separator: ",")
+    }()
+
     func get(name: String) -> PlayerValue? {
+        switch name {
+        case "played-video": return .text(value: Self.playedVideo)
+        case "played-sound": return .text(value: "aac,mp3,ac3,eac3,alac,flac,pcm,pcm_s16le,pcm_s24le")
+        // A file in Matroska or MPEG-TS it does not open.
+        case "played-containers": return .text(value: "mp4")
+        default: break
+        }
         let known = read()
         switch name {
         case "pause": return .flag(value: known.paused)
