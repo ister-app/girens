@@ -74,6 +74,57 @@ fn profile(bitrate: u32, keep_surround: bool) -> Value {
     })
 }
 
+/// The sound a television decodes that the server can make, the best
+/// first: what is in the file in another form becomes the first of these
+/// the player says it plays.
+const MADE_SOUND: [&str; 3] = ["eac3", "ac3", "aac"];
+
+/// The video a player is fed as it is in short files.
+const FED_VIDEO: [&str; 2] = ["hevc", "h264"];
+
+/// What the server is told a player takes that says what it plays, as the
+/// page on a television does: the video as it is in the file where it is
+/// one of `video`, in short files of MP4, which is how HEVC keeps its HDR
+/// and Dolby Vision; and the sound as it is where it is one of `sound`,
+/// else converted to the best of them.
+fn told_profile(bitrate: u32, video: &[String], sound: &[String]) -> Value {
+    let among = |made: &[&str], played: &[String]| {
+        made.iter().filter(|codec| played.iter().any(|one| one == *codec)).copied().collect::<Vec<_>>().join(",")
+    };
+    let video = among(&FED_VIDEO, video);
+    let sound = among(&MADE_SOUND, sound);
+    json!({
+        "Name": "Girens",
+        "MaxStreamingBitrate": bitrate,
+        "MaxStaticBitrate": bitrate,
+        "MusicStreamingTranscodingBitrate": 320_000,
+        "DirectPlayProfiles": [],
+        "TranscodingProfiles": [{
+            "Container": "mp4",
+            "Type": "Video",
+            "VideoCodec": if video.is_empty() { "h264" } else { video.as_str() },
+            "AudioCodec": if sound.is_empty() { "aac" } else { sound.as_str() },
+            "Protocol": "hls",
+            "Context": "Streaming",
+            "MaxAudioChannels": "6",
+            "MinSegments": 1,
+            "BreakOnNonKeyFrames": true,
+        }],
+        "ContainerProfiles": [],
+        "CodecProfiles": [],
+        "SubtitleProfiles": [],
+    })
+}
+
+/// Whether a television plays the file in `container` when it is handed
+/// over whole: not Matroska, which it only takes well in short files.
+pub(crate) fn handed_whole(container: Option<&str>) -> bool {
+    !container.is_some_and(|container| {
+        let container = container.to_ascii_lowercase();
+        container.contains("mkv") || container.contains("matroska")
+    })
+}
+
 /// The place in its file of the stream of `kind` that is chosen for
 /// `item`; `None` when there is none, or when it is in a file of its own.
 pub(crate) fn chosen_index(item: &Item, kind: StreamKind) -> Option<i32> {
@@ -88,8 +139,21 @@ pub(crate) fn chosen_index(item: &Item, kind: StreamKind) -> Option<i32> {
 }
 
 /// What to ask the server to make a converted stream of `item`.
-pub(crate) fn request(item: &Item, source: &str, size: Option<&Size>, keep_surround: bool) -> Value {
+///
+/// `told` names the video and the sound of a player that says what it
+/// plays, for a stream that keeps of the file what that player takes.
+pub(crate) fn request(
+    item: &Item,
+    source: &str,
+    size: Option<&Size>,
+    keep_surround: bool,
+    told: Option<(&[String], &[String])>,
+) -> Value {
     let bitrate = size.map_or(WHOLE, |size| size.bitrate);
+    let profile = match told {
+        Some((video, sound)) => told_profile(bitrate, video, sound),
+        None => profile(bitrate, keep_surround),
+    };
     let mut body = json!({
         "MediaSourceId": source,
         "MaxStreamingBitrate": bitrate,
@@ -103,7 +167,7 @@ pub(crate) fn request(item: &Item, source: &str, size: Option<&Size>, keep_surro
         // Subtitles from a file of their own are loaded beside the
         // stream, so the server draws none then.
         "SubtitleStreamIndex": chosen_index(item, StreamKind::Subtitle).unwrap_or(-1),
-        "DeviceProfile": profile(bitrate, keep_surround),
+        "DeviceProfile": profile,
     });
     if let Some(audio) = chosen_index(item, StreamKind::Audio) {
         body["AudioStreamIndex"] = json!(audio);
@@ -171,6 +235,25 @@ mod tests {
         assert!(super::size(Some("")).is_none());
         assert!(super::size(Some("0x0")).is_none());
         assert!(super::size(None).is_none());
+    }
+
+    #[test]
+    fn a_player_that_tells_what_it_plays_keeps_that_of_the_file() {
+        let told = |formats: &[&str]| formats.iter().map(|one| (*one).to_owned()).collect::<Vec<_>>();
+        let video = told(&["h264", "hevc", "hdr10", "dovi"]);
+        let sound = told(&["aac", "mp3", "ac3", "eac3"]);
+        let body = request(&Item::default(), "file", None, false, Some((&video, &sound)));
+        let stream = &body["DeviceProfile"]["TranscodingProfiles"][0];
+        assert_eq!(stream["Container"], "mp4");
+        assert_eq!(stream["VideoCodec"], "hevc,h264");
+        assert_eq!(stream["AudioCodec"], "eac3,ac3,aac");
+        assert_eq!(body["AllowVideoStreamCopy"], true);
+        // One that tells nothing gets what it got: H.264 with stereo sound.
+        let body = request(&Item::default(), "file", None, false, None);
+        let stream = &body["DeviceProfile"]["TranscodingProfiles"][0];
+        assert_eq!((&stream["Container"], &stream["VideoCodec"], &stream["AudioCodec"]), (&json!("ts"), &json!("h264"), &json!("aac")));
+        assert!(handed_whole(Some("mov,mp4,m4a")) && handed_whole(None));
+        assert!(!handed_whole(Some("mkv")) && !handed_whole(Some("matroska,webm")));
     }
 
     #[test]

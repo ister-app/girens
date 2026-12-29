@@ -847,16 +847,28 @@ impl JellyfinServer {
     /// else converted, at most as large as `resolution` (`1280x720`). Gives
     /// what the player opens, and for a converted stream what the server
     /// knows it by.
+    ///
+    /// `told` names the video and the sound of a player that says what it
+    /// plays, as the page on a television does. It gets the file as it is
+    /// only when it plays that; else a stream that keeps of the file what
+    /// it plays, and has only the rest converted.
     pub async fn open_stream(
         &self,
         item: &Item,
         direct: bool,
         resolution: Option<&str>,
         keep_surround: bool,
+        told: Option<(&[String], &[String])>,
     ) -> Result<(String, Option<String>)> {
         let part = item.parts().next().ok_or(Error::NotFound(item.rating_key))?;
         let source = part.id.to_string();
-        if direct || item.kind.is_audio() {
+        let whole = told.is_none_or(|(video, sound)| {
+            part.played_by(video, sound) && playback::handed_whole(part.container.as_deref())
+        });
+        // Asked for as it is, the picture stays as large as it is.
+        let told = told.filter(|_| direct);
+        let resolution = if told.is_some() { None } else { resolution };
+        if (direct && whole) || item.kind.is_audio() {
             locked(&self.inner.opened).insert(
                 item.rating_key,
                 Opened {
@@ -868,7 +880,7 @@ impl JellyfinServer {
             return Ok((self.address(&part.key), None));
         }
         let size = playback::size(resolution);
-        let body = playback::request(item, &source, size.as_ref(), keep_surround);
+        let body = playback::request(item, &source, size.as_ref(), keep_surround, told);
         let path = format!("/Items/{}/PlaybackInfo", item.rating_key);
         let user = [("userId", self.inner.user.id.as_str())];
         let answer: wire::PlaybackInfo = self.post(&path, &user, Some(&body)).await?;

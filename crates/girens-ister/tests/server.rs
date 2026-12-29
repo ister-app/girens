@@ -613,6 +613,29 @@ async fn a_queue_is_made_played_and_reported() {
     assert!(with_codecs(&["mjpeg", "h264"]).contains("direct=true"));
     assert!(with_codecs(&["h264", "png"]).contains("direct=true"));
     assert!(with_codecs(&["mjpeg", "av1"]).contains("direct=false"));
+    // A player that tells which video it plays, as the page on a
+    // television does, gets the file as it is in fragmented MP4, and gets
+    // it converted when it does not play what is in it.
+    let sound: Vec<String> = movie.media[0].parts[0]
+        .streams
+        .iter()
+        .filter(|stream| stream.stream_type == 2)
+        .filter_map(|stream| stream.codec.as_deref().map(str::to_ascii_lowercase))
+        .collect();
+    let told = |video: &[&str]| video.iter().map(|codec| (*codec).to_owned()).collect::<Vec<_>>();
+    let plays_it = server
+        .stream_url_to_play(&movie, true, false, Some(&sound), Some(&told(&["h264", "hevc"])))
+        .await
+        .unwrap();
+    assert!(plays_it.contains("direct=true&transcode=false&subtitleFormat=SRT&fmp4=true&token="));
+    let plays_it_not = server
+        .stream_url_to_play(&movie, true, false, Some(&sound), Some(&told(&["h264"])))
+        .await
+        .unwrap();
+    assert!(plays_it_not.contains("direct=false&transcode=true&subtitleFormat=SRT&token="));
+    // One that tells nothing is given what it was given before.
+    let tells_nothing = server.stream_url_to_play(&movie, true, false, None, None).await.unwrap();
+    assert_eq!(tells_nothing, server.stream_url(&movie, true, false).unwrap());
 
     Mock::given(method("POST"))
         .and(path("/api/graphql"))

@@ -34,7 +34,16 @@ const COPIED_CODECS: [&str; 2] = ["h264", "hevc"];
 /// where Dolby Vision has its place. A server from before it could be asked
 /// ignores it, as does one that cannot give the file that way.
 #[cfg(target_vendor = "apple")]
-pub(crate) const VIDEO_FORM: &str = "&fmp4=true";
+pub(crate) const VIDEO_FORM: &str = FRAGMENTED;
+
+/// Asks for the video in fragmented MP4. So does a player that tells which
+/// video it plays, like the page on a television: fed in short files, that
+/// is the form it takes HEVC in, with its HDR and Dolby Vision.
+const FRAGMENTED: &str = "&fmp4=true";
+
+/// The formats of video a player that is fed fragmented MP4 can be given
+/// as they are, of those it says it plays.
+const FED_CODECS: [&str; 2] = ["h264", "hevc"];
 
 /// mpv and the player of Android read the video as the stream always had it.
 #[cfg(not(target_vendor = "apple"))]
@@ -64,6 +73,13 @@ pub fn video_codec(part: &girens_model::model::Part) -> Option<String> {
 /// Whether the stream carries the video of `part` as it is.
 fn video_carried(part: &girens_model::model::Part) -> bool {
     video_codec(part).is_none_or(|codec| COPIED_CODECS.contains(&codec.as_str()))
+}
+
+/// Whether a player that says it plays the formats `played` can be given
+/// the video of `part` as it is.
+fn video_plays(part: &girens_model::model::Part, played: &[String]) -> bool {
+    video_codec(part)
+        .is_none_or(|codec| FED_CODECS.contains(&codec.as_str()) && played.contains(&codec))
 }
 
 /// The formats of sound the player of an Apple device plays out of the
@@ -1979,17 +1995,24 @@ impl IsterServer {
     ///
     /// `played` names the formats of sound a player can play that does not
     /// play them all, as Ister names them (`ac3`, `aac`); see `sound_plays`.
+    /// `video` names the formats of video of a player that tells so, which
+    /// the page on a television does: it gets the file as it is only with
+    /// video and sound it plays, and then in fragmented MP4.
     pub async fn stream_url_to_play(
         &self,
         item: &Item,
         direct: bool,
         keep_surround: bool,
         played: Option<&[String]>,
+        video: Option<&[String]>,
     ) -> Result<String> {
         let part = item.parts().next().ok_or(Error::NotFound(item.rating_key))?;
-        if direct && video_carried(part) && !sound_plays(part, played) {
+        let form = if video.is_some() { FRAGMENTED } else { VIDEO_FORM };
+        let carried = video_carried(part) && video.is_none_or(|video| video_plays(part, video));
+        let sounds = sound_plays(part, played);
+        if direct && carried && !sounds {
             let address = format!(
-                "{}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true{VIDEO_FORM}&token={}",
+                "{}/master.m3u8?direct=true&transcode=false&subtitleFormat=SRT&convertAudio=true{form}&token={}",
                 part.key,
                 self.stream_token()
             );
@@ -1998,7 +2021,13 @@ impl IsterServer {
                 return Ok(address);
             }
         }
-        self.stream_url(item, direct, keep_surround)
+        if video.is_none() {
+            return self.stream_url(item, direct, keep_surround);
+        }
+        // What this player does not play is not handed to it to try.
+        let address = self.address_of(part, direct && carried && sounds, keep_surround, form);
+        self.note_opened(item, &address);
+        Ok(address)
     }
 
     /// Whether the server answered `address`, which asks for converted
@@ -2052,8 +2081,20 @@ impl IsterServer {
             .parts()
             .next()
             .ok_or(Error::NotFound(item.rating_key))?;
-        let fits = carried_as_it_is(part);
-        let direct = direct && fits;
+        let direct = direct && carried_as_it_is(part);
+        let form = if direct { VIDEO_FORM } else { "" };
+        Ok(self.address_of(part, direct, keep_surround, form))
+    }
+
+    /// The address of the stream of `part`: as it is in the form `form`, or
+    /// converted.
+    fn address_of(
+        &self,
+        part: &girens_model::model::Part,
+        direct: bool,
+        keep_surround: bool,
+        form: &str,
+    ) -> String {
         // The stream of the file as it is has its sound untouched anyway. A
         // server from before this could be asked ignores it.
         let sound = if keep_surround && !direct {
@@ -2061,13 +2102,13 @@ impl IsterServer {
         } else {
             ""
         };
-        let form = if direct { VIDEO_FORM } else { "" };
-        Ok(format!(
+        let form = if direct { form } else { "" };
+        format!(
             "{}/master.m3u8?direct={direct}&transcode={}&subtitleFormat=SRT{sound}{form}&token={}",
             part.key,
             !direct,
             self.stream_token()
-        ))
+        )
     }
 
     /// Reports where playback of `item`, an entry of a play queue, is. This

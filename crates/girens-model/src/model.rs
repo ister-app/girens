@@ -337,6 +337,46 @@ pub struct Part {
     pub streams: Vec<Stream>,
 }
 
+/// What a picture kept inside a file is stored as: it counts as a video
+/// there, but is not what plays.
+const COVER_CODECS: [&str; 5] = ["mjpeg", "png", "bmp", "gif", "webp"];
+
+/// A format by the one name players tell it by: servers name DTS two ways.
+fn format_name(codec: &str) -> String {
+    match codec.to_ascii_lowercase().as_str() {
+        "dca" => "dts".to_owned(),
+        "h265" => "hevc".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+impl Part {
+    /// Whether a player that says it plays the formats `video` and `sound`
+    /// plays this file as it is: its video, and of its sound the track
+    /// that is chosen.
+    pub fn played_by(&self, video: &[String], sound: &[String]) -> bool {
+        let codec = |stream: &Stream| format_name(stream.codec.as_deref().unwrap_or_default());
+        let seen = self
+            .streams
+            .iter()
+            .filter(|stream| stream.kind() == StreamKind::Video)
+            .map(codec)
+            .find(|codec| !COVER_CODECS.contains(&codec.as_str()));
+        seen.is_none_or(|codec| video.contains(&codec)) && self.heard_by(sound)
+    }
+
+    /// Whether a player that says it plays the formats `sound` plays the
+    /// sound of this file as it is: the track that is chosen.
+    pub fn heard_by(&self, sound: &[String]) -> bool {
+        let mut tracks = self
+            .streams
+            .iter()
+            .filter(|stream| stream.kind() == StreamKind::Audio && !stream.is_external());
+        let chosen = tracks.clone().find(|stream| stream.selected).or_else(|| tracks.next());
+        chosen.is_none_or(|stream| sound.contains(&format_name(stream.codec.as_deref().unwrap_or_default())))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamKind {
     Video,
@@ -420,4 +460,43 @@ pub struct SortOption {
     pub key: String,
     pub title: String,
     pub default_direction: Option<String>,
+}
+
+#[cfg(test)]
+mod played_tests {
+    use super::*;
+
+    fn part(streams: &[(u32, &str, bool)]) -> Part {
+        Part {
+            streams: streams
+                .iter()
+                .map(|(stream_type, codec, selected)| Stream {
+                    stream_type: *stream_type,
+                    codec: Some((*codec).to_owned()),
+                    selected: *selected,
+                    ..Stream::default()
+                })
+                .collect(),
+            ..Part::default()
+        }
+    }
+
+    #[test]
+    fn a_file_plays_where_its_video_and_its_chosen_sound_do() {
+        let told = |formats: &[&str]| formats.iter().map(|one| (*one).to_owned()).collect::<Vec<_>>();
+        let video = told(&["h264", "hevc"]);
+        let sound = told(&["aac", "eac3", "dts"]);
+        // The cover in the file does not count, nor the sound that is not chosen.
+        let film = part(&[(1, "mjpeg", false), (1, "HEVC", false), (2, "truehd", false), (2, "eac3", true)]);
+        assert!(film.played_by(&video, &sound));
+        // Without a choice it is the first that sounds.
+        let first = part(&[(1, "hevc", false), (2, "truehd", false), (2, "eac3", false)]);
+        assert!(!first.played_by(&video, &sound));
+        assert!(!first.heard_by(&sound));
+        // DTS goes by two names.
+        assert!(part(&[(1, "h264", false), (2, "dca", true)]).played_by(&video, &sound));
+        assert!(!part(&[(1, "av1", false), (2, "aac", true)]).played_by(&video, &sound));
+        // Sound alone plays where it is heard.
+        assert!(part(&[(2, "aac", true)]).played_by(&video, &sound));
+    }
 }

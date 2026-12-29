@@ -1575,6 +1575,21 @@ impl Inner {
         }))
     }
 
+    /// The formats the player says it plays, under `name` (`played-sound`,
+    /// `played-video`); nothing when it does not tell, and plays what it
+    /// is given or fails at it.
+    #[cfg(not(chosen_player))]
+    fn played(&self, name: &str) -> Option<Vec<String>> {
+        let formats = self.ensure_mpv().ok()?.get_property::<String>(name).ok()?;
+        Some(
+            formats
+                .split(',')
+                .filter(|format| !format.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )
+    }
+
     /// Has the player of the interface play what comes (`page`), or mpv,
     /// which is made when it is first asked for. Tells which of the formats
     /// of sound the one that plays can play, when it does not play all.
@@ -1994,8 +2009,13 @@ impl Inner {
             self.apply_receiver();
             self.show_on_receiver(&loading);
         }
+        // The page tells what it plays where it knows: on a television.
         #[cfg(not(chosen_player))]
-        let sound = None;
+        let sound = self.played("played-sound");
+        #[cfg(page_player)]
+        let video = self.played("played-video");
+        #[cfg(not(page_player))]
+        let video = None;
 
         let mut local_subtitles = Vec::new();
         #[cfg(page_player)]
@@ -2045,6 +2065,7 @@ impl Inner {
                 keep_surround: self.settings.boolean("audio-passthrough")
                     || self.settings.boolean("keep-surround"),
                 sound,
+                video,
                 receiver: self.on_receiver(),
             };
             let loading = loading.clone();

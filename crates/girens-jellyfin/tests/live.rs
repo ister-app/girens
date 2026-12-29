@@ -328,7 +328,7 @@ async fn plays() {
     let tiger = server.item(tiger.rating_key).await.unwrap();
 
     // The file as it is, and its other version.
-    let (url, session) = server.open_stream(&tiger, true, None, false).await.unwrap();
+    let (url, session) = server.open_stream(&tiger, true, None, false, None).await.unwrap();
     assert!(session.is_none());
     let head = http.get(&url).header("Range", "bytes=0-99").send().await.unwrap();
     assert_eq!(head.status().as_u16(), 206, "{url}");
@@ -370,7 +370,7 @@ async fn plays() {
     assert_eq!(server.item(tiger.rating_key).await.unwrap().view_offset, 0);
 
     // Converted.
-    let (url, session) = server.open_stream(&tiger, false, Some("640x360"), false).await.unwrap();
+    let (url, session) = server.open_stream(&tiger, false, Some("640x360"), false, None).await.unwrap();
     let session = session.unwrap();
     println!("{url}");
     let list = http.get(&url).send().await.unwrap();

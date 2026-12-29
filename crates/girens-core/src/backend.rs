@@ -42,9 +42,20 @@ pub struct StreamOptions {
     /// all: other sound is converted by a server that can do so apart from
     /// the video.
     pub sound: Option<Vec<String>>,
+    /// The formats of video the player plays, when it tells so: it is
+    /// given a file as it is only when it plays what is in it.
+    pub video: Option<Vec<String>>,
     /// A receiver fetches and plays it, not this device: text it shows has
     /// to be in the stream, in a form it knows.
     pub receiver: bool,
+}
+
+impl StreamOptions {
+    /// The video and the sound of a player that tells what it plays.
+    fn told(&self) -> Option<(&[String], &[String])> {
+        let video = self.video.as_deref()?;
+        Some((video, self.sound.as_deref().unwrap_or_default()))
+    }
 }
 
 /// Whether a receiver plays the video of `item` out of the stream of the
@@ -515,7 +526,13 @@ impl Server {
     pub async fn open_stream(&self, item: &Item, options: &StreamOptions) -> Result<Opened> {
         match self {
             Server::Plex(server) => {
-                if options.direct {
+                // A player that tells what it plays, as the page on a
+                // television does, gets the file only when it plays it:
+                // it would show the picture of the rest without a sound.
+                let plays = |part: &girens_model::model::Part| {
+                    options.told().is_none_or(|(video, sound)| part.played_by(video, sound))
+                };
+                if options.direct && item.parts().next().is_none_or(plays) {
                     let part = item
                         .parts()
                         .next()
@@ -531,7 +548,12 @@ impl Server {
                     session: new_session(),
                     video_resolution: options.resolution.clone(),
                     offset: 0,
-                    keep_surround: options.keep_surround,
+                    // What the page on a television decodes itself stays
+                    // as it is in the file as well.
+                    keep_surround: options.keep_surround
+                        || options.told().is_some_and(|(_, sound)| {
+                            item.parts().next().is_some_and(|part| part.heard_by(sound))
+                        }),
                 };
                 if let Err(err) = server.transcode_decision(item, &request).await {
                     log::warn!("The server did not accept the transcode request: {err}");
@@ -552,7 +574,13 @@ impl Server {
                     let direct = options.direct && (!options.receiver || receiver_plays(item));
                     let keep_surround = options.keep_surround && !options.receiver;
                     let url = server
-                        .stream_url_to_play(item, direct, keep_surround, options.sound.as_deref())
+                        .stream_url_to_play(
+                            item,
+                            direct,
+                            keep_surround,
+                            options.sound.as_deref(),
+                            options.video.as_deref(),
+                        )
                         .await?;
                     if options.receiver {
                         // mpv is given the subtitles apart, as SRT; a
@@ -573,6 +601,7 @@ impl Server {
                         options.direct,
                         options.resolution.as_deref(),
                         options.keep_surround,
+                        options.told(),
                     )
                     .await?;
                 Ok(Opened {
