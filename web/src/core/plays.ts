@@ -217,7 +217,6 @@ const CONFIGS = [
     "tv.config.supportDolbyHDRContents",
     "tv.model.supportHDR",
     "tv.hw.panelResolution",
-    "tv.model.supportTemp8K",
     "tv.hw.displayType",
     "tv.hw.ddrSize",
     "tv.model.modelname",
@@ -272,14 +271,11 @@ export function askTelevision(): Promise<Television | undefined> {
     return asking;
 }
 
-/** What tells about picture and sound among much that does not. */
-const TELLING = /hdr|hlg|dolby|atmos|dts|uhd|8k|4k|resolution|panel|vrr|hfr|allm|freesync|gsync|edid|sound|audio|codec|hevc|av1|vp9|truehd|framerate|hz/i;
-
 /**
  * Everything the television answers when asked, for whoever wants to know
- * what it can do: the questions of LG's own library, and all it has under
- * the names a model is described by, cut down to what tells about picture
- * and sound.
+ * what it can do: the questions of LG's own library. A television answers
+ * an application nothing else: asking for all it has under a name is
+ * refused.
  */
 export async function televisionAnswers(): Promise<[string, string][]> {
     if (television !== "webos") return [];
@@ -291,17 +287,6 @@ export async function televisionAnswers(): Promise<[string, string][]> {
     add("PalmSystem.deviceInfo", host.PalmSystem?.deviceInfo);
     add("getConfigs", await luna(CONFIG, { configNames: CONFIGS }));
     add("getConfigs (sound)", await luna(CONFIG, { configNames: SOUND_CONFIGS }));
-    for (const group of ["tv.model.*", "tv.config.*", "tv.hw.*", "tv.conti.*"]) {
-        const answer = await luna(CONFIG, { configNames: [group] });
-        const configs = configsOf(answer);
-        const names = Object.keys(configs);
-        if (!names.length) {
-            add(group, answer);
-            continue;
-        }
-        const telling = Object.fromEntries(names.filter((name) => TELLING.test(name)).map((name) => [name, configs[name]]));
-        add(`${group} (${names.length})`, telling);
-    }
     add(
         "getSystemInfo",
         await luna("luna://com.webos.service.tv.systemproperty/getSystemInfo", {
