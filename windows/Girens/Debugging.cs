@@ -243,6 +243,20 @@ internal static class Debugging
                 var size = with.Split('x');
                 App.Window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(20, 10, int.Parse(size[0]), int.Parse(size[1])));
                 break;
+            // `inside 1600x900`: what the window shows that size, also on a
+            // screen that is smaller, for a picture: Windows is not asked
+            // whether the window fits.
+            case "inside":
+            {
+                var asked = with.Split('x');
+                (App.Window.AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter)?.Restore();
+                var around = App.Window.AppWindow.Size;
+                var within = App.Window.AppWindow.ClientSize;
+                SetWindowPos(WinRT.Interop.WindowNative.GetWindowHandle(App.Window), 0, 0, 0,
+                    int.Parse(asked[0]) + around.Width - within.Width, int.Parse(asked[1]) + around.Height - within.Height,
+                    0x0004 | 0x0010 | 0x0400);
+                break;
+            }
             case "max":
                 (App.Window.AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter)?.Maximize();
                 break;
@@ -252,6 +266,10 @@ internal static class Debugging
                     root.RequestedTheme = with == "dark" ? ElementTheme.Dark : ElementTheme.Light;
                 }
                 break;
+            // `shot <file>`: the window as it is now, as a PNG in that file.
+            case "shot":
+                await Shot(with);
+                break;
             case "quit":
                 App.Window.Close();
                 break;
@@ -260,5 +278,94 @@ internal static class Debugging
                 break;
         }
     }
+
+    /// <summary>
+    /// Writes what the window shows to a PNG: the pictures of the page in the
+    /// Store are made with it. Windows is asked to draw the window again into
+    /// a bitmap, so it need not be on top, and the video is in it too.
+    /// </summary>
+    private static async Task Shot(string file)
+    {
+        var window = WinRT.Interop.WindowNative.GetWindowHandle(App.Window);
+        var size = App.Window.AppWindow.ClientSize;
+        var pixels = new byte[size.Width * size.Height * 4];
+        var screen = GetDC(window);
+        var memory = CreateCompatibleDC(screen);
+        var bitmap = CreateCompatibleBitmap(screen, size.Width, size.Height);
+        var before = SelectObject(memory, bitmap);
+        try
+        {
+            // What lies inside the frame (1), as the compositor draws it (2).
+            if (!PrintWindow(window, memory, 3)) throw new InvalidOperationException("Windows did not draw the window.");
+            SelectObject(memory, before);
+            // Rows from the top down, four bytes a pixel: blue, green, red and one left over.
+            var header = new BitmapHeader { Size = 40, Width = size.Width, Height = -size.Height, Planes = 1, BitCount = 32 };
+            if (GetDIBits(memory, bitmap, 0, (uint)size.Height, pixels, ref header, 0) == 0) throw new InvalidOperationException("Windows did not hand over the picture.");
+        }
+        finally
+        {
+            DeleteObject(bitmap);
+            DeleteDC(memory);
+            ReleaseDC(window, screen);
+        }
+
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore, (uint)size.Width, (uint)size.Height, 96, 96, pixels);
+        await encoder.FlushAsync();
+        stream.Seek(0);
+        if (Path.GetDirectoryName(Path.GetFullPath(file)) is { } folder) Directory.CreateDirectory(folder);
+        await using var to = File.Create(file);
+        await stream.AsStreamForRead().CopyToAsync(to);
+        Log.Write($"debug: shot {size.Width}x{size.Height} in {file}");
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct BitmapHeader
+    {
+        public uint Size;
+        public int Width;
+        public int Height;
+        public ushort Planes;
+        public ushort BitCount;
+        public uint Compression;
+        public uint SizeImage;
+        public int XPelsPerMeter;
+        public int YPelsPerMeter;
+        public uint ClrUsed;
+        public uint ClrImportant;
+    }
+
+    // The flags: keep its place among the windows (4), do not make it the
+    // one that is typed in (16), and do not ask it what it thinks (1024).
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetDC(nint window);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int ReleaseDC(nint window, nint context);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool PrintWindow(nint window, nint context, uint flags);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern nint CreateCompatibleDC(nint context);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern nint CreateCompatibleBitmap(nint context, int width, int height);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern nint SelectObject(nint context, nint what);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern int GetDIBits(nint context, nint bitmap, uint first, uint lines, byte[] bits, ref BitmapHeader header, uint usage);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(nint what);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern bool DeleteDC(nint context);
 }
 #endif

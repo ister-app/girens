@@ -16,6 +16,15 @@ name: Deliver
 # Each job stands on its own and can be run again: by hand, with the tag and
 # the names of what to do again.
 #
+# Three words are only done when asked for by name:
+#
+#   msstore          hand the package that is on the release to the Microsoft
+#                    Store again, without building it (`windows` does both)
+#   msstore-listing  only bring the page in the Store up to windows/store, as
+#                    it is on main when no tag is given
+#   msstore-check    ask the Microsoft Store whether it takes the key, and
+#                    change nothing
+#
 # A store whose secrets are not there is skipped, with a notice saying which
 # are missing; the files on GitHub are made all the same.
 #
@@ -24,7 +33,7 @@ name: Deliver
 #   Mac, dmg   DEVELOPER_ID_P12, DEVELOPER_ID_P12_PASSWORD (without them: a
 #              zip that is not signed)
 #   Microsoft  MSSTORE_TENANT_ID, MSSTORE_CLIENT_ID, MSSTORE_CLIENT_SECRET,
-#              MSSTORE_SELLER_ID, and the variable MSSTORE_PRODUCT_ID
+#              and the variable MSSTORE_PRODUCT_ID (see windows/README.md)
 #   Google     PLAY_SERVICE_ACCOUNT, and the key of the Android app
 #              (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
 #              ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)
@@ -40,7 +49,7 @@ on:
         type: string
         default: ''
       only:
-        description: What to do, as words in a row (windows macos-dmg macos-store ios play web); empty = all
+        description: What to do, as words in a row (windows macos-dmg macos-store ios play web, or msstore, msstore-listing, msstore-check); empty = all
         type: string
         default: ''
       dry:
@@ -58,7 +67,7 @@ on:
         type: string
         default: ''
       only:
-        description: What to do, as words in a row (windows macos-dmg macos-store ios play web); empty = all
+        description: What to do, as words in a row (windows macos-dmg macos-store ios play web, or msstore, msstore-listing, msstore-check); empty = all
         type: string
         default: ''
       dry:
@@ -146,7 +155,7 @@ jobs:
         env:
           APPLE: ${{ secrets.APP_STORE_CONNECT_KEY_P8 != '' && secrets.APP_STORE_CONNECT_KEY_ID != '' && secrets.APP_STORE_CONNECT_ISSUER_ID != '' }}
           DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' && secrets.APP_STORE_CONNECT_KEY_P8 != '' }}
-          MSSTORE: ${{ secrets.MSSTORE_TENANT_ID != '' && secrets.MSSTORE_CLIENT_ID != '' && secrets.MSSTORE_CLIENT_SECRET != '' && secrets.MSSTORE_SELLER_ID != '' && vars.MSSTORE_PRODUCT_ID != '' }}
+          MSSTORE: ${{ secrets.MSSTORE_TENANT_ID != '' && secrets.MSSTORE_CLIENT_ID != '' && secrets.MSSTORE_CLIENT_SECRET != '' && vars.MSSTORE_PRODUCT_ID != '' }}
           PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT != '' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         run: |
           {
@@ -157,11 +166,11 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           [ "$APPLE" = true ] || echo "::warning::No key for App Store Connect: nothing goes to TestFlight or the App Store."
           [ "$DEVELOPER_ID" = true ] || echo "::warning::No Developer ID certificate: the Mac gets a zip that is not signed."
-          [ "$MSSTORE" = true ] || echo "::warning::Nothing to reach the Microsoft Store with: upload the .msixupload of the release in Partner Center."
+          [ "$MSSTORE" = true ] || echo "::warning::Nothing to reach the Microsoft Store with (see windows/README.md): upload the .msixupload of the release in Partner Center."
           [ "$PLAY" = true ] || echo "::notice::Nothing to reach Google Play with: skipped."
 
   # The zip to run without installing anything and the package for the
-  # Microsoft Store; the package is handed in when the Store can be reached.
+  # Microsoft Store, which `msstore` hands in.
   windows:
     name: Windows
     needs: plan
@@ -193,25 +202,55 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: gh release upload "$TAG" --clobber windows/dist/Girens-*-windows-x64.zip windows/dist/store/*.msixupload
 
-      # Handed in for certification; it comes out by itself once it passed,
-      # as the submission in Partner Center is set to.
-      - uses: microsoft/setup-msstore-cli@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
-        if: needs.plan.outputs.msstore == 'true'
-      - name: Hand the package to the Microsoft Store
-        if: needs.plan.outputs.msstore == 'true'
-        shell: pwsh
+  # The package, the page (windows/store) and what is new go to the Microsoft
+  # Store as one submission, handed in for certification; it comes out by
+  # itself once it passed, as the submission in Partner Center is set to.
+  # The package is the one on the release, so this can be done again without
+  # building.
+  msstore:
+    name: Microsoft Store
+    needs: [plan, windows]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.windows.result != 'failure' && needs.plan.outputs.msstore == 'true' && (
+        (needs.plan.outputs.release == 'true' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' windows ') || contains(format(' {0} ', inputs.only), ' msstore ')))
+        || contains(format(' {0} ', inputs.only), ' msstore-listing ')
+        || contains(format(' {0} ', inputs.only), ' msstore-check ')) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    # One submission can be open at a time.
+    concurrency:
+      group: msstore
+      cancel-in-progress: false
+    env:
+      MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+      MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+      MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+      MSSTORE_PRODUCT_ID: ${{ vars.MSSTORE_PRODUCT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+
+      - name: Ask the Microsoft Store whether it takes the key
+        run: ci/msstore.py check
+
+      - name: Hand the package and the page to the Microsoft Store
+        if: ${{ needs.plan.outputs.release == 'true' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' windows ') || contains(format(' {0} ', inputs.only), ' msstore ')) }}
         env:
-          TENANT: ${{ secrets.MSSTORE_TENANT_ID }}
-          CLIENT: ${{ secrets.MSSTORE_CLIENT_ID }}
-          SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
-          SELLER: ${{ secrets.MSSTORE_SELLER_ID }}
-          PRODUCT: ${{ vars.MSSTORE_PRODUCT_ID }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          msstore reconfigure --tenantId $env:TENANT --sellerId $env:SELLER --clientId $env:CLIENT --clientSecret $env:SECRET
-          if ($LASTEXITCODE -ne 0) { throw "The Microsoft Store did not take the credentials." }
-          $package = (Get-ChildItem windows\dist\store -Filter *.msixupload | Select-Object -First 1).FullName
-          msstore publish windows\Girens --inputFile $package --appId $env:PRODUCT
-          if ($LASTEXITCODE -ne 0) { throw "The Microsoft Store did not take the package." }
+          gh release download "$TAG" --pattern '*.msixupload' --dir "$RUNNER_TEMP/package"
+          ci/release-notes.py --told "$VERSION" > "$RUNNER_TEMP/notes.txt"
+          ci/msstore.py submit --package "$RUNNER_TEMP"/package/*.msixupload \
+            --listing windows/store --notes "$RUNNER_TEMP/notes.txt"
+
+      # Without a package: the page alone, for a text or a picture that
+      # does not wait for a release.
+      - name: Bring the page in the Microsoft Store up to date
+        if: ${{ contains(format(' {0} ', inputs.only), ' msstore-listing ') && !(needs.plan.outputs.release == 'true' && (contains(format(' {0} ', inputs.only), ' windows ') || contains(format(' {0} ', inputs.only), ' msstore '))) }}
+        run: ci/msstore.py submit --listing windows/store
 
   # The application for a Mac to download: a disk image, signed with the
   # Developer ID and checked by Apple, so that it opens without a warning.

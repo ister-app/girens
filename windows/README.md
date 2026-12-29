@@ -24,7 +24,23 @@ libmpv and FFmpeg come ready-made from the [mpv builds for Windows](https://gith
 
 `package.ps1` makes what is handed out: the release build with .NET and the Windows App SDK in it, as a folder and a zip in `windows\dist`. Nothing needs to be installed to run it.
 
-It also makes the package for the Microsoft Store, `windows\dist\store\Girens_<version>.0_x64.msixupload`, which is uploaded in [Partner Center](https://partner.microsoft.com/dashboard). `Girens\Package.appxmanifest` says what Windows is told about it; its version follows `Cargo.toml`, and its pictures in `Girens\Assets` are drawn from the icon by `logos.sh`. The package is not signed, as the Store does that. To try it before it is uploaded, sign the `.msix` in the `_Test` folder next to it with a certificate of your own that has the publisher of the manifest as its subject and that the computer trusts (`New-SelfSignedCertificate`, `signtool sign /fd SHA256`), and install it with `Add-AppxPackage`.
+It also makes the package for the Microsoft Store, `windows\dist\store\Girens_<version>.0_x64.msixupload`, which a release hands to the Store (see below). `Girens\Package.appxmanifest` says what Windows is told about it; its version follows `Cargo.toml`, and its pictures in `Girens\Assets` are drawn from the icon by `logos.sh`. The package is not signed, as the Store does that. To try it before it is handed in, sign the `.msix` in the `_Test` folder next to it with a certificate of your own that has the publisher of the manifest as its subject and that the computer trusts (`New-SelfSignedCertificate`, `signtool sign /fd SHA256`), and install it with `Add-AppxPackage`.
+
+## The Microsoft Store
+
+A release hands the package to the Store by itself (the job `msstore` of `.github/workflows/deliver.yml`, with `ci/msstore.py`): one submission with the package, the page and what is new in the version, which comes out once it is certified. Age rating, price and where it is for sale stay as they were set in [Partner Center](https://partner.microsoft.com/dashboard).
+
+The page is `windows\store\<language>\`: `description.txt`, `features.txt` and `keywords.txt` (a line each for the last two, at most 20 and 7), and the screenshots, `*.png` of 1366 by 768 or larger, at most 10, in the order of their names. What is not there stays as it is in the Store: a language without pictures keeps its screenshots. `pictures.ps1` takes the pictures: a debug build walks through a few pages in each language and writes its window to that folder (the steps `inside` and `shot` of `Debugging.cs`), with what the server shows that Girens is signed in to on that computer. The ones that are there were taken against the server of `ci/ister-stack`, whose media were made for it.
+
+`ci/msstore.py show` prints the page as the Store has it, and `ci/msstore.py check` tells whether the Store takes the key. Run Deliver by hand with `msstore-check` for the same from the pipeline, with `msstore-listing` to bring only the page up to date, and with a tag and `msstore` to hand in the package of that release again.
+
+What the pipeline reaches the Store with:
+
+- In Partner Center, Account settings, Tenants: a Microsoft Entra tenant, tied to the account.
+- In Partner Center, Account settings, User management, Microsoft Entra applications: an application with the role Manager, and a key for it ("Add new key"), which is shown once.
+- In the repository on GitHub, the secrets `MSSTORE_TENANT_ID`, `MSSTORE_CLIENT_ID` and `MSSTORE_CLIENT_SECRET` (the tenant, the application and its key), and the variable `MSSTORE_PRODUCT_ID`, which is what the Store calls the app: the last part of its address there.
+
+The key ends after two years at most, on the date Partner Center shows with it. From then on Deliver warns that it cannot reach the Store: make a new key and put it in `MSSTORE_CLIENT_SECRET`. A submission that was made or changed by hand in Partner Center and not handed in has to be thrown away there before the pipeline can make its own.
 
 ## How it fits together
 

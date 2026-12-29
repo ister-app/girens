@@ -25,8 +25,8 @@ $zip = Join-Path $dist "Girens-$version-windows-x64.zip"
 Compress-Archive -Path $folder -DestinationPath $zip
 Write-Output "Made $zip"
 
-# And the package for the Microsoft Store, which is uploaded in Partner
-# Center. The core is the one that was just built.
+# And the package for the Microsoft Store, which a release hands in
+# (ci/msstore.py). The core is the one that was just built.
 $manifest = Join-Path $here 'Girens\Package.appxmanifest'
 if (-not (Select-String -Path $manifest -Pattern "Version=`"$([regex]::Escape($version))\.0`"" -Quiet)) {
     throw "Package.appxmanifest does not say version $version.0."

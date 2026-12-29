@@ -1,0 +1,9 @@
+Films, series en muziek van Plex-, Ister- en Jellyfin-servers
+Meerdere servers en accounts naast elkaar
+Kies het bestand, het geluid en de ondertiteling van wat je kijkt
+Speel af op een Chromecast, of bestuur een ander apparaat dat speelt
+Download om zonder verbinding te kijken en te luisteren
+Afspeellijsten en een wachtrij die je al slepend op volgorde zet
+Luisterboeken, podcasts, boeken, strips en foto's van een Ister-server
+De mediatoetsen en het volumevenster van Windows tonen wat er speelt
+Vrije software, zonder advertenties en zonder tracking

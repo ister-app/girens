@@ -1,0 +1,7 @@
+Plex
+Jellyfin
+Ister
+mediaspeler
+muziekspeler
+videospeler
+luisterboeken
