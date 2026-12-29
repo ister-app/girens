@@ -365,6 +365,41 @@ impl Part {
         seen.is_none_or(|codec| video.contains(&codec)) && self.heard_by(sound)
     }
 
+    /// Chooses, where the player does not play the sound that is chosen, a
+    /// track in the same language that it does play: the Dolby Digital that
+    /// a disc carries beside its TrueHD, which sounds from every speaker
+    /// where converting leaves two. Tells whether it chose another.
+    pub fn prefer_heard(&mut self, sound: &[String]) -> bool {
+        if self.heard_by(sound) {
+            return false;
+        }
+        let heard = |stream: &Stream| sound.contains(&format_name(stream.codec.as_deref().unwrap_or_default()));
+        let tracks = || {
+            self.streams
+                .iter()
+                .enumerate()
+                .filter(|(_, stream)| stream.kind() == StreamKind::Audio && !stream.is_external())
+        };
+        let Some((_, chosen)) = tracks().find(|(_, stream)| stream.selected).or_else(|| tracks().next()) else {
+            return false;
+        };
+        let language = chosen.language_code.as_deref().or(chosen.language.as_deref());
+        let better = tracks()
+            .find(|(_, stream)| {
+                heard(stream) && stream.language_code.as_deref().or(stream.language.as_deref()) == language
+            })
+            .map(|(place, _)| place);
+        let Some(better) = better else {
+            return false;
+        };
+        for (place, stream) in self.streams.iter_mut().enumerate() {
+            if stream.kind() == StreamKind::Audio {
+                stream.selected = place == better;
+            }
+        }
+        true
+    }
+
     /// Whether a player that says it plays the formats `sound` plays the
     /// sound of this file as it is: the track that is chosen.
     pub fn heard_by(&self, sound: &[String]) -> bool {
@@ -496,6 +531,22 @@ mod played_tests {
         // DTS goes by two names.
         assert!(part(&[(1, "h264", false), (2, "dca", true)]).played_by(&video, &sound));
         assert!(!part(&[(1, "av1", false), (2, "aac", true)]).played_by(&video, &sound));
+        // A track in the same language that is heard is chosen over one
+        // that is not, and none in another language.
+        let lang = |part: &mut Part, languages: &[&str]| {
+            for (stream, language) in part.streams.iter_mut().filter(|stream| stream.stream_type == 2).zip(languages) {
+                stream.language_code = Some((*language).to_owned());
+            }
+        };
+        let mut disc = part(&[(1, "hevc", false), (2, "truehd", true), (2, "ac3", false), (2, "eac3", false)]);
+        lang(&mut disc, &["eng", "fre", "eng"]);
+        assert!(disc.prefer_heard(&sound));
+        assert_eq!(disc.streams.iter().map(|stream| stream.selected).collect::<Vec<_>>(), [false, false, false, true]);
+        assert!(!disc.prefer_heard(&sound));
+        let mut other = part(&[(1, "hevc", false), (2, "truehd", true), (2, "eac3", false)]);
+        lang(&mut other, &["eng", "fre"]);
+        assert!(!other.prefer_heard(&sound));
+        assert!(other.streams[1].selected);
         // Sound alone plays where it is heard.
         assert!(part(&[(2, "aac", true)]).played_by(&video, &sound));
     }

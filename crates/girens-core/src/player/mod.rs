@@ -2016,6 +2016,13 @@ impl Inner {
         let video = self.played("played-video");
         #[cfg(not(page_player))]
         let video = None;
+        // Of sound the player does not play, a track that it does play is
+        // taken where there is one, sooner than have a server convert it.
+        if let (Some(_), Some(sound)) = (&video, &sound) {
+            for part in loading.media.iter_mut().flat_map(|media| media.parts.iter_mut()) {
+                part.prefer_heard(sound);
+            }
+        }
 
         let mut local_subtitles = Vec::new();
         #[cfg(page_player)]
