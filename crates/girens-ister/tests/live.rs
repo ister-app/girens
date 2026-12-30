@@ -3,25 +3,68 @@
 //!
 //! The password is traded for tokens directly, which only a development
 //! provider allows; Girens itself signs in through the browser.
+//!
+//! CI (`.github/workflows/server-e2e.yml`) runs them against the test
+//! environment of the chart, whose stand-in for a provider hands out tokens
+//! by scope and is known by another address inside the cluster than outside:
+//! `ISTER_TOKEN_URL=http://localhost:18081/default/token ISTER_TOKEN_HOST=mock-oidc:8080
+//! ISTER_SCOPE=ister-admin`, next to `ISTER_URL=localhost:8080/api`.
 
 use std::sync::Arc;
 
-use girens_ister::auth::{self, Provider};
+use girens_ister::auth::{self, Provider, Tokens};
 use girens_ister::IsterServer;
 use girens_model::model::ItemKind;
 use girens_model::PlaybackState;
+use wiremock::matchers::method;
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
-async fn connect() -> Option<IsterServer> {
-    let (Ok(address), Ok(user), Ok(password)) = (
-        std::env::var("ISTER_URL"),
-        std::env::var("ISTER_USER"),
-        std::env::var("ISTER_PASSWORD"),
-    ) else {
-        return None;
+/// The provider and tokens of the stand-in of the chart's test environment.
+/// Its tokens carry the address they were asked at, which has to be the one
+/// the server knows it by. It gives no refresh token, without which there is
+/// no session: a provider of our own passes the token on with one. The token
+/// lasts an hour, so that provider is not asked again.
+async fn sign_in_at_the_stand_in(token_url: &str) -> (Provider, Tokens) {
+    let host = std::env::var("ISTER_TOKEN_HOST").unwrap_or_else(|_| "mock-oidc:8080".into());
+    let scope = std::env::var("ISTER_SCOPE").unwrap_or_else(|_| "ister-admin".into());
+    let mut answer: serde_json::Value = reqwest::Client::new()
+        .post(token_url)
+        .header("Host", host)
+        .form(&[
+            ("grant_type", "client_credentials"),
+            ("client_id", "ci"),
+            ("client_secret", "ci-secret"),
+            ("scope", scope.as_str()),
+        ])
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    answer["refresh_token"] = "of-the-stand-in".into();
+    let passes_on = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+        .mount(&passes_on)
+        .await;
+    let provider = Provider {
+        authorization_endpoint: passes_on.uri(),
+        token_endpoint: passes_on.uri(),
+        revocation_endpoint: None,
+        device_authorization_endpoint: None,
     };
-    let http = girens_model::http::Client::new();
-    let well_known = auth::discover(&http, &address).await.unwrap();
-    let provider = Provider::fetch(&http, &well_known.openid_url).await.unwrap();
+    let tokens = auth::refresh(&girens_model::http::Client::new(), &provider, "of-the-stand-in").await.unwrap();
+    (provider, tokens)
+}
+
+async fn sign_in_with_a_password(http: &girens_model::http::Client, openid_url: &str) -> (Provider, Tokens) {
+    // An address without a user is a mistake, not a reason to pass.
+    let user = std::env::var("ISTER_USER").expect("ISTER_USER next to ISTER_URL");
+    let password = std::env::var("ISTER_PASSWORD").expect("ISTER_PASSWORD next to ISTER_URL");
+    let provider = Provider::fetch(http, openid_url).await.unwrap();
     let form = [
         ("grant_type", "password"),
         ("client_id", "ister"),
@@ -39,7 +82,22 @@ async fn connect() -> Option<IsterServer> {
         .await
         .unwrap();
     let refresh = answer["refresh_token"].as_str().unwrap();
-    let tokens = auth::refresh(&http, &provider, refresh).await.unwrap();
+    let tokens = auth::refresh(http, &provider, refresh).await.unwrap();
+    (provider, tokens)
+}
+
+async fn connect() -> Option<IsterServer> {
+    connect_as("6f1c2a0e-0000-4000-8000-00000000abcd").await
+}
+
+async fn connect_as(device: &str) -> Option<IsterServer> {
+    let address = std::env::var("ISTER_URL").ok()?;
+    let http = girens_model::http::Client::new();
+    let well_known = auth::discover(&http, &address).await.unwrap();
+    let (provider, tokens) = match std::env::var("ISTER_TOKEN_URL") {
+        Ok(token_url) => sign_in_at_the_stand_in(&token_url).await,
+        Err(_) => sign_in_with_a_password(&http, &well_known.openid_url).await,
+    };
     let server = IsterServer::connect(
         http,
         well_known,
@@ -48,7 +106,7 @@ async fn connect() -> Option<IsterServer> {
         girens_ister::Player {
             languages: vec!["nld".into()],
             labels: girens_ister::Labels::default(),
-            device: "6f1c2a0e-0000-4000-8000-00000000abcd".into(),
+            device: device.into(),
         },
         Arc::new(|_| {}),
     )
@@ -251,7 +309,10 @@ async fn devices_commands_and_playing_along_on_a_real_server() {
     use girens_ister::live::Update;
     use girens_ister::remote::{CommandKind, Control, DeviceCommandKind, Followed, Repeat, Report};
 
-    let Some(server) = connect().await else {
+    // A device of its own: the server remembers for a minute that a device
+    // has no name, which the other tests, that play without registering
+    // theirs, would have it do.
+    let Some(server) = connect_as("6f1c2a0e-0000-4000-8000-00000000abce").await else {
         return;
     };
     let own = server.device_id().unwrap().to_owned();

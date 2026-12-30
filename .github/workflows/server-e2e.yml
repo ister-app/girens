@@ -1,0 +1,142 @@
+name: Server
+
+# The tests of crates/girens-ister/tests/live.rs, which talk to a real Ister
+# server: what is watched, playlists, devices and their commands, books,
+# searching, managing the server. The server runs as an operator installs it,
+# from ister-app/chart on a cluster of its own, with the media of
+# ister-app/testdata and stand-ins for the provider users sign in at and for
+# every source of metadata.
+#
+# The tests only know the address of the server, so they say as well whether
+# another build of it still does what Girens asks of it: start this by hand
+# with the image to try.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - crates/girens-ister/**
+      - crates/girens-model/**
+      - ci/pins.env
+      - .github/workflows/server-e2e.yml
+  pull_request:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      server_image_tag:
+        description: The tag of the server and its migrations to try; empty = what the pinned chart installs
+        type: string
+        default: ''
+      server_image_repository:
+        description: The image of the server; empty = ghcr.io/ister-app/server
+        type: string
+        default: ''
+      migrations_image_repository:
+        description: The image of its migrations; empty = ghcr.io/ister-app/migrations
+        type: string
+        default: ''
+
+concurrency:
+  group: server-e2e-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  server:
+    name: Tests against a server
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Not SERVER_IMAGE_TAG, which is that of the guide: a chart is released
+      # together with the server it installs.
+      - name: Read what the tests run against
+        run: grep -E '^(CHART|TESTDATA)_REF=' ci/pins.env >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ister-app/chart
+          ref: ${{ env.CHART_REF }}
+          path: chart
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ister-app/testdata
+          ref: ${{ env.TESTDATA_REF }}
+          path: testdata
+
+      # The chart only mounts the first disk; no video is made for the others.
+      - name: Leave out the media the server does not get
+        run: rm -rf testdata/node2 testdata/node1/disk2
+      - id: media
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            testdata/node1/disk1
+            testdata/podcast-feed
+          key: testdata-podcasts-${{ env.TESTDATA_REF }}
+      - name: Install ffmpeg, to make the media with
+        timeout-minutes: 45
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ffmpeg imagemagick zip jq
+
+      # Built before the server is there, which is then not kept waiting.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the tests
+        run: cargo test -p girens-ister --test live --locked --no-run
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1.14.0
+        with:
+          install_only: true
+
+      - name: Start the server
+        env:
+          SERVER_IMAGE_TAG: ${{ inputs.server_image_tag }}
+          SERVER_IMAGE_REPOSITORY: ${{ inputs.server_image_repository }}
+          MIGRATIONS_IMAGE_REPOSITORY: ${{ inputs.migrations_image_repository }}
+        run: TESTDATA_DIR="$PWD/testdata" chart/ci/up.sh
+      # Kept as soon as they are made, also when something further on fails.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.media.outputs.cache-hit != 'true'
+        with:
+          path: |
+            testdata/node1/disk1
+            testdata/podcast-feed
+          key: testdata-podcasts-${{ env.TESTDATA_REF }}
+
+      # The chart's own scenarios fill the server and wait until that is done:
+      # the media, their metadata, a podcast and what can be searched.
+      - name: Have it read its media
+        working-directory: chart
+        run: E2E_ONLY='@(10|15|20|50)-*' ci/e2e.sh ister ister
+
+      # One at a time: they are all the same user on the same server. Left out
+      # is what is no test or has nothing to test with here: holding a session
+      # is a tool for somebody at another player, there is no library of
+      # photos, and no film with DTS.
+      - name: Run the tests
+        env:
+          ISTER_URL: localhost:8080/api
+          ISTER_TOKEN_URL: http://localhost:18081/default/token
+          ISTER_TOKEN_HOST: mock-oidc:8080
+          ISTER_SCOPE: ister-admin
+        run: >-
+          cargo test -p girens-ister --test live --locked -- --ignored --test-threads=1
+          --skip hold_a_session_on_a_real_server
+          --skip send_a_photo_to_a_real_server
+          --skip the_sound_alone_is_converted_on_a_real_server
+
+      - name: What went wrong
+        if: failure()
+        run: |
+          kubectl get pods -n ister -o wide || true
+          kubectl get events -n ister --sort-by=.lastTimestamp | tail -40 || true
+          kubectl logs -n ister deploy/ister-server --all-containers --prefix --tail=1000 || true

@@ -13,7 +13,7 @@ name: Retry infrastructure failures
 # ends as cancelled, not as failed.
 on:
   workflow_run:
-    workflows: [Build and test, Release, Deliver, Testing, Guide]
+    workflows: [Build and test, Release, Deliver, Testing, Guide, Server]
     types: [completed]
 
 permissions:
@@ -41,7 +41,7 @@ jobs:
           infra=(
             'Set up job' 'Initialize containers' 'Complete job' 'Post .*'
             'Run actions/(checkout|cache|cache/restore|cache/save|setup-java|setup-node|setup-dotnet|upload-artifact|download-artifact|configure-pages|upload-pages-artifact|deploy-pages)@.*'
-            'Run Swatinem/rust-cache@.*' 'Run docker/.*@.*' 'Run rustup target add .*'
+            'Run Swatinem/rust-cache@.*' 'Run azure/setup-helm@.*' 'Run helm/kind-action@.*' 'Run docker/.*@.*' 'Run rustup target add .*'
             'Install what the desktop application is built with' 'Install libmpv'
             'Install ffmpeg, to make the media with' 'Install Pillow and XcodeGen'
             'Install Pillow, for the icon' 'Install wasm-bindgen'

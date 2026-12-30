@@ -31,3 +31,8 @@ A pull request whose commits do not follow this fails its first check.
 
 `.github/workflows/ci.yml` runs the tests and builds every application on
 each push and pull request; the builds are artifacts of the run.
+
+`.github/workflows/server-e2e.yml` runs the tests of
+`crates/girens-ister/tests/live.rs` against a real Ister server, whenever
+something changes that talks to one. Started by hand it takes the image of
+the server to try.
