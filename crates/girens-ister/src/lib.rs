@@ -10,6 +10,7 @@ pub mod artwork;
 pub mod auth;
 pub mod books;
 pub mod diagnostics;
+mod presence;
 // A browser has no folders to keep copies in or to send files from.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod download;

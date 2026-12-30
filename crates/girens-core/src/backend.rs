@@ -517,18 +517,33 @@ impl Server {
         }
     }
 
+    /// Whether the server knows `item` (with its files, as [`Server::item`]
+    /// gives it) but no longer has the file that plays. Not when it does not
+    /// tell: playing it will.
+    pub async fn file_is_gone(&self, item: &Item) -> bool {
+        let Some(part) = item.parts().next() else {
+            return false;
+        };
+        let told = match self {
+            Server::Plex(server) => server.file_is_gone(item.rating_key, part.id).await,
+            Server::Ister(server) => server.file_is_gone(part).await,
+            Server::Jellyfin(server) => server.file_is_gone(part).await,
+        };
+        told.unwrap_or_else(|err| {
+            log::warn!("Could not ask whether the file is there: {err}");
+            false
+        })
+    }
+
     /// Has the server make `item` (with its files, as [`Server::item`]
     /// gives it) ready to play.
     pub async fn open_stream(&self, item: &Item, options: &StreamOptions) -> Result<Opened> {
+        if self.file_is_gone(item).await {
+            return Err(girens_model::Error::FileGone(item.rating_key));
+        }
         match self {
             Server::Plex(server) => {
                 let part = item.parts().next().ok_or(girens_model::Error::NotFound(item.rating_key))?;
-                match server.file_is_gone(item.rating_key, part.id).await {
-                    Ok(true) => return Err(girens_model::Error::FileGone(item.rating_key)),
-                    Ok(false) => {}
-                    // Not known: playing it will tell.
-                    Err(err) => log::warn!("Could not ask whether the file is there: {err}"),
-                }
                 let step = if options.direct {
                     options.plays.verdict(part).step().and(options.at_least)
                 } else {

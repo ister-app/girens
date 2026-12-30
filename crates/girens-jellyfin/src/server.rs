@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use girens_model::plays::{Plays, Step};
-use girens_model::http::Method;
+use girens_model::http::{Method, StatusCode};
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::{json, Value};
 use url::Url;
@@ -508,7 +508,7 @@ impl JellyfinServer {
         let path = format!("/Items/{id}");
         let answer: wire::BaseItem = self.get(&path, &[("userId", user)]).await.map_err(|err| {
             match err {
-                Error::Status { status, .. } if status == girens_model::http::StatusCode::NOT_FOUND => {
+                Error::Status { status, .. } if status == StatusCode::NOT_FOUND => {
                     Error::NotFound(id)
                 }
                 err => err,
@@ -912,6 +912,13 @@ impl JellyfinServer {
             },
         );
         Ok((url, answer.play_session_id, step))
+    }
+
+    /// Whether the server says that the file `part` of an item it knows is
+    /// gone.
+    pub async fn file_is_gone(&self, part: &Part) -> Result<bool> {
+        let answer = self.request(Method::HEAD, &part.key).send().await?;
+        Ok(answer.status() == StatusCode::NOT_FOUND)
     }
 
     /// Where to download the file of `item` from, as it is.

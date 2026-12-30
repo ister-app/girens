@@ -812,6 +812,28 @@ impl Sync {
             self.downloaded.borrow_mut().insert(item.rating_key);
             return true;
         }
+        // What is gone would be converted to nothing, or fail without a word
+        // of why.
+        let asked = (server.clone(), item.clone());
+        let gone = runtime::run(async move {
+            let (server, item) = asked;
+            // A list does not always tell what files its items have.
+            let known = if item.parts().next().is_some() {
+                Some(item)
+            } else {
+                server.item(item.rating_key).await.ok()
+            };
+            match known {
+                Some(item) => server.file_is_gone(&item).await,
+                None => false,
+            }
+        })
+        .await;
+        if gone {
+            let err = girens_model::Error::FileGone(item.rating_key);
+            crate::notify::failure(&crate::i18n::gettext("The file is not on the server (any more)"), &err);
+            return false;
+        }
         self.emit(Event::Downloading(Box::new(item.clone()), true));
         let result = self.download(server, item, converted, height).await;
         if result.is_ok() {

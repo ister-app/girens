@@ -543,6 +543,29 @@ async fn images_and_files_carry_the_token_for_media() {
 }
 
 #[tokio::test]
+async fn a_file_that_is_gone_is_told_apart() {
+    let mock = serve(300).await;
+    let (server, _) = connect(&mock).await;
+    for (file, answer) in [
+        ("there", ResponseTemplate::new(200)),
+        ("gone", ResponseTemplate::new(404)),
+        // A server that has no such question, or one that is busy.
+        ("unknown", ResponseTemplate::new(404).set_body_raw("{}", "application/problem+json")),
+        ("busy", ResponseTemplate::new(503)),
+    ] {
+        Mock::given(method("HEAD"))
+            .and(path(format!("/mediaFile/{file}/download")))
+            .respond_with(answer)
+            .mount(&mock)
+            .await;
+    }
+    for (file, gone) in [("there", false), ("gone", true), ("unknown", false), ("busy", false)] {
+        let part = girens_model::model::Part { key: format!("{}/hls/{file}", mock.uri()), ..Default::default() };
+        assert_eq!(server.file_is_gone(&part).await.unwrap(), gone, "{file}");
+    }
+}
+
+#[tokio::test]
 async fn a_queue_is_made_played_and_reported() {
     let mock = serve(300).await;
     let (server, _) = connect(&mock).await;
