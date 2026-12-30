@@ -818,7 +818,9 @@ impl Session {
         provider: Provider,
         tokens: Tokens,
     ) -> Result<()> {
-        let server = self.open_ister(well_known, provider, tokens, None).await?;
+        let server = self
+            .open_ister(well_known, provider.clone(), tokens, None)
+            .await?;
 
         let user = server.user().clone();
         let id = store::ister_account_id(server.machine_identifier(), &user.id);
@@ -826,6 +828,7 @@ impl Session {
         stored.id.clone_from(&id);
         stored.kind = AccountKind::Ister;
         stored.name = user.name;
+        stored.email = user.email;
         stored.profile = None;
         stored.server = Some(StoredServer {
             uuid: server.machine_identifier().to_owned(),
@@ -834,7 +837,48 @@ impl Session {
         store::save_account(&stored);
         self.use_account(&id);
         self.set_ister_server(&id, server).await;
+        self.forget_replaced_ister(&stored, &provider).await;
         Ok(())
+    }
+
+    /// Forgets the accounts that `current`, who just signed in, takes the
+    /// place of. A server that was set up anew gives everyone another id, so
+    /// the same person would be listed once more after every such time. An
+    /// account goes only when it is at the same server, has the same email
+    /// address, and the provider refuses its token.
+    async fn forget_replaced_ister(&self, current: &store::Account, provider: &Provider) {
+        let Some(email) = current.email.as_deref().filter(|email| !email.is_empty()) else {
+            return;
+        };
+        let machine = |account: &store::Account| {
+            account.server.as_ref().map(|server| server.uuid.clone())
+        };
+        let same_person = self.accounts().into_iter().filter(|account| {
+            account.kind == AccountKind::Ister
+                && account.id != current.id
+                && machine(account) == machine(current)
+                && account
+                    .email
+                    .as_deref()
+                    .is_some_and(|other| other.eq_ignore_ascii_case(email))
+        });
+        for account in same_person {
+            // Without a token there is nothing to tell that it ran out.
+            let Some(refresh) = self.token(&account.id).await else {
+                continue;
+            };
+            let provider = provider.clone();
+            let answer = runtime::run(async move {
+                girens_ister::auth::refresh(&Self::http(), &provider, &refresh).await
+            })
+            .await;
+            match answer {
+                Err(Error::Unauthorized) => self.remove_account(&account.id).await,
+                // It still works, and the token asked with may be used up.
+                Ok(tokens) => Self::keep_ister_token(&account.id, tokens.refresh).await,
+                Err(err) => log::warn!("Could not tell whether an account still works: {err}"),
+            }
+        }
     }
 
     /// Connects to an Ister server. `account` is whose refresh token to
@@ -947,6 +991,11 @@ impl Session {
         // Someone else may have become active while this was under way.
         if self.account_id().as_deref() != Some(&stored.id) {
             return Ok(false);
+        }
+        // Not known yet of an account from before it was kept.
+        let email = connected.user().email.clone();
+        if stored.email != email {
+            store::update_account(&stored.id, |account| account.email = email);
         }
         self.set_ister_server(&stored.id, connected).await;
         Ok(true)
@@ -1912,4 +1961,71 @@ mod tests {
         });
     }
 
+    #[test]
+    fn signing_in_to_an_ister_server_set_up_anew_replaces_the_old_account() {
+        run("ister-anew", || async {
+            let server = ister().await;
+            let settings = settings();
+            let session = Session::new(&settings, "http://127.0.0.1:1");
+            let machine = girens_ister::machine_identifier(&format!("{}/api", server.uri()));
+            let mut ids = Vec::new();
+            for (user, at, email, token) in [
+                ("gone", machine.as_str(), Some("Ister@example.com"), Some("long gone")),
+                ("works", &machine, Some("ister@example.com"), Some("refresh-7")),
+                ("no-token", &machine, Some("ister@example.com"), None),
+                ("someone-else", &machine, Some("other@example.com"), Some("long gone")),
+                ("no-email", &machine, None, Some("long gone")),
+                ("elsewhere", "ister_else", Some("ister@example.com"), Some("long gone")),
+            ] {
+                let id = store::ister_account_id(at, user);
+                store::save_account(&store::Account {
+                    id: id.clone(),
+                    kind: AccountKind::Ister,
+                    email: email.map(str::to_owned),
+                    server: Some(StoredServer {
+                        uuid: at.to_owned(),
+                        url: server.uri(),
+                    }),
+                    ..Default::default()
+                });
+                if let Some(token) = token {
+                    secrets::TEST_KEYRING
+                        .with_borrow_mut(|keyring| keyring.insert(id.clone(), token.into()));
+                }
+                ids.push(id);
+            }
+            let gone = ids.remove(0);
+
+            let pending = session.start_ister_login(server.uri()).await.unwrap();
+            let page = pending.url.clone();
+            let (signed_in, ()) = tokio::join!(
+                session.finish_ister_login(pending),
+                sign_in_in_the_browser(&page)
+            );
+            signed_in.unwrap();
+
+            let current = session.account_id().unwrap();
+            assert_eq!(
+                store::account(&current).unwrap().email.as_deref(),
+                Some("ister@example.com")
+            );
+            assert!(store::account(&gone).is_none());
+            assert_eq!(secret(&gone), None);
+            for id in &ids {
+                assert!(store::account(id).is_some(), "{id} is to stay");
+            }
+            assert_eq!(session.accounts().len(), ids.len() + 1);
+            // The token that was tried is replaced by the one it gave.
+            assert_eq!(secret(&ids[0]).as_deref(), Some("refresh-8"));
+
+            // An account from before the address was kept learns it.
+            store::update_account(&current, |account| account.email = None);
+            let restarted = Session::new(&settings, "http://127.0.0.1:1");
+            assert!(restarted.connect_stored_server().await.unwrap());
+            assert_eq!(
+                store::account(&current).unwrap().email.as_deref(),
+                Some("ister@example.com")
+            );
+        });
+    }
 }

@@ -204,6 +204,9 @@ pub struct Account {
     pub id: String,
     pub kind: AccountKind,
     pub name: String,
+    /// The email address at an Ister server: what tells that someone is the
+    /// same person when the server was set up anew and gave them another id.
+    pub email: Option<String>,
     pub thumb: Option<String>,
     /// The profile in use; the account itself when there is none.
     pub profile: Option<String>,
