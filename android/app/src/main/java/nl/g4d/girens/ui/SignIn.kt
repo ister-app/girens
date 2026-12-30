@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -74,10 +75,10 @@ import kotlinx.coroutines.delay
 import nl.g4d.girens.R
 
 @Composable
-private fun Centered(content: @Composable () -> Unit) {
+private fun Centered(width: Dp = 420.dp, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.widthIn(max = width).verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) { content() }
@@ -482,31 +483,34 @@ fun WaitingScreen(model: AppModel, stage: Stage.Waiting, openBrowser: (String) -
         onDispose { CoreService.done(context) }
     }
     val tv = LocalTv.current
-    Centered {
+    Centered(if (tv) 640.dp else 420.dp) {
         if (tv) {
-            // No browser here: the page goes to a phone, which scans it.
-            Text(stringResource(R.string.sign_in_scan), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-            QrCode(stage.login.url, Modifier.size(220.dp))
+            Text(
+                stringResource(if (stage.plex) R.string.sign_in_plex else R.string.sign_in_ister),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+            )
+            // No browser here: the page goes to a phone, which scans it. The
+            // code to type stands beside it, so that all of it is in view.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                QrCode(stage.login.url, Modifier.size(240.dp))
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(stringResource(R.string.sign_in_scan), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    LinkCode(stage)
+                }
+            }
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
         } else {
             CircularProgressIndicator()
             Text(
                 stringResource(if (stage.plex) R.string.sign_in_plex_waiting else R.string.sign_in_ister_waiting),
                 textAlign = TextAlign.Center,
             )
-        }
-        val code = stage.login.linkCode
-        val page = stage.login.linkPage
-        if (code != null && page != null) {
-            Text(
-                stringResource(R.string.link_code_about, page.substringAfter("://")),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Text(code, style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Monospace)
-        }
-        if (tv) {
-            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-        } else {
+            LinkCode(stage)
             OutlinedButton(onClick = { openBrowser(stage.login.url) }) {
                 Text(stringResource(R.string.open_browser_again))
             }
@@ -515,11 +519,24 @@ fun WaitingScreen(model: AppModel, stage: Stage.Waiting, openBrowser: (String) -
     }
 }
 
+/** The code to type on another device, and where. */
+@Composable
+private fun LinkCode(stage: Stage.Waiting) {
+    val code = stage.login.linkCode ?: return
+    val page = stage.login.linkPage ?: return
+    Text(
+        stringResource(R.string.link_code_about, page.substringAfter("://")),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    Text(code, style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Monospace, maxLines = 1)
+}
+
 /** `text` as a QR code, dark on white whatever the theme: a camera reads it that way. */
 @Composable
 fun QrCode(text: String, modifier: Modifier = Modifier) {
     val squares = remember(text) {
-        QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 2))
+        QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 4))
     }
     Canvas(modifier.clip(RoundedCornerShape(12.dp)).background(Color.White)) {
         val side = size.minDimension / squares.width
