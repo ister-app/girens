@@ -24,6 +24,9 @@ pub enum Error {
     Url(#[from] url::ParseError),
     #[error("no item with id {0}")]
     NotFound(ItemId),
+    /// The server knows the item, but its file is not where it was.
+    #[error("the file of {0} is not on the server")]
+    FileGone(ItemId),
     #[error("could not write {path}: {source}")]
     Io {
         path: String,

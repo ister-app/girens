@@ -1946,13 +1946,17 @@ impl Inner {
         let inner = self.clone();
         task::spawn_local(async move {
             if let Err(err) = inner.load(item, mode, generation).await {
-                crate::notify::failure(&crate::i18n::gettext("Could not start playback"), &err);
+                let text = match &err {
+                    NotLoaded::FileGone(_) => crate::i18n::gettext("The file is not on the server (any more)"),
+                    NotLoaded::Other(_) => crate::i18n::gettext("Could not start playback"),
+                };
+                crate::notify::failure(&text, &err);
                 inner.emit(Event::Stopped);
             }
         });
     }
 
-    async fn load(&self, item: Item, mode: StartMode, generation: u64) -> Result<(), String> {
+    async fn load(&self, item: Item, mode: StartMode, generation: u64) -> Result<(), NotLoaded> {
         let session_state = Session::current();
         let server = session_state.server();
         let machine = session_state.machine_identifier().unwrap_or_default();
@@ -2117,8 +2121,9 @@ impl Inner {
             runtime::run(async move { server.open_stream(&loading, &options).await })
                 .await
                 .map_err(|err| match err {
-                    girens_model::Error::NotFound(_) => "the item has no media file".to_owned(),
-                    err => err.to_string(),
+                    girens_model::Error::NotFound(_) => NotLoaded::from("the item has no media file"),
+                    girens_model::Error::FileGone(_) => NotLoaded::FileGone(err.to_string()),
+                    err => NotLoaded::from(err.to_string()),
                 })?
         };
         let Opened {
@@ -2688,6 +2693,33 @@ impl Inner {
                 Err(err) => log::warn!("Could not refresh the play queue: {err}"),
             }
         });
+    }
+}
+
+/// Why an item was not loaded, in words for the log.
+#[derive(Debug)]
+enum NotLoaded {
+    /// The server knows the item, but no longer has its file.
+    FileGone(String),
+    Other(String),
+}
+
+impl From<String> for NotLoaded {
+    fn from(why: String) -> Self {
+        Self::Other(why)
+    }
+}
+
+impl From<&str> for NotLoaded {
+    fn from(why: &str) -> Self {
+        Self::Other(why.to_owned())
+    }
+}
+
+impl std::fmt::Display for NotLoaded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::FileGone(why) | Self::Other(why)) = self;
+        f.write_str(why)
     }
 }
 

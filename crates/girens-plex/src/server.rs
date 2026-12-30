@@ -59,6 +59,31 @@ pub(crate) struct Envelope<T> {
     pub container: T,
 }
 
+/// Items of which the server looked whether their files are there.
+#[derive(Deserialize)]
+struct LookedFor {
+    #[serde(default, rename = "Metadata")]
+    metadata: Vec<LookedForItem>,
+}
+
+#[derive(Deserialize)]
+struct LookedForItem {
+    #[serde(default, rename = "Media")]
+    media: Vec<LookedForMedia>,
+}
+
+#[derive(Deserialize)]
+struct LookedForMedia {
+    #[serde(default, rename = "Part")]
+    parts: Vec<LookedForPart>,
+}
+
+#[derive(Deserialize)]
+struct LookedForPart {
+    id: ItemId,
+    exists: Option<bool>,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Items {
@@ -523,6 +548,22 @@ impl PlexServer {
             .into_iter()
             .next()
             .ok_or(Error::NotFound(rating_key))
+    }
+
+    /// Whether the server says that the file `part` of an item is gone. It
+    /// only looks when asked to, and else converts a file that is not there
+    /// without ever handing over any of it.
+    pub async fn file_is_gone(&self, rating_key: ItemId, part: ItemId) -> Result<bool> {
+        let envelope: Envelope<LookedFor> = self
+            .get(&format!("/library/metadata/{rating_key}"), &[("checkFiles", "1")])
+            .await?;
+        let mut parts = envelope
+            .container
+            .metadata
+            .into_iter()
+            .flat_map(|item| item.media)
+            .flat_map(|media| media.parts);
+        Ok(parts.any(|one| one.id == part && one.exists == Some(false)))
     }
 
     /// Seasons of a show, albums of an artist or tracks of an album.

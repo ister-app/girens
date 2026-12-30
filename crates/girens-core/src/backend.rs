@@ -523,6 +523,12 @@ impl Server {
         match self {
             Server::Plex(server) => {
                 let part = item.parts().next().ok_or(girens_model::Error::NotFound(item.rating_key))?;
+                match server.file_is_gone(item.rating_key, part.id).await {
+                    Ok(true) => return Err(girens_model::Error::FileGone(item.rating_key)),
+                    Ok(false) => {}
+                    // Not known: playing it will tell.
+                    Err(err) => log::warn!("Could not ask whether the file is there: {err}"),
+                }
                 let step = if options.direct {
                     options.plays.verdict(part).step().and(options.at_least)
                 } else {

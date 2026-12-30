@@ -321,6 +321,25 @@ async fn a_missing_item_is_not_found() {
 }
 
 #[tokio::test]
+async fn a_file_that_is_gone_is_told_apart() {
+    let (mock, server) = connect().await;
+    let body = r#"{"MediaContainer":{"Metadata":[{"ratingKey":"7","Media":[
+        {"id":1,"Part":[{"id":11,"exists":false,"accessible":false}]},
+        {"id":2,"Part":[{"id":12,"exists":true,"accessible":true}]},
+        {"id":3,"Part":[{"id":13}]}]}]}}"#;
+    Mock::given(method("GET"))
+        .and(path("/library/metadata/7"))
+        .and(query_param("checkFiles", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(body, "application/json"))
+        .mount(&mock)
+        .await;
+    assert!(server.file_is_gone(7.into(), 11.into()).await.unwrap());
+    // Another version that is there, and one nothing is said of.
+    assert!(!server.file_is_gone(7.into(), 12.into()).await.unwrap());
+    assert!(!server.file_is_gone(7.into(), 13.into()).await.unwrap());
+}
+
+#[tokio::test]
 async fn watched_state_and_rating_requests() {
     let (mock, server) = connect().await;
     for (verb, url_path) in [("GET", "/:/scrobble"), ("GET", "/:/unscrobble")] {

@@ -1945,6 +1945,10 @@ msgstr "De wachtrij kon niet worden geschud"
 msgid "Could not start playback"
 msgstr "Het afspelen kon niet worden gestart"
 
+#: crates/girens-core/src/player/mod.rs
+msgid "The file is not on the server (any more)"
+msgstr "Het bestand staat niet (meer) op de server"
+
 #: crates/girens-core/src/player/streams.rs:237
 msgid "Could not load the subtitles"
 msgstr "Kan de ondertitels niet laden"

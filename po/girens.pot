@@ -1910,6 +1910,10 @@ msgstr ""
 msgid "Could not start playback"
 msgstr ""
 
+#: crates/girens-core/src/player/mod.rs
+msgid "The file is not on the server (any more)"
+msgstr ""
+
 #: crates/girens-core/src/player/streams.rs:237
 msgid "Could not load the subtitles"
 msgstr ""
