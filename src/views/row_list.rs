@@ -113,6 +113,136 @@ pub fn restart<R: 'static>(list: &gtk::ListView, store: &gio::ListStore, first: 
     list.scroll_to(0, gtk::ListScrollFlags::NONE, None);
 }
 
+/// How long the user stays somewhere before what is there is asked for.
+const FLY_BY: std::time::Duration = std::time::Duration::from_millis(120);
+
+/// What the name of a widget starts with that keeps the place of something
+/// that is not there yet; what follows says which place it is.
+const PLACE: &str = "place-";
+
+/// Marks `row` as the empty place `number`, or with `None` as one that has
+/// what belongs there. See [`connect_places`].
+pub fn mark_place(row: &impl IsA<gtk::Widget>, number: Option<u32>) {
+    match number {
+        Some(number) => row.set_widget_name(&format!("{PLACE}{number}")),
+        None => row.set_widget_name(""),
+    }
+}
+
+/// An empty line that keeps the place `number` of a track.
+pub fn place_row(number: u32) -> RowWidget {
+    let bone = |width: i32, height: i32| {
+        gtk::Box::builder()
+            .css_classes(["bone"])
+            .width_request(width)
+            .height_request(height)
+            .valign(gtk::Align::Center)
+            .build()
+    };
+    let row = gtk::Box::builder()
+        .height_request(44)
+        .spacing(10)
+        .margin_start(4)
+        .margin_end(4)
+        .build();
+    let index = bone(18, 14);
+    index.set_margin_start(12);
+    row.append(&index);
+    row.append(&bone(36, 36));
+    // Not all names are equally long.
+    row.append(&bone(140 + (number * 53 % 160) as i32, 14));
+    row.append(&gtk::Box::builder().hexpand(true).build());
+    let time = bone(32, 12);
+    time.set_margin_end(6);
+    row.append(&time);
+    mark_place(&row, Some(number));
+    RowWidget::inert(&row)
+}
+
+/// Tells `wanted` the empty places of `list` (see [`mark_place`]) that are
+/// in view or within a screen of it, when the user came to rest there or
+/// scrolls slowly.
+pub fn connect_places(scrolled: &gtk::ScrolledWindow, list: &gtk::ListView, wanted: impl Fn(Vec<u32>) + 'static) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let looks = Rc::new(Cell::new(false));
+    let wanted = Rc::new(wanted);
+    let look_soon = glib::clone!(
+        #[weak]
+        scrolled,
+        #[weak]
+        list,
+        move || look_at_places(&scrolled, &list, &looks, &wanted)
+    );
+    let adjustment = scrolled.vadjustment();
+    adjustment.connect_value_changed(glib::clone!(
+        #[strong]
+        look_soon,
+        move |_| look_soon()
+    ));
+    adjustment.connect_changed(glib::clone!(
+        #[strong]
+        look_soon,
+        move |_| look_soon()
+    ));
+    if let Some(model) = list.model() {
+        model.connect_items_changed(move |_, _, _, _| look_soon());
+    }
+}
+
+fn look_at_places(
+    scrolled: &gtk::ScrolledWindow,
+    list: &gtk::ListView,
+    looks: &std::rc::Rc<std::cell::Cell<bool>>,
+    wanted: &std::rc::Rc<impl Fn(Vec<u32>) + 'static>,
+) {
+    if looks.replace(true) {
+        return;
+    }
+    let from = scrolled.vadjustment().value();
+    glib::timeout_add_local_once(
+        FLY_BY,
+        glib::clone!(
+            #[weak]
+            scrolled,
+            #[weak]
+            list,
+            #[strong]
+            looks,
+            #[strong]
+            wanted,
+            move || {
+                looks.set(false);
+                let adjustment = scrolled.vadjustment();
+                let page = adjustment.page_size();
+                if (adjustment.value() - from).abs() > page {
+                    // Still on its way: what flies by is not asked for.
+                    look_at_places(&scrolled, &list, &looks, &wanted);
+                    return;
+                }
+                let mut places = Vec::new();
+                let mut cell = list.first_child();
+                while let Some(widget) = cell {
+                    let place = widget
+                        .first_child()
+                        .and_then(|row| row.widget_name().strip_prefix(PLACE)?.parse().ok());
+                    if let (Some(place), Some(bounds)) = (place, widget.compute_bounds(&scrolled)) {
+                        let (top, bottom) = (f64::from(bounds.y()), f64::from(bounds.y() + bounds.height()));
+                        if widget.is_mapped() && bottom > -page && top < 2.0 * page {
+                            places.push(place);
+                        }
+                    }
+                    cell = widget.next_sibling();
+                }
+                if !places.is_empty() {
+                    wanted(places);
+                }
+            }
+        ),
+    );
+}
+
 /// A row that shows that more is being loaded.
 pub fn loading_row() -> RowWidget {
     let spinner = adw::Spinner::builder()

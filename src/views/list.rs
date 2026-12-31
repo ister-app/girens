@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 
 use adw::subclass::prelude::*;
+use girens_ister::books::Series;
 use girens_model::model::{Item, ItemKind};
 use adw::prelude::*;
 use gtk::{gio, glib, CompositeTemplate};
@@ -58,6 +59,8 @@ pub fn row_height(width: i32) -> i32 {
 /// What a tile of the list stands for.
 enum Entry {
     Item(Box<Item>),
+    /// A series of comics, which is no item but looks like one.
+    Series(Box<Series>),
     /// An empty tile that keeps the place of an item that is being loaded.
     Placeholder {
         shape: Shape,
@@ -206,6 +209,7 @@ mod imp {
                     let entry = entry.borrow::<Entry>();
                     match &*entry {
                         Entry::Item(item) => cover.set_item(item, width, list.imp().wide.get()),
+                        Entry::Series(series) => cover.set_series(series, width),
                         Entry::Placeholder { shape, round } => {
                             cover.set_placeholder(width, *shape, *round, list.imp().wide.get());
                         }
@@ -382,10 +386,23 @@ impl List {
 
     /// Puts `items` on their places, from position `offset` on.
     pub fn fill(&self, offset: u32, items: Vec<Item>) {
+        self.put(offset, &entries(items));
+    }
+
+    /// Like [`Self::fill`], with series of comics.
+    pub fn fill_series(&self, offset: u32, series: Vec<Series>) {
+        let made: Vec<glib::BoxedAnyObject> = series
+            .into_iter()
+            .map(|series| glib::BoxedAnyObject::new(Entry::Series(Box::new(series))))
+            .collect();
+        self.put(offset, &made);
+    }
+
+    fn put(&self, offset: u32, made: &[glib::BoxedAnyObject]) {
         let store = &self.imp().store;
         let offset = offset.min(store.n_items());
-        let there = (store.n_items() - offset).min(items.len() as u32);
-        store.splice(offset, there, &entries(items));
+        let there = (store.n_items() - offset).min(made.len() as u32);
+        store.splice(offset, there, made);
     }
 
     /// Hears the first and the last place in view, and a screen around

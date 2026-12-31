@@ -160,11 +160,6 @@ async fn turned_picture(photo: &Photo, picture: Picture) -> Option<(gdk::Texture
     .flatten()
 }
 
-/// The month a photo was taken in, as `2024-05`.
-fn month_of(photo: &Photo) -> &str {
-    photo.taken_at.get(..7).unwrap_or_default()
-}
-
 /// `May 2024` for `2024-05`.
 fn month_name(month: &str) -> String {
     let named = month.split_once('-').and_then(|(year, month)| {
@@ -199,35 +194,65 @@ fn spinner() -> adw::Spinner {
         .build()
 }
 
+/// A month of the timeline: how many photos it holds, and once they were
+/// asked for, the photos.
+struct Month {
+    name: String,
+    count: usize,
+    photos: Option<Vec<Photo>>,
+    asked: bool,
+}
+
+impl Month {
+    /// How many rows it takes, with that of its name.
+    fn rows(&self, columns: usize) -> usize {
+        1 + self.count.div_ceil(columns)
+    }
+}
+
 /// A row of the timeline.
 enum Row {
     /// The name of a month, over its photos.
-    Month(String),
-    /// Photos next to each other: where the first is in the list, and how
-    /// many there are.
-    Photos(usize, usize),
+    Month(usize),
+    /// Photos of a month next to each other: which month, where in it the
+    /// first is, and how many there are.
+    Photos(usize, usize, usize),
 }
 
-/// The rows that show `photos`, newest first, `columns` next to each other.
-fn rows(photos: &[Photo], columns: usize) -> Vec<Row> {
-    let mut rows = Vec::new();
-    let mut start = 0;
-    while start < photos.len() {
-        let month = month_of(&photos[start]);
-        let end = photos[start..]
-            .iter()
-            .position(|photo| month_of(photo) != month)
-            .map_or(photos.len(), |offset| start + offset);
-        rows.push(Row::Month(month.to_owned()));
-        let mut at = start;
-        while at < end {
-            let count = columns.min(end - at);
-            rows.push(Row::Photos(at, count));
-            at += count;
+/// The rows that show the month at `index`, `columns` photos next to each
+/// other.
+fn rows(month: &Month, index: usize, columns: usize) -> Vec<Row> {
+    let photos = (0..month.count)
+        .step_by(columns)
+        .map(|at| Row::Photos(index, at, columns.min(month.count - at)));
+    std::iter::once(Row::Month(index)).chain(photos).collect()
+}
+
+fn boxed(rows: Vec<Row>) -> Vec<glib::BoxedAnyObject> {
+    rows.into_iter().map(glib::BoxedAnyObject::new).collect()
+}
+
+/// The photos that are there, and which of them is the one at `at` in the
+/// month at `index`.
+fn photos_around(months: &[Month], index: usize, at: usize) -> (Vec<Photo>, usize) {
+    let mut found = Vec::new();
+    let mut place = 0;
+    for (number, month) in months.iter().enumerate() {
+        if number == index {
+            place = found.len() + at;
         }
-        start = end;
+        found.extend(month.photos.iter().flatten().cloned());
     }
-    rows
+    (found, place)
+}
+
+/// The place of a photo that is not there yet.
+fn empty_tile() -> gtk::Box {
+    gtk::Box::builder()
+        .height_request(TILE)
+        .hexpand(true)
+        .css_classes(["bone"])
+        .build()
 }
 
 /// The tile of a photo in the timeline.
@@ -337,7 +362,7 @@ fn ask_purge(parent: &impl IsA<gtk::Widget>, ids: Vec<String>) {
 /// The photos a filter leaves, by month, as a list that only makes the
 /// rows in view.
 pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
-    let photos: Rc<RefCell<Vec<Photo>>> = Rc::new(RefCell::new(Vec::new()));
+    let months: Rc<RefCell<Vec<Month>>> = Rc::default();
     let columns = Rc::new(Cell::new(6usize));
     let store = gio::ListStore::new::<glib::BoxedAnyObject>();
     // The photos that are selected, to do something with all of them: with
@@ -372,7 +397,7 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
     });
     factory.connect_bind(glib::clone!(
         #[strong]
-        photos,
+        months,
         #[strong]
         columns,
         #[strong]
@@ -395,12 +420,14 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
                 row.remove(&child);
             }
             let shown_row = object.borrow::<Row>();
+            super::row_list::mark_place(&row, None);
+            let shown = months.borrow();
             match &*shown_row {
-                Row::Month(month) => {
+                Row::Month(index) => {
                     row.set_homogeneous(false);
                     row.append(
                         &gtk::Label::builder()
-                            .label(month_name(month))
+                            .label(shown.get(*index).map(|month| month_name(&month.name)).unwrap_or_default())
                             .xalign(0.0)
                             .margin_top(14)
                             .margin_bottom(4)
@@ -409,12 +436,20 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
                             .build(),
                     );
                 }
-                Row::Photos(start, count) => {
+                Row::Photos(month, start, count) => {
+                    let month = *month;
                     row.set_homogeneous(true);
-                    let shown = photos.borrow();
-                    for index in *start..(*start + *count).min(shown.len()) {
-                        let tile = photo_tile(&shown[index]);
-                        let id = shown[index].id.clone();
+                    let held = shown.get(month).and_then(|month| month.photos.as_ref());
+                    if held.is_none() {
+                        super::row_list::mark_place(&row, Some(month as u32));
+                    }
+                    for index in *start..*start + *count {
+                        let Some(photo) = held.and_then(|held| held.get(index)) else {
+                            row.append(&empty_tile());
+                            continue;
+                        };
+                        let tile = photo_tile(photo);
+                        let id = photo.id.clone();
                         if chosen.borrow().contains(&id) {
                             tile.add_css_class("photo-chosen");
                         }
@@ -473,7 +508,7 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
                         tile.add_controller(long);
                         tile.connect_clicked(glib::clone!(
                             #[strong]
-                            photos,
+                            months,
                             #[strong]
                             context,
                             #[strong]
@@ -484,10 +519,11 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
                                     toggle();
                                     return;
                                 }
+                                let (photos, index) = photos_around(&months.borrow(), month, index);
                                 open(
                                     tile,
                                     Open::One {
-                                        photos: Rc::new(photos.borrow().clone()),
+                                        photos: Rc::new(photos),
                                         index,
                                         context: context.clone(),
                                     },
@@ -515,15 +551,17 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
     // Lays the photos out again, for the columns there is room for.
     let lay_out = Rc::new(glib::clone!(
         #[strong]
-        photos,
+        months,
         #[strong]
         columns,
         #[strong]
         store,
         move || {
-            let made: Vec<glib::BoxedAnyObject> = rows(&photos.borrow(), columns.get())
-                .into_iter()
-                .map(glib::BoxedAnyObject::new)
+            let made: Vec<glib::BoxedAnyObject> = months
+                .borrow()
+                .iter()
+                .enumerate()
+                .flat_map(|(index, month)| boxed(rows(month, index, columns.get())))
                 .collect();
             store.splice(0, store.n_items(), &made);
         }
@@ -624,6 +662,7 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
     let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     page.append(&scrolled);
     page.append(&bar);
+    let window = scrolled;
     let scrolled = page;
     let empty = adw::StatusPage::builder()
         .icon_name("image-x-generic-symbolic")
@@ -649,69 +688,141 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
         #[weak]
         empty,
         #[strong]
-        photos,
+        months,
         #[strong]
         lay_out,
         #[strong]
         asked,
+        #[strong]
+        filter,
         move || {
             let Some(server) = super::ister::server() else {
                 return;
             };
             let now = asked.get() + 1;
             asked.set(now);
-            let (filter, photos, lay_out, asked) =
-                (filter.clone(), photos.clone(), lay_out.clone(), asked.clone());
+            let (filter, months, lay_out, asked) =
+                (filter.clone(), months.clone(), lay_out.clone(), asked.clone());
             glib::spawn_future_local(async move {
-                let months = {
+                let found = {
                     let (server, filter) = (server.clone(), filter.clone());
                     runtime::run(async move { server.photo_buckets(&filter).await }).await
                 };
-                let months = match months {
-                    Ok(months) => months,
+                let found = match found {
+                    Ok(found) => found,
                     Err(err) => {
                         crate::notify::failure(&crate::messages::could_not_load_photos(), &err);
                         return;
                     }
                 };
+                // What was shown stays until the new state of it is in.
+                let shown: std::collections::BTreeSet<String> = months
+                    .borrow()
+                    .iter()
+                    .filter(|month| month.photos.is_some())
+                    .map(|month| month.name.clone())
+                    .collect();
+                let mut made = Vec::new();
+                for bucket in found {
+                    let mut month = Month {
+                        name: bucket.month,
+                        count: bucket.count as usize,
+                        photos: None,
+                        asked: false,
+                    };
+                    if shown.contains(&month.name) {
+                        let (server, filter, name) = (server.clone(), filter.clone(), month.name.clone());
+                        let photos = runtime::run(async move { server.photo_timeline(&filter, &name).await }).await;
+                        if let Ok(photos) = photos {
+                            month.count = photos.len();
+                            month.photos = Some(photos);
+                            month.asked = true;
+                        }
+                    }
+                    made.push(month);
+                }
                 if asked.get() != now {
                     return;
                 }
-                // What was shown stays until the new state is in.
-                let mut found: Vec<Photo> = Vec::new();
-                let mut first = true;
-                for month in months {
-                    let (server, filter) = (server.clone(), filter.clone());
-                    let of_month = runtime::run(async move {
-                        server.photo_timeline(&filter, &month.month).await
-                    })
-                    .await;
-                    if asked.get() != now {
-                        return;
-                    }
-                    let Ok(of_month) = of_month else {
-                        continue;
-                    };
-                    found.extend(of_month);
-                    // The first months show while the rest is fetched; a
-                    // list that is shown already is exchanged in one go.
-                    if first || photos.borrow().len() <= found.len() {
-                        first = false;
-                        photos.replace(found.clone());
-                        lay_out();
-                        stack.set_visible_child(&scrolled);
-                    }
-                }
-                photos.replace(found);
+                made.retain(|month| month.count > 0);
+                let none = made.is_empty();
+                months.replace(made);
                 lay_out();
-                if photos.borrow().is_empty() {
-                    stack.set_visible_child(&empty);
-                } else {
-                    stack.set_visible_child(&scrolled);
-                }
+                stack.set_visible_child(if none { empty.upcast_ref::<gtk::Widget>() } else { scrolled.upcast_ref() });
             });
         }
     ));
+    // The months in view, or almost.
+    super::row_list::connect_places(
+        &window,
+        &view,
+        glib::clone!(
+            #[strong]
+            months,
+            #[strong]
+            columns,
+            #[strong]
+            store,
+            #[strong]
+            asked,
+            move |mut places| {
+                let Some(server) = super::ister::server() else {
+                    return;
+                };
+                places.dedup();
+                for index in places.into_iter().map(|place| place as usize) {
+                    let name = match months.borrow_mut().get_mut(index) {
+                        Some(month) if !month.asked => {
+                            month.asked = true;
+                            month.name.clone()
+                        }
+                        _ => continue,
+                    };
+                    let (server, filter, months, columns, store, asked) = (
+                        server.clone(),
+                        filter.clone(),
+                        months.clone(),
+                        columns.clone(),
+                        store.clone(),
+                        asked.clone(),
+                    );
+                    let now = asked.get();
+                    glib::spawn_future_local(async move {
+                        let of = name.clone();
+                        let photos = runtime::run(async move { server.photo_timeline(&filter, &of).await }).await;
+                        // The list was made anew meanwhile.
+                        let same = months.borrow().get(index).is_some_and(|month| month.name == name);
+                        if asked.get() != now || !same {
+                            return;
+                        }
+                        let photos = match photos {
+                            Ok(photos) => photos,
+                            Err(err) => {
+                                log::warn!("Could not load the photos of a month: {err}");
+                                // Asked again once it comes in view again.
+                                if let Some(month) = months.borrow_mut().get_mut(index) {
+                                    month.asked = false;
+                                }
+                                return;
+                            }
+                        };
+                        let columns = columns.get();
+                        let (at, before, made) = {
+                            let mut months = months.borrow_mut();
+                            let at: usize = months[..index].iter().map(|month| month.rows(columns)).sum();
+                            let month = &mut months[index];
+                            let before = month.rows(columns);
+                            // It may hold other than was counted a moment ago.
+                            month.count = photos.len();
+                            month.photos = Some(photos);
+                            (at, before, rows(month, index, columns))
+                        };
+                        store.splice(at as u32, before as u32, &boxed(made));
+                    });
+                }
+            }
+        ),
+    );
     load();
     let weak = stack.downgrade();
     watch(move || {
@@ -2423,20 +2534,33 @@ mod tests {
 
     #[test]
     fn photos_are_laid_out_by_month_in_rows() {
-        let photos = [
-            photo("2024-05-03T10:00:00"),
-            photo("2024-05-02T10:00:00"),
-            photo("2024-05-01T10:00:00"),
-            photo("2024-04-01T10:00:00"),
+        let month = |name: &str, count, photos| Month {
+            name: name.to_owned(),
+            count,
+            photos,
+            asked: false,
+        };
+        let months = [
+            month("2024-05", 3, Some(vec![photo("a"), photo("b"), photo("c")])),
+            // Not there yet, but it has its place.
+            month("2024-04", 4, None),
+            month("2024-03", 1, Some(vec![photo("d")])),
         ];
-        let laid: Vec<String> = rows(&photos, 2)
+        let laid: Vec<String> = months
             .iter()
+            .enumerate()
+            .flat_map(|(index, month)| rows(month, index, 2))
             .map(|row| match row {
-                Row::Month(month) => month.clone(),
-                Row::Photos(start, count) => format!("{start}+{count}"),
+                Row::Month(index) => months[index].name.clone(),
+                Row::Photos(index, start, count) => format!("{index}:{start}+{count}"),
             })
             .collect();
-        assert_eq!(laid, ["2024-05", "0+2", "2+1", "2024-04", "3+1"]);
+        assert_eq!(laid, ["2024-05", "0:0+2", "0:2+1", "2024-04", "1:0+2", "1:2+2", "2024-03", "2:0+1"]);
+        assert_eq!(months[0].rows(2), 3);
+
+        // Looking at one of them goes on with what is there.
+        let (around, place) = photos_around(&months, 2, 0);
+        assert_eq!((around.len(), around[place].id.as_str()), (4, "d"));
     }
 
     #[test]

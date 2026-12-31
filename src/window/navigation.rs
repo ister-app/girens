@@ -619,8 +619,9 @@ impl PlexWindow {
             },
             Location::Comics(id, title) => {
                 let view = views::reading::comics_page(id);
+                view.set_cover_width(self.cover_width(30));
                 let (page, ..) = self.wrap(&view, Ok(title.clone()), Vec::new(), true);
-                (page, PageView::Plain)
+                (page, PageView::Tiles(view))
             }
             Location::Series(id) => {
                 let title = gtk::Label::new(None);

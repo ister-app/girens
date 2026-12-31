@@ -765,6 +765,33 @@ impl CoverBox {
         imp.image_task.replace(Some(task));
     }
 
+    /// Shows a series of comics, which opens its own page and has no menu.
+    pub fn set_series(&self, series: &girens_ister::books::Series, width: i32) {
+        let item = Item {
+            rating_key: ItemId::new(&series.id),
+            kind: ItemKind::Show,
+            title: series.name.clone(),
+            year: series.year,
+            thumb: series.cover.clone(),
+            thumb_blur_hash: series.cover_blur.clone(),
+            ..Item::default()
+        };
+        self.set_item(&item, width, false);
+        let imp = self.imp();
+        imp.item.replace(None);
+        imp._placeholder_image.set_icon_name(Some("girens-comic-symbolic"));
+        for only_for_items in [
+            imp._menu_button.upcast_ref::<gtk::Widget>(),
+            imp._play_button.upcast_ref(),
+            imp._watched_image.upcast_ref(),
+        ] {
+            only_for_items.set_visible(false);
+        }
+        self.set_action_name(None);
+        self.set_action_target_value(Some(&series.id.to_variant()));
+        self.set_action_name(Some("win.show-series"));
+    }
+
     /// Shows an empty tile of the size of a real one with a picture of
     /// `shape`, for a list that is still loading.
     pub fn set_placeholder(&self, width: i32, shape: Shape, round: bool, wide: bool) {

@@ -48,8 +48,8 @@ pub enum MusicRow {
         playlist: ItemId,
         item: Box<Item>,
     },
-    /// Shown while the page is fetched.
-    Loading,
+    /// The place, counted from 0, of a track that is not there yet.
+    Place(u32),
 }
 
 /// `12 songs`.
@@ -114,8 +114,45 @@ pub fn album_rows(album: &Item, tracks: &[Item], link_to_artist: bool) -> Vec<Mu
     rows
 }
 
-/// How many items of a playlist are fetched at a time.
-const PLAYLIST_PAGE: u32 = 200;
+/// How many items of a playlist, or episodes of a podcast, are fetched at
+/// a time.
+const PAGE: u32 = 100;
+
+/// Whether what has this rating key can be so long that its rows come a
+/// page at a time. An album comes whole.
+fn is_podcast(rating_key: ItemId) -> bool {
+    rating_key.as_str().starts_with("podcast-")
+}
+
+/// The empty rows of a page of which nothing is known yet.
+fn bones() -> Vec<MusicRow> {
+    (0..12).map(MusicRow::Place).collect()
+}
+
+/// The rows of a list of `total` of which `pages` are there, each with the
+/// position it starts at. `row` makes the rows of a page.
+fn rows_of(total: u32, pages: Vec<(u32, Vec<Item>)>, row: impl Fn(&[Item], u32) -> Vec<MusicRow>) -> Vec<MusicRow> {
+    let mut rows: Vec<MusicRow> = (0..total).map(MusicRow::Place).collect();
+    for (offset, items) in pages {
+        for (position, made) in (offset as usize..).zip(row(&items, offset)) {
+            if let Some(place) = rows.get_mut(position) {
+                *place = made;
+            }
+        }
+    }
+    rows
+}
+
+/// The rows of episodes of a podcast, in the order of the server.
+fn episode_rows(podcast: Option<String>, items: &[Item]) -> Vec<MusicRow> {
+    items
+        .iter()
+        .map(|track| MusicRow::Track {
+            track: Box::new(track.clone()),
+            album_artist: podcast.clone(),
+        })
+        .collect()
+}
 
 /// The rows for items of the playlist `playlist`, the first of which is at
 /// `offset` in it.
@@ -229,7 +266,7 @@ fn music_store(list: &gtk::ListView) -> gio::ListStore {
         list,
         |row: &MusicRow, previous: Option<gtk::Widget>| match row {
             MusicRow::Widget(widget) => RowWidget::shared(widget),
-            MusicRow::Loading => row_list::loading_row(),
+            MusicRow::Place(number) => row_list::place_row(*number),
             MusicRow::Album {
                 album,
                 link_to_artist,
@@ -604,6 +641,22 @@ impl AlbumHeader {
     }
 }
 
+/// A page of the playlist or podcast `key`, from position `offset`.
+async fn list_page(
+    server: girens_core::backend::Server,
+    key: ItemId,
+    offset: u32,
+) -> girens_model::Result<girens_model::Page<Item>> {
+    runtime::run(async move {
+        if is_podcast(key) {
+            server.children_page(key, offset, PAGE).await
+        } else {
+            server.playlist_page(key, offset, PAGE).await
+        }
+    })
+    .await
+}
+
 // The album page
 
 /// A change to a playlist.
@@ -640,6 +693,12 @@ mod imp {
         /// The title of the album or playlist, for the header bar; the
         /// header row of the list comes and goes with scrolling.
         pub title: gtk::Label,
+        /// Whose episodes are listed, while that is a podcast.
+        pub podcast: RefCell<Option<String>>,
+        /// The pages that were asked for of a list that comes in pages, once
+        /// it is known how long that is, and what fetches them.
+        pub asked: RefCell<Option<std::collections::BTreeSet<u32>>>,
+        pub pages: RefCell<Vec<glib::JoinHandle<()>>>,
     }
 
     #[glib::object_subclass]
@@ -674,6 +733,15 @@ mod imp {
                 &self._related_list,
             )));
             let _ = self.store.set(setup_music_list(&self._list_view));
+            row_list::connect_places(
+                &self._scrolled_window,
+                &self._list_view,
+                glib::clone!(
+                    #[weak(rename_to = view)]
+                    self.obj(),
+                    move |places| view.want(&places)
+                ),
+            );
             self.obj().setup_playlist_actions();
         }
     }
@@ -765,7 +833,7 @@ impl AlbumView {
     /// Loads and shows the playlist with this rating key. Its items come
     /// in a page at a time, as a playlist can be very long.
     pub fn show_playlist(&self, rating_key: ItemId) {
-        self.load_playlist(rating_key, false);
+        self.load_long(rating_key, false);
     }
 
     /// What the menus of a playlist and of its rows do: `playlist.rename`,
@@ -803,13 +871,15 @@ impl AlbumView {
         self.insert_action_group("playlist", Some(&group));
     }
 
-    /// The entries of the playlist, in the order they are listed.
-    fn entries(&self) -> Vec<ItemId> {
+    /// The entries of the playlist, in the order they are listed; `None`
+    /// for one that is not there yet.
+    fn entries(&self) -> Vec<Option<ItemId>> {
         let store = self.imp().store.get().expect("set in constructed");
         (0..store.n_items())
             .filter_map(|position| store.item(position).and_downcast::<glib::BoxedAnyObject>())
             .filter_map(|object| match &*object.borrow::<MusicRow>() {
-                MusicRow::Entry { item, .. } => item.playlist_item_id,
+                MusicRow::Entry { item, .. } => Some(item.playlist_item_id),
+                MusicRow::Place(_) => Some(None),
                 _ => None,
             })
             .collect()
@@ -818,18 +888,22 @@ impl AlbumView {
     /// Moves an entry one place up or down.
     fn move_entry(&self, entry: ItemId, down: bool) {
         let entries = self.entries();
-        let Some(place) = entries.iter().position(|known| *known == entry) else {
+        let Some(place) = entries.iter().position(|known| *known == Some(entry)) else {
             return;
         };
         // The server is told what the entry comes after.
-        let after = match (down, place) {
-            (true, place) if place + 1 < entries.len() => Some(entries[place + 1]),
-            (false, 1) => None,
-            (false, place) if place > 1 => Some(entries[place - 2]),
+        let next_to = match (down, place) {
+            (true, place) if place + 1 < entries.len() => place + 1,
+            (false, 1) => return self.edit(Edit::Move(entry, None)),
+            (false, place) if place > 1 => place - 2,
             // It is at the end it is moved to already.
             _ => return,
         };
-        self.edit(Edit::Move(entry, after));
+        match entries[next_to] {
+            Some(after) => self.edit(Edit::Move(entry, Some(after))),
+            // What is next to it is still on its way.
+            None => self.want(&[next_to as u32]),
+        }
     }
 
     fn ask_new_name(&self) {
@@ -917,7 +991,7 @@ impl AlbumView {
                         if deleted {
                             let _ = view.activate_action("win.back", None);
                         } else {
-                            view.load_playlist(playlist, true);
+                            view.load_long(playlist, true);
                         }
                         let _ = view.activate_action("win.playlists-changed", None);
                     }
@@ -929,15 +1003,86 @@ impl AlbumView {
         ));
     }
 
-    /// Loads the playlist; `quietly` keeps what is shown until the new
-    /// state is in, as after a change to it.
-    fn load_playlist(&self, rating_key: ItemId, quietly: bool) {
+    /// Stops what is on its way for what was shown before. Gives the pages
+    /// that were there.
+    fn stop_pages(&self) -> std::collections::BTreeSet<u32> {
+        let imp = self.imp();
+        for page in imp.pages.take() {
+            page.abort();
+        }
+        imp.asked.take().unwrap_or_default()
+    }
+
+    /// Fetches the pages that `places` are on, unless they were asked for.
+    fn want(&self, places: &[u32]) {
+        let imp = self.imp();
+        let (Some(server), Some(key)) = (Session::current().server(), imp.rating_key.get()) else {
+            return;
+        };
+        for page in places.iter().map(|place| place / PAGE) {
+            let new = imp.asked.borrow_mut().as_mut().is_some_and(|asked| asked.insert(page));
+            if !new {
+                continue;
+            }
+            let server = server.clone();
+            let task = glib::spawn_future_local(glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                async move {
+                    let imp = view.imp();
+                    match list_page(server, key, page * PAGE).await {
+                        Ok(found) => {
+                            let store = imp.store.get().expect("set in constructed");
+                            // The first row is the header.
+                            let at = 1 + page * PAGE;
+                            let rows = view.page_rows(key, &found.items, page * PAGE);
+                            let count = rows.len() as u32;
+                            if at + count <= store.n_items() {
+                                let rows: Vec<glib::BoxedAnyObject> =
+                                    rows.into_iter().map(glib::BoxedAnyObject::new).collect();
+                                store.splice(at, count, &rows);
+                            }
+                        }
+                        Err(err) => {
+                            // Asked again once it comes in view again.
+                            if let Some(asked) = imp.asked.borrow_mut().as_mut() {
+                                asked.remove(&page);
+                            }
+                            let retry = glib::clone!(
+                                #[weak]
+                                view,
+                                move || view.want(&[page * PAGE])
+                            );
+                            crate::notify::failure_with_retry(&crate::messages::load_playlist(), &err, retry);
+                        }
+                    }
+                }
+            ));
+            imp.pages.borrow_mut().push(task);
+        }
+    }
+
+    /// The rows for `items` of the playlist or podcast `key`, the first of
+    /// which is at `offset` in it.
+    fn page_rows(&self, key: ItemId, items: &[Item], offset: u32) -> Vec<MusicRow> {
+        if is_podcast(key) {
+            episode_rows(self.imp().podcast.borrow().clone(), items)
+        } else {
+            playlist_rows(key, items, offset)
+        }
+    }
+
+    /// Loads a playlist or a podcast, which can be very long: its first
+    /// page, with the place of everything after that. `quietly` keeps what
+    /// is shown until the new state of it is in, as after a change to it.
+    fn load_long(&self, rating_key: ItemId, quietly: bool) {
         let imp = self.imp();
         imp.rating_key.set(Some(rating_key));
         let store = imp.store.get().expect("set in constructed").clone();
+        let before = self.stop_pages();
         if !quietly {
             imp.title.set_label("");
-            row_list::replace_from(&store, 0, vec![MusicRow::Loading]);
+            row_list::replace_from(&store, 0, bones());
         }
         let Some(server) = Session::current().server() else {
             return;
@@ -946,73 +1091,83 @@ impl AlbumView {
             #[weak(rename_to = view)]
             self,
             async move {
-                let failed = |err: girens_model::Error| {
-                    let retry = glib::clone!(
-                        #[weak]
-                        view,
-                        move || view.show_playlist(rating_key)
-                    );
-                    crate::notify::failure_with_retry(
-                        &crate::messages::load_playlist(),
-                        &err,
-                        retry,
-                    );
-                };
-                let page = |offset: u32| {
-                    let server = server.clone();
-                    runtime::run(async move {
-                        server
-                            .playlist_page(rating_key, offset, PLAYLIST_PAGE)
-                            .await
-                    })
-                };
-
                 let loaded = {
-                    let server = server.clone();
-                    let (playlist, first) = tokio::join!(
-                        runtime::run(async move { server.item(rating_key).await }),
-                        page(0)
+                    let asked = server.clone();
+                    let (item, first) = tokio::join!(
+                        runtime::run(async move { asked.item(rating_key).await }),
+                        list_page(server.clone(), rating_key, 0)
                     );
-                    playlist.and_then(|playlist| Ok((playlist, first?)))
+                    item.and_then(|item| Ok((item, first?)))
                 };
-                let (playlist, first) = match loaded {
+                let (item, first) = match loaded {
                     Ok(loaded) => loaded,
+                    Err(err) if quietly && is_podcast(rating_key) => {
+                        log::debug!("Could not list anew what is shown: {err}");
+                        return;
+                    }
                     Err(err) => {
                         row_list::replace_from(&store, 0, Vec::<MusicRow>::new());
-                        failed(err);
+                        let retry = glib::clone!(
+                            #[weak]
+                            view,
+                            move || view.load_long(rating_key, false)
+                        );
+                        let what = if is_podcast(rating_key) {
+                            crate::messages::load_album()
+                        } else {
+                            crate::messages::load_playlist()
+                        };
+                        crate::notify::failure_with_retry(&what, &err, retry);
                         return;
                     }
                 };
-                view.imp().title.set_label(&playlist.title);
-                if !quietly {
-                    view.load_extras(&playlist, false);
-                }
-                let total = first.total;
-                let mut rows = vec![MusicRow::Playlist {
-                    // What the server lists, which for a list that fills
-                    // itself can be less than it claims to hold.
-                    items: total,
-                    duration: playlist.duration.unwrap_or(0),
-                    playlist: Box::new(playlist),
-                }];
-                rows.extend(playlist_rows(rating_key, &first.items, 0));
-                let mut loaded = first.items.len() as u32;
-                row_list::replace_from(&store, 0, rows);
-
-                // The rest follows while the start can be used already.
-                while loaded < total {
-                    match page(loaded).await {
-                        Ok(next) if next.items.is_empty() => break,
-                        Ok(next) => {
-                            let rows = playlist_rows(rating_key, &next.items, loaded);
-                            loaded += next.items.len() as u32;
-                            row_list::replace_from(&store, store.n_items(), rows);
-                        }
-                        Err(err) => {
-                            failed(err);
-                            break;
+                let total = first.total.max(first.items.len() as u32);
+                let mut asked = std::collections::BTreeSet::from([0]);
+                let mut pages = vec![(0, first.items)];
+                // What was there is there again at once, wherever the user is.
+                if quietly {
+                    for page in before.into_iter().filter(|page| *page > 0 && page * PAGE < total) {
+                        if let Ok(found) = list_page(server.clone(), rating_key, page * PAGE).await {
+                            asked.insert(page);
+                            pages.push((page * PAGE, found.items));
                         }
                     }
+                }
+                let imp = view.imp();
+                imp.title.set_label(&item.title);
+                let mut rows = Vec::new();
+                if is_podcast(rating_key) {
+                    imp.podcast.replace(item.parent_title.clone());
+                    // How long it all takes is known when it is all there.
+                    let whole = pages[0].1.len() as u32 >= total;
+                    rows.push(MusicRow::Album {
+                        link_to_artist: true,
+                        tracks: total,
+                        duration: match whole {
+                            true => pages[0].1.iter().filter_map(|track| track.duration).sum(),
+                            false => 0,
+                        },
+                        album: Box::new(item.clone()),
+                    });
+                } else {
+                    rows.push(MusicRow::Playlist {
+                        // What the server lists, which for a list that fills
+                        // itself can be less than it claims to hold.
+                        items: total,
+                        duration: item.duration.unwrap_or(0),
+                        playlist: Box::new(item.clone()),
+                    });
+                }
+                rows.extend(rows_of(total, pages, |items, offset| {
+                    view.page_rows(rating_key, items, offset)
+                }));
+                if is_podcast(rating_key) {
+                    rows.push(MusicRow::Widget(imp._footer.get().upcast()));
+                }
+                imp.asked.replace(Some(asked));
+                row_list::replace_from(&store, 0, rows);
+                if !quietly || is_podcast(rating_key) {
+                    view.load_extras(&item, is_podcast(rating_key));
                 }
             }
         ));
@@ -1035,12 +1190,16 @@ impl AlbumView {
     }
 
     fn load(&self, rating_key: ItemId, quiet: bool) {
+        if is_podcast(rating_key) {
+            return self.load_long(rating_key, quiet);
+        }
+        self.stop_pages();
         let imp = self.imp();
         imp.rating_key.set(Some(rating_key));
         let store = imp.store.get().expect("set in constructed").clone();
         if !quiet {
             imp.title.set_label("");
-            row_list::replace_from(&store, 0, vec![MusicRow::Loading]);
+            row_list::replace_from(&store, 0, bones());
         }
         let Some(server) = Session::current().server() else {
             return;

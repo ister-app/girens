@@ -122,79 +122,67 @@ fn spinner() -> adw::Spinner {
         .build()
 }
 
-/// The series of the comic library `library`.
-pub fn comics_page(library: &str) -> gtk::Widget {
-    let stack = gtk::Stack::new();
-    let waiting = spinner();
-    stack.add_child(&waiting);
-    let list = tiles();
-    let scrolled = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&list)
-        .build();
-    stack.add_child(&scrolled);
-    let empty = adw::StatusPage::builder()
-        .icon_name("girens-comic-symbolic")
-        .title(gettext("No Comics"))
-        .description(gettext("This library is empty."))
-        .build();
-    stack.add_child(&empty);
-
-    let Some(server) = super::ister::server() else {
-        stack.set_visible_child(&empty);
-        return stack.upcast();
-    };
+/// The series of the comic library `library`: as long as the library is
+/// from the start, with the series themselves as they come in view.
+pub fn comics_page(library: &str) -> super::List {
+    let list = super::List::default();
+    list.set_grid_mode();
+    list.set_placeholders(24, Shape::Poster);
     let library = library.to_owned();
-    glib::spawn_future_local(glib::clone!(
-        #[weak]
-        stack,
+    // The pages that were asked for, and how many series there are once
+    // the server told.
+    let asked: Rc<RefCell<std::collections::BTreeSet<u32>>> = Rc::default();
+    let total: Rc<Cell<Option<u32>>> = Rc::default();
+    let load = Rc::new(glib::clone!(
         #[weak]
         list,
-        #[weak]
-        scrolled,
-        #[weak]
-        empty,
-        async move {
-            let mut offset = 0;
-            loop {
-                let (server, library) = (server.clone(), library.clone());
-                let asked = runtime::run(async move {
+        #[strong]
+        total,
+        move |page: u32| {
+            let Some(server) = super::ister::server() else {
+                return;
+            };
+            if !asked.borrow_mut().insert(page) {
+                return;
+            }
+            let (library, asked, total) = (library.clone(), asked.clone(), total.clone());
+            glib::spawn_future_local(async move {
+                let offset = page * SERIES_PAGE;
+                let answer = runtime::run(async move {
                     server.comic_series(&library, offset, SERIES_PAGE).await
                 })
                 .await;
-                let (found, total) = match asked {
-                    Ok(answer) => answer,
-                    Err(err) => {
-                        crate::notify::failure(&crate::messages::load_library(), &err);
-                        break;
+                match answer {
+                    Ok((found, count)) => {
+                        if total.replace(Some(count)).is_none() {
+                            list.clear();
+                        }
+                        list.set_places(count, None);
+                        list.fill_series(offset, found);
+                        let empty = (count == 0).then(|| gettext("No Comics"));
+                        list.set_empty_message(empty.as_deref());
                     }
-                };
-                if found.is_empty() {
-                    break;
+                    Err(err) => {
+                        // Asked again once it comes in view again.
+                        asked.borrow_mut().remove(&page);
+                        if total.get().is_none() {
+                            list.clear();
+                        }
+                        crate::notify::failure(&crate::messages::load_library(), &err);
+                    }
                 }
-                offset += found.len() as u32;
-                for series in found {
-                    let year = series.year.map(|year| year.to_string());
-                    let image = series
-                        .cover
-                        .clone()
-                        .map(|cover| (ItemId::new(&series.id), cover));
-                    let button = tile(&series.name, year.as_deref(), Shape::Poster, image, None);
-                    button.set_action_name(Some("win.show-series"));
-                    button.set_action_target_value(Some(&series.id.to_variant()));
-                    list.insert(&button, -1);
-                }
-                stack.set_visible_child(&scrolled);
-                if offset >= total {
-                    break;
-                }
-            }
-            if list.first_child().is_none() {
-                stack.set_visible_child(&empty);
-            }
+            });
         }
     ));
-    stack.upcast()
+    load(0);
+    list.connect_wanted(move |first, last| {
+        if total.get().is_some() {
+            for page in first / SERIES_PAGE..=last / SERIES_PAGE {
+                load(page);
+            }
+        }
+    });
+    list
 }
 
 /// What a volume says under its name: which one it is and how far the

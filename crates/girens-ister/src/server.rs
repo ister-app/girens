@@ -1246,7 +1246,7 @@ impl IsterServer {
         // The episodes of a podcast the server gives in pages itself, where
         // the page that is asked for is one of its own.
         if let Some((Kind::Podcast, _)) = map::split(id) {
-            if (1..=200).contains(&size) && offset % size == 0 {
+            if (1..=200).contains(&size) && offset.is_multiple_of(size) {
                 return self.podcast_page(id, offset, size).await;
             }
         }
