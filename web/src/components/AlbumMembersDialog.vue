@@ -9,6 +9,7 @@ import type { PhotoAlbum } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
+import BoneLines from "./BoneLines.vue";
 import PageState from "./PageState.vue";
 
 const props = defineProps<{ album: PhotoAlbum }>();
@@ -53,8 +54,9 @@ async function add(): Promise<void> {
                         </button>
                     </li>
                 </ul>
+                <BoneLines v-if="!found.value.value && found.loading.value" look="bare" plain :count="3" />
                 <PageState
-                    v-if="!found.value.value?.members.length"
+                    v-else-if="!found.value.value?.members.length"
                     :loading="found.loading.value"
                     :error="found.error.value"
                     :empty="t('The album is shared with nobody yet')"

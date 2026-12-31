@@ -47,6 +47,9 @@ async function direction(): Promise<void> {
             </button>
         </header>
         <div class="grid">
+            <template v-if="!one.value.value && one.loading.value">
+                <BoneTile v-for="place in 6" :key="place" plain />
+            </template>
             <button
                 v-for="book in one.value.value?.books ?? []"
                 :key="book.item.id"
@@ -58,7 +61,7 @@ async function direction(): Promise<void> {
                 <span class="name">{{ book.item.title }}</span>
             </button>
         </div>
-        <PageState v-if="!one.value.value" :loading="one.loading.value" :error="one.error.value" @retry="one.reload" />
+        <PageState v-if="!one.value.value && !one.loading.value" :error="one.error.value" @retry="one.reload" />
     </div>
     <div v-else>
         <h1 class="head">{{ title }}</h1>

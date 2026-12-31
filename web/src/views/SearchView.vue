@@ -64,9 +64,12 @@ const groups = computed(() => {
             <input v-model="typed" type="search" data-tv-start :placeholder="t('Search')" :aria-label="t('Search')" />
         </label>
         <h1 class="heading" :class="{ 'visually-hidden': tv }">{{ t("Search") }}<template v-if="query">: {{ query }}</template></h1>
+        <template v-if="!groups.length && query && found.loading.value">
+            <ItemShelf :title="t('Movies')" :items="[]" waiting="poster" />
+            <ItemShelf :title="t('Shows')" :items="[]" waiting="poster" />
+        </template>
         <PageState
-            v-if="!groups.length && (query || !tv)"
-            :loading="found.loading.value"
+            v-else-if="!groups.length && (query || !tv)"
             :error="found.error.value"
             :empty="t('Nothing found')"
             @retry="found.reload"

@@ -31,10 +31,9 @@ function made(id: string): void {
             </button>
         </div>
         <SmartPlaylistDialog v-if="making" @close="making = false" @saved="made" />
-        <ItemGrid :items="lists.value.value ?? []" />
+        <ItemGrid v-if="lists.value.value || lists.loading.value" :items="lists.value.value" like="square" />
         <PageState
-            v-if="!lists.value.value?.length"
-            :loading="lists.loading.value"
+            v-if="!lists.value.value?.length && (lists.value.value || !lists.loading.value)"
             :error="lists.error.value"
             :empty="t('There is nothing here yet')"
             @retry="lists.reload"

@@ -10,6 +10,7 @@ import { n, t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { useToasts } from "@/stores/toasts";
 import { useUpload } from "@/stores/upload";
+import BoneLines from "@/components/BoneLines.vue";
 import PageState from "@/components/PageState.vue";
 import ReportSections from "@/components/ReportSections.vue";
 
@@ -90,9 +91,10 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
         </header>
         <PageState v-if="details.error.value" :error="details.error.value" @retry="details.reload" />
 
-        <section v-if="details.value.value">
+        <section v-if="details.value.value || details.loading.value">
             <h2>{{ t("Nodes") }}</h2>
-            <ul class="list">
+            <BoneLines v-if="!details.value.value" look="cards" :count="1" open />
+            <ul v-else class="list">
                 <li v-for="node in details.value.value.nodes" :key="node.id">
                     <div class="names"><strong>{{ node.name }}</strong><span>{{ node.url }}</span></div>
                     <span class="dim">{{ node.version }}</span>
@@ -116,7 +118,8 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
                     {{ t("Look for new podcast episodes") }}
                 </button>
             </div>
-            <ul class="list">
+            <BoneLines v-if="!libraries.value.value && libraries.loading.value" look="cards" />
+            <ul v-else class="list">
                 <li v-for="library in libraries.value.value ?? []" :key="library.id">
                     <div class="names"><strong>{{ library.title }}</strong><span>{{ library.kind }}</span></div>
                     <label class="check">
@@ -130,9 +133,10 @@ async function grant(user: string, library: string, to: boolean): Promise<void> 
             </ul>
         </section>
 
-        <section v-if="users.value.value?.length">
+        <section v-if="users.value.value?.length || (!users.value.value && users.loading.value)">
             <h2>{{ t("People") }}</h2>
-            <ul class="list">
+            <BoneLines v-if="!users.value.value" look="cards" :count="2" open />
+            <ul v-else class="list">
                 <li v-for="user in users.value.value" :key="user.id" class="user">
                     <div class="names">
                         <strong>{{ user.name ?? user.email ?? user.id }}</strong>

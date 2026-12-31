@@ -51,9 +51,9 @@ function scroll(direction: number): void {
         </header>
         <div v-if="!items.length" class="row" aria-hidden="true">
             <div v-for="place in 8" :key="place" class="place" :class="waiting">
-                <div class="picture" />
-                <div class="line" />
-                <div class="line short" />
+                <div class="bone picture" />
+                <div class="bone line" />
+                <div class="bone line short" />
             </div>
         </div>
         <div v-else ref="row" class="row">
@@ -141,7 +141,6 @@ header {
 .place .picture {
     height: var(--shelf-height);
     border-radius: var(--radius);
-    background: var(--surface-2);
 }
 
 .place .line {
@@ -149,7 +148,6 @@ header {
     margin: calc(var(--gap-2) + 3px) 2px 3px;
     width: 70%;
     border-radius: 4px;
-    background: var(--surface-2);
 }
 
 .place .line.short {

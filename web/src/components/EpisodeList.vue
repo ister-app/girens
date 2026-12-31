@@ -29,10 +29,10 @@ const menuOf = ref<string>();
 <template>
     <ol v-if="!items.length && waiting" class="episodes" aria-busy="true">
         <li v-for="place in waiting" :key="place" class="place" aria-hidden="true">
-            <span class="still"><span class="picture" /></span>
+            <span class="still"><span class="bone picture" /></span>
             <span class="text">
-                <span class="line" />
-                <span class="line short" />
+                <span class="bone line" />
+                <span class="bone line short" />
             </span>
         </li>
     </ol>
@@ -119,14 +119,12 @@ li:hover {
     display: block;
     aspect-ratio: 16 / 9;
     border-radius: var(--radius);
-    background: var(--surface-2);
 }
 
 .line {
     height: 12px;
     width: min(320px, 60%);
     border-radius: 4px;
-    background: var(--surface-2);
 }
 
 .line.short {

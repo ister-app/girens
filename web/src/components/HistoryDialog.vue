@@ -7,6 +7,7 @@ import type { Item } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
+import BoneLines from "./BoneLines.vue";
 import PageState from "./PageState.vue";
 
 const props = defineProps<{ item: Item }>();
@@ -41,8 +42,9 @@ function when(at: number | undefined): string {
                         <button class="icon-button" :aria-label="t('Remove')" @click="remove(play.id)"><Trash2 :size="18" /></button>
                     </li>
                 </ul>
+                <BoneLines v-if="!plays.value.value && plays.loading.value" look="bare" :count="3" />
                 <PageState
-                    v-if="!plays.value.value?.length"
+                    v-else-if="!plays.value.value?.length"
                     :loading="plays.loading.value"
                     :error="plays.error.value"
                     :empty="t('Not played yet')"

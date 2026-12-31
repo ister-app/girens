@@ -11,6 +11,7 @@ import { bridge, failureText } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
 import { n, t } from "@/i18n";
 import { useToasts } from "@/stores/toasts";
+import BoneLines from "@/components/BoneLines.vue";
 import PageState from "@/components/PageState.vue";
 import ReportSections from "@/components/ReportSections.vue";
 
@@ -224,7 +225,8 @@ const settings = useLoaded(() => bridge().nodeConfig(node.value), [node]);
 
         <section v-if="part === 'failed'">
             <p class="about">{{ t("Work the server gave up on after trying a few times, the oldest first. Try it again when what made it fail is solved.") }}</p>
-            <PageState v-if="!failed.value.value" :loading="failed.loading.value" :error="failed.error.value" @retry="failed.reload" />
+            <BoneLines v-if="!failed.value.value && failed.loading.value" />
+            <PageState v-else-if="!failed.value.value" :error="failed.error.value" @retry="failed.reload" />
             <PageState v-else-if="!failed.value.value.length" :empty="t('Nothing Failed')" />
             <template v-else>
                 <div class="actions all">
@@ -279,7 +281,8 @@ const settings = useLoaded(() => bridge().nodeConfig(node.value), [node]);
                 </select>
             </div>
             <p class="about">{{ checkAbout }}</p>
-            <PageState v-if="!findings.value.value" :loading="findings.loading.value" :error="findings.error.value" @retry="findings.reload" />
+            <BoneLines v-if="!findings.value.value && findings.loading.value" />
+            <PageState v-else-if="!findings.value.value" :error="findings.error.value" @retry="findings.reload" />
             <template v-else>
                 <h2>
                     {{
@@ -312,7 +315,8 @@ const settings = useLoaded(() => bridge().nodeConfig(node.value), [node]);
         </section>
 
         <section v-else-if="part === 'upkeep'">
-            <PageState v-if="!upkeep.value.value" :loading="upkeep.loading.value" :error="upkeep.error.value" @retry="upkeep.reload" />
+            <BoneLines v-if="!upkeep.value.value && upkeep.loading.value" open />
+            <PageState v-else-if="!upkeep.value.value" :error="upkeep.error.value" @retry="upkeep.reload" />
             <PageState v-else-if="!upkeep.value.value.length" :empty="t('No Upkeep Job Ran Yet')" />
             <ReportSections v-else :sections="upkeep.value.value" />
             <form v-if="directories.value.value?.length" class="choose" @submit.prevent="checkChosen">
@@ -337,7 +341,8 @@ const settings = useLoaded(() => bridge().nodeConfig(node.value), [node]);
                     </button>
                 </li>
             </ul>
-            <PageState v-if="fileLoading || fileError" :loading="fileLoading" :empty="fileError" />
+            <BoneLines v-if="fileLoading" open />
+            <PageState v-else-if="fileError" :empty="fileError" />
             <template v-else-if="file">
                 <ReportSections :sections="file.sections" />
                 <div class="actions">
@@ -360,7 +365,8 @@ const settings = useLoaded(() => bridge().nodeConfig(node.value), [node]);
                 </select>
                 <input v-model="wanted" class="field" type="search" :placeholder="t('Search settings')" :aria-label="t('Search settings')" />
             </div>
-            <PageState v-if="!settings.value.value" :loading="settings.loading.value" :error="settings.error.value" @retry="settings.reload" />
+            <BoneLines v-if="!settings.value.value && settings.loading.value" :count="8" open />
+            <PageState v-else-if="!settings.value.value" :error="settings.error.value" @retry="settings.reload" />
             <ReportSections v-else :sections="settings.value.value" :filter="wanted" />
         </section>
     </div>

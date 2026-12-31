@@ -29,6 +29,7 @@ import ItemMenu from "@/components/ItemMenu.vue";
 import ItemSubtitle from "@/components/ItemSubtitle.vue";
 import ArtistTracks from "@/components/ArtistTracks.vue";
 import ItemShelf from "@/components/ItemShelf.vue";
+import BoneHero from "@/components/BoneHero.vue";
 import PageState from "@/components/PageState.vue";
 import PlacedList from "@/components/PlacedList.vue";
 import PlayChoices from "@/components/PlayChoices.vue";
@@ -199,6 +200,12 @@ const rows = computed(() => kind.value === "album" || kind.value === "playlist")
 const lines = computed<(Item | undefined)[] | undefined>(() => (long.value ? pages.items.value : children.value.value));
 /** How many lines there are, until it is known for sure as many as the server says it holds. */
 const lineCount = computed(() => lines.value?.length ?? Math.min(item.value?.leafCount || 8, 12));
+/** What the picture will look like, as far as the name of the item tells before it is there. */
+const expected = computed(() =>
+    props.id.startsWith("artist-") ? "round" : /^(album|playlist|podcast|track)-/.test(props.id) ? "square" : "poster",
+);
+/** The places of the albums of an artist, until they are there. */
+const albumPlaces = computed<undefined[]>(() => Array(Math.min(item.value?.childCount || 6, 12)).fill(undefined));
 const many = computed(() => ["show", "season", "artist", "album", "playlist"].includes(kind.value ?? ""));
 const progress = computed(() => (item.value ? progressOf(item.value) : undefined));
 
@@ -320,7 +327,8 @@ async function deleteList(): Promise<void> {
 </script>
 
 <template>
-    <PageState v-if="!item" :loading="loaded.loading.value" :error="loaded.error.value" @retry="loaded.reload" />
+    <BoneHero v-if="!item && loaded.loading.value" :shape="expected" />
+    <PageState v-else-if="!item" :error="loaded.error.value" @retry="loaded.reload" />
     <PhotoItem v-else-if="kind === 'photo'" :item="item" />
     <article v-else class="item">
         <div class="art" aria-hidden="true">
@@ -535,7 +543,14 @@ async function deleteList(): Promise<void> {
                 <ItemGrid :items="kind === 'artist' ? ownAlbums : children.value.value" @changed="children.reload" />
             </template>
         </section>
-        <PageState v-else-if="children.loading.value && many && !rows" loading />
+        <section v-else-if="children.loading.value && many && !rows" class="children">
+            <EpisodeList v-if="kind === 'season'" :items="[]" :waiting="Math.min(item.leafCount || 6, 12)" />
+            <template v-else>
+                <h2 class="sub">{{ kind === "show" ? t("Seasons") : t("Albums") }}</h2>
+                <EpisodeList v-if="kind === 'show'" :items="[]" :waiting="6" />
+                <ItemGrid v-else :items="albumPlaces" like="square" />
+            </template>
+        </section>
 
         <!-- The albums of others the artist is on, each saying whose it is. -->
         <section v-if="kind === 'artist' && ofArtist.value.value?.appearsOn.length" class="children">

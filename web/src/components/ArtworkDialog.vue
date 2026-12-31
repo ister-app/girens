@@ -143,7 +143,10 @@ function remove(choice: ArtworkChoice): void {
                     </label>
                     <button class="button primary" type="submit" :disabled="busy">{{ t("Take this picture") }}</button>
                 </form>
-                <ul class="choices" :class="{ wide: background }">
+                <ul class="choices" :class="{ wide: background }" :aria-busy="loading || undefined">
+                    <template v-if="loading && !choices.length">
+                        <li v-for="place in 6" :key="place" aria-hidden="true"><div class="bone pick" /></li>
+                    </template>
                     <li v-for="choice in choices" :key="choice.key" :class="{ chosen: choice.selected }">
                         <button class="pick" :disabled="busy" :aria-pressed="choice.selected" @click="change(() => bridge().chooseArtwork(props.item.id, background, choice.key))">
                             <img v-if="choice.shown" :src="choice.shown" alt="" loading="lazy" referrerpolicy="no-referrer" />
@@ -165,7 +168,7 @@ function remove(choice: ArtworkChoice): void {
                         </div>
                     </li>
                 </ul>
-                <PageState v-if="loading || error || !choices.length" :loading="loading" :error="error" :empty="t('There are no pictures to choose from')" @retry="load" />
+                <PageState v-if="!loading && (error || !choices.length)" :error="error" :empty="t('There are no pictures to choose from')" @retry="load" />
                 <div class="dialog-actions">
                     <button class="button" :disabled="busy" @click="change(() => bridge().resetArtwork(props.item.id, background))">
                         {{ t("Let the server choose") }}
