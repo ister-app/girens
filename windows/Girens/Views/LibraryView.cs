@@ -26,7 +26,8 @@ internal sealed class LibraryView : Grid
         HorizontalContentAlignment = HorizontalAlignment.Stretch,
         VerticalContentAlignment = VerticalAlignment.Stretch,
     };
-    private readonly ProgressBar asking = new() { IsIndeterminate = true, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
+    /// <summary>What the page shows or holds the places of: the discover page or the views, so that only another one starts with empty places.</summary>
+    private string? holds;
     /// <summary>What shows: null for what there is to discover, else the kind browsed by.</summary>
     private Kind? browsing;
     /// <summary>Whether the views the user keeps show, rather than the library.</summary>
@@ -55,8 +56,6 @@ internal sealed class LibraryView : Grid
         Children.Add(top);
         SetRow(body, 1);
         Children.Add(body);
-        SetRow(asking, 1);
-        Children.Add(asking);
 
         // One row chooses what shows below it: what the library suggests,
         // or the library itself by one of the kinds it can be browsed by.
@@ -165,7 +164,7 @@ internal sealed class LibraryView : Grid
         {
             Kind? of = kind == section.Kind ? null : kind;
             FillSorts(of, mine);
-            asking.Visibility = Visibility.Collapsed;
+            holds = null;
             Browse(of, model.SortOf(section));
         }
         else
@@ -176,10 +175,15 @@ internal sealed class LibraryView : Grid
 
     private async void Views(int mine)
     {
-        asking.Visibility = Visibility.Visible;
+        if (holds != "views")
+        {
+            holds = "views";
+            var places = Bones.Lines(4, 0);
+            places.Margin = new Thickness(30, 8, 24, 24);
+            body.Content = places;
+        }
         var made = await ViewsPart.Make(model, section, this);
         if (mine != shown) return;
-        asking.Visibility = Visibility.Collapsed;
         body.Content = made;
     }
 
@@ -214,7 +218,20 @@ internal sealed class LibraryView : Grid
     /// </summary>
     private async void Discover(int mine)
     {
-        asking.Visibility = Visibility.Visible;
+        if (holds != "discover")
+        {
+            holds = "discover";
+            // Books come as albums, with a cover that stands upright.
+            var ratio = section.Id.StartsWith("book-") ? 2.0 / 3.0 : section.Kind switch
+            {
+                Kind.Artist or Kind.Album or Kind.Track or Kind.Photo => 1,
+                Kind.Clip => 16.0 / 9.0,
+                _ => 2.0 / 3.0,
+            };
+            var places = Ui.Column(0, Bones.Row(170, ratio), Bones.Row(170, ratio), Bones.Row(170, ratio));
+            places.Padding = new Thickness(30, 0, 24, 24);
+            body.Content = new ScrollViewer { Content = places };
+        }
         var bridge = Hub.Bridge;
         var deck = AppModel.Or(() => bridge.SectionOnDeck(section.Id), []);
         var newest = AppModel.Or(() => bridge.SectionNewest(section.Id, section.Kind, Row), []);
@@ -228,7 +245,6 @@ internal sealed class LibraryView : Grid
             (Texts.Get("highest_rated"), own.HighestRated),
         };
         if (mine != shown) return;
-        asking.Visibility = Visibility.Collapsed;
         if (rows.All(row => row.Items.Length == 0))
         {
             body.Content = Empty(Texts.Get("nothing_to_discover"));

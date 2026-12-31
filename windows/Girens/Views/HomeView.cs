@@ -18,14 +18,14 @@ internal sealed class HomeView : Grid
 
     private readonly AppModel model;
     private readonly StackPanel rows = new() { Padding = new Thickness(30, 0, 24, 24) };
-    private readonly ProgressBar asking = new() { IsIndeterminate = true, VerticalAlignment = VerticalAlignment.Top };
     private int asked;
+    /// <summary>Whether the rows are places of what is still to come.</summary>
+    private bool waiting;
 
     public HomeView(AppModel model)
     {
         this.model = model;
         Children.Add(new ScrollViewer { Content = rows });
-        Children.Add(asking);
         IDisposable? watching = null;
         Loaded += (_, _) => watching ??= model.Watch(Fill, nameof(AppModel.HomeVersion), nameof(AppModel.Sections));
         Unloaded += (_, _) =>
@@ -40,7 +40,14 @@ internal sealed class HomeView : Grid
     private async void Fill()
     {
         var mine = ++asked;
-        asking.Visibility = Visibility.Visible;
+        // What is there stays until the new state of it is; until there is
+        // anything, a row for each library and one for what goes on.
+        if (rows.Children.Count == 0 || waiting)
+        {
+            waiting = true;
+            rows.Children.Clear();
+            for (var row = 0; row <= model.Sections.Count(); row++) rows.Children.Add(Bones.Row(Art, 16.0 / 9.0));
+        }
         var bridge = Hub.Bridge;
         // All at once; each row shows when its answer is there.
         var deck = AppModel.Or(() => bridge.OnDeck(), []);
@@ -64,8 +71,8 @@ internal sealed class HomeView : Grid
         filled.Add(playlistRow);
         // A newer question was asked while this one was answered.
         if (mine != asked) return;
+        waiting = false;
         rows.Children.Clear();
         foreach (var row in filled) rows.Children.Add(row);
-        asking.Visibility = Visibility.Collapsed;
     }
 }

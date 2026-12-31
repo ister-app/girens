@@ -14,7 +14,6 @@ internal sealed class SearchView : Grid
         HorizontalContentAlignment = HorizontalAlignment.Stretch,
         VerticalContentAlignment = VerticalAlignment.Stretch,
     };
-    private readonly ProgressBar asking = new() { IsIndeterminate = true, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
     private readonly TextBlock title = Ui.Text(Texts.Get("search"), "Title", wrap: false);
     private int asked;
 
@@ -48,8 +47,6 @@ internal sealed class SearchView : Grid
         Children.Add(head);
         SetRow(body, 1);
         Children.Add(body);
-        SetRow(asking, 1);
-        Children.Add(asking);
         IDisposable? watching = null;
         Loaded += (_, _) => watching ??= model.Watch(Search, nameof(AppModel.Query));
         Unloaded += (_, _) =>
@@ -74,11 +71,16 @@ internal sealed class SearchView : Grid
         title.Text = text.Length > 0 ? Texts.Get("search_for", text) : Texts.Get("search");
         if (text.Length < 2)
         {
-            asking.Visibility = Visibility.Collapsed;
             body.Content = Said(Texts.Get("search_about"));
             return;
         }
-        asking.Visibility = Visibility.Visible;
+        // What an earlier letter found stays until there is something new.
+        if (body.Content is not ScrollViewer)
+        {
+            var places = Ui.Column(0, Bones.Row(200, 2.0 / 3.0), Bones.Row(200, 2.0 / 3.0));
+            places.Padding = new Thickness(30, 0, 24, 24);
+            body.Content = new ScrollViewer { Content = places };
+        }
         // Not for every letter that is typed.
         await Task.Delay(300);
         if (mine != asked) return;
@@ -87,7 +89,6 @@ internal sealed class SearchView : Grid
             .DistinctBy(item => item.Id)
             .ToList();
         if (mine != asked) return;
-        asking.Visibility = Visibility.Collapsed;
         if (found.Count == 0)
         {
             body.Content = Said(Texts.Get("nothing_found"));

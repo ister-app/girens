@@ -63,7 +63,7 @@ internal sealed class DiagnosticsView : Grid
         return heading;
     }
 
-    private static ProgressRing Waiting() => new() { IsActive = true, Margin = new Thickness(0, 24, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+    private static StackPanel Waiting() => Bones.Lines(6, 0);
 
     /// <summary>What the server answers; nothing, and a word about it, when it refuses.</summary>
     private async Task<T?> Ask<T>(Func<Task<T>> ask) where T : class

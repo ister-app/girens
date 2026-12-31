@@ -422,7 +422,9 @@ internal sealed class SavedViewPage : Grid
     {
         var mine = ++asked;
         title.Text = view.Name;
-        body.Content = new ProgressRing { IsActive = true, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var places = Bones.Lines(10);
+        places.Margin = new Thickness(30, 8, 24, 24);
+        body.Content = view.Holds == Kind.Track ? places : new StackPanel { Padding = new Thickness(30, 0, 24, 24), Children = { Bones.Row(view.Holds == Kind.Episode ? 124 : 220, view.Holds == Kind.Episode ? 16.0 / 9.0 : view.Holds is Kind.Artist or Kind.Album ? 1 : 2.0 / 3.0) } };
         Item[]? found = null;
         await model.Guarded(async () => found = await Hub.Bridge.ViewItems(view.Id));
         if (mine != asked) return;

@@ -441,7 +441,7 @@ if (found is { Books.Length: > 0 })
         async Task Show(Item of)
         {
             episodes.Children.Clear();
-            episodes.Children.Add(new ProgressBar { IsIndeterminate = true });
+            episodes.Children.Add(Bones.Lines((int)Math.Clamp(of.LeafCount ?? 6, 1, 12), 85));
             var held = await AppModel.Or(() => Hub.Bridge.Children(of.Id), []);
             if (mine != shown || !ReferenceEquals(current, of)) return;
             episodes.Children.Clear();
