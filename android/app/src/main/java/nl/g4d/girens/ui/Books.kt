@@ -60,73 +60,50 @@ private fun SeriesCover(series: ComicSeries, modifier: Modifier = Modifier) {
     }
 }
 
-/** The series of a library of comics, as far as the grid was scrolled. */
+/** The series of a library of comics, each page of them fetched when it comes in view. */
 @Composable
 fun ComicsTab(model: AppModel, library: ComicLibrary) {
-    val series = remember(library.id) { mutableStateListOf<ComicSeries>() }
-    var total by remember(library.id) { mutableStateOf<Int?>(null) }
-    // How many are wanted: more once the end of what is there shows.
-    var wanted by remember(library.id) { mutableIntStateOf(PAGE) }
-    LaunchedEffect(library.id, wanted) {
-        while (series.size < wanted && (total == null || series.size < (total ?: 0))) {
-            val page = try {
-                Core.bridge.comicSeries(library.id, series.size.toUInt(), PAGE.toUInt())
-            } catch (err: BridgeException) {
-                total = total ?: 0
-                return@LaunchedEffect
-            }
-            total = page.total.toInt()
-            if (page.series.isEmpty()) {
-                total = series.size
-                break
-            }
-            series.addAll(page.series)
-        }
+    val listed = listed("comics:${library.id}", model.homeVersion) { offset, size ->
+        val page = Core.bridge.comicSeries(library.id, offset, size)
+        Answered(page.series, page.total.toInt())
     }
-    val known = total
-    when {
-        known == null -> LazyVerticalGrid(GridCells.Adaptive(132.dp), contentPadding = PaddingValues(12.dp), userScrollEnabled = false) {
-            items(12) { SkeletonCard(Modifier.padding(4.dp)) }
-        }
-        series.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    if (listed.total == 0) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.empty))
         }
-        else -> LazyVerticalGrid(
-            GridCells.Adaptive(132.dp),
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-        ) {
-            itemsIndexed(series, key = { _, one -> one.id }) { index, one ->
-                if (index >= series.size - 6 && series.size < known) {
-                    LaunchedEffect(series.size) { wanted = series.size + PAGE }
-                }
-                Column(
-                    Modifier
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { model.open(Page.Series(one)) },
-                ) {
-                    SeriesCover(one, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
-                    Text(
-                        one.title,
-                        Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        one.year?.toString().orEmpty(),
-                        Modifier.padding(start = 2.dp, bottom = 6.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        return
+    }
+    LazyVerticalGrid(
+        GridCells.Adaptive(132.dp),
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(12.dp),
+        userScrollEnabled = listed.total != null,
+    ) {
+        places(listed, bone = { SkeletonCard(Modifier.padding(4.dp)) }) { _, one ->
+            Column(
+                Modifier
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { model.open(Page.Series(one)) },
+            ) {
+                SeriesCover(one, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
+                Text(
+                    one.title,
+                    Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    one.year?.toString().orEmpty(),
+                    Modifier.padding(start = 2.dp, bottom = 6.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
 }
-
-private const val PAGE = 60
 
 /** A series of comics: what it is and its volumes, each to read. */
 @Composable

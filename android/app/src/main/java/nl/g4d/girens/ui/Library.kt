@@ -67,15 +67,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import nl.g4d.girens.core.Discover
 import nl.g4d.girens.core.Sort
 
-private const val PAGE = 60
-
-/** The pages of a library that were fetched, and how long it is. */
-private class Listing {
-    val pages = mutableStateMapOf<Int, List<Item>>()
-    val asked = mutableSetOf<Int>()
-    val total = mutableStateOf<Int?>(null)
-}
-
 /**
  * A library as a grid of covers, or a list when it is browsed by its
  * tracks, fetched a page at a time. `of` is the kind of items to show when
@@ -83,46 +74,13 @@ private class Listing {
  */
 @Composable
 fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, of: Kind? = null, sort: String? = null) {
-    val shown = listOf(section.id, of, sort, model.libraryVersion)
-    // The library in pages of [PAGE], each asked for when one of its places
-    // comes in view: the grid is as long as the library from the start.
-    // What was fetched is kept for when the user comes back to the library.
-    val listing = remember(shown) {
-        Answers.get<Listing>("grid:$shown") ?: Listing().also { Answers.put("grid:$shown", it) }
+    // Each page is asked for when one of its places comes in view: the grid
+    // is as long as the library from the start.
+    val listed = listed("grid:${listOf(section.id, of, sort, model.libraryVersion)}", failed = { model.messages.tryEmit(it.message.orEmpty()) }) { offset, size ->
+        val answer = Core.bridge.sectionItems(section.id, of, offset, size, sort)
+        Answered(answer.items, answer.total.toInt())
     }
-    val pages = listing.pages
-    val asked = listing.asked
-    val total = listing.total
-    val scope = rememberCoroutineScope()
-
-    fun want(page: Int) {
-        if (!asked.add(page)) return
-        scope.launch {
-            try {
-                val answer = Core.bridge.sectionItems(section.id, of, (page * PAGE).toUInt(), PAGE.toUInt(), sort)
-                pages[page] = answer.items
-                // A page that is not full is the last, whatever the server counted.
-                val end = page * PAGE + answer.items.size
-                val counted = answer.total.toInt()
-                total.value = when {
-                    answer.items.size < PAGE -> minOf(end, total.value ?: end)
-                    else -> maxOf(counted, end)
-                }
-            } catch (err: BridgeException) {
-                asked.remove(page)
-                if (total.value == null) {
-                    model.messages.tryEmit(err.message.orEmpty())
-                    total.value = 0
-                }
-            } finally {
-                // Left before the answer came: asked again when the user is back.
-                if (pages[page] == null) asked.remove(page)
-            }
-        }
-    }
-    LaunchedEffect(shown) { want(0) }
-
-    val all = total.value
+    val all = listed.total
     if (all == 0) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.empty)) }
         return
@@ -162,24 +120,18 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, of:
         userScrollEnabled = all != null,
     ) {
         // Until the server told how many there are: a screen of bones.
-        items(all ?: 24) { index ->
-            val page = index / PAGE
-            val held = pages[page]
-            val item = held?.getOrNull(index % PAGE)
+        places(
+            listed,
+            bone = {
+                if (lines) SkeletonLine() else if (alone) Box(Modifier.fillMaxWidth().aspectRatio(ratio).bone(tvCorner)) else SkeletonCard(ratio = ratio)
+            },
+        ) { _, item ->
             when {
-                item != null && lines -> ItemLine(item, numbered = false, menu = { LineMenu(model, item) }) { model.play(item) }
-                item != null && alone -> TvPicture(item, wide, Modifier.fillMaxWidth().aspectRatio(item.tvRatio(wide))) {
+                lines -> ItemLine(item, numbered = false, menu = { LineMenu(model, item) }) { model.play(item) }
+                alone -> TvPicture(item, wide, Modifier.fillMaxWidth().aspectRatio(item.tvRatio(wide))) {
                     model.open(Page.Details(item))
                 }
-                item != null -> ItemCard(item, still = true) { model.open(Page.Details(item)) }
-                held == null -> {
-                    // Not for places that only fly by.
-                    LaunchedEffect(shown, page) {
-                        delay(120)
-                        want(page)
-                    }
-                    if (lines) SkeletonLine() else if (alone) Box(Modifier.fillMaxWidth().aspectRatio(ratio).bone(tvCorner)) else SkeletonCard(ratio = ratio)
-                }
+                else -> ItemCard(item, still = true) { model.open(Page.Details(item)) }
             }
         }
     }

@@ -976,11 +976,14 @@ internal fun CastCard(member: CastMember, onClick: () -> Unit) {
 @Composable
 private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
     val version = model.homeVersion
-    val children by answered("children:${item.id}", item.id, version) {
-        run {
-            if (item.kind == Kind.PLAYLIST) Core.bridge.playlistItems(item.id, 0u, 500u).items else Core.bridge.children(item.id)
-        }
+    // A playlist and a podcast can be long: they are as long as they are
+    // from the start, and what is on a place is fetched when it is in view.
+    val long = item.kind == Kind.PLAYLIST || item.id.startsWith("podcast-")
+    val listed = if (!long) null else listed("children:${item.id}", version, size = 100) { offset, size ->
+        val page = if (item.kind == Kind.PLAYLIST) Core.bridge.playlistItems(item.id, offset, size) else Core.bridge.childrenPage(item.id, offset, size)
+        Answered(page.items, page.total.toInt())
     }
+    val children by answered("children:${item.id}".takeIf { !long }, item.id, version) { Core.bridge.children(item.id) }
     val held = children
     val heading = stringResource(
         when {
@@ -1022,7 +1025,7 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
     if (tv) {
         var moved by remember(item.id) { mutableStateOf(false) }
         if (grid.isScrollInProgress) moved = true
-        LaunchedEffect(ofArtist, held) { if (!moved) grid.scrollToItem(0) }
+        LaunchedEffect(ofArtist, held, listed?.total) { if (!moved) grid.scrollToItem(0) }
     }
     Row {
     // Where the remote of a television goes from the list to what stands beside it.
@@ -1066,6 +1069,23 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             item(key = "artist-tracks", span = { GridItemSpan(maxLineSpan) }) { ArtistTracks(model, item.id, found) }
         }
         when {
+            listed != null -> if (listed.total != 0) {
+                item(key = "title", span = { GridItemSpan(maxLineSpan) }) { Heading(heading) }
+                places(
+                    listed,
+                    span = { GridItemSpan(maxLineSpan) },
+                    // The same track can be in a playlist twice: there its place tells them apart.
+                    key = { it.playlistEntry ?: it.id },
+                    until = item.leafCount?.toInt()?.coerceIn(1, 12) ?: 8,
+                    bone = { index ->
+                        if (item.kind == Kind.ALBUM) {
+                            SkeletonNumberedLine(index, about = true)
+                        } else {
+                            SkeletonLine(ratio = if (item.playlistKind == "video") 16f / 9f else 1f)
+                        }
+                    },
+                ) { index, track -> HeldLine(model, item, track, index) { listed[it] } }
+            }
             // Under the same heading, in the shape of what comes.
             held == null && item.kind == Kind.ARTIST -> if (item.childCount != 0u) {
                 item(key = "title", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(R.string.albums)) }
@@ -1074,11 +1094,7 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             held == null -> {
                 item(key = "title", span = { GridItemSpan(maxLineSpan) }) { Heading(heading) }
                 items(item.leafCount?.toInt()?.coerceIn(1, 12) ?: 8, span = { GridItemSpan(maxLineSpan) }) { index ->
-                    if (item.kind == Kind.ALBUM) {
-                        SkeletonNumberedLine(index, about = item.id.startsWith("podcast-"))
-                    } else {
-                        SkeletonLine(ratio = if (item.playlistKind == "video") 16f / 9f else 1f)
-                    }
+                    SkeletonNumberedLine(index)
                 }
             }
             held.isEmpty() -> {}
@@ -1093,26 +1109,8 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
                     Heading(heading)
                 }
-                // The same track can be in a playlist twice: there its place tells them apart.
-                itemsIndexed(held, key = { _, it -> it.playlistEntry ?: it.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { index, track ->
-                    val playlist = item.takeIf { it.kind == Kind.PLAYLIST }
-                    // In a playlist the user fills, a line can go up or down one place.
-                    val entry = track.playlistEntry.takeIf { playlist != null && !item.smart }
-                    val up = entry?.takeIf { index > 0 }?.let {
-                        { model.change { Core.bridge.moveInPlaylist(item.id, it, held.getOrNull(index - 2)?.playlistEntry) } }
-                    }
-                    val down = entry?.let { held.getOrNull(index + 1)?.playlistEntry }?.let { after ->
-                        { model.change { Core.bridge.moveInPlaylist(item.id, entry, after) } }
-                    }
-                    ItemLine(track, numbered = item.kind == Kind.ALBUM, albumArtist = item.parentTitle, menu = { LineMenu(model, track, playlist, up, down) }) {
-                        when {
-                            // Playing what the server has yet to fetch asks the server for it.
-                            track.pending -> model.play(track)
-                            item.kind == Kind.PLAYLIST -> model.playFromPlaylist(item, track)
-                            track.playable -> model.play(track)
-                            else -> model.open(Page.Details(track))
-                        }
-                    }
+                itemsIndexed(held, key = { _, it -> it.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { index, track ->
+                    HeldLine(model, item, track, index) { held.getOrNull(it) }
                 }
             }
         }
@@ -1140,6 +1138,29 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
     }
     if (!tv) DetailsBar(model, item.title, top) { solid }
     }
+    }
+}
+
+/** A line of an album, a playlist or a podcast: [track], on place [index] of [item], with [at] what is on the places around it. */
+@Composable
+private fun HeldLine(model: AppModel, item: Item, track: Item, index: Int, at: (Int) -> Item?) {
+    val playlist = item.takeIf { it.kind == Kind.PLAYLIST }
+    // In a playlist the user fills, a line can go up or down one place, once it is known what is there.
+    val entry = track.playlistEntry.takeIf { playlist != null && !item.smart }
+    val up = entry?.takeIf { index == 1 || at(index - 2) != null }?.let {
+        { model.change { Core.bridge.moveInPlaylist(item.id, it, at(index - 2)?.playlistEntry) } }
+    }
+    val down = entry?.let { at(index + 1)?.playlistEntry }?.let { after ->
+        { model.change { Core.bridge.moveInPlaylist(item.id, entry, after) } }
+    }
+    ItemLine(track, numbered = item.kind == Kind.ALBUM, albumArtist = item.parentTitle, menu = { LineMenu(model, track, playlist, up, down) }) {
+        when {
+            // Playing what the server has yet to fetch asks the server for it.
+            track.pending -> model.play(track)
+            item.kind == Kind.PLAYLIST -> model.playFromPlaylist(item, track)
+            track.playable -> model.play(track)
+            else -> model.open(Page.Details(track))
+        }
     }
 }
 

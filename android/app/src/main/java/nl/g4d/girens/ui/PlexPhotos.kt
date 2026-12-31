@@ -39,24 +39,12 @@ import nl.g4d.girens.core.Kind
 
 private const val ALBUM_PAGE = 100
 
-/** An album of photos: what is in it, fetched a page at a time. */
+/** An album of photos: what is in it, each page fetched when it comes in view. */
 @Composable
 fun PhotoAlbumScreen(model: AppModel, album: Item, padding: PaddingValues) {
-    val held = remember(album.id) { mutableStateListOf<Item>() }
-    var total by remember(album.id) { mutableStateOf<Int?>(null) }
-    var wanted by remember(album.id) { mutableStateOf(0) }
-    // The next page is asked for when the end of what is held comes near.
-    LaunchedEffect(album.id, wanted) {
-        if (total?.let { held.size >= it } == true) return@LaunchedEffect
-        try {
-            val page = Core.bridge.childrenPage(album.id, held.size.toUInt(), ALBUM_PAGE.toUInt())
-            held.addAll(page.items)
-            // A page that is not full is the last, whatever the server counted.
-            total = if (page.items.size < ALBUM_PAGE) held.size else maxOf(page.total.toInt(), held.size)
-        } catch (err: BridgeException) {
-            model.messages.tryEmit(err.message.orEmpty())
-            if (total == null) total = 0
-        }
+    val listed = listed("album:${album.id}", model.homeVersion, size = ALBUM_PAGE, failed = { model.messages.tryEmit(it.message.orEmpty()) }) { offset, size ->
+        val page = Core.bridge.childrenPage(album.id, offset, size)
+        Answered(page.items, page.total.toInt())
     }
     LazyVerticalGrid(
         GridCells.Adaptive(104.dp),
@@ -68,14 +56,10 @@ fun PhotoAlbumScreen(model: AppModel, album: Item, padding: PaddingValues) {
         item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
             Text(album.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        when {
-            total == null && held.isEmpty() -> items(12) { SkeletonCard(ratio = 1f) }
-            held.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(R.string.empty)) }
-            else -> items(held.size, key = { held[it].id }) { index ->
-                if (index >= held.size - 12) LaunchedEffect(held.size) { wanted = held.size }
-                val one = held[index]
-                ItemCard(one) { model.open(Page.Details(one)) }
-            }
+        if (listed.total == 0) {
+            item(span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(R.string.empty)) }
+        } else {
+            places(listed, bone = { SkeletonCard(ratio = 1f) }) { _, one -> ItemCard(one) { model.open(Page.Details(one)) } }
         }
     }
 }
