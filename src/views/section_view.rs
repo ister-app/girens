@@ -2,18 +2,24 @@
 
 use girens_model::ItemId;
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 
 use adw::subclass::prelude::*;
-use girens_model::model::{ItemKind, LibrarySection, SortOption};
+use girens_model::model::{Item, ItemKind, LibrarySection, SortOption};
+use girens_model::Page;
 use gtk::prelude::*;
 use gtk::{glib, CompositeTemplate};
 
+use super::cover_box::Shape;
 use super::List;
 use crate::i18n::gettext;
 use crate::session::Session;
 use crate::{runtime, store};
 
 const PAGE_SIZE: u32 = 100;
+
+/// How many empty tiles there are until the size of a library is known.
+const BONES: usize = 40;
 
 /// Translated name of a way to sort; unknown ones as the server calls them.
 fn sort_label(sort: &SortOption) -> String {
@@ -85,8 +91,6 @@ mod imp {
         #[template_child]
         pub _order_image: TemplateChild<gtk::Image>,
         #[template_child]
-        pub _load_box: TemplateChild<gtk::Box>,
-        #[template_child]
         pub _kind_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub _kind_bar: TemplateChild<gtk::Box>,
@@ -107,10 +111,11 @@ mod imp {
         pub sort_keys: RefCell<Vec<String>>,
         pub sort: RefCell<Option<String>>,
         pub descending: Cell<bool>,
-        /// Number of items requested so far and the size of the library.
-        pub offset: Cell<u32>,
-        pub total: Cell<u32>,
-        pub loading: Cell<bool>,
+        /// The size of the library, once the server told.
+        pub total: Cell<Option<u32>>,
+        /// The pages of it that were asked for, and what fetches them.
+        pub asked: RefCell<HashSet<u32>>,
+        pub pages: RefCell<Vec<glib::JoinHandle<()>>>,
         pub playlists: Cell<bool>,
         pub updating_sorts: Cell<bool>,
         pub task: RefCell<Option<glib::JoinHandle<()>>>,
@@ -145,12 +150,19 @@ mod imp {
             self.parent_constructed();
             let view = self.obj();
             self._section_flow.set_grid_mode();
-            self._load_box.set_visible(false);
 
-            self._section_flow.connect_end_reached(glib::clone!(
+            // The pages of the places in view, once it is known how many
+            // places there are.
+            self._section_flow.connect_wanted(glib::clone!(
                 #[weak]
                 view,
-                move || view.load_more()
+                move |first, last| {
+                    if view.imp().total.get().is_some() {
+                        for page in first / PAGE_SIZE..=last / PAGE_SIZE {
+                            view.load_page(page);
+                        }
+                    }
+                }
             ));
 
             self._filter_box.connect_selected_notify(glib::clone!(
@@ -276,7 +288,8 @@ impl SectionView {
                 }
             }
         ));
-        self.load_more();
+        self.show_bones();
+        self.load_page(0);
     }
 
     /// Whether the playlists are shown rather than a library.
@@ -308,9 +321,11 @@ impl SectionView {
         if let Some(task) = imp.task.take() {
             task.abort();
         }
-        imp.loading.set(false);
-        imp.offset.set(0);
-        imp.total.set(0);
+        for page in imp.pages.take() {
+            page.abort();
+        }
+        imp.asked.borrow_mut().clear();
+        imp.total.set(None);
         imp._title_label.set_label(title);
         imp._count_label.set_label("");
         imp._section_flow.clear();
@@ -519,7 +534,7 @@ impl SectionView {
         };
         let key = section.key;
         let uuid = section.uuid.clone();
-        imp._load_box.set_visible(true);
+        self.show_bones();
         let task = glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
@@ -541,7 +556,7 @@ impl SectionView {
                     Ok(sorts) => view.set_sorts(sorts),
                     Err(err) => crate::notify::failure(&crate::messages::load_sorts(), &err),
                 }
-                view.load_more();
+                view.load_page(0);
             }
         ));
         imp.task.replace(Some(task));
@@ -623,26 +638,39 @@ impl SectionView {
             }
         }
         self.reset(&section.title);
-        self.load_more();
+        self.show_bones();
+        self.load_page(0);
     }
 
-    /// Loads the next page, if there is one and none is being loaded.
-    fn load_more(&self) {
+    /// Shows empty tiles in the shape of what is listed, until the server
+    /// told how many there are.
+    fn show_bones(&self) {
+        let imp = self.imp();
+        let section = imp.section.borrow();
+        let (shape, round) = match section.as_ref() {
+            Some(section) => match imp.of.get().unwrap_or(section.kind) {
+                _ if section.key.as_str().starts_with("book-") => (Shape::Poster, false),
+                ItemKind::Artist => (Shape::Square, !section.key.as_str().starts_with("podcast-")),
+                ItemKind::Album | ItemKind::Track | ItemKind::Photo => (Shape::Square, false),
+                ItemKind::Episode | ItemKind::Clip => (Shape::Wide, false),
+                _ => (Shape::Poster, false),
+            },
+            None => (Shape::Square, false),
+        };
+        imp._section_flow.set_bones(BONES, shape, round);
+    }
+
+    /// Fetches a page of what is shown, unless it was asked for already.
+    fn load_page(&self, page: u32) {
         let imp = self.imp();
         let Some(server) = Session::current().server() else {
             return;
         };
         let (section, folder) = (imp.section.borrow().clone(), imp.folder.get());
-        if section.is_none() && folder.is_none() {
+        if section.is_none() && folder.is_none() || !imp.asked.borrow_mut().insert(page) {
             return;
         }
-        let offset = imp.offset.get();
-        if imp.loading.get() || (offset > 0 && offset >= imp.total.get()) {
-            return;
-        }
-        imp.loading.set(true);
-        // What is there stays in view while more of it is fetched.
-        imp._load_box.set_visible(offset == 0);
+        let offset = page * PAGE_SIZE;
         let sort = self.sort_parameter();
         let of = imp.of.get();
 
@@ -650,17 +678,11 @@ impl SectionView {
             #[weak(rename_to = view)]
             self,
             async move {
-                let page = runtime::run(async move {
+                let answer = runtime::run(async move {
                     match (section, folder) {
                         (Some(section), _) => {
                             server
-                                .section_items_of(
-                                    section.key,
-                                    of,
-                                    offset,
-                                    PAGE_SIZE,
-                                    sort.as_deref(),
-                                )
+                                .section_items_of(section.key, of, offset, PAGE_SIZE, sort.as_deref())
                                 .await
                         }
                         (None, Some(folder)) => {
@@ -670,29 +692,24 @@ impl SectionView {
                     }
                 })
                 .await;
-                let imp = view.imp();
-                match page {
-                    Ok(page) => {
-                        imp.total.set(page.total);
-                        // How many there are of what is listed.
-                        imp._count_label.set_label(&match imp.section.borrow().as_ref() {
-                            Some(section) if page.total > 0 => {
-                                count_label(of.unwrap_or(section.kind), page.total)
-                            }
-                            _ => String::new(),
-                        });
-                        imp.offset.set(offset + PAGE_SIZE);
-                        imp._section_flow.append(page.items);
-                        let empty = imp._section_flow.len() == 0;
-                        imp._section_flow.set_empty_message(
-                            empty.then(crate::messages::library_empty).as_deref(),
-                        );
-                    }
+                match answer {
+                    Ok(answer) => view.show_page(offset, answer),
                     Err(err) => {
+                        let imp = view.imp();
+                        // Asked again once it comes in view again.
+                        imp.asked.borrow_mut().remove(&page);
+                        if imp.total.get().is_none() {
+                            imp._section_flow.clear();
+                        }
                         let retry = glib::clone!(
                             #[weak]
                             view,
-                            move || view.load_more()
+                            move || {
+                                if view.imp().total.get().is_none() {
+                                    view.show_bones();
+                                }
+                                view.load_page(page)
+                            }
                         );
                         crate::notify::failure_with_retry(
                             &crate::messages::load_library(),
@@ -701,11 +718,41 @@ impl SectionView {
                         );
                     }
                 }
-                imp.loading.set(false);
-                imp._load_box.set_visible(false);
             }
         ));
-        imp.task.replace(Some(task));
+        let mut pages = imp.pages.borrow_mut();
+        pages.push(task);
+    }
+
+    /// Puts what the server gave from position `offset` on its places. The
+    /// first page also tells how many places there are.
+    fn show_page(&self, offset: u32, answer: Page<Item>) {
+        let imp = self.imp();
+        let list = &imp._section_flow;
+        let end = offset + answer.items.len() as u32;
+        let total = if (answer.items.len() as u32) < PAGE_SIZE {
+            // A page that is not full is the last, whatever the server counted.
+            imp.total.get().map_or(end, |total| total.min(end))
+        } else {
+            answer.total.max(end)
+        };
+        if imp.total.replace(Some(total)).is_none() {
+            list.clear();
+        }
+        let like = answer.items.first().cloned();
+        // Never shorter than what is about to be put there.
+        list.set_places(total, like.as_ref());
+        list.fill(offset, answer.items);
+        // How many there are of what is listed.
+        imp._count_label.set_label(&match imp.section.borrow().as_ref() {
+            Some(section) if total > 0 => {
+                count_label(imp.of.get().unwrap_or(section.kind), total)
+            }
+            _ => String::new(),
+        });
+        list.set_empty_message(
+            (total == 0).then(crate::messages::library_empty).as_deref(),
+        );
     }
 
     pub fn show_playlists(&self) {
@@ -719,7 +766,7 @@ impl SectionView {
         let Some(server) = Session::current().server() else {
             return;
         };
-        imp._load_box.set_visible(true);
+        self.show_bones();
         let task = glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
@@ -734,9 +781,11 @@ impl SectionView {
                             empty.then(crate::messages::no_playlists).as_deref(),
                         );
                     }
-                    Err(err) => crate::notify::failure(&crate::messages::load_playlists(), &err),
+                    Err(err) => {
+                        imp._section_flow.clear();
+                        crate::notify::failure(&crate::messages::load_playlists(), &err);
+                    }
                 }
-                imp._load_box.set_visible(false);
             }
         ));
         imp.task.replace(Some(task));

@@ -164,8 +164,15 @@ pub fn after_connect(window: &crate::window::PlexWindow) {
                     if action == "scroll" {
                         fn find(widget: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
                             use gtk::prelude::*;
+                            // The one that shows and can be scrolled down.
+                            if !widget.is_mapped() {
+                                return None;
+                            }
                             if let Some(scrolled) = widget.downcast_ref::<gtk::ScrolledWindow>() {
-                                return Some(scrolled.clone());
+                                let adjustment = scrolled.vadjustment();
+                                if adjustment.upper() > adjustment.page_size() {
+                                    return Some(scrolled.clone());
+                                }
                             }
                             let mut child = widget.first_child();
                             while let Some(next) = child {

@@ -135,10 +135,6 @@ button.on-video-button:active {
   border-radius: 0;
 }
 
-.load-box {
-  background-color: var(--view-bg-color);
-}
-
 /* Detail pages are one list; it should look like page content, not a sheet. */
 listview.page-list {
   background: none;
@@ -229,6 +225,27 @@ label.row-heading {
 /* A tile whose picture is not there yet, or that has none. */
 .tile-empty {
   background-color: alpha(currentColor, 0.08);
+}
+
+/* The place of something that is being loaded: it has the shape of what
+   comes, and breathes until it is there. The breathing ends by itself, for
+   places out of view keep the window drawing otherwise. */
+@keyframes breathe {
+  from { background-color: alpha(currentColor, 0.09); }
+  50% { background-color: alpha(currentColor, 0.18); }
+  to { background-color: alpha(currentColor, 0.09); }
+}
+
+.skeleton .cover-picture,
+.skeleton label,
+.bone {
+  background-color: alpha(currentColor, 0.09);
+  animation: breathe 1.6s ease-in-out 12;
+}
+
+.skeleton label,
+.bone {
+  border-radius: 6px;
 }
 
 /* The grid of photos: tiles close together, slightly rounded. */

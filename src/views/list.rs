@@ -3,11 +3,11 @@
 use std::cell::{Cell, RefCell};
 
 use adw::subclass::prelude::*;
-use girens_model::model::Item;
+use girens_model::model::{Item, ItemKind};
 use adw::prelude::*;
 use gtk::{gio, glib, CompositeTemplate};
 
-use super::cover_box::Shape;
+use super::cover_box::{shape_of, Shape};
 use super::CoverBox;
 
 /// The width of a tile, unless the window is too narrow for two of them.
@@ -16,6 +16,9 @@ pub const COVER_WIDTH: i32 = 160;
 /// How many pictures of films are looked at to tell whether a grid shows
 /// posters or frames of videos.
 const SAMPLES: u32 = 3;
+
+/// How long the user stays somewhere before what is there is asked for.
+const FLY_BY: std::time::Duration = std::time::Duration::from_millis(120);
 
 thread_local! {
     /// Whether the window is narrow: the rows of tiles are lower then.
@@ -58,6 +61,8 @@ enum Entry {
     /// An empty tile that keeps the place of an item that is being loaded.
     Placeholder {
         shape: Shape,
+        /// Whether the picture is a circle, as that of an artist.
+        round: bool,
     },
 }
 
@@ -65,6 +70,13 @@ fn entries(items: Vec<Item>) -> Vec<glib::BoxedAnyObject> {
     items
         .into_iter()
         .map(|item| glib::BoxedAnyObject::new(Entry::Item(Box::new(item))))
+        .collect()
+}
+
+/// `count` empty tiles.
+fn places(count: u32, shape: Shape, round: bool) -> Vec<glib::BoxedAnyObject> {
+    (0..count)
+        .map(|_| glib::BoxedAnyObject::new(Entry::Placeholder { shape, round }))
         .collect()
 }
 
@@ -105,7 +117,10 @@ mod imp {
         pub sampled: Cell<(u32, u32)>,
         pub in_show_view: Cell<bool>,
         pub stills: Cell<bool>,
-        pub on_end_reached: RefCell<Option<Box<dyn Fn()>>>,
+        /// Hears which places are in view, see `connect_wanted`.
+        pub on_wanted: RefCell<Option<Box<dyn Fn(u32, u32)>>>,
+        /// Whether what is in view is looked at in a moment.
+        pub looks: Cell<bool>,
     }
 
     impl Default for List {
@@ -133,7 +148,8 @@ mod imp {
                 sampled: Cell::new((0, 0)),
                 in_show_view: Cell::new(false),
                 stills: Cell::new(false),
-                on_end_reached: RefCell::default(),
+                on_wanted: RefCell::default(),
+                looks: Cell::new(false),
             }
         }
     }
@@ -190,7 +206,9 @@ mod imp {
                     let entry = entry.borrow::<Entry>();
                     match &*entry {
                         Entry::Item(item) => cover.set_item(item, width, list.imp().wide.get()),
-                        Entry::Placeholder { shape } => cover.set_placeholder(width, *shape),
+                        Entry::Placeholder { shape, round } => {
+                            cover.set_placeholder(width, *shape, *round, list.imp().wide.get());
+                        }
                     }
                 }
             ));
@@ -235,17 +253,17 @@ mod imp {
                 ));
             }
 
-            self._scrolled_window.connect_edge_reached(glib::clone!(
+            // Places that come in view ask for what is on them.
+            let adjustment = self._scrolled_window.vadjustment();
+            adjustment.connect_changed(glib::clone!(
                 #[weak]
                 list,
-                move |_, position| {
-                    if position != gtk::PositionType::Bottom {
-                        return;
-                    }
-                    if let Some(callback) = list.imp().on_end_reached.borrow().as_ref() {
-                        callback();
-                    }
-                }
+                move |_| list.look_soon()
+            ));
+            adjustment.connect_value_changed(glib::clone!(
+                #[weak]
+                list,
+                move |_| list.look_soon()
             ));
         }
     }
@@ -347,21 +365,94 @@ impl List {
         }
     }
 
-    pub fn append(&self, items: Vec<Item>) {
-        self.imp().store.extend_from_slice(&entries(items));
+    /// Makes the grid `total` places long: what is there stays, and empty
+    /// tiles that look like `like` keep the other places.
+    pub fn set_places(&self, total: u32, like: Option<&Item>) {
+        let store = &self.imp().store;
+        let held = store.n_items();
+        if total < held {
+            store.splice(total, held - total, &[] as &[glib::BoxedAnyObject]);
+        } else if total > held {
+            let shape = like.map_or(Shape::Poster, |item| shape_of(item, self.imp().stills.get()));
+            let round = like.is_some_and(|item| item.kind == ItemKind::Artist);
+            store.splice(held, 0, &places(total - held, shape, round));
+        }
+        self.look_soon();
+    }
+
+    /// Puts `items` on their places, from position `offset` on.
+    pub fn fill(&self, offset: u32, items: Vec<Item>) {
+        let store = &self.imp().store;
+        let offset = offset.min(store.n_items());
+        let there = (store.n_items() - offset).min(items.len() as u32);
+        store.splice(offset, there, &entries(items));
+    }
+
+    /// Hears the first and the last place in view, and a screen around
+    /// them, when the user came to rest there or scrolls slowly.
+    pub fn connect_wanted(&self, callback: impl Fn(u32, u32) + 'static) {
+        self.imp().on_wanted.replace(Some(Box::new(callback)));
+    }
+
+    /// Looks in a moment at what is in view, so that places which only fly
+    /// by are not asked for.
+    fn look_soon(&self) {
+        let imp = self.imp();
+        if imp.on_wanted.borrow().is_none() || imp.looks.replace(true) {
+            return;
+        }
+        let from = imp._scrolled_window.vadjustment().value();
+        glib::timeout_add_local_once(
+            FLY_BY,
+            glib::clone!(
+                #[weak(rename_to = list)]
+                self,
+                move || {
+                    let imp = list.imp();
+                    imp.looks.set(false);
+                    let adjustment = imp._scrolled_window.vadjustment();
+                    if (adjustment.value() - from).abs() > adjustment.page_size() {
+                        list.look_soon();
+                    } else {
+                        list.look();
+                    }
+                }
+            ),
+        );
+    }
+
+    fn look(&self) {
+        let imp = self.imp();
+        let adjustment = imp._scrolled_window.vadjustment();
+        let (upper, page) = (adjustment.upper(), adjustment.page_size());
+        let places = imp.store.n_items();
+        if places == 0 || upper <= 0.0 || page <= 1.0 {
+            return;
+        }
+        let at = |position: f64| {
+            let place = position / upper * f64::from(places);
+            place.clamp(0.0, f64::from(places - 1)) as u32
+        };
+        let (first, last) = (at(adjustment.value() - page), at(adjustment.value() + 2.0 * page));
+        if let Some(callback) = imp.on_wanted.borrow().as_ref() {
+            callback(first, last);
+        }
     }
 
     /// Shows `count` empty tiles with a picture of `shape`, so that the
     /// list already takes its place while its items are loaded.
     pub fn set_placeholders(&self, count: usize, shape: Shape) {
+        self.set_bones(count, shape, false);
+    }
+
+    /// Like [`Self::set_placeholders`], with circles when `round`.
+    pub fn set_bones(&self, count: usize, shape: Shape, round: bool) {
         let imp = self.imp();
         self.start_over();
-        let objects: Vec<glib::BoxedAnyObject> = (0..count)
-            .map(|_| glib::BoxedAnyObject::new(Entry::Placeholder { shape }))
-            .collect();
         imp.placeholders.set(true);
         imp._empty_page.set_visible(false);
-        imp.store.splice(0, imp.store.n_items(), &objects);
+        imp.store
+            .splice(0, imp.store.n_items(), &places(count as u32, shape, round));
         self.update_paging_buttons();
     }
 
@@ -507,11 +598,6 @@ impl List {
     /// set from now on.
     pub fn set_stills(&self, stills: bool) {
         self.imp().stills.set(stills);
-    }
-
-    /// Called when the user scrolls to the end of a grid.
-    pub fn connect_end_reached(&self, callback: impl Fn() + 'static) {
-        self.imp().on_end_reached.replace(Some(Box::new(callback)));
     }
 }
 

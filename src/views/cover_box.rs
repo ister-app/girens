@@ -220,6 +220,11 @@ struct Presentation {
     image: Option<(ItemId, String)>,
 }
 
+/// The shape of the tile of `item`; see [`present`].
+pub fn shape_of(item: &Item, stills: bool) -> Shape {
+    present(item, false, stills).shape
+}
+
 /// With `stills` an episode outside its show has its own picture, not the
 /// poster of the show.
 fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
@@ -612,6 +617,7 @@ impl CoverBox {
     pub fn set_item(&self, item: &Item, width: i32, wide: bool) {
         let imp = self.imp();
         self.unbind();
+        self.remove_css_class("skeleton");
         self.set_sensitive(true);
         let in_show_view = imp.in_show_view.get();
         let presentation = present(item, in_show_view, imp.stills.get());
@@ -761,7 +767,7 @@ impl CoverBox {
 
     /// Shows an empty tile of the size of a real one with a picture of
     /// `shape`, for a list that is still loading.
-    pub fn set_placeholder(&self, width: i32, shape: Shape) {
+    pub fn set_placeholder(&self, width: i32, shape: Shape, round: bool, wide: bool) {
         let imp = self.imp();
         self.unbind();
         self.set_sensitive(false);
@@ -778,13 +784,18 @@ impl CoverBox {
         imp._watched_image.set_visible(false);
         imp._menu_button.set_visible(false);
         imp._play_button.set_visible(false);
-        imp._picture_frame.remove_css_class("round");
+        if round {
+            imp._picture_frame.add_css_class("round");
+        } else {
+            imp._picture_frame.remove_css_class("round");
+        }
+        self.add_css_class("skeleton");
         self.place_menu_button();
         imp._downloaded_image.set_visible(false);
         imp._cover_image.set_paintable(gdk::Paintable::NONE);
         imp._placeholder_image.set_visible(false);
         imp.shape.set(shape);
-        self.resize(width, false);
+        self.resize(width, wide && shape == Shape::Poster);
     }
 
     /// Stops loading the image of the current item.

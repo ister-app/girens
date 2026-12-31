@@ -94,25 +94,5 @@ template $section_view : Adw.Bin {
 
       $list _section_flow {}
     }
-
-    [overlay]
-    Box _load_box {
-      styles [
-        "load-box"
-      ]
-      vexpand: true;
-      hexpand: true;
-      opacity: 0.8;
-      visible: true;
-      Adw.Spinner _load_spinner {
-        height-request: 75;
-        width-request: 75;
-        halign: center;
-        valign: center;
-        vexpand: true;
-        hexpand: true;
-        visible: true;
-      }
-    }
   }
 }
