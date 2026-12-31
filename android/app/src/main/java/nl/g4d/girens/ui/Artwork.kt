@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -38,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -161,8 +161,20 @@ fun ArtworkSheet(model: AppModel, item: Item) {
             }
             val found = choices
             when {
-                found == null -> Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                found == null -> LazyVerticalGrid(
+                    GridCells.Adaptive(if (background) 150.dp else 100.dp),
+                    Modifier.fillMaxWidth().heightIn(max = 520.dp).clearAndSetSemantics {},
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    userScrollEnabled = false,
+                ) {
+                    items(6) {
+                        Column {
+                            Box(Modifier.fillMaxWidth().aspectRatio(shape).bone(RoundedCornerShape(8.dp)))
+                            TextBone(64.dp, 10.dp, Modifier.padding(top = 7.dp, bottom = 3.dp))
+                        }
+                    }
                 }
                 found.isEmpty() -> Text(
                     stringResource(R.string.artwork_none),
