@@ -491,7 +491,7 @@ async function deleteList(): Promise<void> {
                             <span class="names">
                                 <span class="name" :class="{ pending: child.pending }">{{ child.title }}</span>
                                 <span v-if="detailOf(child)" class="by">{{ detailOf(child) }}</span>
-                                <span v-if="kind === 'playlist' || child.grandparentTitle !== item.parentTitle" class="by">
+                                <span v-if="kind === 'playlist' || child.performers !== item.parentTitle" class="by">
                                     <ItemSubtitle :item="child" passed />
                                 </span>
                             </span>

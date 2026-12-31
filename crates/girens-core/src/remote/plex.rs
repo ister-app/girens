@@ -128,7 +128,7 @@ impl Shown {
         Self::new(
             kind,
             Some(item.title.clone()),
-            item.grandparent_title.clone(),
+            item.performers(),
             [
                 item.thumb.clone(),
                 item.parent_thumb.clone(),

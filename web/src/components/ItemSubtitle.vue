@@ -17,6 +17,8 @@ interface Part {
     text: string;
     /** The item this part of the line leads to. */
     id?: string;
+    /** What stands between it and the part before it, when that is not a dot. */
+    before?: string;
 }
 
 const parts = computed<Part[]>(() => {
@@ -41,6 +43,7 @@ const parts = computed<Part[]>(() => {
         case "track":
             found = [
                 item.grandparentTitle ? { text: item.grandparentTitle, id: item.grandparentId } : undefined,
+                ...item.guests.map((guest, index) => ({ text: guest.title, id: guest.id, before: index ? ", " : " feat. " })),
                 item.parentTitle ? { text: item.parentTitle, id: item.parentId } : undefined,
             ];
             break;
@@ -54,7 +57,7 @@ const parts = computed<Part[]>(() => {
 <template>
     <span v-if="parts.length" class="line">
         <template v-for="(part, index) in parts" :key="index">
-            <span v-if="index" class="dot"> · </span>
+            <span v-if="index" class="dot">{{ part.before ?? " · " }}</span>
             <RouterLink v-if="part.id" class="to" :tabindex="tv && passed ? -1 : undefined" :to="{ name: 'item', params: { id: part.id } }" @click.stop="$emit('go')">
                 {{ part.text }}
             </RouterLink>

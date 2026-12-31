@@ -199,7 +199,7 @@ object Playback {
                     MediaDescription.Builder()
                         .setMediaId("play:${queued.id}")
                         .setTitle(queued.title)
-                        .setSubtitle(queued.grandparentTitle ?: queued.parentTitle)
+                        .setSubtitle(queued.performers ?: queued.grandparentTitle ?: queued.parentTitle)
                         .build(),
                     (from + index).toLong(),
                 )
@@ -240,7 +240,7 @@ object Playback {
         session.setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, playing.title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, playing.grandparentTitle ?: playing.parentTitle)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, playing.performers ?: playing.grandparentTitle ?: playing.parentTitle)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, playing.parentTitle)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, playing.durationMs?.toLong() ?: -1)
                 .apply { if (picture != null) putBitmap(MediaMetadata.METADATA_KEY_ART, picture) }
@@ -294,7 +294,7 @@ object Playback {
     fun notification(): Notification = Notification.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_play)
         .setContentTitle(item?.title)
-        .setContentText(item?.grandparentTitle ?: item?.parentTitle)
+        .setContentText(item?.performers ?: item?.grandparentTitle ?: item?.parentTitle)
         .setContentIntent(openApp())
         .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken))
         .setVisibility(Notification.VISIBILITY_PUBLIC)

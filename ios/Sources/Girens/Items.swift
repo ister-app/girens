@@ -232,7 +232,7 @@ struct ItemLine<Trailing: View>: View {
         case .episode: return item.durationMs.map { minutes(Int64($0)) }
         case .track:
             guard numbered else { return item.subtitle }
-            guard let artist = item.grandparentTitle, !artist.isEmpty, artist != albumArtist else { return nil }
+            guard let artist = item.performers, !artist.isEmpty, artist != albumArtist else { return nil }
             return artist
         default: return item.subtitle
         }

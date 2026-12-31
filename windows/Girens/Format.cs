@@ -40,7 +40,7 @@ internal static class Format
     public static string? Subtitle(this Item item) => item.Kind switch
     {
         Kind.Episode => Joined(item.GrandparentTitle, item.SeasonEpisode),
-        Kind.Track => item.GrandparentTitle ?? item.ParentTitle,
+        Kind.Track => item.Performers ?? item.ParentTitle,
         Kind.Album => Joined(item.ParentTitle, item.Year?.ToString()),
         Kind.Season => item.ParentTitle,
         _ => item.Year?.ToString(),
@@ -53,11 +53,21 @@ internal static class Format
     public static (string Text, string? Id)[] SubtitleParts(this Item item) => Parts(item.Kind switch
     {
         Kind.Episode => [(item.GrandparentTitle, item.GrandparentId), (item.SeasonEpisode, item.ParentId)],
-        Kind.Track => [(item.GrandparentTitle, item.GrandparentId), (item.ParentTitle, item.ParentId)],
+        Kind.Track => [.. item.PerformerParts(), (item.ParentTitle, item.ParentId)],
         Kind.Album => [(item.ParentTitle, item.ParentId), (item.Year?.ToString(), null)],
         Kind.Season => [(item.ParentTitle, item.ParentId)],
         _ => [(item.Year?.ToString(), null)],
     });
+
+    /// <summary>
+    /// Whom a track is by, each name leading to its page: the artist, and
+    /// each guest after a "feat.".
+    /// </summary>
+    public static (string Text, string? Id)[] PerformerParts(this Item item) => Parts(
+        [(item.GrandparentTitle, item.GrandparentId), .. item.Guests.Select(guest => ((string?)(Featuring + guest.Title), (string?)guest.Id))]);
+
+    /// <summary>What the name of a guest on a track begins with in a line of links.</summary>
+    public const string Featuring = "feat. ";
 
     /// <summary>The two lines of a card as parts that lead on: an episode goes by its series, with itself under it.</summary>
     public static ((string Text, string? Id)[] Title, (string Text, string? Id)[] Under) CardParts(this Item item) => item.Kind == Kind.Episode

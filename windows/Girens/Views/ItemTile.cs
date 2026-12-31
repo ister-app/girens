@@ -234,8 +234,8 @@ internal sealed class ItemLine : Button
         {
             Kind.Episode => item.DurationMs is { } length ? Format.Minutes((long)length) : null,
             Kind.Track => !numbered ? item.Subtitle()
-                : string.IsNullOrEmpty(item.GrandparentTitle) || item.GrandparentTitle == albumArtist ? null
-                : item.GrandparentTitle,
+                : string.IsNullOrEmpty(item.Performers) || item.Performers == albumArtist ? null
+                : item.Performers,
             _ => item.Subtitle(),
         };
         var lines = Ui.Column(0, Ui.Text(title, dim: item.Pending, wrap: false));
@@ -253,7 +253,7 @@ internal sealed class ItemLine : Button
         }
         else if (item.Kind != Kind.Episode && under != null)
         {
-            lines.Children.Add(Ui.Links(numbered ? [(under, item.GrandparentId)] : item.SubtitleParts(), model.OpenItem, "Caption", dim: true));
+            lines.Children.Add(Ui.Links(numbered ? item.PerformerParts() : item.SubtitleParts(), model.OpenItem, "Caption", dim: true));
         }
         else if (under != null) lines.Children.Add(Ui.Text(under, "Caption", dim: true, wrap: false));
         // In a list of chapters each tells of itself, not of the whole book.

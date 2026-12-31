@@ -206,7 +206,7 @@ final class Playback {
             MPNowPlayingInfoPropertyMediaType:
                 (video ? MPNowPlayingInfoMediaType.video : MPNowPlayingInfoMediaType.audio).rawValue,
         ]
-        if let artist = item.grandparentTitle ?? item.parentTitle {
+        if let artist = item.performers ?? item.grandparentTitle ?? item.parentTitle {
             info[MPMediaItemPropertyArtist] = artist
         }
         if let album = item.parentTitle {

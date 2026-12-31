@@ -228,8 +228,8 @@ impl AlbumItem {
         let Some(track) = track.as_ref().filter(|track| !followed(track)) else {
             return;
         };
-        let artist = track
-            .grandparent_title
+        let performers = track.performers();
+        let artist = performers
             .as_deref()
             .filter(|artist| !artist.is_empty() && Some(*artist) != album_artist);
         imp._detail_label.set_text(artist.unwrap_or_default());

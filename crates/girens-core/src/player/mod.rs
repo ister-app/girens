@@ -1541,7 +1541,7 @@ impl Inner {
         let Some(page) = self.receiver.borrow().clone() else {
             return;
         };
-        let part_of = item.grandparent_title.clone().or_else(|| item.parent_title.clone());
+        let part_of = item.performers().or_else(|| item.parent_title.clone());
         // An episode has a still of its own; a track the cover of its album.
         let thumb = item.thumb.as_deref().or(item.parent_thumb.as_deref()).or(item.grandparent_thumb.as_deref());
         let image = thumb.and_then(|thumb| Some(Session::current().server()?.image_url(thumb, 800, 800)));

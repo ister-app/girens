@@ -143,6 +143,10 @@ pub struct Item {
     pub parent_rating_key: Option<ItemId>,
     #[serde(default)]
     pub grandparent_rating_key: Option<ItemId>,
+    /// Who else is on a track besides its artist, in the order of the
+    /// server; not who its title already names.
+    #[serde(default)]
+    pub guests: Vec<Guest>,
     #[serde(rename = "librarySectionID")]
     pub library_section_id: Option<ItemId>,
 
@@ -179,7 +183,26 @@ pub struct Item {
     pub media: Vec<Media>,
 }
 
+/// An artist who is on a track of someone else.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Guest {
+    /// The page of the artist.
+    pub rating_key: ItemId,
+    pub title: String,
+}
+
 impl Item {
+    /// Everybody a track is by: `Mumford & Sons feat. Hozier`.
+    pub fn performers(&self) -> Option<String> {
+        let artist = self.grandparent_title.clone()?;
+        if self.guests.is_empty() {
+            return Some(artist);
+        }
+        let guests: Vec<&str> = self.guests.iter().map(|guest| guest.title.as_str()).collect();
+        Some(format!("{artist} feat. {}", guests.join(", ")))
+    }
+
     /// Played at least once, or for shows, seasons and albums: completely.
     pub fn is_watched(&self) -> bool {
         match (self.leaf_count, self.viewed_leaf_count) {

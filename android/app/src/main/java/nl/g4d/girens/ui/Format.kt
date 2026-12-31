@@ -31,7 +31,7 @@ fun Item.coverRatio() = when {
 /** What to write under the title in a list or on a card. */
 fun Item.subtitle(): String? = when (kind) {
     Kind.EPISODE -> listOfNotNull(grandparentTitle, seasonEpisode).joinToString(" · ").ifEmpty { null }
-    Kind.TRACK -> grandparentTitle ?: parentTitle
+    Kind.TRACK -> performers ?: parentTitle
     Kind.ALBUM -> listOfNotNull(parentTitle, year?.toString()).joinToString(" · ").ifEmpty { null }
     Kind.SEASON -> parentTitle
     else -> year?.toString()

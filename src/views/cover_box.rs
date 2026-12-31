@@ -264,7 +264,7 @@ fn present(item: &Item, in_show_view: bool, stills: bool) -> Presentation {
         ),
         ItemKind::Track => (
             item.title.clone(),
-            item.grandparent_title.clone().or_else(|| item.parent_title.clone()),
+            item.performers().or_else(|| item.parent_title.clone()),
             Shape::Square,
         ),
         // How much there is in a playlist, as far as the server told.
@@ -438,6 +438,10 @@ pub fn menu(item: &Item, in_show_view: bool) -> gio::Menu {
             }
             if let Some(artist) = item.grandparent_rating_key {
                 add(&places, &gettext("Go to artist view"), "win.show-artist-by-id", artist);
+            }
+            for guest in &item.guests {
+                let label = format!("{}: {}", gettext("Go to artist view"), guest.title);
+                add(&places, &label, "win.show-artist-by-id", guest.rating_key);
             }
         }
         ItemKind::Episode if !in_show_view => {

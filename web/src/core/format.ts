@@ -41,7 +41,7 @@ export function subtitleOf(item: Item): string {
         case "album":
             return [item.parentTitle, item.year].filter(Boolean).join(" · ");
         case "track":
-            return item.grandparentTitle ?? item.parentTitle ?? "";
+            return item.performers ?? item.parentTitle ?? "";
         case "show":
             return item.childCount
                 ? n("{count} season", "{count} seasons", item.childCount)

@@ -164,7 +164,7 @@ fn playlist_rows(playlist: ItemId, items: &[Item], offset: u32) -> Vec<MusicRow>
         shown.index = Some(offset + position as u32 + 1);
         shown.title = util::detail_line([
             Some(item.title.clone()),
-            item.grandparent_title.clone(),
+            item.performers(),
             item.season_episode(),
         ]);
         MusicRow::Entry {

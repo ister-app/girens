@@ -48,7 +48,18 @@ fn credits(item: &Item) -> String {
     };
     let parts = match item.kind {
         ItemKind::Track => vec![
-            link(item.grandparent_rating_key, item.grandparent_title.as_deref(), "artist"),
+            link(item.grandparent_rating_key, item.grandparent_title.as_deref(), "artist").map(|artist| {
+                let guests: Vec<_> = item
+                    .guests
+                    .iter()
+                    .filter_map(|guest| link(Some(guest.rating_key), Some(&guest.title), "artist"))
+                    .collect();
+                if guests.is_empty() {
+                    artist
+                } else {
+                    format!("{artist} feat. {}", guests.join(", "))
+                }
+            }),
             link(item.parent_rating_key, item.parent_title.as_deref(), "album"),
         ],
         ItemKind::Episode => vec![
@@ -68,7 +79,7 @@ fn queue_row(item: &Item, index: usize) -> gtk::ListBoxRow {
         .ellipsize(pango::EllipsizeMode::End)
         .build();
     let detail = crate::util::detail_line([
-        item.grandparent_title.clone(),
+        item.performers(),
         item.parent_title.clone(),
     ]);
     let texts = gtk::Box::builder()
@@ -601,6 +612,14 @@ mod tests {
         assert_eq!(
             credits(&track),
             "<a href=\"artist:7\">Wolves &amp; Co</a> · Howling"
+        );
+        let guest = girens_model::model::Guest {
+            rating_key: "8".into(),
+            title: "Otter".into(),
+        };
+        assert_eq!(
+            credits(&Item { guests: vec![guest], ..track }),
+            "<a href=\"artist:7\">Wolves &amp; Co</a> feat. <a href=\"artist:8\">Otter</a> · Howling"
         );
     }
 }

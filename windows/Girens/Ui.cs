@@ -214,7 +214,9 @@ internal static class Ui
         var first = true;
         foreach (var (text, id) in parts)
         {
-            if (!first) block.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " · " });
+            // A guest on a track goes with the artist before it: "Kygo feat. Maan".
+            var between = text.StartsWith(Format.Featuring, StringComparison.Ordinal) ? " " : " · ";
+            if (!first) block.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = between });
             first = false;
             var run = new Microsoft.UI.Xaml.Documents.Run { Text = text };
             if (id == null)

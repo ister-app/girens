@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use girens_model::model::{
-    Item, ItemKind, LibrarySection, Media, Part, Segment, SegmentKind, Stream, Tag,
+    Guest, Item, ItemKind, LibrarySection, Media, Part, Segment, SegmentKind, Stream, Tag,
 };
 use girens_model::ItemId;
 
@@ -706,6 +706,17 @@ impl Context {
             .first()
             .and_then(|file| file.duration_in_milliseconds);
         self.describe(&mut item, &track.metadata);
+        // Many titles say it themselves: "Stargazing (feat. Justin Jesso)".
+        let title = item.title.to_lowercase();
+        item.guests = track
+            .artists
+            .iter()
+            .filter(|credit| credit.kind == "FEATURED" && !title.contains(&credit.person.name.to_lowercase()))
+            .map(|credit| Guest {
+                rating_key: id(Kind::Artist, &credit.person.id),
+                title: credit.person.name.clone(),
+            })
+            .collect();
         item
     }
 
@@ -1005,6 +1016,36 @@ mod tests {
         assert!(!same_language("en", "nl"));
         assert!(!same_language("", ""));
     }
+
+    fn track_with_guests(title: &str, guests: &[&str]) -> Item {
+        let mut artists = vec![serde_json::json!({ "type": "PRIMARY", "person": { "id": "1", "name": "Kygo" } })];
+        for name in guests {
+            artists.push(serde_json::json!({ "type": "FEATURED", "person": { "id": name, "name": name } }));
+        }
+        let track = serde_json::json!({
+            "id": "t", "number": 1, "discNumber": 1,
+            "artist": { "id": "1", "name": "Kygo" }, "artists": artists,
+            "album": { "id": "a", "name": "Album" }, "metadata": [{ "title": title }],
+        });
+        Context::default().track(&serde_json::from_value(track).unwrap())
+    }
+
+    #[test]
+    fn a_track_names_its_guests() {
+        let track = track_with_guests("Song", &["Hozier", "Maan"]);
+        assert_eq!(track.performers().as_deref(), Some("Kygo feat. Hozier, Maan"));
+        assert_eq!(track.guests[0].rating_key, id(Kind::Artist, "Hozier"));
+        // The artist itself stays who the track is by.
+        assert_eq!(track.grandparent_title.as_deref(), Some("Kygo"));
+        assert_eq!(track_with_guests("Song", &[]).performers().as_deref(), Some("Kygo"));
+    }
+
+    #[test]
+    fn a_guest_in_the_title_is_not_named_twice() {
+        let track = track_with_guests("Stargazing (feat. Justin Jesso)", &["Justin Jesso"]);
+        assert_eq!(track.performers().as_deref(), Some("Kygo"));
+    }
+
     fn episode(value: serde_json::Value) -> Item {
         Context::default().episode(&serde_json::from_value(value).unwrap())
     }

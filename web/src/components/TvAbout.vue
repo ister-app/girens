@@ -28,7 +28,7 @@ const line = computed(() => {
     if (!item) return [];
     return [
         item.kind === "episode" ? [item.seasonEpisode?.toUpperCase(), item.title].filter(Boolean).join(" · ") : undefined,
-        item.kind === "album" || item.kind === "track" ? (item.kind === "track" ? (item.grandparentTitle ?? item.parentTitle) : item.parentTitle) : undefined,
+        item.kind === "album" || item.kind === "track" ? (item.kind === "track" ? (item.performers ?? item.parentTitle) : item.parentTitle) : undefined,
         item.kind === "season" ? item.parentTitle : undefined,
         item.year ? String(item.year) : undefined,
         length(item.durationMs),

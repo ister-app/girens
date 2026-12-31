@@ -195,7 +195,7 @@ fun ItemLine(item: Item, numbered: Boolean, albumArtist: String? = null, menu: (
                     item.leftMs()?.takeIf { !item.watched }?.let { stringResource(R.string.time_left, minutes(it)) },
                 ).joinToString(" · ").ifEmpty { null }
                 item.kind == Kind.EPISODE -> item.durationMs?.let { minutes(it.toLong()) }
-                item.kind == Kind.TRACK -> if (numbered) item.grandparentTitle?.takeIf { it.isNotEmpty() && it != albumArtist } else item.subtitle()
+                item.kind == Kind.TRACK -> if (numbered) item.performers?.takeIf { it.isNotEmpty() && it != albumArtist } else item.subtitle()
                 else -> item.subtitle()
             }
             if (under != null) {

@@ -582,7 +582,7 @@ impl Inner {
                 item.title.clone(),
                 format!(
                     "{} - {}",
-                    item.grandparent_title.as_deref().unwrap_or_default(),
+                    item.performers().unwrap_or_default(),
                     item.parent_title.as_deref().unwrap_or_default()
                 ),
             ),

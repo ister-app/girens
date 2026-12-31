@@ -356,7 +356,7 @@ private struct SoundPlayer: View {
             Button {
                 if let id = item.grandparentId { goTo(id) }
             } label: {
-                Text(item.grandparentTitle ?? "")
+                Text(item.performers ?? item.grandparentTitle ?? "")
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
@@ -451,6 +451,13 @@ private struct SoundPlayer: View {
                         goTo(id)
                     } label: {
                         Label(track ? L("go_to_artist") : item.grandparentTitle ?? "", systemImage: "person")
+                    }
+                }
+                ForEach(item.guests, id: \.id) { guest in
+                    Button {
+                        goTo(guest.id)
+                    } label: {
+                        Label("\(L("go_to_artist")): \(guest.title)", systemImage: "person")
                     }
                 }
                 if let id = item.parentId {

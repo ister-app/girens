@@ -56,6 +56,15 @@ impl From<Kind> for ItemKind {
     }
 }
 
+/// An artist who is on a track of someone else.
+#[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Guest {
+    /// The item of the artist, to open the page of.
+    pub id: String,
+    pub title: String,
+}
+
 /// A movie, show, season, episode, artist, album, track, playlist or clip.
 /// `kind` tells which fields are meaningful.
 #[cfg_attr(target_arch = "wasm32", girens_bridge_macros::web_type)]
@@ -125,6 +134,11 @@ pub struct Item {
     pub parent_title: Option<String>,
     pub grandparent_id: Option<String>,
     pub grandparent_title: Option<String>,
+    /// Everybody a track is by, to write under its title: its artist, and
+    /// the guests on it: `Mumford & Sons feat. Hozier`.
+    pub performers: Option<String>,
+    /// The guests by themselves, for where each name leads to its page.
+    pub guests: Vec<Guest>,
     /// How many playable items a show, season or album holds, and how many
     /// of them were played.
     pub leaf_count: Option<u32>,
@@ -177,6 +191,12 @@ impl From<&model::Item> for Item {
             parent_title: item.parent_title.clone(),
             grandparent_id: item.grandparent_rating_key.map(|id| id.to_string()),
             grandparent_title: item.grandparent_title.clone(),
+            performers: item.performers().filter(|_| item.kind == model::ItemKind::Track),
+            guests: item
+                .guests
+                .iter()
+                .map(|guest| Guest { id: guest.rating_key.to_string(), title: guest.title.clone() })
+                .collect(),
             leaf_count: item.leaf_count,
             viewed_leaf_count: item.viewed_leaf_count,
             child_count: item.child_count,

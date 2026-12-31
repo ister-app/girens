@@ -868,9 +868,7 @@ impl Panel {
             let plays = Some(at) == current;
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(&item.title))
-                .subtitle(glib::markup_escape_text(
-                    item.grandparent_title.as_deref().unwrap_or_default(),
-                ))
+                .subtitle(glib::markup_escape_text(&item.performers().unwrap_or_default()))
                 .title_lines(1)
                 .subtitle_lines(1)
                 .activatable(!plays)

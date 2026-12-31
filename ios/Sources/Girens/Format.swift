@@ -42,7 +42,7 @@ extension Item {
         }
         switch kind {
         case .episode: return joined([grandparentTitle, seasonEpisode])
-        case .track: return grandparentTitle ?? parentTitle
+        case .track: return performers ?? parentTitle
         case .album: return joined([parentTitle, year.map(String.init)])
         case .season: return parentTitle
         default: return year.map(String.init)

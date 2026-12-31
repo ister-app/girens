@@ -233,7 +233,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         return Entry(
             id: id,
             title: item.title,
-            subtitle: plays ? item.grandparentTitle ?? item.parentTitle : item.parentTitle,
+            subtitle: plays ? item.performers ?? item.parentTitle : item.parentTitle,
             item: item,
             plays: plays
         )

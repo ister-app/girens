@@ -212,7 +212,10 @@ fn metadata(item: &Item) -> Metadata {
     match item.kind {
         ItemKind::Track => {
             if let Some(artist) = item.grandparent_title.clone() {
-                builder = builder.artist([artist.clone()]).album_artist([artist]);
+                let guests = item.guests.iter().map(|guest| guest.title.clone());
+                builder = builder
+                    .artist(std::iter::once(artist.clone()).chain(guests))
+                    .album_artist([artist]);
             }
             if let Some(album) = item.parent_title.clone() {
                 builder = builder.album(album);

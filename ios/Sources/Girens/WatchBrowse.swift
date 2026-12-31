@@ -26,7 +26,7 @@ enum WatchBrowse {
         #if CORE
         // On the watch itself, which has no room for more.
         switch item.kind {
-        case .episode, .track: return item.grandparentTitle ?? item.parentTitle
+        case .episode, .track: return item.performers ?? item.grandparentTitle ?? item.parentTitle
         case .album, .season: return item.parentTitle
         default: return item.year.map { String($0) }
         }
@@ -216,7 +216,7 @@ enum WatchBrowse {
     ) -> Carried {
         Carried(
             id: item.id, title: item.title,
-            subtitle: item.grandparentTitle ?? (group == item.id ? item.parentTitle : nil),
+            subtitle: item.performers ?? item.grandparentTitle ?? (group == item.id ? item.parentTitle : nil),
             group: group, groupTitle: title, index: index,
             durationMs: durationMs ?? Int64(item.durationMs ?? 0),
             file: name(item.id) + "." + ending, bytes: bytes,

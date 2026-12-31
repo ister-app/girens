@@ -71,6 +71,7 @@ macro_rules! album {
 macro_rules! track {
     () => {
         "fragment TrackF on Track { id number discNumber rating playCount artist { id name } \
+         artists { type person { id name } } \
          album { id name images { ...Img } } metadata { ...Meta } mediaFile { ...File } }"
     };
 }

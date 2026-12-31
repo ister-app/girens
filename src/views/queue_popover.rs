@@ -80,7 +80,7 @@ fn detail(item: &Item) -> String {
     match item.kind {
         ItemKind::Episode => item.grandparent_title.clone().unwrap_or_default(),
         ItemKind::Track => crate::util::detail_line([
-            item.grandparent_title.clone(),
+            item.performers(),
             item.parent_title.clone(),
         ]),
         _ => item.year.map(|year| year.to_string()).unwrap_or_default(),

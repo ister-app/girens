@@ -274,6 +274,14 @@ pub struct AlbumRef {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct TrackCredit {
+    /// `PRIMARY` or `FEATURED`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub person: PersonRef,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Track {
     pub id: String,
@@ -283,6 +291,9 @@ pub struct Track {
     pub rating: Option<u32>,
     pub play_count: Option<u32>,
     pub artist: PersonRef,
+    /// Everybody who is credited, the artist first.
+    #[serde(default, deserialize_with = "list")]
+    pub artists: Vec<TrackCredit>,
     pub album: AlbumRef,
     #[serde(default, deserialize_with = "list")]
     pub metadata: Vec<Metadata>,

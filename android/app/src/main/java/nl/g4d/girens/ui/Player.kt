@@ -463,7 +463,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                 val controls: @Composable () -> Unit = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            item.grandparentTitle.orEmpty(),
+                            (item.performers ?: item.grandparentTitle).orEmpty(),
                             Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = item.grandparentId != null) {
                                 item.grandparentId?.let(goTo)
                             },
@@ -685,6 +685,18 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                     modifier = Modifier.clickable {
                         more = false
                         goTo(id)
+                    },
+                )
+            }
+            item.guests.forEach { guest ->
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.go_to_artist)) },
+                    supportingContent = { Text(guest.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { Icon(Icons.Default.Person, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        more = false
+                        goTo(guest.id)
                     },
                 )
             }

@@ -278,7 +278,7 @@ object Shelf {
         val description = MediaDescription.Builder()
             .setMediaId(id)
             .setTitle(item.title)
-            .setSubtitle(if (plays) item.grandparentTitle ?: item.parentTitle else item.parentTitle)
+            .setSubtitle(if (plays) item.performers ?: item.parentTitle else item.parentTitle)
             .apply { item.cover?.let { setIconUri(Covers.address(item.id, it)) } }
             .apply { if (cover) setExtras(Bundle().apply { putInt(SHOWN_AS, 2) }) }
             .build()
