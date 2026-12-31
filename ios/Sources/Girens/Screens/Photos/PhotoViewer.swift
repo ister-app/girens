@@ -488,7 +488,7 @@ private struct PhotoInfoSheet: View {
                 } else {
                     line("info_size", size)
                     if !asked {
-                        SkeletonLines(count: 2).listRowInsets(EdgeInsets())
+                        SkeletonTexts(count: 2).listRowInsets(EdgeInsets())
                     }
                 }
             }

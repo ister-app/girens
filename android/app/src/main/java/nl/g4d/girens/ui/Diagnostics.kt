@@ -85,7 +85,7 @@ private fun <T> fromServer(vararg keys: Any?, ask: suspend () -> T): Answer<T>? 
 @Composable
 private fun <T> Shown(answer: Answer<T>?, content: @Composable (T) -> Unit) {
     when (answer) {
-        null -> SkeletonLines(4)
+        null -> SkeletonGroup(4)
         is Answer.Refused -> Text(
             answer.why,
             Modifier.padding(4.dp),

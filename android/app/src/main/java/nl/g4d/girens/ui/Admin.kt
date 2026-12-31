@@ -106,7 +106,7 @@ fun ServerAdminScreen(model: AppModel, padding: PaddingValues) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         if (details == null || libraries == null) {
-            SkeletonLines(5)
+            SkeletonGroup(5)
             return@Column
         }
         AdminHeading(stringResource(R.string.server))
@@ -184,7 +184,7 @@ fun UsersAdminScreen(model: AppModel, padding: PaddingValues) {
     var opened by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         if (users == null || libraries == null) {
-            SkeletonLines(4)
+            SkeletonGroup(4)
             return@Column
         }
         val restricted = libraries.filter { !it.forAll }
@@ -263,7 +263,7 @@ fun ActivityAdminScreen(padding: PaddingValues) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         val known = activity
         if (known == null) {
-            SkeletonLines(4)
+            SkeletonGroup(4)
             return@Column
         }
         for (node in known.nodes) {

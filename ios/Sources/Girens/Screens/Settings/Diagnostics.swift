@@ -103,7 +103,7 @@ private struct Waiting: View {
                 L("diag_no_answer"), systemImage: "exclamationmark.triangle", description: Text(failed)
             )
         } else {
-            ScrollView { SkeletonLines(count: 5) }
+            ScrollView { SkeletonTexts(count: 5) }
         }
     }
 }

@@ -420,7 +420,7 @@ private fun PhotoInfoSheet(photo: Photo, onClose: () -> Unit) {
             val known = info
             if (known == null) {
                 InfoLine(stringResource(R.string.info_size), size)
-                SkeletonLines(2)
+                SkeletonTexts(2)
                 return@Column
             }
             val megabytes = String.format(Locale.getDefault(), "%.1f MB", known.sizeBytes.toLong() / 1_000_000.0)

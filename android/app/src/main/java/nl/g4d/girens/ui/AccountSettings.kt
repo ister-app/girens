@@ -165,7 +165,7 @@ fun LanguageSettings(model: AppModel, padding: PaddingValues) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         val known = settings
         if (known == null) {
-            SkeletonLines(4)
+            SkeletonGroup(4)
             return@Column
         }
         Text(
@@ -223,7 +223,7 @@ fun SharingSettingsScreen(model: AppModel, padding: PaddingValues) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         val known = settings
         if (known == null) {
-            SkeletonLines(4)
+            SkeletonGroup(4)
             return@Column
         }
         SettingsHeading(stringResource(R.string.now_playing_visibility), null)

@@ -50,7 +50,7 @@ struct ViewsScreen: View {
                     L("diag_no_answer"), systemImage: "exclamationmark.triangle", description: Text(failed)
                 )
             } else {
-                ScrollView { SkeletonLines(count: 4) }
+                ScrollView { SkeletonTexts(count: 4) }
             }
         }
         .navigationTitle(L("mng_views_of", section.title))
@@ -175,7 +175,7 @@ struct ViewItemsScreen: View {
                     L("diag_no_answer"), systemImage: "exclamationmark.triangle", description: Text(failed)
                 )
             } else {
-                ScrollView { SkeletonLines(count: 6) }
+                waiting
             }
         }
         .navigationTitle(view.name)
@@ -242,27 +242,56 @@ struct ViewItemsScreen: View {
         }
     }
 
+    /// The place of what fits, in the shape it comes in.
+    private var waiting: some View {
+        shelf {
+            ForEach(0..<12, id: \.self) { _ in
+                if lines {
+                    SkeletonLine()
+                } else {
+                    SkeletonCard(ratio: ratio)
+                }
+            }
+        }
+        .scrollDisabled(true)
+    }
+
+    private var ratio: CGFloat {
+        // Books come as albums, with a cover that stands upright.
+        if view.section?.hasPrefix("book-") == true { return 2.0 / 3.0 }
+        switch view.holds {
+        case .episode: return 16.0 / 9.0
+        case .artist, .album: return 1
+        default: return 2.0 / 3.0
+        }
+    }
+
     private func grid(_ items: [Item]) -> some View {
+        shelf {
+            ForEach(items, id: \.id) { item in
+                if lines {
+                    ItemLine(item: item, numbered: false) {
+                        model.play(item)
+                    } trailing: {
+                        LineMenu(item: item)
+                    }
+                } else {
+                    ItemCard(item: item, still: true) { model.open(.details(item: item)) }
+                }
+            }
+        }
+    }
+
+    private func shelf<Held: View>(@ViewBuilder _ held: () -> Held) -> some View {
         ScrollView {
             let wide = view.holds == .episode
             // A line keeps its own distance.
             let gap: CGFloat = lines ? 0 : 12
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: lines ? 340 : wide ? 156 : 104), spacing: gap, alignment: .top)],
-                spacing: gap
-            ) {
-                ForEach(items, id: \.id) { item in
-                    if lines {
-                        ItemLine(item: item, numbered: false) {
-                            model.play(item)
-                        } trailing: {
-                            LineMenu(item: item)
-                        }
-                    } else {
-                        ItemCard(item: item, still: true) { model.open(.details(item: item)) }
-                    }
-                }
-            }
+                spacing: gap,
+                content: held
+            )
             .padding(lines ? 0 : 16)
         }
     }

@@ -32,7 +32,7 @@ struct DevicesScreen: View {
                     list(known)
                 }
             } else {
-                ScrollView { SkeletonLines(count: 4) }
+                ScrollView { SkeletonTexts(count: 4) }
             }
         }
         .navigationTitle(SettingsPart.devices.title)

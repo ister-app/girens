@@ -103,7 +103,7 @@ fun PhotoFoldersScreen(model: AppModel, padding: PaddingValues) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (folders == null) {
-            SkeletonLines(4)
+            SkeletonGroup(4)
             return@Column
         }
         if (folders.isEmpty()) {
@@ -180,7 +180,7 @@ fun MissingFilesScreen(model: AppModel, padding: PaddingValues) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (directories == null) {
-            SkeletonLines(4)
+            SkeletonGroup(4)
             return@Column
         }
         SettingsGroup {
@@ -422,7 +422,7 @@ fun UploadScreen(model: AppModel, padding: PaddingValues) {
         )
         AdminHeading(stringResource(R.string.upload_where))
         if (directories == null) {
-            SkeletonLines(4)
+            SkeletonGroup(4)
             return@Column
         }
         SettingsGroup {
@@ -625,7 +625,7 @@ fun AlbumMembersSheet(model: AppModel, album: PhotoAlbum, onClose: () -> Unit) {
             )
             val all = known
             if (all == null) {
-                SkeletonLines(3)
+                SkeletonTexts(3)
                 return@Column
             }
             if (all.members.isEmpty()) {

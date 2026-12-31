@@ -156,7 +156,7 @@ fun TvHomeScreen(model: AppModel, padding: PaddingValues) {
 }
 
 /** Width over height of the cards of a library, before any is there. */
-private fun Section.ratio(): Float = when {
+internal fun Section.ratio(): Float = when {
     id.startsWith("book-") -> 2f / 3f
     kind == Kind.ARTIST || kind == Kind.ALBUM || kind == Kind.TRACK || kind == Kind.PHOTO -> 1f
     else -> 2f / 3f

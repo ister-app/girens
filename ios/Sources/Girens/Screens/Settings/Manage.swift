@@ -23,7 +23,7 @@ struct PhotoFoldersScreen: View {
                     L("diag_no_answer"), systemImage: "exclamationmark.triangle", description: Text(failed)
                 )
             } else {
-                ScrollView { SkeletonLines(count: 4) }
+                ScrollView { SkeletonTexts(count: 4) }
             }
         }
         .navigationTitle(SettingsPart.photoFolders.title)

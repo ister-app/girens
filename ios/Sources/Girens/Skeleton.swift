@@ -98,3 +98,51 @@ struct SkeletonLines: View {
         }
     }
 }
+
+/// How long the names of lines are that are not there yet: not all as long.
+private let nameWidths: [CGFloat] = [180, 130, 210, 150]
+
+/// The place of an `ItemLine` with a number: a track of an album. With
+/// `about` it has a line under its name, as an episode of a podcast has.
+struct SkeletonNumberedLine: View {
+    let index: Int
+    var about = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Bone().frame(width: 12, height: 12).frame(width: 32, alignment: .leading)
+            VStack(alignment: .leading, spacing: 8) {
+                Bone().frame(width: nameWidths[index % nameWidths.count], height: 14)
+                if about {
+                    Bone().frame(width: 96, height: 10)
+                }
+            }
+            Spacer(minLength: 0)
+            // Its length, before the button of its menu.
+            Bone().frame(width: 30, height: 10).padding(.leading, 12).padding(.trailing, 40)
+        }
+        // As high as that button.
+        .frame(height: 44)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+}
+
+/// Lines of text without a picture, as the settings have.
+struct SkeletonTexts: View {
+    var count = 4
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(0..<count, id: \.self) { index in
+                VStack(alignment: .leading, spacing: 8) {
+                    Bone().frame(width: nameWidths[index % nameWidths.count], height: 14)
+                    Bone().frame(width: 96, height: 10)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

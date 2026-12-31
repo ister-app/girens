@@ -653,8 +653,8 @@ struct LineMenu: View {
     }
 }
 
-/// The place of lines that are being asked for.
-private struct LoadingLines: View {
+/// The place of the episodes of a season.
+private struct LoadingEpisodes: View {
     var body: some View {
         SkeletonLines(count: 4, ratio: 16.0 / 9.0)
     }
@@ -864,7 +864,15 @@ private struct Seasons: View {
                         }
                     }
                 } else {
-                    LoadingLines()
+                    Heading(L("seasons"))
+                    // The seasons to choose from.
+                    HStack(spacing: 8) {
+                        ForEach(0..<3, id: \.self) { _ in Bone(corner: 16).frame(width: 84, height: 32) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                    LoadingEpisodes()
                 }
             }
         }
@@ -901,7 +909,7 @@ private struct Episodes: View {
                         }
                     }
                 } else {
-                    LoadingLines()
+                    LoadingEpisodes()
                 }
             }
         }
@@ -1528,7 +1536,7 @@ private struct MusicDetails: View {
                         }
                     }
                 } else {
-                    LoadingLines()
+                    waiting
                 }
             }
         }
@@ -1567,6 +1575,32 @@ private struct MusicDetails: View {
                             CreditLine(credit: credit) { model.open(.details(item: credit.item)) }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /// The place of what the item holds, under the same heading and in the
+    /// shape it comes in.
+    @ViewBuilder
+    private var waiting: some View {
+        if item.kind == .artist {
+            if item.childCount != 0 {
+                Heading(L("albums"))
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 12, alignment: .top)], spacing: 12) {
+                    ForEach(0..<min(max(Int(item.childCount ?? 6), 1), 6), id: \.self) { _ in
+                        SkeletonCard(ratio: 1)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        } else {
+            Heading(heading)
+            ForEach(0..<min(max(Int(item.leafCount ?? 8), 1), 12), id: \.self) { index in
+                if item.kind == .album {
+                    SkeletonNumberedLine(index: index, about: item.id.hasPrefix("podcast-"))
+                } else {
+                    SkeletonLine(ratio: item.playlistKind == "video" ? 16.0 / 9.0 : 1)
                 }
             }
         }

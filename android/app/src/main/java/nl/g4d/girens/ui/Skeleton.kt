@@ -119,3 +119,45 @@ fun SkeletonLine(ratio: Float = 1f) {
 fun SkeletonLines(count: Int = 5, ratio: Float = 1f) {
     Column { repeat(count) { SkeletonLine(ratio) } }
 }
+
+/**
+ * The place of an [ItemLine] with a number: a track of an album. With
+ * `about` it has a line under its name, as an episode of a podcast has.
+ */
+@Composable
+fun SkeletonNumberedLine(index: Int, about: Boolean = false) {
+    Row(
+        // As high as the button of the menu at the end of a real one.
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(48.dp).clearAndSetSemantics {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextBone(12.dp, 12.dp)
+        Spacer(Modifier.width(20.dp))
+        Column(Modifier.weight(1f)) {
+            // Names are not all as long.
+            TextBone(listOf(180.dp, 130.dp, 210.dp, 150.dp)[index % 4], 14.dp)
+            if (about) TextBone(96.dp, 10.dp, Modifier.padding(top = 8.dp))
+        }
+        TextBone(30.dp, 10.dp, Modifier.padding(start = 12.dp))
+        Spacer(Modifier.width(48.dp))
+    }
+}
+
+/** Lines of text without a picture, as the settings have. */
+@Composable
+fun SkeletonTexts(count: Int = 4) {
+    Column(Modifier.clearAndSetSemantics {}) {
+        repeat(count) { index ->
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                TextBone(listOf(180.dp, 130.dp, 210.dp, 150.dp)[index % 4], 14.dp, Modifier.padding(top = 5.dp))
+                TextBone(96.dp, 10.dp, Modifier.padding(top = 8.dp, bottom = 3.dp))
+            }
+        }
+    }
+}
+
+/** The place of a [SettingsGroup] that is being asked for. */
+@Composable
+fun SkeletonGroup(count: Int = 4) {
+    SettingsGroup { SkeletonTexts(count) }
+}

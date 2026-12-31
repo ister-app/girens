@@ -90,18 +90,22 @@ fun ItemCard(item: Item, modifier: Modifier = Modifier, still: Boolean = false, 
     }
 }
 
-/** A row of cards that scrolls sideways, under a heading. */
+/**
+ * A row of cards that scrolls sideways, under a heading. `bones` is the
+ * shape of the pictures to expect while `items` are asked for.
+ */
 @Composable
 fun ItemRow(
     title: String,
     items: List<Item>?,
     cardWidth: Dp = 116.dp,
+    bones: Float = 2f / 3f,
     onRow: (() -> Unit)? = null,
     onClick: (Item) -> Unit,
 ) {
     // Not answered yet: the row is there already, in bones.
     if (items == null) {
-        SkeletonRow(title, cardWidth)
+        SkeletonRow(title, cardWidth, bones)
         return
     }
     if (items.isEmpty()) return

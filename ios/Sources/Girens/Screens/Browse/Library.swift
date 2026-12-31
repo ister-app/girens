@@ -75,6 +75,19 @@ private struct LibraryGrid: View {
     }
 }
 
+private extension Section {
+    /// Width over height of the covers of what is in it.
+    var coverRatio: CGFloat {
+        // Books come as albums, with a cover that stands upright.
+        if id.hasPrefix("book-") { return 2.0 / 3.0 }
+        switch kind {
+        case .artist, .album, .track, .photo: return 1
+        case .clip: return 16.0 / 9.0
+        default: return 2.0 / 3.0
+        }
+    }
+}
+
 /// The library in pages, each asked for when one of its places comes in
 /// view: the grid is as long as the library from the start.
 private struct LibraryPages: View {
@@ -92,12 +105,7 @@ private struct LibraryPages: View {
 
     private var ratio: CGFloat {
         if wide { return 16.0 / 9.0 }
-        // Books come as albums, with a cover that stands upright.
-        if section.id.hasPrefix("book-") { return 2.0 / 3.0 }
-        switch section.kind {
-        case .artist, .album, .track, .photo: return 1
-        default: return 2.0 / 3.0
-        }
+        return section.coverRatio
     }
 
     var body: some View {
@@ -524,7 +532,7 @@ private struct DiscoverScreen: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(there, id: \.title) { row in
-                        ItemRow(title: L(row.title), items: row.items) { model.open(.details(item: $0)) }
+                        ItemRow(title: L(row.title), items: row.items, bones: section.coverRatio) { model.open(.details(item: $0)) }
                     }
                 }
                 .padding(.bottom, 16)

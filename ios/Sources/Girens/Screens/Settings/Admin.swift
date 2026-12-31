@@ -44,7 +44,7 @@ struct ServerAdminScreen: View {
             if let details, let libraries {
                 form(details, libraries)
             } else {
-                ScrollView { SkeletonLines(count: 5) }
+                ScrollView { SkeletonTexts(count: 5) }
             }
         }
         .navigationTitle(SettingsPart.server.title)
@@ -148,7 +148,7 @@ struct UsersAdminScreen: View {
             if let users, let libraries {
                 form(users, libraries.filter { !$0.forAll })
             } else {
-                ScrollView { SkeletonLines(count: 4) }
+                ScrollView { SkeletonTexts(count: 4) }
             }
         }
         .navigationTitle(SettingsPart.users.title)
@@ -215,7 +215,7 @@ struct ActivityAdminScreen: View {
             if let known = activity {
                 form(known)
             } else {
-                ScrollView { SkeletonLines(count: 4) }
+                ScrollView { SkeletonTexts(count: 4) }
             }
         }
         .navigationTitle(SettingsPart.activity.title)

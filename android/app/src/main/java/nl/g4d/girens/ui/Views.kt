@@ -97,7 +97,7 @@ fun ViewsSheet(model: AppModel, section: Section) {
             )
             val all = views
             if (all == null) {
-                SkeletonLines(3)
+                SkeletonTexts(3)
             } else {
                 for (view in all) {
                     Column(
@@ -278,6 +278,13 @@ fun ViewScreen(model: AppModel, view: SavedView, padding: PaddingValues) {
     // Tracks are told apart by their names: a line each.
     val lines = view.holds == Kind.TRACK
     val wide = view.holds == Kind.EPISODE
+    val ratio = when {
+        wide -> 16f / 9f
+        // Books come as albums, with a cover that stands upright.
+        view.section?.startsWith("book-") == true -> 2f / 3f
+        view.holds == Kind.ARTIST || view.holds == Kind.ALBUM -> 1f
+        else -> 2f / 3f
+    }
     val found = items
     LazyVerticalGrid(
         GridCells.Adaptive(if (lines) 340.dp else if (wide) 156.dp else 104.dp),
@@ -310,7 +317,7 @@ fun ViewScreen(model: AppModel, view: SavedView, padding: PaddingValues) {
             }
         }
         when {
-            found == null -> items(12) { if (lines) SkeletonLine() else SkeletonCard(ratio = if (wide) 16f / 9f else 2f / 3f) }
+            found == null -> items(12) { if (lines) SkeletonLine() else SkeletonCard(ratio = ratio) }
             found.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.view_empty))

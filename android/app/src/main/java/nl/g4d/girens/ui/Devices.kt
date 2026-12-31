@@ -63,7 +63,7 @@ fun DevicesScreen(model: AppModel, padding: PaddingValues) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(16.dp)) {
         val known = devices
         if (known == null) {
-            SkeletonLines(4)
+            SkeletonGroup(4)
             return@Column
         }
         if (known.isEmpty()) {

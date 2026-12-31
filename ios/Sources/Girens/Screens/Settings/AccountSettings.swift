@@ -148,7 +148,7 @@ struct LanguageSettings: View {
             if let known = settings {
                 form(known)
             } else {
-                ScrollView { SkeletonLines(count: 4) }
+                ScrollView { SkeletonTexts(count: 4) }
             }
         }
         .navigationTitle(SettingsPart.language.title)
@@ -261,7 +261,7 @@ struct SharingSettingsScreen: View {
             if let known = settings {
                 form(known)
             } else {
-                ScrollView { SkeletonLines(count: 4) }
+                ScrollView { SkeletonTexts(count: 4) }
             }
         }
         .navigationTitle(SettingsPart.sharing.title)

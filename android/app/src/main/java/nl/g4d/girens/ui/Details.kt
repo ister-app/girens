@@ -665,8 +665,9 @@ fun LineMenu(
     }
 }
 
+/** The place of the episodes of a season. */
 @Composable
-internal fun Loading() {
+internal fun LoadingEpisodes() {
     SkeletonLines(4, ratio = 16f / 9f)
 }
 
@@ -751,7 +752,18 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
             }
         }
         if (item.kind == Kind.SHOW) {
-            if (children == null) item(key = "loading") { Loading() }
+            if (children == null) {
+                item(key = "loading") {
+                    Column {
+                        Heading(stringResource(R.string.seasons))
+                        // The seasons to choose from, as high as they are.
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            repeat(3) { TextBone(84.dp, 32.dp) }
+                        }
+                        LoadingEpisodes()
+                    }
+                }
+            }
             if (seasons.isNotEmpty()) {
                 item(key = "seasons") {
                     Column {
@@ -761,7 +773,7 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
                 }
                 val shown = episodes
                 if (shown == null) {
-                    item(key = "episodes") { Loading() }
+                    item(key = "episodes") { LoadingEpisodes() }
                 } else {
                     items(shown, key = { it.id }, contentType = { "episode" }) { episode ->
                         ItemLine(episode, numbered = false, menu = { LineMenu(model, episode) }) {
@@ -773,7 +785,7 @@ private fun VideoDetails(model: AppModel, item: Item, padding: PaddingValues) {
         } else if (item.kind == Kind.SEASON) {
             val shown = children
             if (shown == null) {
-                item(key = "loading") { Loading() }
+                item(key = "loading") { LoadingEpisodes() }
             } else {
                 items(shown, key = { it.id }, contentType = { "episode" }) { episode ->
                     ItemLine(episode, numbered = false, menu = { LineMenu(model, episode) }) {
@@ -970,6 +982,13 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
         }
     }
     val held = children
+    val heading = stringResource(
+        when {
+            item.id.startsWith("book-") -> R.string.chapters
+            item.id.startsWith("podcast-") -> R.string.podcast_episodes
+            else -> R.string.tracks
+        },
+    )
     // Of an artist: tracks the user played and rated and the newest ones,
     // and the albums of others the artist is on. The page is as good
     // without them, so a failure is not told.
@@ -1047,7 +1066,21 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             item(key = "artist-tracks", span = { GridItemSpan(maxLineSpan) }) { ArtistTracks(model, item.id, found) }
         }
         when {
-            held == null -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Loading() }
+            // Under the same heading, in the shape of what comes.
+            held == null && item.kind == Kind.ARTIST -> if (item.childCount != 0u) {
+                item(key = "title", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(R.string.albums)) }
+                items(item.childCount?.toInt()?.coerceIn(1, 6) ?: 6) { SkeletonCard(Modifier.padding(horizontal = 8.dp), ratio = 1f) }
+            }
+            held == null -> {
+                item(key = "title", span = { GridItemSpan(maxLineSpan) }) { Heading(heading) }
+                items(item.leafCount?.toInt()?.coerceIn(1, 12) ?: 8, span = { GridItemSpan(maxLineSpan) }) { index ->
+                    if (item.kind == Kind.ALBUM) {
+                        SkeletonNumberedLine(index, about = item.id.startsWith("podcast-"))
+                    } else {
+                        SkeletonLine(ratio = if (item.playlistKind == "video") 16f / 9f else 1f)
+                    }
+                }
+            }
             held.isEmpty() -> {}
             item.kind == Kind.ARTIST -> {
                 item(key = "title", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(R.string.albums)) }
@@ -1058,15 +1091,7 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             }
             else -> {
                 item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                    Heading(
-                        stringResource(
-                            when {
-                                item.id.startsWith("book-") -> R.string.chapters
-                                item.id.startsWith("podcast-") -> R.string.podcast_episodes
-                                else -> R.string.tracks
-                            },
-                        ),
-                    )
+                    Heading(heading)
                 }
                 // The same track can be in a playlist twice: there its place tells them apart.
                 itemsIndexed(held, key = { _, it -> it.playlistEntry ?: it.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { index, track ->

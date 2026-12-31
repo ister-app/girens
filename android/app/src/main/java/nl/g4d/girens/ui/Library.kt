@@ -440,6 +440,7 @@ private fun DiscoverScreen(model: AppModel, section: Section) {
             if (value == null) value = Discover(emptyList(), emptyList(), emptyList())
         }
     }
+    val bones = if (section.kind == Kind.CLIP) 16f / 9f else section.ratio()
     val lists = own
     val rows = listOf(
         R.string.continue_watching to onDeck,
@@ -466,7 +467,7 @@ private fun DiscoverScreen(model: AppModel, section: Section) {
             Column(Modifier.fillMaxSize().verticalScroll(under.scroll).padding(bottom = 300.dp)) {
                 for ((title, items) in rows) key(title) {
                     Box(under.place(title)) {
-                        ItemRow(stringResource(title), items, onRow = under.top(title)) { model.open(Page.Details(it)) }
+                        ItemRow(stringResource(title), items, bones = bones, onRow = under.top(title)) { model.open(Page.Details(it)) }
                     }
                 }
             }
@@ -475,7 +476,7 @@ private fun DiscoverScreen(model: AppModel, section: Section) {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         items(rows, key = { it.first }) { (title, items) ->
-            ItemRow(stringResource(title), items) { model.open(Page.Details(it)) }
+            ItemRow(stringResource(title), items, bones = bones) { model.open(Page.Details(it)) }
         }
     }
 }

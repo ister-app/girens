@@ -66,6 +66,8 @@ struct ItemRow: View {
     let title: String
     let items: [Item]?
     var cardWidth: CGFloat = 116
+    /// The shape of the pictures to expect while `items` are asked for.
+    var bones: CGFloat = 2.0 / 3.0
     let action: (Item) -> Void
 
     var body: some View {
@@ -84,7 +86,7 @@ struct ItemRow: View {
                 }
             }
         } else {
-            SkeletonRow(title: title, cardWidth: cardWidth)
+            SkeletonRow(title: title, cardWidth: cardWidth, ratio: bones)
         }
     }
 }
