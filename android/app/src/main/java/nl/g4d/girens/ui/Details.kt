@@ -1079,7 +1079,7 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
                     val down = entry?.let { held.getOrNull(index + 1)?.playlistEntry }?.let { after ->
                         { model.change { Core.bridge.moveInPlaylist(item.id, entry, after) } }
                     }
-                    ItemLine(track, numbered = item.kind == Kind.ALBUM, menu = { LineMenu(model, track, playlist, up, down) }) {
+                    ItemLine(track, numbered = item.kind == Kind.ALBUM, albumArtist = item.parentTitle, menu = { LineMenu(model, track, playlist, up, down) }) {
                         when {
                             // Playing what the server has yet to fetch asks the server for it.
                             track.pending -> model.play(track)

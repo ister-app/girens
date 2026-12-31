@@ -30,7 +30,11 @@ pub enum MusicRow {
         duration: u64,
     },
     Disc(u32),
-    Track(Box<Item>),
+    Track {
+        track: Box<Item>,
+        /// Whose album it is on: a track of someone else tells so.
+        album_artist: Option<String>,
+    },
     /// The header of the page of a playlist.
     Playlist {
         playlist: Box<Item>,
@@ -102,7 +106,10 @@ pub fn album_rows(album: &Item, tracks: &[Item], link_to_artist: bool) -> Vec<Mu
             current_disc = Some(disc);
             rows.push(MusicRow::Disc(disc));
         }
-        rows.push(MusicRow::Track(Box::new(track.clone())));
+        rows.push(MusicRow::Track {
+            track: Box::new(track.clone()),
+            album_artist: album.parent_title.clone(),
+        });
     }
     rows
 }
@@ -163,14 +170,20 @@ pub fn update_track(store: &gio::ListStore, track: &Item) {
             continue;
         };
         let changed = match &*object.borrow::<MusicRow>() {
-            MusicRow::Track(shown) if shown.rating_key == track.rating_key => {
+            MusicRow::Track {
+                track: shown,
+                album_artist,
+            } if shown.rating_key == track.rating_key => {
                 let mut track = track.clone();
                 // An episode of a podcast is numbered by its place in the
                 // list, which only the list knows.
                 if track.rating_key.as_str().starts_with("podcast") {
                     track.index = shown.index;
                 }
-                Some(MusicRow::Track(Box::new(track)))
+                Some(MusicRow::Track {
+                    track: Box::new(track),
+                    album_artist: album_artist.clone(),
+                })
             }
             // The row of a playlist shows its own title and number.
             MusicRow::Entry { playlist, item } if item.rating_key == track.rating_key => {
@@ -240,23 +253,22 @@ fn music_store(list: &gtk::ListView) -> gio::ListStore {
                 items,
                 duration,
             } => RowWidget::inert(&AlbumHeader::for_playlist(playlist, *items, *duration)),
-            MusicRow::Track(track) | MusicRow::Entry { item: track, .. } => {
+            MusicRow::Track { track, .. } | MusicRow::Entry { item: track, .. } => {
                 // The tracks of a playlist come from anywhere.
                 let album_link = matches!(row, MusicRow::Entry { .. });
-                match previous.and_downcast::<AlbumItem>() {
-                    Some(item) => {
-                        item.set_track(track, album_link);
-                        RowWidget::activatable(&item)
-                    }
-                    None => RowWidget::activatable(&AlbumItem::new(track, album_link)),
+                let item = previous.and_downcast::<AlbumItem>().unwrap_or_default();
+                item.set_track(track, album_link);
+                if let MusicRow::Track { album_artist, .. } = row {
+                    item.show_other_artist(album_artist.as_deref());
                 }
+                RowWidget::activatable(&item)
             }
         },
         glib::clone!(
             #[weak]
             list,
             move |row: &MusicRow| match row {
-                MusicRow::Track(track) => {
+                MusicRow::Track { track, .. } => {
                     let key = track.rating_key.as_str().to_variant();
                     // What the server does not have yet is fetched first.
                     let action = if track.pending { "win.fetch-pending-by-id" } else { "win.play-item" };

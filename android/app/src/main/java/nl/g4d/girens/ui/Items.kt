@@ -147,9 +147,13 @@ fun Heading(title: String) {
     )
 }
 
-/** An item as a line of a list: an episode of a season, a track of an album. */
+/**
+ * An item as a line of a list: an episode of a season, a track of an album.
+ * On the page of an album, [albumArtist] is whose album it is: a track of
+ * someone else, or with someone else, tells so.
+ */
 @Composable
-fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+fun ItemLine(item: Item, numbered: Boolean, albumArtist: String? = null, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().tvKey(item.id).tvInto().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -187,7 +191,7 @@ fun ItemLine(item: Item, numbered: Boolean, menu: (@Composable () -> Unit)? = nu
                     item.leftMs()?.takeIf { !item.watched }?.let { stringResource(R.string.time_left, minutes(it)) },
                 ).joinToString(" · ").ifEmpty { null }
                 item.kind == Kind.EPISODE -> item.durationMs?.let { minutes(it.toLong()) }
-                item.kind == Kind.TRACK -> if (numbered) null else item.subtitle()
+                item.kind == Kind.TRACK -> if (numbered) item.grandparentTitle?.takeIf { it.isNotEmpty() && it != albumArtist } else item.subtitle()
                 else -> item.subtitle()
             }
             if (under != null) {

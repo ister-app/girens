@@ -178,10 +178,14 @@ internal sealed class ItemRow : StackPanel
     }
 }
 
-/// <summary>An item as a line of a list: an episode of a season, a track of an album.</summary>
+/// <summary>
+/// An item as a line of a list: an episode of a season, a track of an album.
+/// On the page of an album, <c>albumArtist</c> is whose album it is: a track
+/// of someone else, or with someone else, tells so.
+/// </summary>
 internal sealed class ItemLine : Button
 {
-    public ItemLine(AppModel model, Item item, bool numbered, Action pressed, Item? playlist = null)
+    public ItemLine(AppModel model, Item item, bool numbered, Action pressed, Item? playlist = null, string? albumArtist = null)
     {
         FrameworkElement lead;
         if (numbered)
@@ -229,7 +233,9 @@ internal sealed class ItemLine : Button
         var under = item.Kind switch
         {
             Kind.Episode => item.DurationMs is { } length ? Format.Minutes((long)length) : null,
-            Kind.Track => numbered ? null : item.Subtitle(),
+            Kind.Track => !numbered ? item.Subtitle()
+                : string.IsNullOrEmpty(item.GrandparentTitle) || item.GrandparentTitle == albumArtist ? null
+                : item.GrandparentTitle,
             _ => item.Subtitle(),
         };
         var lines = Ui.Column(0, Ui.Text(title, dim: item.Pending, wrap: false));
@@ -247,7 +253,7 @@ internal sealed class ItemLine : Button
         }
         else if (item.Kind != Kind.Episode && under != null)
         {
-            lines.Children.Add(Ui.Links(item.SubtitleParts(), model.OpenItem, "Caption", dim: true));
+            lines.Children.Add(Ui.Links(numbered ? [(under, item.GrandparentId)] : item.SubtitleParts(), model.OpenItem, "Caption", dim: true));
         }
         else if (under != null) lines.Children.Add(Ui.Text(under, "Caption", dim: true, wrap: false));
         // In a list of chapters each tells of itself, not of the whole book.

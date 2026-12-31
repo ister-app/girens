@@ -1620,7 +1620,7 @@ private struct MusicDetails: View {
         if let entry, index + 1 < held.count, let after = held[index + 1].playlistEntry {
             down = { model.change { try await bridge.moveInPlaylist(playlist: id, entry: entry, after: after) } }
         }
-        return ItemLine(item: track, numbered: item.kind == .album) {
+        return ItemLine(item: track, numbered: item.kind == .album, albumArtist: item.parentTitle) {
             if item.kind == .playlist {
                 model.playFromPlaylist(item, item: track)
             } else if track.playable || track.pending {

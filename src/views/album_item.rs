@@ -126,12 +126,6 @@ impl AlbumItem {
         self.imp().track.borrow().as_ref().map(|track| track.rating_key)
     }
 
-    pub fn new(track: &Item, album_link: bool) -> Self {
-        let row: Self = glib::Object::new();
-        row.set_track(track, album_link);
-        row
-    }
-
     /// Shows `track`; the row can be reused for another one at any time.
     /// With `album_link` its menu leads to the album it is on.
     pub fn set_track(&self, track: &Item, album_link: bool) {
@@ -224,6 +218,22 @@ impl AlbumItem {
             }
             None => imp._music_clip_button.set_action_name(None),
         }
+    }
+
+    /// On the page of an album of `album_artist`: under the name of a track
+    /// of someone else, or with someone else, whose it is.
+    pub fn show_other_artist(&self, album_artist: Option<&str>) {
+        let imp = self.imp();
+        let track = imp.track.borrow();
+        let Some(track) = track.as_ref().filter(|track| !followed(track)) else {
+            return;
+        };
+        let artist = track
+            .grandparent_title
+            .as_deref()
+            .filter(|artist| !artist.is_empty() && Some(*artist) != album_artist);
+        imp._detail_label.set_text(artist.unwrap_or_default());
+        imp._detail_label.set_visible(artist.is_some());
     }
 
     /// Shows `track` as number `rank` of a list of its artist: with its

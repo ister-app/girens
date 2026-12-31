@@ -611,7 +611,7 @@ if (found is { Books.Length: > 0 })
             if (playlist != null) model.PlayFromPlaylist(playlist, track);
             else if (track.Playable) model.Play(track);
             else Open(track);
-        }, playlist));
+        }, playlist, albumArtist: item.ParentTitle));
         lines.ItemsSource = Repeated.Places(children);
         column.Children.Add(lines);
     }

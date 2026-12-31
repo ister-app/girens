@@ -115,18 +115,22 @@ struct Heading: View {
 }
 
 /// An item as a line of a list: an episode of a season, a track of an
-/// album. `numbered` shows its number in place of its picture. Put a menu
-/// behind it with `.contextMenu` or as `trailing`.
+/// album. `numbered` shows its number in place of its picture. On the page
+/// of an album, `albumArtist` is whose album it is: a track of someone
+/// else, or with someone else, tells so. Put a menu behind it with
+/// `.contextMenu` or as `trailing`.
 struct ItemLine<Trailing: View>: View {
     @EnvironmentObject private var model: AppModel
     let item: Item
     let numbered: Bool
+    let albumArtist: String?
     let action: () -> Void
     let trailing: Trailing
 
-    init(item: Item, numbered: Bool, action: @escaping () -> Void, @ViewBuilder trailing: () -> Trailing) {
+    init(item: Item, numbered: Bool, albumArtist: String? = nil, action: @escaping () -> Void, @ViewBuilder trailing: () -> Trailing) {
         self.item = item
         self.numbered = numbered
+        self.albumArtist = albumArtist
         self.action = action
         self.trailing = trailing()
     }
@@ -224,7 +228,10 @@ struct ItemLine<Trailing: View>: View {
         }
         switch item.kind {
         case .episode: return item.durationMs.map { minutes(Int64($0)) }
-        case .track: return numbered ? nil : item.subtitle
+        case .track:
+            guard numbered else { return item.subtitle }
+            guard let artist = item.grandparentTitle, !artist.isEmpty, artist != albumArtist else { return nil }
+            return artist
         default: return item.subtitle
         }
     }
