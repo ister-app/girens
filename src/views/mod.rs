@@ -9,6 +9,7 @@ use gtk::prelude::*;
 
 mod album_item;
 mod album_view;
+pub mod bones;
 mod cover_box;
 mod discover_view;
 pub mod diagnostics;

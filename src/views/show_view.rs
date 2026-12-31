@@ -24,7 +24,7 @@ enum Row {
     /// The details of the show; always the first row.
     Header,
     /// Shown while the episodes are fetched.
-    Loading,
+    Loading(i32),
     Episode(Box<Item>),
     /// Who is in it and what is like it; the last row.
     Footer,
@@ -250,7 +250,7 @@ mod imp {
                 &self._list_view,
                 move |row: &Row, previous: Option<gtk::Widget>| match row {
                     Row::Header => RowWidget::shared(&header),
-                    Row::Loading => row_list::loading_row(),
+                    Row::Loading(number) => crate::views::bones::episode_row(*number),
                     Row::Footer => RowWidget::shared(&footer),
                     Row::Episode(episode) => match previous.and_downcast::<ShowViewItem>() {
                         Some(item) => {
@@ -598,7 +598,7 @@ impl ShowView {
             &imp._list_view,
             self.store(),
             Row::Header,
-            vec![Row::Loading],
+            (0..6).map(Row::Loading).collect(),
         );
 
         let target = rating_key.as_str().to_variant();
@@ -1263,7 +1263,7 @@ impl ShowView {
             return;
         }
         if !quiet {
-            row_list::replace_from(self.store(), 1, vec![Row::Loading]);
+            row_list::replace_from(self.store(), 1, (0..6).map(Row::Loading).collect());
         }
         let Some(server) = Session::current().server() else {
             return;

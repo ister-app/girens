@@ -185,15 +185,6 @@ fn length(milliseconds: f64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-fn spinner() -> adw::Spinner {
-    adw::Spinner::builder()
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .width_request(32)
-        .height_request(32)
-        .build()
-}
-
 /// A month of the timeline: how many photos it holds, and once they were
 /// asked for, the photos.
 struct Month {
@@ -673,7 +664,7 @@ pub fn grid(filter: Filter, context: Context) -> gtk::Widget {
         })
         .build();
     let stack = gtk::Stack::new();
-    let waiting = spinner();
+    let waiting = super::bones::tiles(60, (TILE, TILE), false);
     stack.add_child(&waiting);
     stack.add_child(&scrolled);
     stack.add_child(&empty);
@@ -908,8 +899,8 @@ fn photo_count(count: u32) -> String {
 }
 
 /// A page that is filled by asking the server, again when the photos
-/// changed: `fill` gets the box to put the answer in.
-fn listing<F>(empty_title: String, fill: F) -> gtk::Widget
+/// changed: `waiting` shows until then and `fill` gets the box to put the answer in.
+fn listing<F>(empty_title: String, waiting: &gtk::Widget, fill: F) -> gtk::Widget
 where
     F: Fn(IsterServer, gtk::Box, Rc<dyn Fn(bool)>) + 'static,
 {
@@ -923,8 +914,7 @@ where
         .title(empty_title)
         .build();
     let stack = gtk::Stack::new();
-    let waiting = spinner();
-    stack.add_child(&waiting);
+    stack.add_child(waiting);
     stack.add_child(&scrolled);
     stack.add_child(&empty);
     // Told whether there is something to show.
@@ -972,7 +962,7 @@ fn clear(content: &gtk::Box) {
 
 /// The albums of the user and the ones shared with them.
 fn albums() -> gtk::Widget {
-    listing(gettext("No Albums"), |server, content, done| {
+    listing(gettext("No Albums"), &super::bones::tiles(24, (170, 170), true), |server, content, done| {
         glib::spawn_future_local(async move {
             let albums = runtime::run(async move { server.photo_albums().await }).await;
             let albums = match albums {
@@ -1046,7 +1036,7 @@ fn folders() -> gtk::Widget {
             changed();
         }
     ));
-    let list = listing(gettext("No Folders"), move |server, content, done| {
+    let list = listing(gettext("No Folders"), &super::bones::rows(8, None), move |server, content, done| {
         let shared = shared.get();
         let scope = if shared { Scope::Shared } else { Scope::Mine };
         glib::spawn_future_local(async move {
@@ -1103,7 +1093,7 @@ fn folders() -> gtk::Widget {
 
 /// Where the photos were taken.
 fn places() -> gtk::Widget {
-    listing(gettext("No Places"), |server, content, done| {
+    listing(gettext("No Places"), &super::bones::tiles(24, (170, 170), true), |server, content, done| {
         glib::spawn_future_local(async move {
             let filter = Filter::default();
             let places = runtime::run(async move { server.photo_places(&filter).await }).await;
@@ -1594,7 +1584,7 @@ fn present_members(parent: &impl IsA<gtk::Widget>, album: &Album) {
     };
     let page = adw::PreferencesPage::new();
     let stack = gtk::Stack::new();
-    stack.add_named(&spinner(), Some("wait"));
+    stack.add_named(&super::bones::rows(4, None), Some("wait"));
     stack.add_named(&page, Some("page"));
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());

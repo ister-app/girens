@@ -92,13 +92,7 @@ pub fn present_find(parent: &impl IsA<gtk::Widget>) {
         .css_classes(["compact"])
         .vexpand(true)
         .build();
-    let waiting = adw::Spinner::builder()
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .width_request(32)
-        .height_request(32)
-        .vexpand(true)
-        .build();
+    let waiting = super::bones::rows(8, Some(48));
     let stack = gtk::Stack::new();
     stack.add_child(&hint);
     stack.add_child(&waiting);

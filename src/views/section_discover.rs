@@ -4,8 +4,9 @@
 use gtk::glib;
 use gtk::prelude::*;
 
-use girens_model::model::{Item, LibrarySection};
+use girens_model::model::{Item, ItemKind, LibrarySection};
 
+use super::cover_box::Shape;
 use crate::i18n::gettext;
 use crate::runtime;
 use crate::session::Session;
@@ -35,12 +36,13 @@ pub fn page(
         .description(gettext("What you play and rate of this library shows here."))
         .build();
     let stack = gtk::Stack::new();
-    let waiting = adw::Spinner::builder()
-        .width_request(48)
-        .height_request(48)
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .build();
+    let shape = match section.kind {
+        _ if section.key.as_str().starts_with("book-") => Shape::Poster,
+        ItemKind::Artist => Shape::Square,
+        ItemKind::Clip => Shape::Wide,
+        _ => Shape::Poster,
+    };
+    let waiting = super::bones::shelves(3, shape, cover_width);
     stack.add_child(&waiting);
     stack.add_child(&scrolled);
     stack.add_child(&empty);

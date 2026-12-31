@@ -79,12 +79,7 @@ impl Sheet {
             .css_classes(["compact"])
             .build();
         let stack = gtk::Stack::new();
-        let waiting = adw::Spinner::builder()
-            .halign(gtk::Align::Center)
-            .valign(gtk::Align::Center)
-            .width_request(32)
-            .height_request(32)
-            .build();
+        let waiting = super::bones::rows(8, None);
         stack.add_named(&waiting, Some("waiting"));
         stack.add_named(&body, Some("body"));
         stack.add_named(&failed, Some("failed"));

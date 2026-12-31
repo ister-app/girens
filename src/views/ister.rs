@@ -100,15 +100,6 @@ fn dialog(title: &str, content: &impl IsA<gtk::Widget>, header: &adw::HeaderBar)
         .build()
 }
 
-fn spinner() -> adw::Spinner {
-    adw::Spinner::builder()
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .width_request(32)
-        .height_request(32)
-        .build()
-}
-
 /// A moment the server wrote, as the user's place writes dates.
 fn moment(at: &str) -> String {
     girens_core::util::unix_seconds(at)
@@ -143,7 +134,7 @@ pub fn present_history(parent: &impl IsA<gtk::Widget>, item: ItemId) {
         .css_classes(["compact"])
         .build();
     let stack = gtk::Stack::new();
-    let waiting = spinner();
+    let waiting = super::bones::rows(6, None);
     stack.add_child(&waiting);
     stack.add_child(&scrolled);
     stack.add_child(&empty);
@@ -255,7 +246,7 @@ struct Artwork {
     item: ItemId,
     background: Cell<bool>,
     stack: gtk::Stack,
-    waiting: adw::Spinner,
+    waiting: gtk::Widget,
     scrolled: gtk::ScrolledWindow,
     empty: adw::StatusPage,
     pictures: gtk::FlowBox,
@@ -603,7 +594,7 @@ pub fn present_artwork(parent: &impl IsA<gtk::Widget>, item: ItemId) {
         .css_classes(["compact"])
         .build();
     let stack = gtk::Stack::new();
-    let waiting = spinner();
+    let waiting = super::bones::tiles(8, (132, 198), false);
     stack.add_child(&waiting);
     stack.add_child(&scrolled);
     stack.add_child(&empty);

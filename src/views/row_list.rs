@@ -243,18 +243,6 @@ fn look_at_places(
     );
 }
 
-/// A row that shows that more is being loaded.
-pub fn loading_row() -> RowWidget {
-    let spinner = adw::Spinner::builder()
-        .halign(gtk::Align::Center)
-        .margin_top(24)
-        .margin_bottom(24)
-        .width_request(32)
-        .height_request(32)
-        .build();
-    RowWidget::inert(&spinner)
-}
-
 /// Keeps a page where it is when something in one of `rows` takes the
 /// keyboard, as when a menu opens on it. Each is one row of the list in
 /// `scrolled`, and a list scrolls to the row that takes the keyboard: of a

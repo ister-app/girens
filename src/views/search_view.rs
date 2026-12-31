@@ -98,6 +98,10 @@ mod imp {
                 rows.push((heading, list));
             }
             self.rows.replace(rows);
+            self._stack.add_named(
+                &crate::views::bones::shelves(3, crate::views::cover_box::Shape::Poster, 150),
+                Some("loading"),
+            );
         }
     }
 

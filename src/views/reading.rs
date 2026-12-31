@@ -213,7 +213,7 @@ fn volume_line(book: &Book) -> Option<String> {
 /// name for the header bar.
 pub fn series_page(id: &str, title: &gtk::Label) -> gtk::Widget {
     let stack = gtk::Stack::new();
-    let waiting = spinner();
+    let waiting = super::bones::series(Shape::Poster.size(COVER_WIDTH));
     stack.add_child(&waiting);
     let Some(server) = super::ister::server() else {
         return stack.upcast();
