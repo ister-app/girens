@@ -776,6 +776,48 @@ async fn a_queue_is_made_played_and_reported() {
     // One that asks for everything converted gets no more than it did.
     let (address, _) = server.stream_url_to_play(&deep, false, false, &eight, Step::File).await.unwrap();
     assert!(!address.contains("maxHeight") && !address.contains("convertAudio"), "{address}");
+    // AV1 and VP9 come in fragmented MP4, to every player that plays them,
+    // of a server that gives them that way; otherwise they are converted.
+    Mock::given(method("GET"))
+        .and(path("/api/hls/wraps/master.m3u8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            "#EXTM3U\n#EXT-X-STREAM-INF:AUDIO=\"audio-copy\"\nstream_video_fmp4.m3u8\n",
+        ))
+        .mount(&mock)
+        .await;
+    let modern = |codec: &str, file: &str| {
+        let mut movie = with_sound("ac3", file);
+        for stream in movie.media[0].parts[0].streams.iter_mut().filter(|stream| stream.stream_type == 1) {
+            stream.codec = Some(codec.to_owned());
+        }
+        movie
+    };
+    let page = told("h264,av1:10,vp9", "aac,ac3");
+    let mut silent_page = Plays::default();
+    silent_page.fed = true;
+    for codec in ["av1", "vp9"] {
+        for plays in [&page, &Plays::default()] {
+            let (address, step) =
+                server.stream_url_to_play(&modern(codec, "wraps"), true, false, plays, Step::File).await.unwrap();
+            assert_eq!(step, Step::Repack);
+            assert!(address.contains("direct=true&transcode=false&subtitleFormat=SRT&fmp4=true"), "{address}");
+            let (address, step) =
+                server.stream_url_to_play(&modern(codec, "older"), true, false, plays, Step::File).await.unwrap();
+            assert!(step.converts_video());
+            assert!(address.contains("direct=false&transcode=true") && !address.contains("fmp4"), "{address}");
+        }
+        for plays in [&told("h264", "aac,ac3"), &silent_page] {
+            let (address, _) =
+                server.stream_url_to_play(&modern(codec, "wraps"), true, false, plays, Step::File).await.unwrap();
+            assert!(address.contains("direct=false&transcode=true"), "{address}");
+        }
+        // What failed is converted, and so is what was asked converted.
+        for (direct, at_least) in [(true, Step::All), (false, Step::File)] {
+            let (address, _) =
+                server.stream_url_to_play(&modern(codec, "wraps"), direct, false, &page, at_least).await.unwrap();
+            assert!(address.contains("direct=false&transcode=true"), "{address}");
+        }
+    }
     // One that tells nothing is given what it was given before.
     let tells_nothing = server.stream_url_to_play(&movie, true, false, &Plays::default(), Step::File).await.unwrap().0;
     assert_eq!(tells_nothing, server.stream_url(&movie, true, false).unwrap());

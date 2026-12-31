@@ -136,7 +136,14 @@ pub fn localise_list(text: &str, base: &Url) -> Result<(String, Vec<(String, Url
     let mut local = String::new();
     let mut parts = Vec::new();
     for line in text.lines() {
-        if line.is_empty() || line.starts_with('#') {
+        // The header of the parts, where they are fragmented MP4: without it
+        // none of them plays.
+        let header = line.strip_prefix("#EXT-X-MAP:").and_then(|_| attribute(line, "URI"));
+        if let Some(address) = header {
+            let name = local_name(address)?;
+            local.push_str(&line.replace(address, &name));
+            parts.push((name, base.join(address)?));
+        } else if line.is_empty() || line.starts_with('#') {
             local.push_str(line);
         } else {
             let name = local_name(line)?;
@@ -186,7 +193,7 @@ impl IsterServer {
     ) -> Result<()> {
         // A list does not tell what the file holds.
         let item = self.item(item.rating_key).await?;
-        let master = Url::parse(&self.stream_address(&item, !converted, false)?)?;
+        let master = Url::parse(&self.copy_address(&item, converted).await?)?;
         tokio::fs::create_dir_all(dir).await.map_err(io(dir))?;
 
         let (local_master, lists) = localise_master(&self.fetch_text(&master).await?, &master, height)?;
@@ -293,6 +300,18 @@ mod tests {
         // Folders in the address do not come along.
         let (local, parts) = localise_list("../../etc/seg_1.ts\n", &base).unwrap();
         assert_eq!((local.as_str(), parts[0].0.as_str()), ("seg_1.ts\n", "seg_1.ts"));
+    }
+
+    #[test]
+    fn the_header_of_fragmented_mp4_comes_along() {
+        let base = Url::parse("http://node/hls/file/stream_video_fmp4.m3u8?token=t").unwrap();
+        let text = "#EXTM3U\n#EXT-X-MAP:URI=\"seg_video_fmp4_init.mp4?token=t\"\n#EXTINF:5.12,\nseg_video_fmp4_00000.m4s?token=t\n";
+        let (local, parts) = localise_list(text, &base).unwrap();
+        let names: Vec<_> = parts.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["seg_video_fmp4_init.mp4", "seg_video_fmp4_00000.m4s"]);
+        assert_eq!(parts[0].1.as_str(), "http://node/hls/file/seg_video_fmp4_init.mp4?token=t");
+        assert_eq!(local, "#EXTM3U\n#EXT-X-MAP:URI=\"seg_video_fmp4_init.mp4\"\n#EXTINF:5.12,\nseg_video_fmp4_00000.m4s\n");
+        assert!(localise_list("#EXT-X-MAP:URI=\"..\"\n", &base).is_err());
     }
 
     #[test]

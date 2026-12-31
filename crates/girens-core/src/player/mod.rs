@@ -2048,6 +2048,11 @@ impl Inner {
         // it than it plays out of a file.
         if plays.fed && plays.tells_video() && matches!(server, Some(crate::backend::Server::Ister(_))) {
             plays.retain_sound(girens_ister::fed_sound);
+            // The stream holds these in fragmented MP4 only, which no
+            // receiver was seen to take yet: there they are converted.
+            if self.on_receiver() {
+                plays.retain_video(|codec| !matches!(codec, "av1" | "vp9"));
+            }
         }
         self.prefer_version(&mut loading, &plays);
         // Of sound the player does not play, a track that it does play is

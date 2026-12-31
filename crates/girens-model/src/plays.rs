@@ -185,6 +185,13 @@ impl Plays {
         }
     }
 
+    /// Leaves only the video for which `keep` says so.
+    pub fn retain_video(&mut self, keep: impl Fn(&str) -> bool) {
+        if let Some(video) = &mut self.video {
+            video.retain(|format| keep(&format.codec));
+        }
+    }
+
     /// What keeps the player from playing the video of `part` as it is.
     pub fn video_misses(&self, part: &Part) -> Option<Miss> {
         self.video.as_ref()?;

@@ -19,9 +19,9 @@ use crate::map::{self, Context, Kind, Labels, Selection};
 use crate::{queries, wire};
 
 /// A token for media and images lasts a day; it is replaced well before.
-/// The formats of video the stream carries as they are; anything else has to
-/// be converted to be seen at all. VP9 and AV1 do not fit in the stream, and
-/// MPEG-4 arrives without what a player needs to start decoding it.
+/// The formats of video the stream carries as they are, of any server;
+/// anything else has to be converted to be seen at all, but for
+/// [`WRAPPED_CODECS`]. MPEG-4 arrives without what a player needs to start decoding it.
 #[cfg(not(target_vendor = "apple"))]
 const COPIED_CODECS: [&str; 4] = ["h264", "hevc", "mpeg2video", "mpeg1video"];
 
@@ -42,9 +42,18 @@ pub(crate) const VIDEO_FORM: &str = FRAGMENTED;
 /// files, that is the form it takes HEVC in, with its HDR and Dolby Vision.
 const FRAGMENTED: &str = "&fmp4=true";
 
+/// The formats of video the stream carries as they are in fragmented MP4
+/// only, whoever plays it. A server from before it could give them that way
+/// answers with a stream nothing plays, and so does any server for a file
+/// that cannot be entered halfway: see [`IsterServer::gives_wrapped`].
+const WRAPPED_CODECS: [&str; 2] = ["av1", "vp9"];
+
+/// The list of the video in fragmented MP4, as a server that gives it names it.
+const WRAPPED_LIST: &str = "stream_video_fmp4.m3u8";
+
 /// The formats of video a player that is fed fragmented MP4 can be given
 /// as they are, of those it says it plays.
-const FED_CODECS: [&str; 2] = ["h264", "hevc"];
+const FED_CODECS: [&str; 4] = ["h264", "hevc", "av1", "vp9"];
 
 /// mpv and the player of Android read the video as the stream always had it.
 #[cfg(not(target_vendor = "apple"))]
@@ -54,9 +63,9 @@ pub(crate) const VIDEO_FORM: &str = "";
 const COVER_CODECS: [&str; 5] = ["mjpeg", "png", "bmp", "gif", "webp"];
 
 /// Whether the stream carries the video of `part` as it is, without
-/// converting it.
+/// converting it, as far as can be told without asking the server.
 pub fn carried_as_it_is(part: &Part) -> bool {
-    video_carried(part) && sound_plays_here(part)
+    (video_carried(part) || video_wrapped(part)) && sound_plays_here(part)
 }
 
 /// The codec of the video of `part`, in small letters; none when it only
@@ -74,6 +83,11 @@ pub fn video_codec(part: &Part) -> Option<String> {
 /// Whether the stream carries the video of `part` as it is.
 fn video_carried(part: &Part) -> bool {
     video_codec(part).is_none_or(|codec| COPIED_CODECS.contains(&codec.as_str()))
+}
+
+/// Whether the stream carries the video of `part` in fragmented MP4 only.
+fn video_wrapped(part: &Part) -> bool {
+    video_codec(part).is_some_and(|codec| WRAPPED_CODECS.contains(&codec.as_str()))
 }
 
 /// The formats of sound a player that is fed the stream reads out of it:
@@ -2041,12 +2055,20 @@ impl IsterServer {
         // of the stream as it always was; of the server's fragments of it a
         // television shows the pictures out of their order.
         let fed = plays.fed && plays.tells_video();
+        // One that is fed but does not tell what it plays is not given what
+        // few of them play.
+        let wrapped = video_wrapped(part) && (fed || !plays.fed);
         let form = match video_codec(part).as_deref() {
+            _ if wrapped => FRAGMENTED,
             Some("hevc") if fed => FRAGMENTED,
             _ if fed => "",
             _ => VIDEO_FORM,
         };
-        let carried = video_carried(part) && !at_least.converts_video() && video_plays(part, plays);
+        let mut carried =
+            (video_carried(part) || wrapped) && !at_least.converts_video() && video_plays(part, plays);
+        if direct && carried && wrapped {
+            carried = self.gives_wrapped(&self.address_of(part, true, keep_surround, form)).await;
+        }
         let mut sounds = !at_least.converts_sound() && sound_plays(part, plays);
         // What is fed starts with the track the list starts with, and is
         // refused for a format named there that it does not play.
@@ -2128,6 +2150,33 @@ impl IsterServer {
             .is_some_and(|list| list.contains("#EXT-X-STREAM-INF") && !list.contains("audio-copy"))
     }
 
+    /// Whether the server answers `address`, which asks for the video in
+    /// fragmented MP4, with that.
+    async fn gives_wrapped(&self, address: &str) -> bool {
+        let gives = self.list_of(address).await.is_some_and(|list| list.contains(WRAPPED_LIST));
+        if !gives {
+            log::info!("The server does not give this video as it is: it is converted");
+        }
+        gives
+    }
+
+    /// The address of the stream a copy of `item` is made of: the file as it
+    /// is, or converted with `converted` or when it does not go otherwise.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) async fn copy_address(&self, item: &Item, converted: bool) -> Result<String> {
+        let part = item.parts().next().ok_or(Error::NotFound(item.rating_key))?;
+        // mpv plays such a copy. Of an Apple device it is not known here
+        // whether it decodes this video, and a copy cannot be converted yet
+        // when it turns out not to.
+        if !converted && video_wrapped(part) && !cfg!(target_vendor = "apple") {
+            let address = self.address_of(part, true, false, FRAGMENTED);
+            if self.gives_wrapped(&address).await {
+                return Ok(address);
+            }
+        }
+        self.stream_address(item, !converted, false)
+    }
+
     /// The list of a stream, to see whether the server gives what it was
     /// asked for; none when it refuses.
     async fn list_of(&self, address: &str) -> Option<String> {
@@ -2178,7 +2227,7 @@ impl IsterServer {
             .parts()
             .next()
             .ok_or(Error::NotFound(item.rating_key))?;
-        let direct = direct && carried_as_it_is(part);
+        let direct = direct && video_carried(part) && sound_plays_here(part);
         let form = if direct { VIDEO_FORM } else { "" };
         Ok(self.address_of(part, direct, keep_surround, form))
     }
