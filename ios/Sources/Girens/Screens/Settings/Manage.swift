@@ -135,7 +135,7 @@ struct DirectoryCheckScreen: View {
                 } else if let failed {
                     Text(failed).foregroundStyle(.secondary)
                 } else {
-                    ProgressView().frame(maxWidth: .infinity)
+                    SkeletonTexts(count: 4).listRowInsets(EdgeInsets())
                 }
             } footer: {
                 Text(L("mng_check_directory_about"))
@@ -477,7 +477,7 @@ struct LibraryUploadScreen: View {
             } else if let failed {
                 Text(failed).foregroundStyle(.secondary)
             } else {
-                ProgressView().frame(maxWidth: .infinity)
+                SkeletonTexts(count: 4).listRowInsets(EdgeInsets())
             }
         } header: {
             Text(L("mng_up_to"))

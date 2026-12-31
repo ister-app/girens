@@ -5,6 +5,7 @@ import SwiftUI
 struct Bone: View {
     var corner: CGFloat = 6
     @State private var at: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         GeometryReader { space in
@@ -18,6 +19,8 @@ struct Bone: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: corner))
         .onAppear {
+            // Who asked for less motion gets the surface alone.
+            if still { return }
             withAnimation(.linear(duration: 1.3).repeatForever(autoreverses: false)) {
                 at = 1
             }

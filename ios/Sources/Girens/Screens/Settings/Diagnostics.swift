@@ -341,7 +341,7 @@ struct IncompleteScreen: View {
             } else if let failed {
                 SwiftUI.Section { Text(failed).foregroundStyle(.secondary) }
             } else {
-                SwiftUI.Section { ProgressView().frame(maxWidth: .infinity) }
+                SwiftUI.Section { SkeletonTexts(count: 5).listRowInsets(EdgeInsets()) }
             }
         }
         .navigationTitle(SettingsPart.incomplete.title)
@@ -506,7 +506,7 @@ struct FileOnServerScreen: View {
                 }
             }
             if busy {
-                SwiftUI.Section { ProgressView().frame(maxWidth: .infinity) }
+                SwiftUI.Section { SkeletonTexts(count: 5).listRowInsets(EdgeInsets()) }
             } else if let failed {
                 SwiftUI.Section { Text(failed).foregroundStyle(.secondary) }
             } else if let report {
@@ -614,7 +614,7 @@ struct NodeSettingsScreen: View {
             } else if let failed {
                 SwiftUI.Section { Text(failed).foregroundStyle(.secondary) }
             } else {
-                SwiftUI.Section { ProgressView().frame(maxWidth: .infinity) }
+                SwiftUI.Section { SkeletonTexts(count: 5).listRowInsets(EdgeInsets()) }
             }
         }
         .navigationTitle(SettingsPart.nodeSettings.title)

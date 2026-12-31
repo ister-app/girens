@@ -102,7 +102,12 @@ struct PlaylistsScreen: View {
                         .padding(16)
                     }
                 } else {
-                    ProgressView().padding(40).frame(maxWidth: .infinity)
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 150), spacing: 16, alignment: .top)], spacing: 16
+                    ) {
+                        ForEach(0..<6, id: \.self) { _ in SkeletonCard(ratio: 1) }
+                    }
+                    .padding(16)
                 }
             }
         }

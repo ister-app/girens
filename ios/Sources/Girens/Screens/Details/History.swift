@@ -59,7 +59,7 @@ struct HistorySheet: View {
                             }
                         }
                     } else {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+                        SkeletonTexts(count: 3).listRowInsets(EdgeInsets())
                     }
                 }
             }

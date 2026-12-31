@@ -180,7 +180,21 @@ struct ArtworkSheet: View {
                 }
             }
         } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: background ? 150 : 100), spacing: 10, alignment: .top)],
+                    spacing: 12
+                ) {
+                    ForEach(0..<6, id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Bone(corner: 8).aspectRatio(shape, contentMode: .fit)
+                            Bone().frame(width: 64, height: 10)
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .scrollDisabled(true)
         }
     }
 

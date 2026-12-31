@@ -27,7 +27,7 @@ struct AlbumMembersSheet: View {
                 if let known {
                     members(known)
                 } else if failed == nil {
-                    SwiftUI.Section { ProgressView().frame(maxWidth: .infinity) }
+                    SwiftUI.Section { SkeletonTexts(count: 3).listRowInsets(EdgeInsets()) }
                 }
                 if let failed {
                     SwiftUI.Section { Text(failed).foregroundStyle(.red) }
