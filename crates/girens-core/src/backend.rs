@@ -29,6 +29,23 @@ pub enum Feature {
     SmartPlaylists,
 }
 
+/// Puts the albums of an artist in order of when they came out, the newest
+/// first and those without a date last, whatever order the server has them
+/// in. Anything else stays as it is.
+fn albums_newest_first(items: &mut [Item]) {
+    if !items.iter().all(|item| item.kind == ItemKind::Album) {
+        return;
+    }
+    items.sort_by_cached_key(|album| {
+        let date = album.originally_available_at.clone();
+        // The year is what the interface shows, so that goes first.
+        let year = album
+            .year
+            .or_else(|| date.as_deref()?.get(..4)?.parse().ok());
+        (std::cmp::Reverse((year, date)), album.title.to_lowercase())
+    });
+}
+
 /// How to play an item.
 #[derive(Debug, Clone)]
 pub struct StreamOptions {
@@ -374,7 +391,9 @@ impl Server {
             let credits = girens_model::Credit::plain(self.person_credits(&person).await?);
             return Ok(ArtistDiscover { credits, ..ArtistDiscover::default() });
         }
-        each!(self, server => server.artist_discover(id, size).await)
+        let mut discover = each!(self, server => server.artist_discover(id, size).await)?;
+        albums_newest_first(&mut discover.appears_on);
+        Ok(discover)
     }
 
     /// What matches `query` in the library `section`, or on the whole
@@ -423,14 +442,22 @@ impl Server {
         if self.person(id).is_some() {
             return Ok(Vec::new());
         }
-        each!(self, server => server.children(id).await)
+        let mut children = each!(self, server => server.children(id).await)?;
+        albums_newest_first(&mut children);
+        Ok(children)
     }
 
     pub async fn children_page(&self, id: ItemId, offset: u32, size: u32) -> Result<Page<Item>> {
         if self.person(id).is_some() {
             return Ok(Page { items: Vec::new(), offset, total: 0 });
         }
-        each!(self, server => server.children_page(id, offset, size).await)
+        let mut page = each!(self, server => server.children_page(id, offset, size).await)?;
+        // Part of a list stays in the order of the server: the pages of it
+        // would not follow one another otherwise.
+        if page.items.len() as u32 == page.total {
+            albums_newest_first(&mut page.items);
+        }
+        Ok(page)
     }
 
     pub async fn all_leaves(&self, id: ItemId) -> Result<Vec<Item>> {
@@ -952,4 +979,52 @@ impl Server {
 /// A name for a conversion session that no other player uses.
 fn new_session() -> String {
     crate::util::random_uuid()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(kind: ItemKind, title: &str, year: Option<u32>, date: Option<&str>) -> Item {
+        Item {
+            kind,
+            title: title.into(),
+            year,
+            originally_available_at: date.map(str::to_owned),
+            ..Item::default()
+        }
+    }
+
+    fn titles(items: &[Item]) -> Vec<&str> {
+        items.iter().map(|item| item.title.as_str()).collect()
+    }
+
+    #[test]
+    fn albums_of_an_artist_are_listed_newest_first() {
+        let album = |title, year, date| item(ItemKind::Album, title, year, date);
+        let mut albums = [
+            album("undated", None, None),
+            album("old", Some(1999), None),
+            album("spring", Some(2020), Some("2020-03-01")),
+            album("autumn", Some(2020), Some("2020-10-01")),
+            album("only a date", None, Some("2024-01-01")),
+            album("B", Some(2010), None),
+            album("a", Some(2010), None),
+        ];
+        albums_newest_first(&mut albums);
+        assert_eq!(
+            titles(&albums),
+            ["only a date", "autumn", "spring", "a", "B", "old", "undated"]
+        );
+    }
+
+    #[test]
+    fn what_is_no_album_stays_in_its_order() {
+        let mut tracks = [
+            item(ItemKind::Track, "one", Some(1999), None),
+            item(ItemKind::Track, "two", Some(2020), None),
+        ];
+        albums_newest_first(&mut tracks);
+        assert_eq!(titles(&tracks), ["one", "two"]);
+    }
 }

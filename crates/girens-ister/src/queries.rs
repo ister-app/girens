@@ -405,7 +405,7 @@ pub const EPISODE: &str = document!(
 );
 
 pub const ARTIST: &str = document!(
-    "query Artist($id: ID) { personById(id: $id) { ...ArtistF albums { ...AlbumF } } }",
+    "query Artist($id: ID) { personById(id: $id) { ...ArtistF albums { ...AlbumF metadata { ...Meta } } } }",
     artist,
     album,
     image,

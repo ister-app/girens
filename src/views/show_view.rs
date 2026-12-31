@@ -1379,7 +1379,7 @@ async fn with_other_albums(
             Err(err) => log::warn!("Could not load album {key}: {err}"),
         }
     }
-    more.sort_by_key(|album| album.year);
+    more.sort_by_key(|album| std::cmp::Reverse(album.year));
     albums.extend(more);
     albums
 }
