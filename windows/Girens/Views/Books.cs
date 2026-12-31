@@ -79,21 +79,19 @@ internal static class Books
     }
 }
 
-/// <summary>The series of a library of comics, a page of them at a time.</summary>
+/// <summary>The series of a library of comics, asked for as they come in view.</summary>
 internal sealed class ComicsView : Grid
 {
     private const uint PageSize = 60;
-    private readonly ComicLibrary library;
-    private readonly List<ComicSeries> series = [];
-    private readonly ItemsRepeater grid;
-    private readonly ScrollViewer scroll;
-    private uint? total;
-    private bool asking;
 
     public ComicsView(AppModel model, ComicLibrary library)
     {
-        this.library = library;
-        grid = Repeated.Grid<ComicSeries>(196, 326, (one, _) =>
+        var pages = new Pages<ComicSeries>(PageSize, async (offset, size) =>
+        {
+            var page = await Hub.Bridge.ComicSeries(library.Id, offset, size);
+            return (page.Series, (int)page.Total);
+        });
+        var grid = LongList.Grid(pages, 196, 326, () => Bones.Tile(160, 240), (one, _) =>
         {
             var cover = new Cover { Width = 160, Height = 240, CornerRadius = new CornerRadius(6) };
             cover.Show(one.Id, one.Cover ?? "");
@@ -103,33 +101,20 @@ internal sealed class ComicsView : Grid
         });
         var column = Ui.Column(16, Ui.Text(library.Title, "Title"), grid);
         column.Padding = new Thickness(36, 8, 24, 24);
-        scroll = new ScrollViewer { Content = column };
-        // More once the end of what is there comes near.
-        scroll.ViewChanged += (_, _) =>
+        Children.Add(new ScrollViewer { Content = column });
+        Loaded += async (_, _) =>
         {
-            if (scroll.VerticalOffset > scroll.ScrollableHeight - 600) More();
+            if (pages.Known) return;
+            try
+            {
+                await pages.Start();
+            }
+            catch (Exception failure)
+            {
+                model.Say(failure.Message);
+            }
+            if (pages.Length == 0) grid.Visibility = Visibility.Collapsed;
         };
-        Children.Add(scroll);
-        Loaded += (_, _) =>
-        {
-            if (series.Count == 0) More();
-        };
-    }
-
-    private async void More()
-    {
-        if (asking || (total != null && series.Count >= total)) return;
-        asking = true;
-        var page = await AppModel.Or<ComicSeriesPage?>(async () => await Hub.Bridge.ComicSeries(library.Id, (uint)series.Count, PageSize), null);
-        asking = false;
-        if (page == null || page.Series.Length == 0)
-        {
-            total = (uint)series.Count;
-            return;
-        }
-        total = page.Total;
-        series.AddRange(page.Series);
-        grid.ItemsSource = Repeated.Places(series.ToList());
     }
 }
 

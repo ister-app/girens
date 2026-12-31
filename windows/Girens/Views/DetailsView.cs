@@ -24,6 +24,8 @@ internal sealed class DetailsView : Grid
     /// <summary>The season whose episodes show.</summary>
     private string? chosenSeason;
     private int shown;
+    /// <summary>What a playlist or a podcast holds, which can be long.</summary>
+    private Pages<Item>? pages;
 
     public DetailsView(AppModel model, Item opened)
     {
@@ -73,6 +75,11 @@ internal sealed class DetailsView : Grid
         var whole = await AppModel.Or<Item?>(async () => await bridge.Item(item.Id), null);
         if (mine != shown) return;
         if (whole != null) item = whole;
+        if (item.Kind == Kind.Playlist || item.Id.StartsWith("podcast-"))
+        {
+            await Long(mine);
+            return;
+        }
         Head();
 
         if (IsMusic(item))
@@ -83,9 +90,7 @@ internal sealed class DetailsView : Grid
             var discover = item.Kind == Kind.Artist
                 ? AppModel.Or<ArtistDiscover?>(async () => await bridge.ArtistDiscover(item.Id, 10), null)
                 : Task.FromResult<ArtistDiscover?>(null);
-            var children = await AppModel.Or(async () => item.Kind == Kind.Playlist
-                ? (await bridge.PlaylistItems(item.Id, 0, 500)).Items
-                : await bridge.Children(item.Id), []);
+            var children = await AppModel.Or(() => bridge.Children(item.Id), []);
             var found = await discover;
             if (mine != shown) return;
             if (found != null) ArtistTracks(found);
@@ -601,19 +606,70 @@ if (found is { Books.Length: > 0 })
             column.Children.Add(grid);
             return;
         }
-        column.Children.Add(Ui.Text(Texts.Get(
-            item.Id.StartsWith("book-") ? "chapters"
-            : item.Id.StartsWith("podcast-") ? "podcast_episodes"
-            : "tracks"), "Subtitle"));
+        ListHeading();
+        var lines = Repeated.List<Item>((track, _) => Line(track));
+        lines.ItemsSource = Repeated.Places(children);
+        column.Children.Add(lines);
+    }
+
+    private bool Numbered => item.Kind == Kind.Album && !item.IsBook();
+
+    private void ListHeading() => column.Children.Add(Ui.Text(Texts.Get(
+        item.Id.StartsWith("book-") ? "chapters"
+        : item.Id.StartsWith("podcast-") ? "podcast_episodes"
+        : "tracks"), "Subtitle"));
+
+    /// <summary>A track, a chapter or an episode of what the page is of.</summary>
+    private ItemLine Line(Item track)
+    {
         var playlist = item.Kind == Kind.Playlist ? item : null;
-        var lines = Repeated.List<Item>((track, _) => new ItemLine(model, track, numbered: item.Kind == Kind.Album && !item.IsBook(), () =>
+        return new ItemLine(model, track, Numbered, () =>
         {
             if (playlist != null) model.PlayFromPlaylist(playlist, track);
             else if (track.Playable) model.Play(track);
             else Open(track);
-        }, playlist, albumArtist: item.ParentTitle));
-        lines.ItemsSource = Repeated.Places(children);
-        column.Children.Add(lines);
+        }, playlist, albumArtist: item.ParentTitle);
+    }
+
+    /// <summary>
+    /// What a playlist or a podcast holds: as long as it is from the start,
+    /// with what is in view asked for. A new state of it takes the place of
+    /// the one that shows at once, so that the page stays where it is.
+    /// </summary>
+    private async Task Long(int mine)
+    {
+        var id = item.Id;
+        var of = item.Kind;
+        var before = pages;
+        var fresh = new Pages<Item>(100, async (offset, size) =>
+        {
+            var page = of == Kind.Playlist
+                ? await Hub.Bridge.PlaylistItems(id, offset, size)
+                : await Hub.Bridge.ChildrenPage(id, offset, size);
+            return (page.Items, (int)page.Total);
+        });
+        void Put()
+        {
+            Head();
+            ListHeading();
+            column.Children.Add(LongList.Lines(fresh, index => Bones.Line(index, Numbered ? 0 : 48), (track, _) => Line(track)));
+        }
+        if (before == null) Put();
+        try
+        {
+            await fresh.Start(before?.Asked);
+        }
+        catch (Exception failure)
+        {
+            if (mine != shown) return;
+            Log.Write($"What {id} holds did not come: {failure.Message}");
+            if (before == null) Head();
+            return;
+        }
+        if (mine != shown) return;
+        pages = fresh;
+        if (fresh.Length == 0) Head();
+        else if (before != null) Put();
     }
 }
 

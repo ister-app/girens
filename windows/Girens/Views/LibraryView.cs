@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Girens.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,7 +14,7 @@ internal sealed class LibraryView : Grid
     private const uint Row = 16;
 
     /// <summary>How many items of the library are asked for at a time.</summary>
-    private const int PageSize = 60;
+    private const uint PageSize = 60;
 
     private readonly AppModel model;
     private readonly Section section;
@@ -34,8 +33,12 @@ internal sealed class LibraryView : Grid
     private bool views;
     /// <summary>For trying without a hand on the mouse: the next library opens on its views.</summary>
     public static bool OpenOnViews;
+    /// <summary>The same for one of its tabs, by its place.</summary>
+    public static int? OpenOnTab;
     private bool recalled;
     private int shown;
+    /// <summary>What was browsed last, and how it shows.</summary>
+    private (Kind? Of, string? Sort, Pages<Item> Pages, ScrollViewer View)? browsed;
 
     public LibraryView(AppModel model, Section section)
     {
@@ -109,6 +112,11 @@ internal sealed class LibraryView : Grid
                 OpenOnViews = false;
                 tabs.SelectedItem = tabs.Items[^1];
             }
+            if (OpenOnTab is { } tab && tab < tabs.Items.Count)
+            {
+                OpenOnTab = null;
+                tabs.SelectedItem = tabs.Items[tab];
+            }
             if (!recalled)
             {
                 recalled = true;
@@ -157,7 +165,8 @@ internal sealed class LibraryView : Grid
         {
             Kind? of = kind == section.Kind ? null : kind;
             FillSorts(of, mine);
-            body.Content = Browse(of, model.SortOf(section));
+            asking.Visibility = Visibility.Collapsed;
+            Browse(of, model.SortOf(section));
         }
         else
         {
@@ -245,54 +254,55 @@ internal sealed class LibraryView : Grid
 
     /// <summary>
     /// The library as a grid of covers, or as lines when it is browsed by
-    /// its tracks, fetched a page at a time as the end comes into view.
+    /// its tracks: as long as it is from the start, with what is in view
+    /// asked for. The same list in a new state stays where it was.
     /// </summary>
-    private ScrollViewer Browse(Kind? of, string? sort)
+    private async void Browse(Kind? of, string? sort)
     {
         var mine = shown;
-        var items = new ObservableCollection<Placed<Item>>();
         // Tracks are told apart by their names: a line each.
         var lines = of == Kind.Track;
         var wide = section.Kind == Kind.Clip || of == Kind.Episode;
         var square = !section.Id.StartsWith("book-") && (of ?? section.Kind) is Kind.Artist or Kind.Album or Kind.Track or Kind.Photo;
         var height = wide ? 124.0 : square ? 160.0 : 220.0;
         var width = Math.Round(height * (wide ? 16.0 / 9.0 : square ? 1.0 : 2.0 / 3.0));
+        var pages = new Pages<Item>(PageSize, async (offset, size) =>
+        {
+            var answer = await Hub.Bridge.SectionItems(section.Id, of, offset, size, sort);
+            return (answer.Items, (int)answer.Total);
+        });
+        var before = browsed is { } was && was.Of == of && was.Sort == sort && ReferenceEquals(body.Content, was.View) ? browsed : null;
         var repeater = lines
-            ? Repeated.List<Item>((item, _) => new ItemLine(model, item, numbered: false, () => model.Play(item)))
-            : Repeated.Grid<Item>(width + 12, height + 56, (item, _) => new ItemTile(item, height, Open, wide: wide));
-        repeater.ItemsSource = items;
+            ? LongList.Lines(pages, index => Bones.Line(index), (item, _) => new ItemLine(model, item, numbered: false, () => model.Play(item)))
+            : LongList.Grid(pages, width + 12, height + 56, () => Bones.Tile(width, height), (item, _) => new ItemTile(item, height, Open, wide: wide));
         repeater.Margin = new Thickness(30, 8, 24, 24);
-
-        var total = -1;
-        var fetching = false;
-        async void More()
+        var view = new ScrollViewer { Content = repeater };
+        if (before == null) body.Content = view;
+        try
         {
-            if (fetching || total >= 0 && items.Count >= total) return;
-            fetching = true;
-            asking.Visibility = Visibility.Visible;
-            try
-            {
-                var answer = await Hub.Bridge.SectionItems(section.Id, of, (uint)items.Count, PageSize, sort);
-                foreach (var item in answer.Items) items.Add(new Placed<Item>(item, items.Count));
-                // A page that is not full is the last, whatever the server counted.
-                total = answer.Items.Length < PageSize ? items.Count : Math.Max((int)answer.Total, items.Count);
-            }
-            catch (BridgeException err)
-            {
-                total = items.Count;
-                model.Say(err.Message);
-            }
-            fetching = false;
-            if (mine == shown) asking.Visibility = Visibility.Collapsed;
-            if (total == 0 && mine == shown) body.Content = Empty(Texts.Get("empty"));
+            await pages.Start(before?.Pages.Asked);
         }
-        // The next page when the last of this one comes near.
-        repeater.ElementPrepared += (_, prepared) =>
+        catch (Exception failure)
         {
-            if (prepared.Index >= items.Count - PageSize / 2) More();
-        };
-        More();
-        return new ScrollViewer { Content = repeater };
+            if (mine != shown) return;
+            model.Say(failure.Message);
+            // What was there is better than nothing.
+            if (before == null) body.Content = Empty(Texts.Get("empty"));
+            return;
+        }
+        if (mine != shown) return;
+        browsed = (of, sort, pages, view);
+        if (pages.Length == 0)
+        {
+            body.Content = Empty(Texts.Get("empty"));
+        }
+        else if (before != null)
+        {
+            var at = before.Value.View.VerticalOffset;
+            body.Content = view;
+            view.UpdateLayout();
+            view.ChangeView(null, at, null, disableAnimation: true);
+        }
     }
 
     private static async void ShowWhenAdmin(UIElement element)

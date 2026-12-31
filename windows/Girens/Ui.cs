@@ -108,7 +108,7 @@ internal static class Ui
             if (to == null) return;
             to.UpdateLayout();
             to.StartBringIntoView();
-            var first = to is Control ? to : Microsoft.UI.Xaml.Input.FocusManager.FindFirstFocusableElement(to) as UIElement;
+            var first = to is Control || to.IsTabStop ? to : Microsoft.UI.Xaml.Input.FocusManager.FindFirstFocusableElement(to) as UIElement;
             first?.Focus(FocusState.Keyboard);
             pressed.Handled = true;
         };

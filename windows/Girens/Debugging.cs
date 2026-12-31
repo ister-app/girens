@@ -72,9 +72,10 @@ internal static class Debugging
             case "back":
                 model.Back();
                 break;
-            // `go home|search|playlists|downloads|settings|photos`, `go library <n>` (from 1).
+            // `go home|search|playlists|downloads|settings|photos`, `go library <n> [<tab>]` (from 1; the tab from 0).
             case "go":
                 var parts = with.Split(' ');
+                if (parts.Length > 2) Views.LibraryView.OpenOnTab = int.Parse(parts[2]);
                 model.Go(parts[0] switch
                 {
                     "search" => new Place.Search(),

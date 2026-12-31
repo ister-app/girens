@@ -8,58 +8,39 @@ using Windows.System;
 
 namespace Girens.Views;
 
-/// <summary>An album of photos of a Plex server: its photos and the albums in it, a page at a time.</summary>
+/// <summary>An album of photos of a Plex server: its photos and the albums in it, asked for as they come in view.</summary>
 internal sealed class PlexAlbumView : Grid
 {
     private const uint PageSize = 60;
-    private readonly AppModel model;
-    private readonly Item album;
-    private readonly List<Item> held = [];
-    private readonly ItemsRepeater grid;
-    private readonly TextBlock nothing = Ui.Text(Texts.Get("empty"), dim: true);
-    private int? total;
-    private bool asking;
 
     public PlexAlbumView(AppModel model, Item album)
     {
-        this.model = model;
-        this.album = album;
-        grid = Repeated.Grid<Item>(172, 216, (item, _) => new ItemTile(item, 160, one => model.Open(new Page.Details(one))));
+        var pages = new Pages<Item>(PageSize, async (offset, size) =>
+        {
+            var page = await Hub.Bridge.ChildrenPage(album.Id, offset, size);
+            return (page.Items, (int)page.Total);
+        });
+        var grid = LongList.Grid(pages, 172, 216, () => Bones.Tile(160, 160), (item, _) => new ItemTile(item, 160, one => model.Open(new Page.Details(one))));
+        var nothing = Ui.Text(Texts.Get("empty"), dim: true);
         nothing.Visibility = Visibility.Collapsed;
         var column = Ui.Column(16, Ui.Text(album.Title, "Title"), nothing, grid);
         column.Padding = new Thickness(36, 8, 24, 24);
-        var scroll = new ScrollViewer { Content = column };
-        // The next page is asked for when the end of what is held comes near.
-        scroll.ViewChanged += (_, _) =>
+        Children.Add(new ScrollViewer { Content = column });
+        Loaded += async (_, _) =>
         {
-            if (scroll.VerticalOffset > scroll.ScrollableHeight - 600) More();
+            if (pages.Known) return;
+            try
+            {
+                await pages.Start();
+            }
+            catch (Exception failure)
+            {
+                model.Say(failure.Message);
+            }
+            if (pages.Length > 0) return;
+            grid.Visibility = Visibility.Collapsed;
+            nothing.Visibility = Visibility.Visible;
         };
-        Children.Add(scroll);
-        Loaded += (_, _) =>
-        {
-            if (held.Count == 0) More();
-        };
-    }
-
-    private async void More()
-    {
-        if (asking || (total != null && held.Count >= total)) return;
-        asking = true;
-        try
-        {
-            var page = await Hub.Bridge.ChildrenPage(album.Id, (uint)held.Count, PageSize);
-            held.AddRange(page.Items);
-            // A page that is not full is the last, whatever the server counted.
-            total = page.Items.Length < PageSize ? held.Count : Math.Max((int)page.Total, held.Count);
-        }
-        catch (Exception failure)
-        {
-            model.Say(failure.Message);
-            total ??= 0;
-        }
-        asking = false;
-        grid.ItemsSource = Repeated.Places(held.ToList());
-        nothing.Visibility = held.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }
 

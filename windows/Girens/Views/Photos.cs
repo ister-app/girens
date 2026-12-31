@@ -245,6 +245,7 @@ internal sealed class PhotoGrid : Grid
         public Photo[]? Photos;
         public bool Asked;
         public event Action? Arrived;
+        public bool InView => Arrived != null;
         public void Tell() => Arrived?.Invoke();
     }
 
@@ -341,6 +342,11 @@ internal sealed class PhotoGrid : Grid
         month.Asked = true;
         // Not for months that only fly by.
         await Task.Delay(120);
+        if (mine != asked || !month.InView)
+        {
+            month.Asked = false;
+            return;
+        }
         try
         {
             month.Photos = await Hub.Bridge.PhotosOfMonth(filter, month.Name);
@@ -366,16 +372,18 @@ internal sealed class PhotoGrid : Grid
             Child = new FontIcon { Glyph = "\uE73E", FontSize = 22, Foreground = new SolidColorBrush(Colors.White) },
             Visibility = Visibility.Collapsed,
         };
+        var waiting = Bones.Breathing(new Border { Background = Ui.Brush("ControlAltFillColorTertiaryBrush") });
         var tile = new Grid
         {
             Background = Ui.Brush("ControlAltFillColorSecondaryBrush"),
-            Children = { image, marks, picked },
+            Children = { waiting, image, marks, picked },
         };
         Photo? photo = null;
         void Fill()
         {
             photo = month.Photos is { } held && index < held.Length ? held[index] : null;
             if (photo == null) return;
+            tile.Children.Remove(waiting);
             Photos.Show(image, photo, 240);
             marks.Children.Clear();
             var white = new SolidColorBrush(Colors.White);
