@@ -1,22 +1,48 @@
 <script setup lang="ts">
-// Tiles in as many columns as fit.
+// Tiles in as many columns as fit. A place that has no item yet shows the
+// shape of what comes.
+import { computed, ref, watch } from "vue";
 import type { Item } from "@/core/bridge";
+import { shapeOf } from "@/core/format";
+import BoneTile from "./BoneTile.vue";
 import ItemTile from "./ItemTile.vue";
+import PlacedList from "./PlacedList.vue";
 
-defineProps<{ items: Item[]; wide?: boolean }>();
-const emit = defineEmits<{ changed: [] }>();
+const props = defineProps<{
+    /** `undefined` while it is not known how many there are. */
+    items: (Item | undefined)[] | undefined;
+    wide?: boolean;
+    /** What the tiles look like, for as long as there is none to tell. */
+    like?: "poster" | "square" | "wide";
+    round?: boolean;
+}>();
+const emit = defineEmits<{ changed: []; wanted: [first: number, last: number] }>();
+
+const known = computed(() => props.items?.find((one) => one));
+const shape = computed(() => {
+    if (props.wide) return "wide";
+    return known.value ? shapeOf(known.value) : (props.like ?? "poster");
+});
+const circle = computed(() => (known.value ? known.value.kind === "artist" : props.round));
+const list = ref<InstanceType<typeof PlacedList>>();
+// The first tiles tell how high a row is.
+watch([shape, () => !!known.value], () => list.value?.reshape());
 </script>
 
 <template>
-    <div class="grid" :class="{ wide }">
-        <ItemTile
-            v-for="item in items"
-            :key="item.id"
-            :item="item"
-            :wide="wide"
-            @changed="emit('changed')"
-        />
-    </div>
+    <PlacedList
+        ref="list"
+        class="grid"
+        :class="{ wide }"
+        :count="items ? items.length : 24"
+        :aria-busy="items ? undefined : 'true'"
+        @wanted="(first, last) => emit('wanted', first, last)"
+    >
+        <template #default="{ place }">
+            <ItemTile v-if="items?.[place]" :key="items[place]!.id" :item="items[place]!" :wide="wide" @changed="emit('changed')" />
+            <BoneTile v-else :shape="shape" :round="circle" />
+        </template>
+    </PlacedList>
 </template>
 
 <style scoped>

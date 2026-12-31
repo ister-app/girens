@@ -1,15 +1,17 @@
 <script setup lang="ts">
 // The photos of an Ister server: by the day they were taken, or by album.
-import { computed, reactive, ref, shallowRef, watch } from "vue";
+import { computed, ref, shallowReactive, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowLeft, LogOut, Users } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
 import type { Photo, PhotoAlbum, PhotoFilter, PhotoMonth, PhotoScope } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
+import { tv } from "@/core/tv";
 import { n, t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import AlbumMembersDialog from "@/components/AlbumMembersDialog.vue";
 import PageState from "@/components/PageState.vue";
+import PlacedList from "@/components/PlacedList.vue";
 import PhotoThumb from "@/components/PhotoThumb.vue";
 import PhotoViewer from "@/components/PhotoViewer.vue";
 
@@ -43,15 +45,25 @@ const albums = useLoaded(
 );
 const album = computed(() => albums.value.value?.find((one) => one.id === albumId.value));
 const months = shallowRef<PhotoMonth[]>([]);
-const byMonth = reactive(new Map<string, Photo[]>());
+const byMonth = shallowReactive(new Map<string, Photo[]>());
+/** The months that were asked for. */
+let fetched = new Set<string>();
+let shownFilter = "";
 const loading = ref(true);
 const error = ref<string>();
 let asked = 0;
 
 async function load(): Promise<void> {
     const mine = ++asked;
-    byMonth.clear();
-    months.value = [];
+    const now = JSON.stringify(filter.value) + tab.value;
+    // The same photos in a new state: what shows stays until that is there.
+    const again = now === shownFilter ? [...byMonth.keys()] : [];
+    shownFilter = now;
+    fetched = new Set();
+    if (!again.length) {
+        byMonth.clear();
+        months.value = [];
+    }
     if (tab.value === "albums" && !albumId.value) {
         loading.value = false;
         return;
@@ -62,8 +74,10 @@ async function load(): Promise<void> {
         if (mine !== asked) return;
         months.value = found;
         error.value = undefined;
-        // The newest are asked for at once, the rest as they come into view.
-        for (const month of found.slice(0, 2)) void loadMonth(month.month, mine);
+        for (const month of again) {
+            if (found.some((one) => one.month === month)) void loadMonth(month);
+            else byMonth.delete(month);
+        }
     } catch (failure) {
         if (mine === asked) error.value = String(failure instanceof Error ? failure.message : failure);
     } finally {
@@ -71,38 +85,51 @@ async function load(): Promise<void> {
     }
 }
 
-async function loadMonth(month: string, mine = asked): Promise<void> {
-    if (byMonth.has(month)) return;
-    byMonth.set(month, []);
-    const photos = await bridge()
-        .photosOfMonth(filter.value, month)
-        .catch(() => []);
-    if (mine === asked) byMonth.set(month, photos);
+async function loadMonth(month: string): Promise<void> {
+    if (fetched.has(month)) return;
+    const mine = asked;
+    fetched.add(month);
+    try {
+        const photos = await bridge().photosOfMonth(filter.value, month);
+        if (mine === asked) byMonth.set(month, photos);
+    } catch (failure) {
+        console.warn(failure);
+        // Asked again once it comes in view again.
+        if (mine === asked) fetched.delete(month);
+    }
 }
 
 watch([filter, () => session.version], load, { immediate: true });
 
-const vSeen = {
-    mounted(element: HTMLElement, binding: { value: string }) {
-        const observer = new IntersectionObserver(
-            (entries) => {
-                if (entries.some((entry) => entry.isIntersecting)) {
-                    observer.disconnect();
-                    void loadMonth(binding.value);
-                }
-            },
-            { rootMargin: "600px" },
-        );
-        observer.observe(element);
+/** The photo that is seen large, and the month it is of. */
+const viewed = ref<{ id: string; month: string }>();
+/** The months around that one that are there without a gap: what can be stepped through. */
+const around = computed(() => {
+    const at = months.value.findIndex((one) => one.month === viewed.value?.month);
+    if (at < 0) return [];
+    let from = at;
+    let to = at;
+    while (from > 0 && byMonth.has(months.value[from - 1].month)) from--;
+    while (to < months.value.length - 1 && byMonth.has(months.value[to + 1].month)) to++;
+    return months.value.slice(from, to + 1).flatMap(({ month }) => (byMonth.get(month) ?? []).map((photo) => ({ month, photo })));
+});
+const all = computed(() => around.value.map((one) => one.photo));
+const viewing = computed({
+    get: () => {
+        const at = around.value.findIndex((one) => one.photo.id === viewed.value?.id);
+        return at < 0 ? undefined : at;
     },
-};
-
-const all = computed(() => months.value.flatMap((month) => byMonth.get(month.month) ?? []));
-const viewing = ref<number>();
-
-function view(photo: Photo): void {
-    viewing.value = all.value.findIndex((one) => one.id === photo.id);
-}
+    set: (to) => {
+        const one = to === undefined ? undefined : around.value[to];
+        viewed.value = one && { id: one.photo.id, month: one.month };
+    },
+});
+// The months on either side are there before one steps into them.
+watch(viewed, (now) => {
+    const at = months.value.findIndex((one) => one.month === now?.month);
+    if (at < 0) return;
+    for (const month of [months.value[at - 1], months.value[at + 1]]) if (month) void loadMonth(month.month);
+});
 
 function monthName(month: string): string {
     const [year, number] = month.split("-").map(Number);
@@ -168,14 +195,22 @@ async function newAlbum(): Promise<void> {
         </template>
 
         <template v-else>
-            <section v-for="month in months" :key="month.month" v-seen="month.month" class="month">
+            <section v-for="month in months" :key="month.month" class="month">
                 <h2>{{ monthName(month.month) }} <small>{{ month.count }}</small></h2>
-                <div class="grid" :style="{ minHeight: byMonth.get(month.month)?.length ? undefined : '120px' }">
-                    <PhotoThumb v-for="photo in byMonth.get(month.month) ?? []" :key="photo.id" :photo="photo" @click="view(photo)" />
-                </div>
+                <PlacedList class="grid" :whole="0" :count="byMonth.get(month.month)?.length ?? month.count" @wanted="loadMonth(month.month)">
+                    <template #default="{ place }">
+                        <PhotoThumb
+                            v-for="photo in [byMonth.get(month.month)?.[place]].filter((one) => !!one)"
+                            :key="photo.id"
+                            :photo="photo"
+                            @click="viewed = { id: photo.id, month: month.month }"
+                        />
+                        <span v-if="!byMonth.get(month.month)" class="bone empty-photo" :tabindex="tv ? 0 : undefined" />
+                    </template>
+                </PlacedList>
             </section>
             <PageState
-                v-if="loading || error || !months.length"
+                v-if="!months.length"
                 :loading="loading"
                 :error="error"
                 :empty="t('There are no photos here')"
@@ -251,6 +286,12 @@ async function newAlbum(): Promise<void> {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
     gap: 4px;
+}
+
+.empty-photo::before {
+    content: "";
+    display: block;
+    padding-top: 100%;
 }
 
 .albums {

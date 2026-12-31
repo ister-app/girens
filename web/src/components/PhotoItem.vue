@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight } from "@lucide/vue";
 import { bridge } from "@/core/bridge";
 import type { Item } from "@/core/bridge";
 import { coverUrl } from "@/core/covers";
+import { usePages } from "@/core/pages";
 import { t } from "@/i18n";
 import ItemGrid from "./ItemGrid.vue";
 import PageState from "./PageState.vue";
@@ -17,39 +18,12 @@ const PAGE = 100;
 const props = defineProps<{ item: Item }>();
 const router = useRouter();
 
-// An album: what is in it, a page at a time.
-const held = ref<Item[]>([]);
-const total = ref<number>();
-const loading = ref(false);
-const failed = ref<string>();
-const end = ref<HTMLElement>();
-let asked = 0;
-let observer: IntersectionObserver | undefined;
-
-async function more(): Promise<void> {
-    if (!props.item.photoAlbum || loading.value) return;
-    if (total.value !== undefined && held.value.length >= total.value) return;
-    const mine = asked;
-    loading.value = true;
-    try {
-        const page = await bridge().childrenPage(props.item.id, held.value.length, PAGE);
-        if (mine !== asked) return;
-        held.value = [...held.value, ...page.items];
-        // A page that is not full is the last, whatever the server counted.
-        total.value = page.items.length < PAGE ? held.value.length : Math.max(page.total, held.value.length);
-        failed.value = undefined;
-    } catch (error) {
-        if (mine !== asked) return;
-        failed.value = String((error as Error)?.message ?? error);
-        total.value ??= 0;
-    } finally {
-        if (mine === asked) loading.value = false;
-    }
-    // The sentinel may still be in view after a short page.
-    if (end.value && end.value.getBoundingClientRect().top < window.innerHeight + 400) void more();
-}
+// An album: what is in it, as it comes in view.
+const pages = usePages<Item>((offset, size) => bridge().childrenPage(props.item.id, offset, size), PAGE);
+const held = pages.items;
 
 // A photo: the ones of its album, to step through.
+let asked = 0;
 const around = ref<Item[]>([]);
 const picture = ref<string>();
 const at = computed(() => around.value.findIndex((one) => one.id === props.item.id));
@@ -70,16 +44,13 @@ function key(event: KeyboardEvent): void {
 watch(
     () => props.item.id,
     async () => {
-        asked++;
-        held.value = [];
-        total.value = undefined;
-        loading.value = false;
+        const mine = ++asked;
+        pages.clear();
         picture.value = undefined;
         const item = props.item;
-        if (item.photoAlbum) return void more();
+        if (item.photoAlbum) return void pages.restart();
         if (item.cover) picture.value = await coverUrl(item.id, item.cover, 1600, 1600);
         if (item.parentId && !around.value.some((one) => one.id === item.id)) {
-            const mine = asked;
             const all = await bridge()
                 .children(item.parentId)
                 .catch(() => []);
@@ -89,30 +60,20 @@ watch(
     { immediate: true },
 );
 
-onMounted(() => {
-    observer = new IntersectionObserver((entries) => entries.some((one) => one.isIntersecting) && void more(), {
-        rootMargin: "600px",
-    });
-    if (end.value) observer.observe(end.value);
-    window.addEventListener("keydown", key);
-});
-onBeforeUnmount(() => {
-    observer?.disconnect();
-    window.removeEventListener("keydown", key);
-});
+onMounted(() => window.addEventListener("keydown", key));
+onBeforeUnmount(() => window.removeEventListener("keydown", key));
 </script>
 
 <template>
     <article v-if="item.photoAlbum" class="album">
         <h1>{{ item.title }}</h1>
-        <ItemGrid :items="held" />
         <PageState
-            v-if="loading || failed || total === 0"
-            :loading="loading"
-            :error="failed"
-            :empty="total === 0 && !failed ? t('There is nothing here yet') : undefined"
-            @retry="more"
+            v-if="pages.error.value || held?.length === 0"
+            :error="pages.error.value"
+            :empty="t('There is nothing here yet')"
+            @retry="pages.restart()"
         />
+        <ItemGrid v-else :items="held" like="square" @wanted="pages.want" />
     </article>
     <article v-else class="photo">
         <h1>{{ item.title }}</h1>
@@ -128,7 +89,6 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="at >= 0" class="count">{{ at + 1 }} / {{ around.length }}</p>
     </article>
-    <div ref="end" />
 </template>
 
 <style scoped>

@@ -1,22 +1,28 @@
 <script setup lang="ts">
 // A library of comics: its series, and the volumes of one of them.
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { useRouter } from "vue-router";
 import { bridge } from "@/core/bridge";
+import type { ComicSeries } from "@/core/bridge";
 import { useLoaded } from "@/core/loading";
+import { usePages } from "@/core/pages";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
+import BoneTile from "@/components/BoneTile.vue";
 import CoverImage from "@/components/CoverImage.vue";
 import PageState from "@/components/PageState.vue";
+import PlacedList from "@/components/PlacedList.vue";
 
 const props = defineProps<{ library: string; series?: string }>();
 const session = useSession();
 const router = useRouter();
 const title = computed(() => session.comicLibraries.find((one) => one.id === props.library)?.title ?? t("Comics"));
-const all = useLoaded(
-    async () => (props.series ? undefined : (await bridge().comicSeries(props.library, 0, 500)).series),
-    [() => props.library, () => props.series],
-);
+const all = usePages<ComicSeries>(async (offset, size) => {
+    const page = await bridge().comicSeries(props.library, offset, size);
+    return { items: page.series, total: page.total };
+}, 60);
+const found = all.items;
+watch([() => props.library, () => props.series], () => void (props.series || all.restart()), { immediate: true });
 const one = useLoaded(
     async () => (props.series ? bridge().comicSeriesDetails(props.series) : undefined),
     [() => props.series, () => session.version],
@@ -56,25 +62,26 @@ async function direction(): Promise<void> {
     </div>
     <div v-else>
         <h1 class="head">{{ title }}</h1>
-        <div class="grid">
-            <RouterLink
-                v-for="found in all.value.value ?? []"
-                :key="found.id"
-                class="volume"
-                :to="{ name: 'comic-series', params: { library, series: found.id } }"
-            >
-                <CoverImage :id="found.id" :picture="found.cover" :blur="found.coverBlur" :width="180" />
-                <span class="name">{{ found.title }}</span>
-                <span class="by">{{ found.year }}</span>
-            </RouterLink>
-        </div>
         <PageState
-            v-if="!all.value.value?.length"
-            :loading="all.loading.value"
+            v-if="all.error.value || found?.length === 0"
             :error="all.error.value"
             :empty="t('There is nothing here yet')"
-            @retry="all.reload"
+            @retry="all.restart()"
         />
+        <PlacedList v-else class="grid" :count="found?.length ?? 24" :aria-busy="found ? undefined : 'true'" @wanted="all.want">
+            <template #default="{ place }">
+                <RouterLink
+                    v-if="found?.[place]"
+                    class="volume"
+                    :to="{ name: 'comic-series', params: { library, series: found[place]!.id } }"
+                >
+                    <CoverImage :id="found[place]!.id" :picture="found[place]!.cover" :blur="found[place]!.coverBlur" :width="180" />
+                    <span class="name">{{ found[place]!.title }}</span>
+                    <span class="by">{{ found[place]!.year ?? "\u00a0" }}</span>
+                </RouterLink>
+                <BoneTile v-else />
+            </template>
+        </PlacedList>
     </div>
 </template>
 
@@ -101,6 +108,7 @@ async function direction(): Promise<void> {
     grid-template-columns: repeat(auto-fill, minmax(var(--tile-width), 1fr));
     gap: var(--gap-5) var(--gap-4);
     padding-inline: var(--page-pad);
+    align-items: start;
 }
 
 .volume {

@@ -4,11 +4,14 @@ import { createPinia } from "pinia";
 import App from "./App.vue";
 import { router } from "./router";
 import { loadLanguage } from "./i18n";
+import { keepScroll } from "./core/scroll";
 import { startSpatial } from "./core/spatial";
 import { leaveApplication } from "./core/tv";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/tv.css";
+
+keepScroll(router);
 
 // "Back" where there is nothing to go back to: to the start page, and from
 // there out of the application, as a television expects.

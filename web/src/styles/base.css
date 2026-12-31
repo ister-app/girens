@@ -305,6 +305,21 @@ button:disabled {
     }
 }
 
+/* The place of something that is being loaded: it has the shape of what
+   comes, and breathes until it is there. */
+.bone {
+    border-radius: var(--radius-s, 6px);
+    background-color: var(--surface-2);
+    color: transparent;
+    animation: breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes breathe {
+    50% {
+        opacity: 0.5;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

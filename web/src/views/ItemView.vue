@@ -10,6 +10,8 @@ import { bridge, failureText } from "@/core/bridge";
 import type { Credit, Item, SmartPlaylist } from "@/core/bridge";
 import { clock, length, progressOf } from "@/core/format";
 import { useLoaded } from "@/core/loading";
+import { usePages } from "@/core/pages";
+import { tv } from "@/core/tv";
 import { n, t } from "@/i18n";
 import { usePlayer } from "@/stores/player";
 import { useRemote } from "@/stores/remote";
@@ -28,6 +30,7 @@ import ItemSubtitle from "@/components/ItemSubtitle.vue";
 import ArtistTracks from "@/components/ArtistTracks.vue";
 import ItemShelf from "@/components/ItemShelf.vue";
 import PageState from "@/components/PageState.vue";
+import PlacedList from "@/components/PlacedList.vue";
 import PlayChoices from "@/components/PlayChoices.vue";
 
 const props = defineProps<{ id: string }>();
@@ -41,10 +44,28 @@ const sources = [() => props.id, () => session.version];
 const loaded = useLoaded(() => bridge().item(props.id), sources);
 const item = computed(() => loaded.value.value);
 const kind = computed(() => item.value?.kind);
+/** Whether what `item` holds can be so many that it comes as it comes in view. */
+function isLong(item: Item): boolean {
+    return item.kind === "playlist" || item.id.startsWith("podcast-");
+}
+const long = computed(() => !!item.value && isLong(item.value));
+const pages = usePages<Item>(
+    (offset, size) =>
+        kind.value === "playlist" ? bridge().playlistItems(props.id, offset, size) : bridge().childrenPage(props.id, offset, size),
+    100,
+);
+watch(
+    [long, () => props.id, () => session.version],
+    ([now, id], [, before]) => {
+        if (now) void pages.restart(id === before);
+        else pages.clear();
+    },
+    { immediate: true },
+);
 const children = useLoaded(async (): Promise<Item[]> => {
     const core = bridge();
     const here = await core.item(props.id);
-    if (here.kind === "playlist") return (await core.playlistItems(props.id, 0, 500)).items;
+    if (isLong(here)) return [];
     if (["show", "season", "artist", "album"].includes(here.kind)) return core.children(props.id);
     return [];
 }, sources);
@@ -158,7 +179,7 @@ async function turnOrder(): Promise<void> {
     const newest = !(item.value?.newestFirst ?? true);
     if (await session.guarded(() => bridge().setPodcastOrder(props.id, newest))) {
         void loaded.reload();
-        void children.reload();
+        void pages.restart();
     }
 }
 
@@ -174,6 +195,10 @@ watch(item, (now) => (rating.value = now?.userRating), { immediate: true });
 
 const square = computed(() => ["artist", "album", "track", "playlist"].includes(kind.value ?? ""));
 const rows = computed(() => kind.value === "album" || kind.value === "playlist");
+/** The lines of an album, a playlist or a podcast; `undefined` while it is not known how many there are. */
+const lines = computed<(Item | undefined)[] | undefined>(() => (long.value ? pages.items.value : children.value.value));
+/** How many lines there are, until it is known for sure as many as the server says it holds. */
+const lineCount = computed(() => lines.value?.length ?? Math.min(item.value?.leafCount || 8, 12));
 const many = computed(() => ["show", "season", "artist", "album", "playlist"].includes(kind.value ?? ""));
 const progress = computed(() => (item.value ? progressOf(item.value) : undefined));
 
@@ -259,7 +284,7 @@ function playChild(child: Item): void {
 async function removeFromList(child: Item): Promise<void> {
     if (!child.playlistEntry) return;
     if (await session.guarded(() => bridge().removeFromPlaylist(props.id, child.playlistEntry!))) {
-        void children.reload();
+        void pages.restart(true);
     }
 }
 
@@ -276,7 +301,7 @@ async function editRules(): Promise<void> {
 function rulesSaved(): void {
     rules.value = undefined;
     void loaded.reload();
-    void children.reload();
+    void pages.restart(true);
 }
 
 async function renameList(): Promise<void> {
@@ -431,43 +456,64 @@ async function deleteList(): Promise<void> {
             @changed="ofArtist.reload"
         />
 
-        <section v-if="children.value.value?.length" class="children">
-            <ol v-if="rows" class="tracks">
-                <li v-for="(child, index) in children.value.value" :key="child.playlistEntry ?? child.id" data-tv-box :class="{ now: player.current?.id === child.id }">
-                    <!-- The whole line plays; the names in it that lead somewhere are links. -->
-                    <div class="track" @click="playChild(child)">
-                        <button class="number" :aria-label="t('Play')">
-                            <Play class="go" :size="14" fill="currentColor" />
-                            <span class="digit">
-                                <CloudDownload v-if="child.pending" :size="16" :aria-label="t('Not on the server yet')" />
-                                <Check v-else-if="followed(child) && child.watched" :size="16" :stroke-width="3" :aria-label="t('Played')" />
-                                <Pause v-else-if="followed(child) && child.viewOffsetMs > 0" :size="14" :aria-label="t('Begun')" />
-                                <template v-else>{{ kind === "album" ? (child.index ?? index + 1) : index + 1 }}</template>
-                            </span>
-                        </button>
-                        <span v-if="kind === 'playlist'" class="thumb">
-                            <CoverImage :id="child.id" :picture="child.cover ?? child.still" :blur="child.coverBlur" :ratio="1" :width="40" />
-                        </span>
-                        <span class="names">
-                            <span class="name" :class="{ pending: child.pending }">{{ child.title }}</span>
-                            <span v-if="detailOf(child)" class="by">{{ detailOf(child) }}</span>
-                            <span v-if="kind === 'playlist' || child.grandparentTitle !== item.parentTitle" class="by">
-                                <ItemSubtitle :item="child" passed />
-                            </span>
-                        </span>
-                        <span class="time">{{ child.durationMs ? clock(child.durationMs) : "" }}</span>
-                    </div>
-                    <button
-                        v-if="kind === 'playlist' && !item.smart"
-                        class="icon-button"
-                        :aria-label="t('Remove')"
-                        @click="removeFromList(child)"
+        <section v-if="rows && (lines ? lines.length : !pages.error.value && !children.error.value)" class="children">
+            <PlacedList tag="ol" class="tracks" :count="lineCount" :aria-busy="lines ? undefined : 'true'" @wanted="(first, last) => long && pages.want(first, last)">
+                <template #default="{ place }">
+                    <!-- One line at most: what is on the place. -->
+                    <li
+                        v-for="child in [lines?.[place]].filter((one) => !!one)"
+                        :key="child.playlistEntry ?? child.id"
+                        data-tv-box
+                        :class="{ now: player.current?.id === child.id }"
                     >
-                        <X :size="16" />
-                    </button>
-                </li>
-            </ol>
-            <template v-else-if="kind === 'show'">
+                        <!-- The whole line plays; the names in it that lead somewhere are links. -->
+                        <div class="track" @click="playChild(child)">
+                            <button class="number" :aria-label="t('Play')">
+                                <Play class="go" :size="14" fill="currentColor" />
+                                <span class="digit">
+                                    <CloudDownload v-if="child.pending" :size="16" :aria-label="t('Not on the server yet')" />
+                                    <Check v-else-if="followed(child) && child.watched" :size="16" :stroke-width="3" :aria-label="t('Played')" />
+                                    <Pause v-else-if="followed(child) && child.viewOffsetMs > 0" :size="14" :aria-label="t('Begun')" />
+                                    <template v-else>{{ kind === "album" ? (child.index ?? place + 1) : place + 1 }}</template>
+                                </span>
+                            </button>
+                            <span v-if="kind === 'playlist'" class="thumb">
+                                <CoverImage :id="child.id" :picture="child.cover ?? child.still" :blur="child.coverBlur" :ratio="1" :width="40" />
+                            </span>
+                            <span class="names">
+                                <span class="name" :class="{ pending: child.pending }">{{ child.title }}</span>
+                                <span v-if="detailOf(child)" class="by">{{ detailOf(child) }}</span>
+                                <span v-if="kind === 'playlist' || child.grandparentTitle !== item.parentTitle" class="by">
+                                    <ItemSubtitle :item="child" passed />
+                                </span>
+                            </span>
+                            <span class="time">{{ child.durationMs ? clock(child.durationMs) : "" }}</span>
+                        </div>
+                        <button
+                            v-if="kind === 'playlist' && !item.smart"
+                            class="icon-button"
+                            :aria-label="t('Remove')"
+                            @click="removeFromList(child)"
+                        >
+                            <X :size="16" />
+                        </button>
+                    </li>
+                    <li v-if="!lines?.[place]" class="empty-line" data-tv-box :aria-hidden="tv ? undefined : 'true'">
+                        <div class="track" :tabindex="tv ? 0 : undefined">
+                            <span class="number"><span class="bone digit-bone" /></span>
+                            <span v-if="kind === 'playlist'" class="thumb"><span class="bone thumb-bone" /></span>
+                            <span class="names">
+                                <span class="empty-name"><span class="bone" :style="{ width: `${28 + ((place * 17) % 30)}%` }">&nbsp;</span></span>
+                                <span v-if="kind === 'playlist' || isPodcast" class="empty-by"><span class="bone" style="width: 18%">&nbsp;</span></span>
+                            </span>
+                        </div>
+                    </li>
+                </template>
+            </PlacedList>
+        </section>
+        <PageState v-else-if="long && pages.error.value" :error="pages.error.value" @retry="pages.restart()" />
+        <section v-else-if="!rows && children.value.value?.length" class="children">
+            <template v-if="kind === 'show'">
                 <h2 class="sub">{{ t("Seasons") }}</h2>
                 <div class="seasons">
                     <SeasonPicker :seasons="children.value.value" :chosen="season?.id" @choose="(id) => (chosenSeason = id)" />
@@ -489,7 +535,7 @@ async function deleteList(): Promise<void> {
                 <ItemGrid :items="kind === 'artist' ? ownAlbums : children.value.value" @changed="children.reload" />
             </template>
         </section>
-        <PageState v-else-if="children.loading.value && many" loading />
+        <PageState v-else-if="children.loading.value && many && !rows" loading />
 
         <!-- The albums of others the artist is on, each saying whose it is. -->
         <section v-if="kind === 'artist' && ofArtist.value.value?.appearsOn.length" class="children">
@@ -751,6 +797,41 @@ async function deleteList(): Promise<void> {
 
 .tracks li:hover {
     background: var(--surface);
+}
+
+/* Among many lines all are as high as the highest. */
+.tracks li {
+    min-height: var(--row, 0);
+}
+
+.tracks .bone {
+    display: inline-block;
+    line-height: 1;
+}
+
+.empty-name {
+    font-weight: 600;
+}
+
+.empty-by {
+    font-size: var(--text-xs);
+}
+
+.tracks .digit-bone {
+    width: 14px;
+    height: 12px;
+}
+
+.tracks .thumb-bone {
+    display: block;
+    width: 100%;
+    padding-top: 100%;
+}
+
+.tracks .empty-line,
+.tracks .empty-line .track {
+    background: none;
+    cursor: default;
 }
 
 .track {

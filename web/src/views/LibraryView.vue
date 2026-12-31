@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One library: everything in it, in an order, by one of its kinds.
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import {
     DropdownMenuContent,
     DropdownMenuItem,
@@ -9,8 +9,9 @@ import {
     DropdownMenuTrigger,
 } from "reka-ui";
 import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Check, Funnel, Pencil, Play, Plus, Shuffle, Sparkles, Trash2, X } from "@lucide/vue";
-import { bridge, failureText } from "@/core/bridge";
+import { bridge } from "@/core/bridge";
 import type { Discover, Item, Kind, SmartPlaylist, Sort } from "@/core/bridge";
+import { usePages } from "@/core/pages";
 import type { SavedView } from "@/core/pkg/girens_bridge";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
@@ -30,16 +31,12 @@ const section = computed(() => session.sections.find((one) => one.id === props.i
 const of = ref<Kind>();
 const sorts = ref<Sort[]>([]);
 const sort = ref<string>();
-const items = shallowRef<Item[]>([]);
-const total = ref(0);
-const loading = ref(true);
-const error = ref<string>();
+const pages = usePages<Item>((offset, size) => bridge().sectionItems(props.id, of.value, offset, size, sort.value), PAGE);
+const items = pages.items;
+const total = computed(() => items.value?.length ?? 0);
 const discover = shallowRef<Discover>();
 const onDeck = shallowRef<Item[]>([]);
-const end = ref<HTMLElement>();
-let asked = 0;
 let opened = 0;
-let observer: IntersectionObserver | undefined;
 
 // Who runs the server may have it follow another podcast.
 const addsPodcast = ref(false);
@@ -198,40 +195,23 @@ const countText = computed(() => {
     return name ? `${total.value} ${name}` : String(total.value);
 });
 
-async function more(): Promise<void> {
-    const here = section.value;
-    if (!here || (items.value.length >= total.value && items.value.length > 0)) return;
-    const mine = asked;
-    loading.value = true;
-    try {
-        const page = await bridge().sectionItems(here.id, of.value, items.value.length, PAGE, sort.value);
-        if (mine !== asked) return;
-        items.value = [...items.value, ...page.items];
-        total.value = page.items.length ? page.total : items.value.length;
-        error.value = undefined;
-    } catch (failure) {
-        if (mine !== asked) return;
-        error.value = failureText(failure);
-    } finally {
-        if (mine === asked) loading.value = false;
-    }
+function restart(): void {
+    void pages.restart();
 }
 
-function restart(): void {
-    asked++;
-    items.value = [];
-    total.value = 0;
-    void more();
-}
+/** What a tile looks like before there is one. */
+const like = computed(() => {
+    if (/^book-/.test(props.id)) return "poster" as const;
+    return kind.value && ["artist", "album", "track", "photo", "playlist"].includes(kind.value) ? ("square" as const) : ("poster" as const);
+});
 
 async function open(): Promise<void> {
     const here = section.value;
     if (!here) return;
-    asked++;
     // What the library suggests comes first, as long as it suggests anything.
     discovers.value = true;
     discovering.value = true;
-    items.value = [];
+    pages.clear();
     discover.value = undefined;
     onDeck.value = [];
     const core = bridge();
@@ -271,7 +251,7 @@ async function browseBy(to: Kind): Promise<void> {
     const was = discovers.value;
     discovers.value = false;
     if (to === kind.value) {
-        if (was && !items.value.length) restart();
+        if (was && !total.value) restart();
         return;
     }
     of.value = to === here.kind ? undefined : to;
@@ -299,17 +279,6 @@ function play(shuffle: boolean): void {
 }
 
 watch(() => [props.id, section.value?.uuid], open, { immediate: true });
-
-onMounted(() => {
-    observer = new IntersectionObserver(
-        (entries) => {
-            if (entries.some((entry) => entry.isIntersecting) && !loading.value) void more();
-        },
-        { root: document.getElementById("page"), rootMargin: "800px" },
-    );
-    if (end.value) observer.observe(end.value);
-});
-onBeforeUnmount(() => observer?.disconnect());
 </script>
 
 <template>
@@ -422,16 +391,9 @@ onBeforeUnmount(() => observer?.disconnect());
             <ItemShelf :title="t('Highest rated')" :items="discover?.highestRated ?? []" />
         </div>
         <template v-else>
-            <ItemGrid :items="items" :wide="wide" data-tv-start />
-            <PageState
-                v-if="loading || error || !items.length"
-                :loading="loading"
-                :error="error"
-                :empty="t('There is nothing here yet')"
-                @retry="more"
-            />
+            <PageState v-if="pages.error.value || (items && !total)" :error="pages.error.value" :empty="t('There is nothing here yet')" @retry="restart" />
+            <ItemGrid v-else :items="items" :wide="wide" :like="like" :round="kind === 'artist' && !props.id.startsWith('podcast-')" data-tv-start @wanted="pages.want" />
         </template>
-        <div ref="end" class="end" />
         <PodcastDialog v-if="addsPodcast" @close="addsPodcast = false" @followed="restart" />
         <SmartPlaylistDialog
             v-if="asksRules"
@@ -556,7 +518,4 @@ onBeforeUnmount(() => observer?.disconnect());
     margin-inline-start: auto;
 }
 
-.end {
-    height: 1px;
-}
 </style>
