@@ -33,4 +33,6 @@ test("a track names the guests on it", async ({ page }) => {
     await expect(line).toHaveText(/\S feat\. Hozier/);
     await expect(line.getByRole("link", { name: "Hozier" })).toHaveAttribute("href", /artist-00000000-0000-4000-8000-000000000001/);
     expect(errors).toEqual([]);
+    // What is still being asked for when the test is done is no fault.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
 });
