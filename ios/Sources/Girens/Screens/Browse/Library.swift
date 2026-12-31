@@ -1,42 +1,5 @@
 import SwiftUI
 
-/// How many items of a library are asked for at a time.
-private let pageSize = 60
-
-/// The pages of a library that were fetched, and how long it is.
-@MainActor
-private final class Listing: ObservableObject {
-    @Published var pages: [Int: [Item]] = [:]
-    @Published var total: Int?
-    private var asked = Set<Int>()
-
-    /// Asks the server for a page, unless it was asked for already.
-    func want(_ page: Int, section: Section, of: Kind?, sort: String?, model: AppModel) {
-        if !asked.insert(page).inserted { return }
-        Task {
-            do {
-                let answer = try await bridge.sectionItems(
-                    section: section.id, of: of, offset: UInt32(page * pageSize), size: UInt32(pageSize), sort: sort
-                )
-                pages[page] = answer.items
-                // A page that is not full is the last, whatever the server counted.
-                let end = page * pageSize + answer.items.count
-                if answer.items.count < pageSize {
-                    total = min(end, total ?? end)
-                } else {
-                    total = max(Int(answer.total), end)
-                }
-            } catch {
-                asked.remove(page)
-                if total == nil {
-                    model.say(said(error))
-                    total = 0
-                }
-            }
-        }
-    }
-}
-
 /// A library as a grid of covers, or a list when it is browsed by its
 /// tracks, fetched a page at a time. `of` is the kind of items to show when
 /// that is not what the library holds itself.
@@ -60,18 +23,18 @@ private struct LibraryGrid: View {
     let sort: String?
 
     var body: some View {
-        // What was fetched is kept for when the user comes back to the library.
+        let section = section
+        let of = of
+        let sort = sort
         let shown = "grid:\(section.id):\(String(describing: of)):\(sort ?? ""):\(model.libraryVersion)"
-        LibraryPages(listing: listing(shown), section: section, of: of, sort: sort).id(shown)
-    }
-
-    private func listing(_ shown: String) -> Listing {
-        if let known: Listing = Answers.get(shown) {
-            return known
+        Listed(shown) { error in
+            model.say(said(error))
+        } ask: { offset, size in
+            let answer = try await bridge.sectionItems(section: section.id, of: of, offset: offset, size: size, sort: sort)
+            return (answer.items, Int(answer.total))
+        } content: { listing in
+            LibraryPages(listing: listing, section: section, of: of)
         }
-        let new = Listing()
-        Answers.put(shown, new)
-        return new
     }
 }
 
@@ -92,10 +55,9 @@ private extension Section {
 /// view: the grid is as long as the library from the start.
 private struct LibraryPages: View {
     @EnvironmentObject private var model: AppModel
-    @ObservedObject var listing: Listing
+    @ObservedObject var listing: Listing<Item>
     let section: Section
     let of: Kind?
-    let sort: String?
 
     /// Tracks are told apart by their names: a line each.
     private var lines: Bool { of == .track }
@@ -124,54 +86,27 @@ private struct LibraryPages: View {
                         spacing: gap
                     ) {
                         // Until the server told how many there are: a screen of bones.
-                        ForEach(0..<(all ?? 24), id: \.self) { index in
-                            place(index)
+                        Places(listing: listing) { _ in
+                            if lines {
+                                SkeletonLine()
+                            } else {
+                                SkeletonCard(ratio: ratio)
+                            }
+                        } content: { _, item in
+                            if lines {
+                                ItemLine(item: item, numbered: false) {
+                                    model.play(item)
+                                } trailing: {
+                                    LineMenu(item: item)
+                                }
+                            } else {
+                                ItemCard(item: item, still: true) { model.open(.details(item: item)) }
+                            }
                         }
                     }
                     .padding(lines ? 0 : 16)
                 }
                 .scrollDisabled(all == nil)
-            }
-        }
-        .task { want(0) }
-    }
-
-    private func want(_ page: Int) {
-        listing.want(page, section: section, of: of, sort: sort, model: model)
-    }
-
-    @ViewBuilder
-    private func place(_ index: Int) -> some View {
-        let page = index / pageSize
-        let held = listing.pages[page]
-        let at = index % pageSize
-        if let held {
-            if at < held.count {
-                let item = held[at]
-                if lines {
-                    ItemLine(item: item, numbered: false) {
-                        model.play(item)
-                    } trailing: {
-                        LineMenu(item: item)
-                    }
-                } else {
-                    ItemCard(item: item, still: true) { model.open(.details(item: item)) }
-                }
-            }
-        } else {
-            Group {
-                if lines {
-                    SkeletonLine()
-                } else {
-                    SkeletonCard(ratio: ratio)
-                }
-            }
-            .task {
-                // Not for places that only fly by.
-                try? await Task.sleep(nanoseconds: 120_000_000)
-                if !Task.isCancelled {
-                    want(page)
-                }
             }
         }
     }

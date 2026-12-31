@@ -16,9 +16,6 @@ extension BookInfo {
     }
 }
 
-/// How many series are asked for at a time.
-private let seriesPage = 60
-
 /// The columns of a grid of covers.
 private let coverColumns = [GridItem(.adaptive(minimum: 132), spacing: 8, alignment: .top)]
 
@@ -35,58 +32,32 @@ private struct SeriesCover: View {
     }
 }
 
-/// The series of a library of comics, as far as the grid was scrolled.
+/// The series of a library of comics: the grid is as long as there are
+/// series from the start, and those in view are asked for.
 struct ComicsTab: View {
-    let library: ComicLibrary
-
-    var body: some View {
-        // Another library starts with nothing.
-        ComicsGrid(library: library).id(library.id)
-    }
-}
-
-private struct ComicsGrid: View {
     @EnvironmentObject private var model: AppModel
     let library: ComicLibrary
 
-    @State private var series: [ComicSeries] = []
-    @State private var total: Int?
-    /// How many are wanted: more once the end of what is there shows.
-    @State private var wanted = seriesPage
-
     var body: some View {
-        Group {
-            if let total {
-                if series.isEmpty {
-                    Text(L("empty"))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        LazyVGrid(columns: coverColumns, spacing: 8) {
-                            ForEach(Array(series.enumerated()), id: \.element.id) { index, one in
-                                card(one)
-                                    .onAppear {
-                                        if index >= series.count - 6, series.count < total {
-                                            wanted = max(wanted, series.count + seriesPage)
-                                        }
-                                    }
-                            }
-                        }
-                        .padding(12)
-                    }
-                }
+        let library = library
+        Listed("comics:\(library.id)", again: model.homeVersion, ask: { offset, size in
+            let page = try await bridge.comicSeries(library: library.id, offset: offset, size: size)
+            return (page.series, Int(page.total))
+        }) { (listing: Listing<ComicSeries>) in
+            if listing.total == 0 {
+                Text(L("empty"))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVGrid(columns: coverColumns, spacing: 8) {
-                        ForEach(0..<12, id: \.self) { _ in SkeletonCard() }
+                        Places(listing: listing) { _ in SkeletonCard() } content: { _, one in card(one) }
                     }
                     .padding(12)
                 }
-                .scrollDisabled(true)
+                .scrollDisabled(listing.total == nil)
             }
         }
-        .task(id: wanted) { await fetch() }
     }
 
     private func card(_ one: ComicSeries) -> some View {
@@ -111,35 +82,6 @@ private struct ComicsGrid: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private func fetch() async {
-        while series.count < wanted, total == nil || series.count < (total ?? 0) {
-            do {
-                let page = try await bridge.comicSeries(
-                    library: library.id, offset: UInt32(series.count), size: UInt32(seriesPage)
-                )
-                if Task.isCancelled { return }
-                total = Int(page.total)
-                if page.series.isEmpty {
-                    total = series.count
-                    break
-                }
-                // A series the server names twice would break the grid.
-                let known = Set(series.map(\.id))
-                let new = page.series.filter { !known.contains($0.id) }
-                if new.isEmpty {
-                    total = series.count
-                    break
-                }
-                series.append(contentsOf: new)
-            } catch is CancellationError {
-                return
-            } catch {
-                total = total ?? 0
-                return
-            }
-        }
     }
 }
 

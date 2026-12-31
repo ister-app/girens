@@ -1354,7 +1354,7 @@ private struct CastCard: View {
     }
 }
 
-/// A line of an album or a playlist, and where it stands in it.
+/// A line of an album or a book, and where it stands in it.
 private struct TrackRow: Identifiable {
     let id: String
     let index: Int
@@ -1512,13 +1512,45 @@ private struct MusicDetails: View {
         return parts.compactMap { $0 }.joined(separator: " • ")
     }
 
+    /// What the item holds. A playlist and a podcast can be long: they are
+    /// as long as they are from the start, and what is in view is asked for.
+    @ViewBuilder
     private var held: some View {
-        let item = item
-        return Answered("children:\(item.id)", again: model.homeVersion) { () async throws -> [Item] in
-            if item.kind == .playlist {
-                return try await bridge.playlistItems(id: item.id, offset: 0, size: 500).items
+        if item.kind == .playlist || item.id.hasPrefix("podcast-") {
+            long
+        } else {
+            whole
+        }
+    }
+
+    private var long: some View {
+        let id = item.id
+        let playlist = item.kind == .playlist
+        return Listed("children:\(id)", again: model.homeVersion, size: 100, ask: { offset, size in
+            let page = playlist
+                ? try await bridge.playlistItems(id: id, offset: offset, size: size)
+                : try await bridge.childrenPage(id: id, offset: offset, size: size)
+            return (page.items, Int(page.total))
+        }) { (listing: Listing<Item>) in
+            VStack(spacing: 0) {
+                if listing.total != 0 {
+                    Heading(heading)
+                    LazyVStack(spacing: 0) {
+                        Places(listing: listing, until: min(max(Int(item.leafCount ?? 8), 1), 12)) { index in
+                            bone(index)
+                        } content: { index, track in
+                            line(track, at: index) { listing[$0] }
+                        }
+                    }
+                }
             }
-            return try await bridge.children(id: item.id)
+        }
+    }
+
+    private var whole: some View {
+        let id = item.id
+        return Answered("children:\(id)", again: model.homeVersion) { () async throws -> [Item] in
+            try await bridge.children(id: id)
         } content: { held in
             VStack(spacing: 0) {
                 if let held {
@@ -1531,7 +1563,7 @@ private struct MusicDetails: View {
                         Heading(heading)
                         LazyVStack(spacing: 0) {
                             ForEach(rows(held)) { row in
-                                line(row, of: held)
+                                line(row.item, at: row.index) { held.indices.contains($0) ? held[$0] : nil }
                             }
                         }
                     }
@@ -1597,12 +1629,18 @@ private struct MusicDetails: View {
         } else {
             Heading(heading)
             ForEach(0..<min(max(Int(item.leafCount ?? 8), 1), 12), id: \.self) { index in
-                if item.kind == .album {
-                    SkeletonNumberedLine(index: index, about: item.id.hasPrefix("podcast-"))
-                } else {
-                    SkeletonLine(ratio: item.playlistKind == "video" ? 16.0 / 9.0 : 1)
-                }
+                bone(index)
             }
+        }
+    }
+
+    /// The place of a line that is not there yet.
+    @ViewBuilder
+    private func bone(_ index: Int) -> some View {
+        if item.kind == .album {
+            SkeletonNumberedLine(index: index, about: item.id.hasPrefix("podcast-"))
+        } else {
+            SkeletonLine(ratio: item.playlistKind == "video" ? 16.0 / 9.0 : 1)
         }
     }
 
@@ -1633,25 +1671,24 @@ private struct MusicDetails: View {
         return L("tracks")
     }
 
-    /// The same track can be in a playlist twice: there its place tells them apart.
     private func rows(_ held: [Item]) -> [TrackRow] {
-        held.enumerated().map { TrackRow(id: $0.element.playlistEntry ?? $0.element.id, index: $0.offset, item: $0.element) }
+        held.enumerated().map { TrackRow(id: $0.element.id, index: $0.offset, item: $0.element) }
     }
 
-    private func line(_ row: TrackRow, of held: [Item]) -> some View {
-        let track = row.item
-        let index = row.index
+    /// A line of what the item holds, with `held` for what is on the places
+    /// around it, as far as that is known.
+    private func line(_ track: Item, at index: Int, held: (Int) -> Item?) -> some View {
         let playlist = item.kind == .playlist ? item : nil
         let id = item.id
         // In a playlist the user fills, a line can go up or down one place.
         let entry = playlist != nil && !item.smart ? track.playlistEntry : nil
         var up: (() -> Void)?
         var down: (() -> Void)?
-        if let entry, index > 0 {
-            let after = index >= 2 ? held[index - 2].playlistEntry : nil
+        if let entry, index == 1 || (index >= 2 && held(index - 2) != nil) {
+            let after = held(index - 2)?.playlistEntry
             up = { model.change { try await bridge.moveInPlaylist(playlist: id, entry: entry, after: after) } }
         }
-        if let entry, index + 1 < held.count, let after = held[index + 1].playlistEntry {
+        if let entry, let after = held(index + 1)?.playlistEntry {
             down = { model.change { try await bridge.moveInPlaylist(playlist: id, entry: entry, after: after) } }
         }
         return ItemLine(item: track, numbered: item.kind == .album, albumArtist: item.parentTitle) {

@@ -5,67 +5,34 @@ import SwiftUI
 
 private let albumPage = 100
 
-/// An album of photos: what is in it, fetched a page at a time.
+/// An album of photos: what is in it, each page asked for when it comes in view.
 struct PhotoAlbumScreen: View {
     @EnvironmentObject private var model: AppModel
     let album: Item
 
-    @State private var held: [Item] = []
-    /// How many there are in all; `nil` until the server answered once.
-    @State private var total: Int?
-    @State private var asking = false
-
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)], spacing: 12) {
-                if total == nil && held.isEmpty {
-                    ForEach(0..<12, id: \.self) { _ in
+        let album = album
+        Listed("album:\(album.id)", again: model.homeVersion, size: albumPage) { error in
+            model.say(said(error))
+        } ask: { offset, size in
+            let page = try await bridge.childrenPage(id: album.id, offset: offset, size: size)
+            return (page.items, Int(page.total))
+        } content: { (listing: Listing<Item>) in
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)], spacing: 12) {
+                    Places(listing: listing) { _ in
                         SkeletonCard(ratio: 1)
-                    }
-                } else {
-                    ForEach(Array(held.enumerated()), id: \.element.id) { index, one in
+                    } content: { _, one in
                         ItemCard(item: one) { model.open(.details(item: one)) }
-                            .onAppear {
-                                // The next page is asked for when the end of what is held comes near.
-                                if index >= held.count - 12 {
-                                    Task { await more() }
-                                }
-                            }
                     }
                 }
-            }
-            .padding(16)
-            if total != nil && held.isEmpty {
-                Text(L("empty")).foregroundStyle(.secondary).padding(32)
+                .padding(16)
+                if listing.total == 0 {
+                    Text(L("empty")).foregroundStyle(.secondary).padding(32)
+                }
             }
         }
         .navigationTitle(album.title)
-        .task { await more() }
-    }
-
-    private func more() async {
-        if asking {
-            return
-        }
-        if let total, held.count >= total {
-            return
-        }
-        asking = true
-        defer { asking = false }
-        do {
-            let page = try await bridge.childrenPage(
-                id: album.id, offset: UInt32(held.count), size: UInt32(albumPage)
-            )
-            held += page.items
-            // A page that is not full is the last, whatever the server counted.
-            total = page.items.count < albumPage ? held.count : max(Int(page.total), held.count)
-        } catch is CancellationError {
-        } catch {
-            model.say(said(error))
-            if total == nil {
-                total = 0
-            }
-        }
     }
 }
 
