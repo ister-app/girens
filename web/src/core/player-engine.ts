@@ -464,8 +464,21 @@ export function connectPlayer(to: Bridge): void {
         if (loaded) tellProperty("track-list/count", tracks().length);
     });
     // Ready to play, at the start and after every jump.
+    // The player of a television keeps saying it is ready during a jump: it
+    // tells so before it has arrived, and not again after. What is told that
+    // early counts once it is there.
+    let early = false;
     element.addEventListener("canplay", () => {
-        if (loaded && !element.seeking) tell({ type: "playbackRestart" });
+        early = element.seeking;
+        if (loaded && !early) tell({ type: "playbackRestart" });
+    });
+    element.addEventListener("seeked", () => {
+        // Without enough to play there, `canplay` is still to come.
+        if (loaded && early && element.readyState >= 3) tell({ type: "playbackRestart" });
+        early = false;
+    });
+    element.addEventListener("emptied", () => {
+        early = false;
     });
     element.addEventListener("timeupdate", () => {
         if (loaded) tellProperty("time-pos", element.currentTime);
