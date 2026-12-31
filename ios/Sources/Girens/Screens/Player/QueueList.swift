@@ -23,8 +23,9 @@ enum QueuePart {
 }
 
 /// The lines of the queue, in a list of the system: a line plays at a
-/// touch, is slid aside to take it out, and what is still to come is held
-/// and dragged to another place, the lines it passes making room. A change
+/// touch, is slid aside to take it out, and is held and dragged to another
+/// place in its list, the lines it passes making room. What plays is moved
+/// where all of the queue shows: it goes on playing. A change
 /// shows at once; the player follows, and what it then tells is what shows.
 struct QueueRows: View {
     @EnvironmentObject private var model: AppModel
@@ -51,16 +52,26 @@ struct QueueRows: View {
         }
     }
 
+    /// The places a line that shows here can go to.
+    private var places: Range<Int> {
+        switch part {
+        case .before: return 0..<min(current, lines.count)
+        case .ahead: return min(current + 1, lines.count)..<lines.count
+        case .all: return 0..<lines.count
+        }
+    }
+
     var body: some View {
         let queue = model.player?.queue ?? []
         let editable = model.player?.queueEditable == true
-        let last = lines.count - 1
+        let places = self.places
+        // What played shows the last of it first: up is further in the queue.
+        let up = part == .before ? 1 : -1
         ScrollViewReader { reader in
             List {
                 ForEach(shown) { shown in
                     let index = shown.index
                     let changes = editable && index != current
-                    let moves = editable && index > current
                     QueueLine(
                         item: shown.line.item,
                         plays: part == .all && index == current,
@@ -70,7 +81,7 @@ struct QueueRows: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .moveDisabled(!moves)
+                    .moveDisabled(!editable)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         if changes {
                             Button(role: .destructive) {
@@ -81,16 +92,16 @@ struct QueueRows: View {
                         }
                     }
                     .contextMenu {
-                        if moves && index > current + 1 {
+                        if editable && places.contains(index + up) {
                             Button {
-                                move(index, to: index - 1)
+                                move(index, to: index + up)
                             } label: {
                                 Label(L("move_up"), systemImage: "arrow.up")
                             }
                         }
-                        if moves && index < last {
+                        if editable && places.contains(index - up) {
                             Button {
-                                move(index, to: index + 1)
+                                move(index, to: index - up)
                             } label: {
                                 Label(L("move_down"), systemImage: "arrow.down")
                             }
@@ -137,23 +148,24 @@ struct QueueRows: View {
     /// A line was let go of in the list: `to` counts in the lines that show.
     private func dropped(_ from: IndexSet, _ to: Int) {
         let lines = shown
-        guard let first = from.first, lines.indices.contains(first) else { return }
-        let source = lines[first].index
-        // In front of the line it was dropped on; after the last one otherwise.
-        let before = to < lines.count ? lines[to].index : (lines.last?.index ?? source) + 1
-        move(source, to: before > source ? before - 1 : before)
+        // It lands in front of the line at `to`, and is itself gone from above it.
+        let place = to > (from.first ?? 0) ? to - 1 : to
+        guard let first = from.first, lines.indices.contains(first), lines.indices.contains(place) else { return }
+        move(lines[first].index, to: lines[place].index)
     }
 
-    /// Puts the line at `from` where the one at `to` is. Only what is
-    /// still to come has a place to choose.
+    /// Puts the line at `from` where the one at `to` is.
     private func move(_ from: Int, to: Int) {
-        let to = min(max(to, current + 1), lines.count - 1)
-        guard from > current, lines.indices.contains(from), to != from else {
-            // Dropped where it may not come: the list shows the queue as it is.
-            lines = lines.map { QueuedLine(item: $0.item) }
-            return
-        }
+        guard places.contains(from), places.contains(to), to != from else { return }
         lines.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        // What plays keeps being what plays, wherever it comes.
+        if from == current {
+            current = to
+        } else if from < current && to >= current {
+            current -= 1
+        } else if from > current && to <= current {
+            current += 1
+        }
         model.act { try await bridge.moveQueued(from: UInt32(from), to: UInt32(to)) }
     }
 
@@ -309,8 +321,8 @@ struct QueueSheet: View {
 
 #if os(macOS)
 /// The whole queue down the side of the player, with what plays marked:
-/// a click plays a line, what is still to come is dragged to another
-/// place, and a line is taken out by its cross, by a swipe, or from its
+/// a click plays a line, a line is dragged to another place, also the one
+/// that plays, and a line is taken out by its cross, by a swipe, or from its
 /// menu.
 struct QueuePanel: View {
     var body: some View {

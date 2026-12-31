@@ -189,24 +189,19 @@ impl QueuePopover {
                     move |_| player.remove_queued(list_item.position() as usize)
                 ));
 
-                // A row that is still to come is dragged to the place of
-                // another one; the row it is over makes room where it
-                // would land.
+                // A row is dragged to the place of another one, also one
+                // that played or that plays: what plays goes on, and what
+                // comes after it follows from where it lands. The row it
+                // is over makes room where it would land.
                 let drag = gtk::DragSource::builder()
                     .actions(gdk::DragAction::MOVE)
                     .build();
                 drag.connect_prepare(glib::clone!(
                     #[weak]
                     list_item,
-                    #[strong]
-                    player,
                     #[upgrade_or]
                     None,
-                    move |_, _, _| {
-                        let from = list_item.position();
-                        (from as usize > player.queue_index())
-                            .then(|| gdk::ContentProvider::for_value(&from.to_value()))
-                    }
+                    move |_, _, _| Some(gdk::ContentProvider::for_value(&list_item.position().to_value()))
                 ));
                 drag.connect_drag_begin(glib::clone!(
                     #[weak]
@@ -239,8 +234,6 @@ impl QueuePopover {
                     #[weak]
                     list_item,
                     #[strong]
-                    player,
-                    #[strong]
                     dragged,
                     #[upgrade_or]
                     gdk::DragAction::empty(),
@@ -249,10 +242,6 @@ impl QueuePopover {
                         let Some(from) = dragged.get().filter(|from| *from != to) else {
                             return gdk::DragAction::empty();
                         };
-                        // What plays, and what played, stays where it is.
-                        if to as usize <= player.queue_index() {
-                            return gdk::DragAction::empty();
-                        }
                         row.add_css_class(if from < to { "drop-below" } else { "drop-above" });
                         gdk::DragAction::MOVE
                     }
@@ -281,7 +270,7 @@ impl QueuePopover {
                             return false;
                         };
                         let to = list_item.position();
-                        if from == to || to as usize <= player.queue_index() {
+                        if from == to {
                             return false;
                         }
                         player.move_queued(from as usize, to as usize);
@@ -368,8 +357,8 @@ impl QueuePopover {
                         .map(crate::util::format_duration)
                         .unwrap_or_default(),
                 );
-                // The entry that is playing stands out, and stays: only
-                // what is waiting is taken out, of a queue the server keeps.
+                // The entry that is playing stands out, and is not
+                // taken out.
                 let playing = list_item.position() as usize == player.queue_index();
                 if playing {
                     parts.title.add_css_class("now-playing");
@@ -423,7 +412,7 @@ impl QueuePopover {
         ));
 
         // With the keys: Delete takes the row out that they are on, Alt
-        // with an arrow moves it a place among what is still to come.
+        // with an arrow moves it a place.
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         keys.connect_key_pressed(glib::clone!(
@@ -452,11 +441,11 @@ impl QueuePopover {
                         player.remove_queued(at);
                         at.min(last.saturating_sub(1))
                     }
-                    gdk::Key::Up | gdk::Key::KP_Up if alt && at > current + 1 => {
+                    gdk::Key::Up | gdk::Key::KP_Up if alt && at > 0 => {
                         player.move_queued(at, at - 1);
                         at - 1
                     }
-                    gdk::Key::Down | gdk::Key::KP_Down if alt && at > current && at < last => {
+                    gdk::Key::Down | gdk::Key::KP_Down if alt && at < last => {
                         player.move_queued(at, at + 1);
                         at + 1
                     }

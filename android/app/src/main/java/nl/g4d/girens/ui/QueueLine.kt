@@ -120,6 +120,9 @@ class QueueDrag(private val model: AppModel, private val scope: CoroutineScope, 
     /** Called when a line was taken out, to offer to put it back. */
     var onRemoved: () -> Unit = {}
 
+    /** Which way the places in the queue count down the screen: -1 among what played, of which the last comes first. */
+    private var way = 1
+
     /** Let go of: it slides to where it lands. */
     private var dropped = false
     private var line = 0f
@@ -131,14 +134,16 @@ class QueueDrag(private val model: AppModel, private val scope: CoroutineScope, 
 
     /** How far the line at `at` is out of its place to make room, when it is not the one that is held. */
     fun room(at: Int, line: Float): Float {
-        gone?.let { return if (at > it) -line else 0f }
+        gone?.let { return if ((at - it) * way > 0) -line else 0f }
         val from = index ?: return 0f
         return when (at) {
-            in (from + 1)..to -> -line
-            in to until from -> line
+            in (from + 1)..to -> -line * way
+            in to until from -> line * way
             else -> 0f
         }
     }
+
+    private fun wayAt(at: Int): Int = if (at < (model.player?.queueIndex?.toInt() ?: 0)) -1 else 1
 
     // Dragging by the grip.
 
@@ -146,6 +151,7 @@ class QueueDrag(private val model: AppModel, private val scope: CoroutineScope, 
         if (busy) return
         this.line = line
         this.among = among
+        way = wayAt(at)
         index = at
         to = at
         offset = 0f
@@ -158,8 +164,9 @@ class QueueDrag(private val model: AppModel, private val scope: CoroutineScope, 
     fun carry(at: Int, by: Float) {
         val from = index
         if (from != at || dropped || line == 0f) return
-        offset = (offset + by).coerceIn((among.first - from) * line, (among.last - from) * line)
-        to = from + (offset / line).roundToInt()
+        val (top, bottom) = if (way > 0) among.first to among.last else among.last to among.first
+        offset = (offset + by).coerceIn((top - from) * way * line, (bottom - from) * way * line)
+        to = from + (offset / line).roundToInt() * way
     }
 
     /** Rolls the list while the line is held at its top or its bottom. */
@@ -187,26 +194,28 @@ class QueueDrag(private val model: AppModel, private val scope: CoroutineScope, 
         if (back) to = from
         val target = to
         scope.launch {
-            animate(offset, (target - from) * line, animationSpec = tween(SLIDE)) { value, _ -> offset = value }
+            animate(offset, (target - from) * way * line, animationSpec = tween(SLIDE)) { value, _ -> offset = value }
             if (target != from) change { Core.bridge.moveQueued(from.toUInt(), target.toUInt()) }
             clear()
         }
     }
 
-    /** One place up or down, the line it changes places with sliding the other way. */
+    /** One place up or down the screen, the line it changes places with sliding the other way. */
     fun step(at: Int, by: Int, line: Float, among: IntRange) {
-        if (busy || at !in among || at + by !in among) return
+        val target = at + by * wayAt(at)
+        if (busy || at !in among || target !in among) return
         this.line = line
         this.among = among
+        way = wayAt(at)
         index = at
-        to = at + by
+        to = target
         offset = 0f
         dropped = true
         scope.launch {
             animate(0f, by * line, animationSpec = tween(SLIDE)) { value, _ -> offset = value }
-            change { Core.bridge.moveQueued(at.toUInt(), (at + by).toUInt()) }
+            change { Core.bridge.moveQueued(at.toUInt(), target.toUInt()) }
             clear()
-            focus = at + by
+            focus = target
         }
     }
 
@@ -214,6 +223,7 @@ class QueueDrag(private val model: AppModel, private val scope: CoroutineScope, 
 
     fun slide(at: Int) {
         if (busy) return
+        way = wayAt(at)
         slid = at
         across = 0f
         dropped = false
@@ -241,6 +251,7 @@ class QueueDrag(private val model: AppModel, private val scope: CoroutineScope, 
     /** Takes the line at `at` out. */
     fun takeOut(at: Int, line: Float) {
         if (busy) return
+        way = wayAt(at)
         scope.launch { leave(at, line) }
     }
 
@@ -252,7 +263,7 @@ class QueueDrag(private val model: AppModel, private val scope: CoroutineScope, 
         change { Core.bridge.removeQueued(at.toUInt()) }
         clear()
         // On the line that came in its place, or the last one.
-        focus = at.coerceAtMost((model.player?.queue?.size ?: 1) - 1)
+        focus = if (way < 0) (at - 1).coerceAtLeast(0) else at.coerceAtMost((model.player?.queue?.size ?: 1) - 1)
         onRemoved()
     }
 
@@ -301,6 +312,10 @@ fun QueueLine(
     val colour = LocalContentColor.current
     val editable = !plays && model.player?.queueEditable == true
     val movable = editable && among != null && index in among
+    // What played is listed the last of it first: up the screen is further in the queue.
+    val upwards = if (index < (model.player?.queueIndex?.toInt() ?: 0)) 1 else -1
+    val canUp = movable && index + upwards in among
+    val canDown = movable && index - upwards in among
     val lifted = drag.index == index
     var menu by remember { mutableStateOf(false) }
 
@@ -324,8 +339,8 @@ fun QueueLine(
     val down = stringResource(R.string.move_down)
     val out = stringResource(R.string.remove_from_queue)
     val actions = buildList {
-        if (movable && index > among!!.first) add(CustomAccessibilityAction(up) { drag.step(index, -1, line, among); true })
-        if (movable && index < among!!.last) add(CustomAccessibilityAction(down) { drag.step(index, 1, line, among); true })
+        if (canUp) add(CustomAccessibilityAction(up) { drag.step(index, -1, line, among); true })
+        if (canDown) add(CustomAccessibilityAction(down) { drag.step(index, 1, line, among); true })
         if (editable) add(CustomAccessibilityAction(out) { drag.takeOut(index, line); true })
     }
 
@@ -427,7 +442,7 @@ fun QueueLine(
                             detectDragGestures(
                                 onDragStart = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    drag.lift(index, line, among!!, pins)
+                                    drag.lift(index, line, among, pins)
                                 },
                                 onDragEnd = { drag.drop(index) },
                                 onDragCancel = { drag.drop(index, back = true) },
@@ -453,7 +468,7 @@ fun QueueLine(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (movable && index > among!!.first) {
+            if (canUp) {
                 ListItem(
                     headlineContent = { Text(up) },
                     leadingContent = { Icon(Icons.Default.KeyboardArrowUp, null) },
@@ -464,7 +479,7 @@ fun QueueLine(
                     },
                 )
             }
-            if (movable && index < among!!.last) {
+            if (canDown) {
                 ListItem(
                     headlineContent = { Text(down) },
                     leadingContent = { Icon(Icons.Default.KeyboardArrowDown, null) },

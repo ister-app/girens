@@ -1,4 +1,4 @@
-// The queue of the player: what is to come is dragged to another place
+// The queue of the player: a line is dragged to another place
 // and taken out, with a mouse, with the keys, with a finger and with the
 // remote of a television.
 
@@ -22,12 +22,17 @@ async function playAlbum(page: Page): Promise<Locator> {
     await expect(page.locator("article.item .tracks li").first()).toBeVisible();
     await page.locator("article.item .tracks li .track .name").first().click();
     const bar = page.getByRole("contentinfo", { name: "Player" });
-    await expect(bar).toBeVisible({ timeout: 30_000 });
-    // A narrow bar has no button for it: its title opens the player.
-    const open = bar.getByRole("button", { name: /Open the player/ });
-    if (await open.isVisible()) await open.click();
-    else await bar.locator("button.title").click();
     const player = page.getByRole("dialog", { name: "Player" });
+    // On a television the player comes up by itself.
+    await expect(bar.or(player).first()).toBeVisible({ timeout: 30_000 });
+    if (await page.locator("html[data-tv]").count()) {
+        await expect(player).toBeVisible();
+    } else {
+        // A narrow bar has no button for it: its title opens the player.
+        const open = bar.getByRole("button", { name: /Open the player/ });
+        if (await open.isVisible()) await open.click();
+        else await bar.locator("button.title").click();
+    }
     await player.getByRole("button", { name: "Play queue" }).click();
     const queue = player.getByRole("complementary", { name: "Play queue" });
     await expect(queue.locator("li").nth(2)).toBeVisible();
@@ -48,8 +53,9 @@ test("what is to come is dragged to another place, the lines between making room
     const queue = await openQueue(page);
     const before = await titles(queue);
     expect(before.length).toBeGreaterThanOrEqual(4);
-    // What plays has no grip: it stays where it is.
-    await expect(queue.locator("li").first().locator("button.grip")).toHaveCount(0);
+    // What plays is moved too, but not taken out.
+    await expect(queue.locator("li").first().locator("button.grip")).toHaveCount(1);
+    await expect(queue.locator("li").first().getByRole("button", { name: "Remove" })).toHaveCount(0);
 
     const grip = (await queue.locator("li").nth(1).locator("button.grip").boundingBox())!;
     const line = (await queue.locator("li").nth(1).boundingBox())!.height;
@@ -88,6 +94,47 @@ test("what is to come is dragged to another place, the lines between making room
     await expect(second.getByRole("button", { name: "Remove" })).toHaveCSS("opacity", "1");
     await second.getByRole("button", { name: "Remove" }).click();
     await expect.poll(() => titles(queue)).toEqual(left.filter((_, index) => index !== 1));
+    await stop(page);
+    expect(errors).toEqual([]);
+});
+
+test("what plays is moved too, and what played goes back behind it", async ({ page }) => {
+    const errors = watchErrors(page);
+    const queue = await openQueue(page);
+    const before = await titles(queue);
+    expect(before.length).toBeGreaterThanOrEqual(4);
+    // Paused, so that what plays stays what it is.
+    await page.getByRole("dialog", { name: "Player" }).getByRole("button", { name: "Pause", exact: true }).click();
+    const now = queue.locator("li.now .title");
+    const drag = async (from: number, lines: number): Promise<void> => {
+        await expect(queue.locator("li.lifted")).toHaveCount(0);
+        const grip = (await queue.locator("li").nth(from).locator("button.grip").boundingBox())!;
+        const line = (await queue.locator("li").nth(from).boundingBox())!.height;
+        const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + line * lines, { steps: 8 });
+        await page.mouse.up();
+    };
+
+    // What plays, two places down: it still plays, and two have played.
+    await drag(0, 2);
+    const moved = [before[1], before[2], before[0], ...before.slice(3)];
+    await expect.poll(() => titles(queue)).toEqual(moved);
+    await expect(now).toHaveText([before[0]]);
+    await expect(queue.locator("li").nth(2)).toHaveClass(/now/);
+
+    // What played, to right after what plays.
+    await drag(0, 2);
+    const again = [before[2], before[0], before[1], ...before.slice(3)];
+    await expect.poll(() => titles(queue)).toEqual(again);
+    await expect(now).toHaveText([before[0]]);
+    // The server has it so too.
+    await page.waitForTimeout(1000);
+    expect(await titles(queue)).toEqual(again);
+    await expect(now).toHaveText([before[0]]);
+    await page.getByRole("dialog", { name: "Player" }).getByRole("button", { name: "Next", exact: true }).click();
+    await expect(now).toHaveText([before[1]], { timeout: 15_000 });
     await stop(page);
     expect(errors).toEqual([]);
 });
@@ -135,7 +182,8 @@ test("on a television a line shows what the remote can do with it", async ({ pag
             return `${lines.findIndex((line) => line.contains(active))} ${active?.getAttribute("aria-label") ?? "line"}`;
         });
     await queue.locator("li").nth(1).locator("button.queued").focus();
-    // What comes first cannot go up: the remote lands on what moves it down.
+    await page.keyboard.press("ArrowRight");
+    expect(await on()).toBe("1 Move up");
     await page.keyboard.press("ArrowRight");
     expect(await on()).toBe("1 Move down");
     await page.screenshot({ path: "test-results/queue-tv.png" });

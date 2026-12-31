@@ -115,8 +115,8 @@ internal sealed class SeekBar : Grid
 
 /// <summary>
 /// The queue of the player: what played, what plays and what comes. A line
-/// plays at a click. What is still to come is dragged to another place,
-/// the lines it passes making room; a line is taken out by its cross under
+/// plays at a click. Any line is dragged to another place, also
+/// the one that plays, the lines it passes making room; a line is taken out by its cross under
 /// the mouse, by sliding it aside with a finger, with Delete, or from its
 /// menu, which also moves it a place. A change shows at once; the player
 /// follows, and what it then tells is what shows.
@@ -151,7 +151,15 @@ internal static class QueueFlyout
         var editable = false;
 
         bool Changes(int at) => editable && at >= 0 && at != playing;
-        bool Moves(int at) => editable && at > playing;
+        bool Moves(int at) => editable && at >= 0 && at < lines.Count;
+
+        // What plays keeps being what plays, wherever it or another line comes.
+        void Follow(int was, int now)
+        {
+            if (was == playing) playing = now;
+            else if (was < playing && now >= playing) playing--;
+            else if (was > playing && now <= playing) playing++;
+        }
 
         void Remove(FrameworkElement line)
         {
@@ -168,12 +176,27 @@ internal static class QueueFlyout
         {
             var at = lines.IndexOf(line);
             var to = at + by;
-            if (!Moves(at) || !Moves(to) || to >= lines.Count) return;
+            if (!Moves(at) || !Moves(to)) return;
             lines.Move(at, to);
             (shown[at], shown[to]) = (shown[to], shown[at]);
+            Follow(at, to);
             model.Act(() => Hub.Bridge.MoveQueued((uint)at, (uint)to));
             list.UpdateLayout();
             (list.ContainerFromIndex(to) as Control)?.Focus(FocusState.Keyboard);
+        }
+
+        MenuFlyout Menu(FrameworkElement line, bool changes)
+        {
+            var menu = new MenuFlyout();
+            menu.Opening += (_, _) =>
+            {
+                menu.Items.Clear();
+                var at = lines.IndexOf(line);
+                if (Moves(at) && Moves(at - 1)) menu.Items.Add(Entry(Texts.Get("move_up"), "\uE70E", () => Step(line, -1)));
+                if (Moves(at) && Moves(at + 1)) menu.Items.Add(Entry(Texts.Get("move_down"), "\uE70D", () => Step(line, 1)));
+                if (changes) menu.Items.Add(Entry(Texts.Get("remove_from_queue"), Glyph.Delete, () => Remove(line)));
+            };
+            return menu;
         }
 
         FrameworkElement Line(Item item, bool plays, bool changes)
@@ -188,7 +211,12 @@ internal static class QueueFlyout
             var row = Ui.Across(1, 12, cover, names);
             row.Padding = new Thickness(0, 6, 0, 6);
             row.Background = Ui.Brush("SubtleFillColorTransparentBrush");
-            if (!changes) return row;
+            if (!changes)
+            {
+                // What plays is moved, but not taken out.
+                if (editable) row.ContextFlyout = Menu(row, false);
+                return row;
+            }
 
             // Under a finger the line is slid aside; the lists of Windows know how.
             var swipe = new SwipeControl { Content = row };
@@ -214,16 +242,7 @@ internal static class QueueFlyout
             swipe.PointerExited += (_, _) => remove.Opacity = 0;
             swipe.PointerCanceled += (_, _) => remove.Opacity = 0;
 
-            var menu = new MenuFlyout();
-            menu.Opening += (_, _) =>
-            {
-                menu.Items.Clear();
-                var at = lines.IndexOf(swipe);
-                if (Moves(at) && Moves(at - 1)) menu.Items.Add(Entry(Texts.Get("move_up"), "\uE70E", () => Step(swipe, -1)));
-                if (Moves(at) && at + 1 < lines.Count) menu.Items.Add(Entry(Texts.Get("move_down"), "\uE70D", () => Step(swipe, 1)));
-                menu.Items.Add(Entry(Texts.Get("remove_from_queue"), Glyph.Delete, () => Remove(swipe)));
-            };
-            swipe.ContextFlyout = menu;
+            swipe.ContextFlyout = Menu(swipe, true);
             return swipe;
         }
 
@@ -255,7 +274,7 @@ internal static class QueueFlyout
             if (at >= 0) model.Act(() => Hub.Bridge.PlayIndex((uint)at));
         };
 
-        // Dragged to another place: only what is still to come, and only among that.
+        // Dragged to another place.
         FrameworkElement? dragged = null;
         var from = -1;
         list.DragItemsStarting += (_, starting) =>
@@ -269,16 +288,10 @@ internal static class QueueFlyout
             var to = dragged == null ? -1 : lines.IndexOf(dragged);
             dragged = null;
             if (to < 0 || from < 0 || to == from) return;
-            if (!Moves(to))
-            {
-                // Dropped among what played: the lines go back to how the queue is.
-                shown.Clear();
-                Fill();
-                return;
-            }
             var id = shown[from];
             shown.RemoveAt(from);
             shown.Insert(to, id);
+            Follow(from, to);
             var (was, now) = ((uint)from, (uint)to);
             model.Act(() => Hub.Bridge.MoveQueued(was, now));
         };

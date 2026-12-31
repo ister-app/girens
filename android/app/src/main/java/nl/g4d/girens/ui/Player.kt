@@ -571,7 +571,8 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                 }
                 // What played, the last of it first, or what plays next: each with its place in the queue.
                 val lines = if (before) (current - 1 downTo 0).toList() else (current + 1..queue.lastIndex).toList()
-                val ahead = current + 1..queue.lastIndex
+                // Each is moved within its own list.
+                val among = if (before) 0 until current else current + 1..queue.lastIndex
                 val lists: LazyListScope.() -> Unit = {
                     item(key = "tabs") {
                         Column(Modifier.height(QUEUE_TABS)) {
@@ -584,7 +585,7 @@ private fun SoundPlayer(model: AppModel, playing: Playing) {
                     }
                     items(lines.size, key = { queueKey(lines[it]) }) { at ->
                         val index = lines[at]
-                        QueueLine(model, queue[index], index, plays = false, drag, among = ahead.takeIf { !before })
+                        QueueLine(model, queue[index], index, plays = false, drag, among)
                     }
                     // As high as the screen, so that the tabs come to rest at its top.
                     item(key = "rest") {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The queue of the player: what played, what plays and what comes. A line
-// plays at a click. What is still to come is dragged to another place by
-// its grip, the lines between making room as it passes; a line is taken
+// plays at a click. Any line is dragged to another place by its grip, the
+// lines between making room as it passes: when it is the one that plays,
+// that goes on, and what follows is what comes after it then. A line is taken
 // out by sliding it aside with a finger, by its cross under a mouse, and
 // on a television by the buttons a line shows while the remote is on it.
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
@@ -32,17 +33,13 @@ const gone = ref<number>();
 const still = ref(false);
 let height = 0;
 
+/** What plays is not taken out. */
 function editable(index: number): boolean {
     return props.state.queueEditable && index !== props.state.queueIndex;
 }
 
-/** Only what is still to come has a place to choose. */
-function movable(index: number): boolean {
-    return props.state.queueEditable && index > props.state.queueIndex;
-}
-
-function first(): number {
-    return props.state.queueIndex + 1;
+function movable(): boolean {
+    return props.state.queueEditable;
 }
 
 function last(): number {
@@ -121,7 +118,7 @@ let pointer: { id: number; y: number; at: number; scrolled: number } | undefined
 let frame = 0;
 
 function grab(event: PointerEvent, index: number): void {
-    if (drag.value || swipe.value || gone.value !== undefined || !movable(index) || !list.value) return;
+    if (drag.value || swipe.value || gone.value !== undefined || !movable() || !list.value) return;
     event.preventDefault();
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     height = lineOf(index)?.offsetHeight ?? 0;
@@ -135,7 +132,7 @@ function place(): void {
     const dragged = drag.value;
     if (!dragged || dragged.dropped || !pointer || !list.value || !height) return;
     const moved = pointer.at - pointer.y + list.value.scrollTop - pointer.scrolled;
-    const by = Math.min(Math.max(moved, (first() - dragged.from) * height), (last() - dragged.from) * height);
+    const by = Math.min(Math.max(moved, -dragged.from * height), (last() - dragged.from) * height);
     drag.value = { ...dragged, by, to: dragged.from + Math.round(by / height) };
 }
 
@@ -266,7 +263,7 @@ function remove(index: number, focus?: string): void {
 /** One place up or down, the line it changes places with sliding the other way. */
 function step(index: number, by: number, focus?: string): void {
     const to = index + by;
-    if (busy() || !movable(index) || to < first() || to > last()) return;
+    if (busy() || !movable() || to < 0 || to > last()) return;
     height = lineOf(index)?.offsetHeight ?? 0;
     drag.value = { from: index, to, by: by * height, dropped: true };
     void change(() => bridge().moveQueued(index, to)).then(() => {
@@ -323,7 +320,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
                 <div class="line" :style="asideOf(index)">
                 <button
                     class="queued"
-                    :aria-keyshortcuts="editable(index) ? (movable(index) ? 'Alt+ArrowUp Alt+ArrowDown Delete' : 'Delete') : undefined"
+                    :aria-keyshortcuts="movable() ? (editable(index) ? 'Alt+ArrowUp Alt+ArrowDown Delete' : 'Alt+ArrowUp Alt+ArrowDown') : undefined"
                     @click="player.act(() => bridge().playIndex(index))"
                     @keydown="keys($event, index)"
                 >
@@ -336,23 +333,22 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
                     </span>
                     <span class="length">{{ queued.durationMs ? clock(queued.durationMs) : "" }}</span>
                 </button>
-                <template v-if="editable(index) && tv">
-                    <button v-if="movable(index)" class="icon-button act up" :aria-label="t('Move up')" :disabled="index <= first()" @click="step(index, -1, '.up')">
+                <template v-if="movable() && tv">
+                    <button class="icon-button act up" :aria-label="t('Move up')" :disabled="index <= 0" @click="step(index, -1, '.up')">
                         <ArrowUp :size="18" />
                     </button>
-                    <button v-if="movable(index)" class="icon-button act down" :aria-label="t('Move down')" :disabled="index >= last()" @click="step(index, 1, '.down')">
+                    <button class="icon-button act down" :aria-label="t('Move down')" :disabled="index >= last()" @click="step(index, 1, '.down')">
                         <ArrowDown :size="18" />
                     </button>
-                    <button class="icon-button act remove" :aria-label="t('Remove')" @click="remove(index, '.queued')">
+                    <button v-if="editable(index)" class="icon-button act remove" :aria-label="t('Remove')" @click="remove(index, '.queued')">
                         <X :size="18" />
                     </button>
                 </template>
-                <template v-else-if="editable(index)">
-                    <button class="icon-button remove" :aria-label="t('Remove')" @click="remove(index)">
+                <template v-else-if="movable()">
+                    <button v-if="editable(index)" class="icon-button remove" :aria-label="t('Remove')" @click="remove(index)">
                         <X :size="16" />
                     </button>
                     <button
-                        v-if="movable(index)"
                         class="icon-button grip"
                         tabindex="-1"
                         :aria-label="t('Move')"
@@ -363,7 +359,6 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
                     >
                         <GripVertical :size="16" />
                     </button>
-                    <span v-else class="grip" />
                 </template>
                 </div>
             </li>
@@ -471,10 +466,6 @@ li.lifted {
     width: 32px;
     cursor: grab;
     touch-action: none;
-}
-
-span.grip {
-    cursor: auto;
 }
 
 li.lifted .grip {

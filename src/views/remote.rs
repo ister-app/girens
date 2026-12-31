@@ -843,9 +843,8 @@ impl Panel {
     }
 
     /// Lists the queue. A line that does not play is taken out by its
-    /// button or with Delete; one that is still to come is dragged to
-    /// another place, the line it is over making room, or moved a place
-    /// with Alt and an arrow.
+    /// button or with Delete; any line is dragged to another place, the
+    /// line it is over making room, or moved a place with Alt and an arrow.
     fn show_queue(self: &Rc<Self>, items: &[Item]) {
         clear_list(&self.entries);
         self.queue_heading.set_visible(!items.is_empty());
@@ -867,8 +866,6 @@ impl Panel {
                 continue;
             };
             let plays = Some(at) == current;
-            // Only what is still to come goes to another place.
-            let moves = edits && current.is_none_or(|current| at > current);
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(&item.title))
                 .subtitle(glib::markup_escape_text(
@@ -898,7 +895,7 @@ impl Panel {
                 });
                 row.add_suffix(&remove);
             }
-            if moves {
+            if edits {
                 row.add_prefix(&gtk::Image::from_icon_name("list-drag-handle-symbolic"));
                 let drag = gtk::DragSource::builder()
                     .actions(gdk::DragAction::MOVE)
@@ -960,7 +957,7 @@ impl Panel {
                 });
                 row.add_controller(drop);
             }
-            if edits && !plays {
+            if edits {
                 let keys = gtk::EventControllerKey::new();
                 keys.connect_key_pressed({
                     let (weak, listed) = (Rc::downgrade(self), listed.clone());
@@ -969,20 +966,17 @@ impl Panel {
                             return glib::Propagation::Proceed;
                         };
                         let alt = modifiers.contains(gdk::ModifierType::ALT_MASK);
-                        let first = current.map_or(0, |current| current + 1);
                         let done = match key {
-                            gdk::Key::Delete | gdk::Key::KP_Delete => {
+                            gdk::Key::Delete | gdk::Key::KP_Delete if !plays => {
                                 control.focus.set(Some(at.min(listed.len().saturating_sub(2))));
                                 control.edit(QueueEdit::Remove(entry));
                                 true
                             }
-                            gdk::Key::Up | gdk::Key::KP_Up if alt && moves && at > first => {
+                            gdk::Key::Up | gdk::Key::KP_Up if alt && at > 0 => {
                                 control.focus.set(Some(at - 1));
                                 control.move_entry(&listed, at, at - 1)
                             }
-                            gdk::Key::Down | gdk::Key::KP_Down
-                                if alt && moves && at + 1 < listed.len() =>
-                            {
+                            gdk::Key::Down | gdk::Key::KP_Down if alt && at + 1 < listed.len() => {
                                 control.focus.set(Some(at + 1));
                                 control.move_entry(&listed, at, at + 1)
                             }
