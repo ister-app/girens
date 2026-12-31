@@ -184,6 +184,10 @@ fn entry_of(entry: ItemId) -> String {
 
 /// How long the results of a search are kept, for the next kind asked for.
 const SEARCH_AGE: Duration = Duration::from_secs(30);
+
+/// How long a playlist is kept for the pages of it that are asked for
+/// after the first: the server only gives it whole.
+const PLAYLIST_AGE: Duration = Duration::from_secs(10 * 60);
 /// The widths the server keeps images in.
 const IMAGE_WIDTHS: [u32; 7] = [160, 240, 320, 480, 640, 960, 1280];
 /// How far the subtitle files of the server are shifted, in seconds.
@@ -244,6 +248,9 @@ struct Inner {
     reporting: tokio::sync::Mutex<()>,
     opened: Mutex<HashMap<ItemId, Opened>>,
     search: Mutex<Option<(String, Instant, Vec<Item>)>>,
+    /// The playlist a page was asked of last. Held while it is fetched, so
+    /// that pages asked for at once fetch it once.
+    playlist: tokio::sync::Mutex<Option<(ItemId, Instant, Vec<Item>)>>,
     /// The queue entries made for items that play outside a queue.
     own_entries: Mutex<HashMap<ItemId, ItemId>>,
     /// Where the answers of the server are written, to make test data.
@@ -342,6 +349,7 @@ impl IsterServer {
                 reporting: tokio::sync::Mutex::new(()),
                 opened: Mutex::new(HashMap::new()),
                 search: Mutex::new(None),
+                playlist: tokio::sync::Mutex::new(None),
                 own_entries: Mutex::new(HashMap::new()),
                 record: Mutex::new(None),
                 remote: Default::default(),
@@ -1114,8 +1122,22 @@ impl IsterServer {
         Ok((serde_json::from_value(book).map_err(decode)?, chapters))
     }
 
-    /// The episodes of a podcast that the server has the sound of.
+    /// Every episode of a podcast.
     async fn podcast_episodes(&self, id: ItemId) -> Result<Vec<Item>> {
+        let mut episodes = Vec::new();
+        loop {
+            let page = self.podcast_page(id, episodes.len() as u32, 200).await?;
+            let done = page.items.is_empty();
+            episodes.extend(page.items);
+            if done || episodes.len() as u32 >= page.total {
+                return Ok(episodes);
+            }
+        }
+    }
+
+    /// `size` episodes of a podcast from position `offset`, a multiple of
+    /// `size`. Also what the server has not fetched yet: it does when asked.
+    async fn podcast_page(&self, id: ItemId, offset: u32, size: u32) -> Result<Page<Item>> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Answer {
@@ -1123,22 +1145,17 @@ impl IsterServer {
         }
         let (_, uuid) = map::split(id).ok_or(Error::NotFound(id))?;
         let context = self.context();
-        let mut episodes = Vec::new();
-        let mut asked = 0;
-        loop {
-            let variables = json!({ "podcast": uuid, "page": asked / 200, "size": 200 });
-            let answer: Answer = self.query(queries::PODCAST_EPISODES, variables).await?;
-            let page = answer.podcast_episodes;
-            asked += page.content.len() as u32;
-            // Also what the server has not fetched yet: it does when asked.
-            for episode in &page.content {
-                let position = episodes.len() as u32 + 1;
-                episodes.push(context.podcast_episode(episode, position));
-            }
-            if page.content.is_empty() || asked >= page.total_elements {
-                return Ok(episodes);
-            }
-        }
+        let variables = json!({ "podcast": uuid, "page": offset / size, "size": size });
+        let answer: Answer = self.query(queries::PODCAST_EPISODES, variables).await?;
+        let page = answer.podcast_episodes;
+        Ok(Page {
+            items: (offset + 1..)
+                .zip(&page.content)
+                .map(|(position, episode)| context.podcast_episode(episode, position))
+                .collect(),
+            offset,
+            total: page.total_elements,
+        })
     }
 
     /// Lists the episodes of a podcast with the newest or the oldest
@@ -1226,7 +1243,14 @@ impl IsterServer {
     }
 
     pub async fn children_page(&self, id: ItemId, offset: u32, size: u32) -> Result<Page<Item>> {
-        Ok(slice(self.children(id).await?, offset, size))
+        // The episodes of a podcast the server gives in pages itself, where
+        // the page that is asked for is one of its own.
+        if let Some((Kind::Podcast, _)) = map::split(id) {
+            if (1..=200).contains(&size) && offset % size == 0 {
+                return self.podcast_page(id, offset, size).await;
+            }
+        }
+        Ok(slice(&self.children(id).await?, offset, size))
     }
 
     /// Every episode of a show or every track of an artist.
@@ -1462,11 +1486,28 @@ impl IsterServer {
                 json!({ "id": uuid, "input": smart_input(wanted)? }),
             )
             .await?;
+        self.playlist_changed().await;
         Ok(())
     }
 
+    /// `size` items of a playlist from position `offset`. The first page is
+    /// always as the server has it now; the others are of the same list.
     pub async fn playlist_page(&self, id: ItemId, offset: u32, size: u32) -> Result<Page<Item>> {
-        Ok(slice(self.playlist_items(id).await?, offset, size))
+        let mut kept = self.inner.playlist.lock().await;
+        let known = kept
+            .as_ref()
+            .is_some_and(|(of, at, _)| offset > 0 && *of == id && at.elapsed() < PLAYLIST_AGE);
+        if !known {
+            *kept = None;
+            *kept = Some((id, Instant::now(), self.playlist_items(id).await?));
+        }
+        let items = kept.as_ref().map_or(&[][..], |(_, _, items)| items);
+        Ok(slice(items, offset, size))
+    }
+
+    /// Forgets the playlist that is kept, after a change to one.
+    async fn playlist_changed(&self) {
+        self.inner.playlist.lock().await.take();
     }
 
     /// The server searches everything at once; the results are kept for a
@@ -2682,6 +2723,7 @@ impl IsterServer {
 
     pub async fn delete_playlist(&self, playlist: ItemId) -> Result<()> {
         let _: Value = self.query(queries::DELETE_PLAYLIST, by_id(playlist)?).await?;
+        self.playlist_changed().await;
         Ok(())
     }
 
@@ -2715,6 +2757,7 @@ impl IsterServer {
         let _: Value = self
             .query(queries::UPDATE_PLAYLIST, json!({ "id": uuid, "input": input }))
             .await?;
+        self.playlist_changed().await;
         Ok(())
     }
 
@@ -2728,6 +2771,7 @@ impl IsterServer {
             "after": after.map(|after| after.as_str().to_owned()),
         });
         let _: Value = self.query(queries::MOVE_PLAYLIST_ITEM, variables).await?;
+        self.playlist_changed().await;
         Ok(())
     }
 
@@ -2737,6 +2781,7 @@ impl IsterServer {
         let (_, uuid) = map::split(playlist).ok_or(Error::NotFound(playlist))?;
         let variables = json!({ "playlist": uuid, "entry": entry.as_str() });
         let _: Value = self.query(queries::REMOVE_PLAYLIST_ITEM, variables).await?;
+        self.playlist_changed().await;
         Ok(())
     }
 
@@ -2749,6 +2794,7 @@ impl IsterServer {
         };
         let variables = json!({ "playlist": uuid(playlist)?, "id": uuid(item.rating_key)? });
         let _: Value = self.query(queries::ADD_PLAYLIST_ITEM, variables).await?;
+        self.playlist_changed().await;
         Ok(())
     }
 
@@ -2979,13 +3025,14 @@ fn page<T>(answer: Option<wire::Page<T>>, offset: u32, item: impl Fn(&T) -> Item
 }
 
 /// A page of a list the server only gives whole.
-fn slice(items: Vec<Item>, offset: u32, size: u32) -> Page<Item> {
+fn slice(items: &[Item], offset: u32, size: u32) -> Page<Item> {
     let total = items.len() as u32;
     Page {
         items: items
-            .into_iter()
+            .iter()
             .skip(offset as usize)
             .take(size as usize)
+            .cloned()
             .collect(),
         offset,
         total,

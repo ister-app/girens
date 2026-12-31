@@ -1158,3 +1158,87 @@ async fn a_path_is_asked_about_at_the_node_that_holds_it() {
     };
     assert_eq!(server.discard_dead_letters(&filter).await.unwrap(), 4);
 }
+
+/// How often the operation `name` was asked for.
+async fn asked(mock: &MockServer, name: &str) -> usize {
+    let requests = mock.received_requests().await.unwrap();
+    requests
+        .iter()
+        .filter(|request| request.url.path() == "/api/graphql" && operation(request) == name)
+        .count()
+}
+
+#[tokio::test]
+async fn the_last_page_of_a_playlist_does_not_fetch_it_again() {
+    let mock = serve(3600).await;
+    // A playlist of 1030 films, each as the recorded one but for its id.
+    let movies: Value = serde_json::from_str(&fixture("Movies")).unwrap();
+    let movie = movies["data"]["movies"]["content"][0].clone();
+    let items: Vec<Value> = (0..1030)
+        .map(|index| {
+            let mut movie = movie.clone();
+            movie["id"] = json!(format!("00000000-0000-4000-8000-{index:012}"));
+            json!({ "id": format!("entry-{index}"), "type": "MOVIE", "movie": movie })
+        })
+        .collect();
+    Mock::given(method("POST"))
+        .and(path("/api/graphql"))
+        .and(body_string_contains("query Playlist("))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": { "playlistById": {
+            "id": "11111111-0000-4000-8000-000000000000", "name": "Long", "type": "MANUAL",
+            "libraryType": "MOVIE", "itemCount": 1030, "coverImages": [], "items": items,
+        } } })))
+        .mount(&mock)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/graphql"))
+        .and(body_string_contains("mutation RemovePlaylistItem("))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": {} })))
+        .mount(&mock)
+        .await;
+    let (server, _) = connect(&mock).await;
+    let id = girens_model::ItemId::new("playlist-11111111-0000-4000-8000-000000000000");
+
+    let first = server.playlist_page(id, 0, 100).await.unwrap();
+    assert_eq!((first.items.len(), first.total), (100, 1030));
+    // To the end at once, with two pages asked for together.
+    let (last, before) = tokio::join!(server.playlist_page(id, 1000, 100), server.playlist_page(id, 900, 100));
+    let (last, before) = (last.unwrap(), before.unwrap());
+    assert_eq!((last.items.len(), last.offset, last.total), (30, 1000, 1030));
+    assert_eq!(before.items.len(), 100);
+    assert_eq!(last.items[29].playlist_item_id.unwrap().as_str(), "entry-1029");
+    assert_eq!(asked(&mock, "Playlist").await, 1);
+
+    // After a change, and for the first page, the server is asked again.
+    server
+        .remove_from_playlist(id, girens_model::ItemId::new("entry-3"))
+        .await
+        .unwrap();
+    server.playlist_page(id, 1000, 100).await.unwrap();
+    assert_eq!(asked(&mock, "Playlist").await, 2);
+    server.playlist_page(id, 0, 100).await.unwrap();
+    assert_eq!(asked(&mock, "Playlist").await, 3);
+}
+
+#[tokio::test]
+async fn the_episodes_of_a_podcast_come_a_page_at_a_time() {
+    let mock = serve(3600).await;
+    let recorded: Value = serde_json::from_str(&fixture("PodcastEpisodes")).unwrap();
+    let mut episode = recorded["data"]["podcastEpisodes"]["content"][0].clone();
+    // Without a number of its own it has the one of its place.
+    episode["episodeNumber"] = Value::Null;
+    Mock::given(method("POST"))
+        .and(path("/api/graphql"))
+        .and(body_partial_json(json!({ "variables": { "page": 5, "size": 60 } })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": { "podcastEpisodes": {
+            "totalElements": 302, "content": [episode, episode],
+        } } })))
+        .mount(&mock)
+        .await;
+    let (server, _) = connect(&mock).await;
+    let id = girens_model::ItemId::new("podcast-11111111-0000-4000-8000-000000000000");
+    let last = server.children_page(id, 300, 60).await.unwrap();
+    assert_eq!((last.offset, last.total), (300, 302));
+    assert_eq!(last.items.iter().map(|item| item.index).collect::<Vec<_>>(), [Some(301), Some(302)]);
+    assert_eq!(asked(&mock, "PodcastEpisodes").await, 1);
+}
