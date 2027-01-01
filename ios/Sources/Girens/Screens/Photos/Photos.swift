@@ -334,7 +334,7 @@ struct PhotoGrid<Header: View>: View {
     private let columns = [GridItem(.adaptive(minimum: 92), spacing: 2)]
 
     var body: some View {
-        ScrollView {
+        HandledScroll(label: month) {
             VStack(spacing: 0) {
                 header()
                 LazyVGrid(columns: columns, spacing: 2) {
@@ -421,6 +421,27 @@ struct PhotoGrid<Header: View>: View {
                 }
             }
         }
+    }
+
+    /// The month that is at the top when this part of the page has gone by.
+    /// Reckoned from how high each month is, as most are not laid out yet.
+    private func month(at part: CGFloat, in room: CGSize) -> String? {
+        guard let months, !months.isEmpty else { return nil }
+        let across = max(((room.width + 2) / (92 + 2)).rounded(.down), 1)
+        let row = (room.width + 2) / across
+        // The name of the month, with the room around it.
+        #if os(macOS)
+        let name: CGFloat = 46
+        #else
+        let name = UIFont.preferredFont(forTextStyle: .headline).lineHeight + 28
+        #endif
+        let heights = months.map { name + (CGFloat($0.count) / across).rounded(.up) * row }
+        var left = part * max(heights.reduce(0, +) - room.height, 0)
+        for (month, height) in zip(months, heights) {
+            if left < height { return monthName(month.month) }
+            left -= height
+        }
+        return months.last.map { monthName($0.month) }
     }
 
     /// Asks which months there are, and forgets the photos of before.

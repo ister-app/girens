@@ -1395,7 +1395,7 @@ private struct MusicDetails: View {
     }
 
     private func page(top: CGFloat) -> some View {
-        ScrollView {
+        HandledScroll {
             VStack(alignment: .leading, spacing: 0) {
                 #if os(macOS)
                 wideHead

@@ -49,7 +49,7 @@ struct ComicsTab: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
+                HandledScroll {
                     LazyVGrid(columns: coverColumns, spacing: 8) {
                         Places(listing: listing) { _ in SkeletonCard() } content: { _, one in card(one) }
                     }
