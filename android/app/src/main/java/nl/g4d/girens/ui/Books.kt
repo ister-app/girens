@@ -1,5 +1,6 @@
 package nl.g4d.girens.ui
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,35 +74,40 @@ fun ComicsTab(model: AppModel, library: ComicLibrary) {
         }
         return
     }
-    LazyVerticalGrid(
-        GridCells.Adaptive(132.dp),
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        userScrollEnabled = listed.total != null,
-    ) {
-        places(listed, bone = { SkeletonCard(Modifier.padding(4.dp)) }) { _, one ->
-            Column(
-                Modifier
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { model.open(Page.Series(one)) },
-            ) {
-                SeriesCover(one, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
-                Text(
-                    one.title,
-                    Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    one.year?.toString().orEmpty(),
-                    Modifier.padding(start = 2.dp, bottom = 6.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    val grid = rememberLazyGridState()
+    Box(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            GridCells.Adaptive(132.dp),
+            Modifier.fillMaxSize(),
+            grid,
+            contentPadding = PaddingValues(12.dp),
+            userScrollEnabled = listed.total != null,
+        ) {
+            places(listed, bone = { SkeletonCard(Modifier.padding(4.dp)) }) { _, one ->
+                Column(
+                    Modifier
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { model.open(Page.Series(one)) },
+                ) {
+                    SeriesCover(one, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
+                    Text(
+                        one.title,
+                        Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        one.year?.toString().orEmpty(),
+                        Modifier.padding(start = 2.dp, bottom = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
+        ScrollHandle(grid)
     }
 }
 

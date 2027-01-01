@@ -1136,6 +1136,7 @@ private fun MusicDetails(model: AppModel, item: Item, padding: PaddingValues) {
             }
         }
     }
+    ScrollHandle(grid, PaddingValues(top = top + BarHeight, bottom = padding.calculateBottomPadding()))
     if (!tv) DetailsBar(model, item.title, top) { solid }
     }
     }

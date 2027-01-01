@@ -1,5 +1,6 @@
 package nl.g4d.girens.ui
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -323,10 +324,18 @@ fun PhotoGrid(model: AppModel, filter: PhotoFilter, album: PhotoAlbum?, header: 
         }
     }
 
+    val grid = rememberLazyGridState()
+    // The number of the heading of each month in the grid, after the header.
+    val headings = remember(months) {
+        var next = 1
+        months.orEmpty().map { month -> (next to month.month).also { next += 1 + month.count.toInt() } }
+    }
+
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             GridCells.Adaptive(92.dp),
             Modifier.fillMaxSize(),
+            grid,
             contentPadding = PaddingValues(bottom = if (chosen.isEmpty()) 8.dp else 72.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -382,6 +391,9 @@ fun PhotoGrid(model: AppModel, filter: PhotoFilter, album: PhotoAlbum?, header: 
                     }
                 }
             }
+        }
+        ScrollHandle(grid, PaddingValues(bottom = if (chosen.isEmpty()) 0.dp else 72.dp)) { index ->
+            (headings.lastOrNull { it.first <= index } ?: headings.firstOrNull())?.let { monthName(it.second) }
         }
         if (chosen.isNotEmpty()) {
             Surface(
