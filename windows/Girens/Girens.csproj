@@ -69,12 +69,23 @@
     </ItemGroup>
   </Target>
 
+  <!-- The Ister server the app can start on this computer, with its
+       PostgreSQL and FFmpeg: built for what is handed out, and whenever
+       `-p:Server=true` asks for it. A debug build takes what an earlier
+       build left in `native\ister-server`, or goes without. -->
+  <Target Name="BuildServer" BeforeTargets="BeforeBuild"
+          Condition="'$(SkipCore)' != 'true' And ('$(Configuration)' == 'Release' Or '$(Server)' == 'true') And '$(Server)' != 'false'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\build-server.ps1&quot;" />
+  </Target>
+
   <!-- The core and mpv, next to the program. -->
   <Target Name="CopyCore" AfterTargets="Build">
     <ItemGroup>
       <CoreLibrary Include="native\*.dll" />
+      <ServerFile Include="native\ister-server\**\*" Exclude="native\ister-server\.built" />
     </ItemGroup>
     <Copy SourceFiles="@(CoreLibrary)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(ServerFile)" DestinationFolder="$(OutDir)ister-server\%(RecursiveDir)" SkipUnchangedFiles="true" />
   </Target>
 
   <!-- And in the package for the Store, which holds what the project
@@ -83,6 +94,8 @@
     <ItemGroup>
       <PackedCoreLibrary Include="native\*.dll" />
       <Content Include="@(PackedCoreLibrary)" Link="%(PackedCoreLibrary.Filename)%(PackedCoreLibrary.Extension)" CopyToOutputDirectory="PreserveNewest" />
+      <PackedServerFile Include="native\ister-server\**\*" Exclude="native\ister-server\.built" />
+      <Content Include="@(PackedServerFile)" Link="ister-server\%(PackedServerFile.RecursiveDir)%(PackedServerFile.Filename)%(PackedServerFile.Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
 
@@ -92,7 +105,9 @@
       <PublishedCoreLibrary Include="native\*.dll" />
       <!-- Publishing an app without a package leaves its compiled XAML and its resources behind. -->
       <PublishedCoreLibrary Include="$(OutDir)*.xbf;$(OutDir)$(AssemblyName).pri" />
+      <PublishedServerFile Include="native\ister-server\**\*" Exclude="native\ister-server\.built" />
     </ItemGroup>
     <Copy SourceFiles="@(PublishedCoreLibrary)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(PublishedServerFile)" DestinationFolder="$(PublishDir)ister-server\%(RecursiveDir)" SkipUnchangedFiles="true" />
   </Target>
 </Project>

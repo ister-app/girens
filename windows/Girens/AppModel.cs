@@ -21,7 +21,7 @@ internal abstract record Stage
 }
 
 /// <summary>The steps of adding a server: its kind first, then the sign-in that kind has.</summary>
-internal enum SignInStep { Choose, Plex, Ister, Jellyfin }
+internal enum SignInStep { Choose, Plex, Ister, Jellyfin, Local }
 
 /// <summary>What the side bar leads to; each has pages of its own above it.</summary>
 internal abstract record Place
@@ -465,6 +465,12 @@ internal sealed class AppModel : Observable
         await RefreshPlayer();
         await RefreshRemote();
         Downloading = await Or(() => Bridge.DownloadsBusy(), false);
+        // A computer that was added to this cluster goes on transcoding for it.
+        await Or(async () =>
+        {
+            await Bridge.ResumeHelpingTranscode();
+            return true;
+        }, false);
     }
 
     /// <summary>Whether the server lets the user keep copies on this computer.</summary>
@@ -523,6 +529,80 @@ internal sealed class AppModel : Observable
 
     /// <summary>The name of the Ister server at <paramref name="address"/>, or null when none answers there.</summary>
     public Task<string?> FindIster(string address) => Or<string?>(async () => await Bridge.FindIster(address.Trim()), null);
+
+    /// <summary>Whether this app came with a server to run on this computer: whether to offer "I have no server".</summary>
+    public bool HasLocalServer => Bridge.HasLocalServer();
+
+    private string? working;
+
+    /// <summary>What takes a while right now, in words, for the page that waits for it.</summary>
+    public string? Working { get => working; private set => Set(ref working, value); }
+
+    /// <summary>
+    /// Starts the server that came with the app on this computer. A new one
+    /// goes on to the questions it is set up with; one that was set up
+    /// before is signed in to like any other.
+    /// </summary>
+    public async void StartLocalServer()
+    {
+        if (Busy) return;
+        Busy = true;
+        Working = Texts.Get("local_starting");
+        LocalServer? started = null;
+        try
+        {
+            started = await Bridge.StartLocalServer();
+        }
+        catch (BridgeException err)
+        {
+            // What the server says is wrong is written for the user; the
+            // rest is in the log of the server, which the message ends with.
+            Log.Write($"{err.GetType().Name}: {err.Message}");
+            Say(Texts.Get("local_not_started", err.Message));
+        }
+        Working = null;
+        Busy = false;
+        // The user went elsewhere while it started: the server runs, and is there when asked for again.
+        if (started == null || Stage is not Stage.SignIn || SignInStep != SignInStep.Choose) return;
+        if (started.NeedsSetup) SignInStep = SignInStep.Local;
+        else SignInIster(started.Address);
+    }
+
+    /// <summary>Makes the account that runs the new server on this computer, and gives the server what was chosen for it.</summary>
+    public async void SetUpLocalServer(string username, string password, LocalServerSettings settings)
+    {
+        if (Busy) return;
+        Busy = true;
+        Working = Texts.Get("local_setting_up");
+        var done = false;
+        try
+        {
+            await Bridge.SetUpLocalServer(username, password, "");
+            done = true;
+        }
+        catch (BridgeException err)
+        {
+            Log.Write($"{err.GetType().Name}: {err.Message}");
+            Say(Texts.Get("local_not_started", err.Message));
+        }
+        if (done)
+        {
+            // The account is there now; settings that are refused can be put
+            // right from the settings, so they do not undo the sign-in.
+            try
+            {
+                await Bridge.SaveLocalServerSettings(settings);
+            }
+            catch (BridgeException err)
+            {
+                Log.Write($"{err.GetType().Name}: {err.Message}");
+                Say($"{Texts.Get("local_settings_refused")}: {err.Message}");
+            }
+        }
+        Working = null;
+        Busy = false;
+        if (done) await Connected();
+    }
 
     public async void SignInIster(string address)
     {

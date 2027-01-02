@@ -9,6 +9,9 @@ internal static class Hub
 {
     public static Bridge Bridge { get; private set; } = null!;
 
+    /// <summary>Whether the core was started: it is not when the app ends before its window came.</summary>
+    public static bool Started => Bridge != null;
+
     /// <summary>What the core reports; raised on the thread of the core.</summary>
     public static event Action<Event>? Heard;
 

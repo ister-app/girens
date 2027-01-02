@@ -38,6 +38,9 @@ internal static class Debugging
         }
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    private static extern bool PostMessage(nint window, uint message, nint wide, nint @long);
+
     private static async void Do(AppModel model, string step, string with)
     {
         switch (step)
@@ -66,6 +69,22 @@ internal static class Debugging
                 model.AddServer();
                 if (with.Length > 0) model.SignInStep = Enum.Parse<SignInStep>(with, ignoreCase: true);
                 break;
+            // The server on this computer, without a hand on the keyboard:
+            // `local-start`, then `local-set-up <name> <password> [<folder of films>]`.
+            case "local-start":
+                model.StartLocalServer();
+                break;
+            // `local-stop`: the server ends while the app goes on, as when it fails.
+            case "local-stop":
+                Hub.Bridge.StopLocalServer();
+                break;
+            case "local-set-up":
+            {
+                var account = with.Split(' ', 3, StringSplitOptions.TrimEntries);
+                LocalLibrary[] libraries = account.Length > 2 ? [new LocalLibrary("Films", "MOVIE", [account[2]])] : [];
+                model.SetUpLocalServer(account[0], account[1], new LocalServerSettings("Home", false, null, null, libraries));
+                break;
+            }
             case "overview":
                 model.ToOverview();
                 break;
@@ -271,8 +290,20 @@ internal static class Debugging
             case "shot":
                 await Shot(with);
                 break;
+            // `close`: what the cross of the window does, which leaves the app running while it serves others.
+            case "close":
+                PostMessage(WinRT.Interop.WindowNative.GetWindowHandle(App.Window), 0x0010, 0, 0);
+                break;
+            // `tray open|menu|quit`: what the icon in the notification area does.
+            case "tray":
+                Background.Try(with);
+                break;
+            // `background on|off`: whether closing the window leaves the app running.
+            case "background":
+                Background.Wanted = with != "off";
+                break;
             case "quit":
-                App.Window.Close();
+                Background.Quit();
                 break;
             default:
                 Log.Write($"debug: cannot do {step}");

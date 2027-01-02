@@ -41,6 +41,7 @@ internal sealed class SignInView : Grid
             SignInStep.Plex => "Plex",
             SignInStep.Ister => "Ister",
             SignInStep.Jellyfin => "Jellyfin",
+            SignInStep.Local => Texts.Get("local_new_title"),
             _ => Texts.Get("add_server_title"),
         }, "Title"));
         switch (model.SignInStep)
@@ -50,6 +51,8 @@ internal sealed class SignInView : Grid
                 column.Children.Add(KindCard("Plex", Texts.Get("kind_plex_about"), SignInStep.Plex));
                 column.Children.Add(KindCard("Ister", Texts.Get("kind_ister_about"), SignInStep.Ister));
                 column.Children.Add(KindCard("Jellyfin", Texts.Get("kind_jellyfin_about"), SignInStep.Jellyfin));
+                // Only an app that came with a server can start one.
+                if (model.HasLocalServer) column.Children.Add(LocalCard());
                 break;
             case SignInStep.Plex:
                 Plex(column);
@@ -60,14 +63,25 @@ internal sealed class SignInView : Grid
             case SignInStep.Jellyfin:
                 Jellyfin(column);
                 break;
+            case SignInStep.Local:
+                Local(column);
+                break;
         }
+        // What takes a while says so: the first start of a server takes a minute.
+        var working = Ui.Text("", "Caption", dim: true);
+        working.TextAlignment = TextAlignment.Center;
+        working.HorizontalAlignment = HorizontalAlignment.Center;
+        column.Children.Add(working);
         Children.Add(Ui.Centered(column, middle: false));
         Children.Add(busy);
         watching = model.Watch(() =>
         {
             busy.Visibility = model.Busy ? Visibility.Visible : Visibility.Collapsed;
             foreach (var control in pausing) control.IsEnabled = !model.Busy;
-        }, nameof(AppModel.Busy));
+            if (questions != null) questions.Busy = model.Busy;
+            working.Text = model.Working ?? "";
+            working.Visibility = model.Working != null ? Visibility.Visible : Visibility.Collapsed;
+        }, nameof(AppModel.Busy), nameof(AppModel.Working));
         Unloaded += (_, _) =>
         {
             watching.Dispose();
@@ -77,13 +91,52 @@ internal sealed class SignInView : Grid
 
     private IDisposable? watchingCode;
 
+    /// <summary>The questions a new server on this computer is set up with, when they show.</summary>
+    private LocalServerForm? questions;
+
     /// <summary>One of the kinds of server to choose between: its name behind its first letter, and what it takes.</summary>
     private Button KindCard(string name, string about, SignInStep step)
     {
         var lines = Ui.Column(2, Ui.Text(name, "Subtitle"), Ui.Text(about, "Caption", dim: true));
-        return Ui.CardButton(
+        var card = Ui.CardButton(
             Ui.Across(1, 16, Ui.Initial(name, 48), lines, Ui.Icon(Glyph.ChevronRight, 14)),
             () => model.SignInStep = step);
+        // Not while the server of this computer starts: that leads on by itself.
+        pausing.Add(card);
+        return card;
+    }
+
+    /// <summary>For who has no server: starting the one that came with the app, on this computer.</summary>
+    private Button LocalCard()
+    {
+        var lines = Ui.Column(2,
+            Ui.Text(Texts.Get("local_none"), "Subtitle"),
+            Ui.Text(Texts.Get("local_none_about"), "Caption", dim: true));
+        var picture = new Border
+        {
+            Width = 48,
+            Height = 48,
+            CornerRadius = new CornerRadius(24),
+            Background = Ui.Brush("ControlAltFillColorTertiaryBrush"),
+            Child = Ui.Icon(Glyph.Server, 20),
+        };
+        var setUp = Ui.Text(Texts.Get("local_set_up"), "BodyStrong");
+        var card = Ui.CardButton(Ui.Across(1, 16, picture, lines, setUp), model.StartLocalServer);
+        pausing.Add(card);
+        return card;
+    }
+
+    /// <summary>A new server on this computer: who runs it, what it is called and where the media is.</summary>
+    private void Local(StackPanel column)
+    {
+        questions = new LocalServerForm(null, answer =>
+        {
+            if (answer is { Username: { } username, Password: { } password })
+            {
+                model.SetUpLocalServer(username, password, answer.Settings);
+            }
+        });
+        column.Children.Add(questions);
     }
 
     private static TextBox Field(string label, string? about = null) => new()

@@ -240,9 +240,10 @@ internal sealed class MainWindow : Window
 
     private nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
 
-    /// <summary>Shows the window on top, for a second start of the app.</summary>
+    /// <summary>Shows the window on top, for a second start of the app; also when it was hidden, with the app in the background.</summary>
     public void ComeForward()
     {
+        if (!AppWindow.IsVisible) AppWindow.Show();
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } shown)
         {
             shown.Restore();

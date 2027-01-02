@@ -58,6 +58,8 @@ A debug build does what `GIRENS_DEBUG_DO` says, as `step@seconds;…`, for examp
 
 `GIRENS_DEBUG_HDR=1000` has a debug build take the screen for one that shows HDR up to 1000 nits, and `GIRENS_DEBUG_MPV_LOG=<file>` writes the log of mpv to that file.
 
+"I have no server" where a server is added, and "Help the Server Transcode" in the settings, only show in an app that came with an Ister server program (`Views\LocalServer.cs`). A release build carries one: `build-server.ps1` builds the server from the commit in `ci\pins.env`, fetches PostgreSQL and builds FFmpeg from source (with MinGW, in MSYS2), into `Girens\native\ister-server`, which the project copies next to the program as the folder `ister-server`. A debug build does not build it, and uses what an earlier build left there; `dotnet build -p:Server=true` builds it for a debug build too. `GIRENS_ISTER_SERVER=<path of the program>` has the app use another one, and the step `sign-in local` shows the questions without any. A server that other devices may reach listens on the network, which Windows asks about once. While the server runs, or the computer helps one, closing the window only hides it (`Background.cs`): an icon in the notification area, asked of the shell with `Shell_NotifyIcon`, opens the window again and quits; the steps `close`, `tray open|menu|quit`, `background on|off` and `local-stop` try it.
+
 ## Not there yet
 
 - HDR output is on trial: it was only tried on a screen without HDR, where mpv does make the swap chain as asked.
