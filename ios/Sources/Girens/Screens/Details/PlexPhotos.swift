@@ -18,7 +18,7 @@ struct PhotoAlbumScreen: View {
             let page = try await bridge.childrenPage(id: album.id, offset: offset, size: size)
             return (page.items, Int(page.total))
         } content: { (listing: Listing<Item>) in
-            ScrollView {
+            HandledScroll {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)], spacing: 12) {
                     Places(listing: listing) { _ in
                         SkeletonCard(ratio: 1)

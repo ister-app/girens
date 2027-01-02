@@ -19,7 +19,7 @@ use tokio::net::TcpListener;
 use url::Url;
 
 /// The client every Ister player signs in as; it has no secret.
-const CLIENT_ID: &str = "ister";
+pub(crate) const CLIENT_ID: &str = "ister";
 /// How long whoever connects to the port of a sign-in gets to say what for.
 #[cfg(not(target_arch = "wasm32"))]
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -140,6 +140,13 @@ impl Tokens {
             refresh,
             expires: Instant::now() + Duration::from_secs(response.expires_in.unwrap_or(60)),
         })
+    }
+
+    /// From what a token endpoint answers, handed over in another answer: a
+    /// server that signs people in itself gives it when it is set up.
+    pub(crate) fn from_answer(answer: serde_json::Value) -> std::result::Result<Self, serde_json::Error> {
+        let response: TokenResponse = serde_json::from_value(answer)?;
+        Self::new(response, None).map_err(|_| serde::de::Error::custom("no refresh token"))
     }
 
     pub fn is_fresh(&self) -> bool {

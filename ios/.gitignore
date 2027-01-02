@@ -12,3 +12,5 @@ macos
 /store/
 /Watch/Resources/*.lproj/
 /WatchLink/.build/
+/.server/
+/.server-build/

@@ -176,7 +176,7 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.release == 'true' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' windows ')) }}
     runs-on: windows-2025-vs2026
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: write
     steps:
@@ -191,9 +191,21 @@ jobs:
         with:
           path: windows/.core
           key: windows-core-${{ hashFiles('windows/build-core.ps1') }}
+      # The Ister server with its PostgreSQL and FFmpeg, which build-server.ps1
+      # builds: most of an hour, and only another one when a pin moves.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: windows/Girens/native/ister-server
+          key: windows-server-${{ hashFiles('ci/pins.env', 'windows/build-server.ps1', 'build-aux/ffmpeg-server.sh') }}
       - name: Build
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File windows\package.ps1
+      # What the server was built in is large and is not needed again: what
+      # it made is kept in the cache above.
+      - name: Keep the cache small
+        if: always()
+        shell: bash
+        run: rm -rf windows/.core/server windows/.core/server-target windows/.core/ffmpeg-build windows/.core/ffmpeg-server windows/.core/postgresql-*
 
       - name: Add the zip and the package to the release
         shell: bash
@@ -273,9 +285,16 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Install Pillow, for the icon
         run: python3 -m pip install --user --break-system-packages pillow
+      # The Ister server with its PostgreSQL and FFmpeg, which build-server.sh
+      # builds: it only becomes another one when a pin moves.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/.server
+          key: macos-server-${{ hashFiles('ci/pins.env', 'ios/build-server.sh', 'build-aux/ffmpeg-server.sh') }}
       - name: Build
         run: |
           ios/build-core.sh --macos
+          ios/build-server.sh
           ios/build-macos.sh
 
       - name: Pack without a signature
@@ -307,6 +326,14 @@ jobs:
           [ -n "$identity" ] || { echo "::error::DEVELOPER_ID_P12 holds no Developer ID Application certificate"; exit 1; }
 
           # With the hardened runtime, which Apple asks of what it checks.
+          # What is inside first: the Ister server and the programs it runs.
+          if [ -d ios/macos/Girens.app/Contents/Helpers ]; then
+            find ios/macos/Girens.app/Contents/Helpers -type f | while read -r file; do
+              if file -b "$file" | grep -q Mach-O; then
+                codesign --force --options runtime --timestamp --sign "$identity" "$file"
+              fi
+            done
+          fi
           codesign --force --options runtime --timestamp --sign "$identity" ios/macos/Girens.app
           codesign --verify --strict --verbose=2 ios/macos/Girens.app
 

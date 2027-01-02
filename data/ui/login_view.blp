@@ -146,6 +146,18 @@ template $login_view : Box {
               ]
             }
           }
+
+          Adw.ActionRow _local_row {
+            title: _("I have no server");
+            subtitle: _("Start one on this computer, for the films, series and music you have here");
+            activatable-widget: _local_button;
+            visible: false;
+
+            Button _local_button {
+              valign: center;
+              label: _("Set Up");
+            }
+          }
         }
 
         Adw.PreferencesGroup {

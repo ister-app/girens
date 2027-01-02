@@ -2,6 +2,7 @@
 #![allow(clippy::type_complexity)]
 
 mod application;
+mod background;
 mod blurhash;
 mod config;
 #[cfg(debug_assertions)]
@@ -69,5 +70,10 @@ fn main() -> glib::ExitCode {
     glib::set_application_name("Girens");
     glib::set_prgname(Some("girens"));
 
-    application::Application::new().run()
+    let code = application::Application::new().run();
+    // The server of this computer runs for as long as the app does; it is
+    // given the time to put away what it was doing.
+    girens_core::helper::stop();
+    girens_core::local_server::stop();
+    code
 }

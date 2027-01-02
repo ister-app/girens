@@ -93,6 +93,9 @@ internal sealed class SettingsView : Grid
             case "devices":
                 await FillDevices();
                 return;
+            case "local_server":
+                await FillLocalServer();
+                return;
         }
         column.Children.Add(Ui.Text(Texts.Get("settings"), "Title"));
         void Part(string glyph, string title, string? about, string name)
@@ -114,6 +117,12 @@ internal sealed class SettingsView : Grid
         var admin = server.HasAccountSettings && await AppModel.Or(() => bridge.IsAdmin(), false);
         // Only an Ister server tells where it got what it shows.
         var sources = await AppModel.Or(() => bridge.Attributions(), []);
+        // Lending the server this computer to convert video with: only for a
+        // server elsewhere, from an app that came with the program for it.
+        var helps = await AppModel.Or(() => bridge.CanHelpTranscode(), false) ? await Helping.Line(model) : null;
+        // The server this app runs on this computer, for who runs it.
+        var local = admin && await AppModel.Or(() => bridge.IsOnLocalServer(), false);
+        var reachedAt = local ? await LocalAddress() : null;
 
         column.Children.Add(Heading(Texts.Get("playback")));
         var plays = direct || !server.CanChooseResolution
@@ -167,6 +176,26 @@ internal sealed class SettingsView : Grid
                 if (sure) model.SignOut();
             })));
 
+        if (helps != null)
+        {
+            column.Children.Add(Heading(Texts.Get("this_computer")));
+            column.Children.Add(helps);
+            column.Children.Add(BackgroundLine());
+        }
+        if (local)
+        {
+            column.Children.Add(Heading(Texts.Get("this_computer")));
+            column.Children.Add(Ui.Text(Texts.Get("local_runs_here"), "Caption", dim: true));
+            Part(Glyph.Server, Texts.Get("local_folders_settings"), Texts.Get("local_folders_settings_about"), "local_server");
+            // Where the other devices of the house sign in, when they may.
+            if (reachedAt != null)
+            {
+                var address = Ui.Text(reachedAt);
+                address.IsTextSelectionEnabled = true;
+                column.Children.Add(Line("\uE774", Texts.Get("local_address"), null, address));
+            }
+            column.Children.Add(BackgroundLine());
+        }
         if (admin)
         {
             column.Children.Add(Heading(Texts.Get("server_management")));
@@ -471,6 +500,61 @@ internal sealed class SettingsView : Grid
             controlledBy.Visibility = scope == ControlScope.People ? Visibility.Visible : Visibility.Collapsed;
         };
         column.Children.Add(Ui.Card(Ui.Column(4, controlled, controlledBy), new Thickness(16, 14, 16, 14)));
+    }
+
+    /// <summary>Whether closing the window leaves Girens, and what this computer does for others, running.</summary>
+    private static Border BackgroundLine()
+    {
+        var stays = new ToggleSwitch { IsOn = Girens.Background.Wanted, OnContent = null, OffContent = null, MinWidth = 0 };
+        Ui.Name(stays, Texts.Get("background_keep"));
+        stays.Toggled += (_, _) => Girens.Background.Wanted = stays.IsOn;
+        return Line("\uE8A7", Texts.Get("background_keep"), Texts.Get("background_keep_about"), stays);
+    }
+
+    /// <summary>Where other devices reach the server of this computer, or nothing when they may not or there is no network.</summary>
+    private static async Task<string?> LocalAddress()
+    {
+        var settings = await AppModel.Or<LocalServerSettings?>(async () => await Hub.Bridge.LocalServerSettings(), null);
+        return settings?.OnNetwork == true ? Hub.Bridge.LocalServerNetworkAddress() : null;
+    }
+
+    /// <summary>What was chosen for the server on this computer when it was set up, to change.</summary>
+    private async Task FillLocalServer()
+    {
+        var bridge = Hub.Bridge;
+        column.Children.Add(Crumbs(Texts.Get("local_title")));
+        LocalServerSettings settings;
+        try
+        {
+            settings = await bridge.LocalServerSettings();
+        }
+        catch (BridgeException err)
+        {
+            Log.Write($"{err.GetType().Name}: {err.Message}");
+            column.Children.Add(Ui.Text(Texts.Get("local_settings_unread"), dim: true));
+            return;
+        }
+        LocalServerForm? form = null;
+        form = new LocalServerForm(settings, async answer =>
+        {
+            if (form == null) return;
+            // The server stops and starts with them, which takes a few seconds.
+            form.Busy = true;
+            try
+            {
+                await bridge.SaveLocalServerSettings(answer.Settings);
+                model.Say(Texts.Get("local_settings_saved"));
+            }
+            catch (BridgeException err)
+            {
+                Log.Write($"{err.GetType().Name}: {err.Message}");
+                model.Say($"{Texts.Get("local_settings_refused")}: {err.Message}");
+            }
+            form.Busy = false;
+        });
+        form.MaxWidth = 640;
+        form.HorizontalAlignment = HorizontalAlignment.Left;
+        column.Children.Add(form);
     }
 
     /// <summary>The programs and libraries Girens is made with, and under which terms.</summary>

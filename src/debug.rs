@@ -11,6 +11,28 @@ pub use girens_core::debug::{mark, mark_start};
 /// file after `GIRENS_DEBUG_SCREENSHOT_DELAY` seconds (default 5) and the
 /// application quits. Used to check the UI from scripts.
 pub fn schedule_screenshot(window: &gtk::Window) {
+    // `GIRENS_DEBUG_OPEN=local-server` shows the questions of a server on
+    // this computer without starting one: they come before any connection.
+    if std::env::var("GIRENS_DEBUG_OPEN").as_deref() == Ok("local-server") {
+        let window = window.clone();
+        glib::timeout_add_local_once(Duration::from_secs(1), move || {
+            glib::spawn_future_local(async move {
+                let answer = crate::views::local_server::ask(&window, None).await;
+                eprintln!("local server: {answer:?}");
+            });
+        });
+    }
+    // `GIRENS_DEBUG_OPEN=background` starts the server on this computer
+    // without an account, to try what Girens does while one runs: closing
+    // the window then hides it, and the tray icon brings it back.
+    if std::env::var("GIRENS_DEBUG_OPEN").as_deref() == Ok("background") {
+        glib::spawn_future_local(async {
+            match girens_core::runtime::run(girens_core::local_server::start()).await {
+                Ok(address) => eprintln!("local server: runs at {address}"),
+                Err(err) => eprintln!("local server: {err}"),
+            }
+        });
+    }
     let Ok(path) = std::env::var("GIRENS_DEBUG_SCREENSHOT") else {
         return;
     };
@@ -38,7 +60,7 @@ pub fn schedule_screenshot(window: &gtk::Window) {
         }
         // An open dialog keeps the window from closing, so then the process
         // simply ends; otherwise closing exercises the normal shutdown.
-        if std::env::var_os("GIRENS_DEBUG_OPEN").is_some() {
+        if std::env::var("GIRENS_DEBUG_OPEN").is_ok_and(|open| open != "background") {
             std::process::exit(0);
         }
         window.close();

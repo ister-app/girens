@@ -1,5 +1,6 @@
 package nl.g4d.girens.ui
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,21 +47,26 @@ fun PhotoAlbumScreen(model: AppModel, album: Item, padding: PaddingValues) {
         val page = Core.bridge.childrenPage(album.id, offset, size)
         Answered(page.items, page.total.toInt())
     }
-    LazyVerticalGrid(
-        GridCells.Adaptive(104.dp),
-        Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-            Text(album.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val grid = rememberLazyGridState()
+    Box(Modifier.fillMaxSize().padding(padding)) {
+        LazyVerticalGrid(
+            GridCells.Adaptive(104.dp),
+            Modifier.fillMaxSize(),
+            grid,
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+                Text(album.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (listed.total == 0) {
+                item(span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(R.string.empty)) }
+            } else {
+                places(listed, bone = { SkeletonCard(ratio = 1f) }) { _, one -> ItemCard(one) { model.open(Page.Details(one)) } }
+            }
         }
-        if (listed.total == 0) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(R.string.empty)) }
-        } else {
-            places(listed, bone = { SkeletonCard(ratio = 1f) }) { _, one -> ItemCard(one) { model.open(Page.Details(one)) } }
-        }
+        ScrollHandle(grid)
     }
 }
 

@@ -78,7 +78,7 @@ private struct LibraryPages: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
+                HandledScroll {
                     // A line keeps its own distance.
                     let gap: CGFloat = lines ? 0 : 12
                     LazyVGrid(

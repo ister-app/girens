@@ -2,7 +2,11 @@
 //! of the account, and the server itself with, for who runs it, its
 //! libraries, its people and its work.
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use adw::prelude::*;
+use girens_core::helper::Standing;
 use girens_ister::IsterServer;
 use gtk::glib;
 
@@ -237,8 +241,23 @@ fn server_page(server: IsterServer) -> adw::PreferencesPage {
         .title(gettext("Server"))
         .icon_name("network-server-symbolic")
         .build();
+    if girens_core::session::Session::current().can_help_transcode() {
+        page.add(&helper_group());
+    }
     if super::ister::is_admin() {
+        if girens_core::local_server::is_address(server.api_url()) {
+            page.add(&local_group());
+        }
         add_admin(&page, &server);
+        let computers = adw::PreferencesGroup::builder()
+            .title(gettext("Computers That Help"))
+            .description(gettext(
+                "Computers that were added to transcode for this server. One that somebody else added waits here until you let it in.",
+            ))
+            .visible(false)
+            .build();
+        page.add(&computers);
+        show_computers(&computers, &server, Rc::default());
     }
 
     // What the server is built on and gets its data from.
@@ -278,6 +297,247 @@ fn server_page(server: IsterServer) -> adw::PreferencesPage {
         }
     ));
     page
+}
+
+/// What to tell about where this computer stands with the server.
+fn standing_text(standing: Standing) -> String {
+    match standing {
+        Standing::NotAdded => gettext("This computer converts video for the server while Girens is open"),
+        Standing::Starting => gettext("Connecting to the server…"),
+        Standing::Waiting => gettext("Waiting for an administrator of the server to let this computer in"),
+        Standing::Ready => gettext("Ready: the server has nothing to convert right now"),
+        Standing::Working => gettext("Converting video for the server"),
+        Standing::Unreachable => gettext("The server does not answer; trying again"),
+        Standing::Removed => gettext("This computer was removed from the server"),
+    }
+}
+
+/// For a server that is not on this computer: lending it this computer's
+/// processor to transcode with.
+fn helper_group() -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder().title(gettext("This Computer")).build();
+    let session = girens_core::session::Session::current();
+    let standing = session.helper_standing();
+    let help = adw::SwitchRow::builder()
+        .title(gettext("Help the Server Transcode"))
+        .subtitle(standing_text(standing))
+        .subtitle_lines(2)
+        .active(!matches!(standing, Standing::NotAdded | Standing::Removed))
+        .build();
+    group.add(&help);
+    group.add(&background_row());
+
+    // Set by the code below when it puts the switch back, so that doing so
+    // is not taken for the user's wish.
+    let ours = Rc::new(Cell::new(false));
+    help.connect_active_notify(glib::clone!(
+        #[strong]
+        ours,
+        move |help| {
+            if ours.get() {
+                return;
+            }
+            let wanted = help.is_active();
+            let help = help.clone();
+            let ours = ours.clone();
+            help.set_sensitive(false);
+            glib::spawn_future_local(async move {
+                let session = girens_core::session::Session::current();
+                let done = if wanted {
+                    session.help_transcode().await
+                } else {
+                    session.stop_helping_transcode().await
+                };
+                if let Err(err) = done {
+                    let text = if wanted {
+                        gettext("This computer could not be added to the server")
+                    } else {
+                        gettext("This computer could not be removed from the server")
+                    };
+                    crate::notify::failure(&text, &err);
+                    ours.set(true);
+                    help.set_active(!wanted);
+                    ours.set(false);
+                }
+                help.set_subtitle(&standing_text(session.helper_standing()));
+                help.set_sensitive(true);
+            });
+        }
+    ));
+    // The standing changes by what happens at the server; it is looked at
+    // for as long as the row is there.
+    glib::timeout_add_seconds_local(
+        2,
+        glib::clone!(
+            #[weak]
+            help,
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move || {
+                if help.is_mapped() && help.is_sensitive() {
+                    let standing = girens_core::session::Session::current().helper_standing();
+                    help.set_subtitle(&standing_text(standing));
+                }
+                glib::ControlFlow::Continue
+            }
+        ),
+    );
+    group
+}
+
+/// Fills the group with the computers of the cluster, each with what the
+/// administrator can do with it, and again after every change.
+fn show_computers(group: &adw::PreferencesGroup, server: &IsterServer, shown: Rc<RefCell<Vec<adw::ActionRow>>>) {
+    let (group, server) = (group.clone(), server.clone());
+    glib::spawn_future_local(async move {
+        let asked = server.clone();
+        let computers = match runtime::run(async move { asked.computers().await }).await {
+            Ok(computers) => computers,
+            Err(err) => {
+                log::warn!("Could not list the computers of the server: {err}");
+                return;
+            }
+        };
+        for row in shown.take() {
+            group.remove(&row);
+        }
+        group.set_visible(!computers.is_empty());
+        for computer in computers {
+            let state = if !computer.approved {
+                gettext("Waiting to be let in")
+            } else if computer.connected {
+                gettext("Connected")
+            } else {
+                gettext("Not connected")
+            };
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(&computer.name))
+                .subtitle(glib::markup_escape_text(&girens_core::util::detail_line([
+                    Some(state),
+                    computer.added_by_name.clone(),
+                    computer.platform.clone(),
+                ])))
+                .build();
+            let again = {
+                let (group, server, shown) = (group.clone(), server.clone(), shown.clone());
+                move || show_computers(&group, &server, shown.clone())
+            };
+            if !computer.approved {
+                let approve = gtk::Button::builder()
+                    .label(gettext("Let In"))
+                    .valign(gtk::Align::Center)
+                    .css_classes(["suggested-action"])
+                    .build();
+                let (server, id, again) = (server.clone(), computer.id.clone(), again.clone());
+                approve.connect_clicked(move |_| {
+                    let (server, id, again) = (server.clone(), id.clone(), again.clone());
+                    glib::spawn_future_local(async move {
+                        match runtime::run(async move { server.approve_computer(&id).await }).await {
+                            Ok(()) => again(),
+                            Err(err) => crate::notify::failure(&gettext("The computer could not be let in"), &err),
+                        }
+                    });
+                });
+                row.add_suffix(&approve);
+            }
+            let remove = gtk::Button::builder()
+                .icon_name("user-trash-symbolic")
+                .tooltip_text(gettext("Remove the Computer"))
+                .valign(gtk::Align::Center)
+                .css_classes(["flat"])
+                .build();
+            let (server, id) = (server.clone(), computer.id.clone());
+            remove.connect_clicked(move |_| {
+                let (server, id, again) = (server.clone(), id.clone(), again.clone());
+                glib::spawn_future_local(async move {
+                    match runtime::run(async move { server.remove_computer(&id).await }).await {
+                        Ok(()) => again(),
+                        Err(err) => crate::notify::failure(&gettext("The computer could not be removed"), &err),
+                    }
+                });
+            });
+            row.add_suffix(&remove);
+            group.add(&row);
+            shown.borrow_mut().push(row);
+        }
+    });
+}
+
+/// For the server the app runs on this computer: what its administrator
+/// chose when it was set up, to change.
+fn local_group() -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title(gettext("This Computer"))
+        .description(gettext("The server runs on this computer, for as long as Girens runs."))
+        .build();
+    let row = adw::ActionRow::builder()
+        .title(gettext("Folders and Settings"))
+        .subtitle(gettext("Where your media is, the name of the server and who can reach it"))
+        .activatable(true)
+        .build();
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    row.connect_activated(|row| {
+        let row = row.clone();
+        glib::spawn_future_local(async move {
+            let session = girens_core::session::Session::current();
+            let settings = match session.local_server_settings().await {
+                Ok(settings) => settings,
+                Err(err) => {
+                    crate::notify::failure(&gettext("The settings of the server could not be read"), &err);
+                    return;
+                }
+            };
+            let Some(answer) = super::local_server::ask(&row, Some(settings)).await else {
+                return;
+            };
+            row.set_sensitive(false);
+            match session.save_local_server_settings(answer.settings).await {
+                Ok(()) => crate::notify::message(&gettext("The server runs with the new settings")),
+                Err(err) => crate::notify::failure(&gettext("The server could not use those settings"), &err),
+            }
+            row.set_sensitive(true);
+        });
+    });
+    group.add(&row);
+
+    // Where the other devices of the house sign in, when they may.
+    let address = adw::ActionRow::builder()
+        .title(gettext("Address for Other Devices"))
+        .subtitle_selectable(true)
+        .css_classes(["property"])
+        .visible(false)
+        .build();
+    group.add(&address);
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        address,
+        async move {
+            let session = girens_core::session::Session::current();
+            let open = session
+                .local_server_settings()
+                .await
+                .is_ok_and(|settings| settings.on_network);
+            if let Some(url) = girens_core::local_server::network_address().filter(|_| open) {
+                address.set_subtitle(&glib::markup_escape_text(&url));
+                address.set_visible(true);
+            }
+        }
+    ));
+    group.add(&background_row());
+    group
+}
+
+/// Whether closing the window leaves Girens, and what this computer does
+/// for others, running.
+fn background_row() -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder()
+        .title(gettext("Keep Running in the Background"))
+        .subtitle(gettext("Closing the window leaves this running; an icon in the system tray brings Girens back"))
+        .build();
+    gtk::gio::Settings::new(crate::config::APP_ID)
+        .bind(crate::background::SETTING, &row, "active")
+        .build();
+    row
 }
 
 /// The groups for who runs the server.

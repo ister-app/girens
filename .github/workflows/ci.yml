@@ -97,6 +97,9 @@ jobs:
             echo "::error::cargo-sources.json is not that of Cargo.lock: run build-aux/cargo-sources.py and commit it"
             exit 1
           }
+      # The same for the Ister server the desktop apps ship.
+      - name: Is the server pinned to one commit everywhere?
+        run: build-aux/check-server-pin.sh
 
   # Known vulnerabilities in the crates Girens is built from. A new advisory
   # is no fault of the change under test, so it warns rather than fails.
@@ -296,7 +299,7 @@ jobs:
     name: Windows
     if: ${{ !inputs.release && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')) }}
     runs-on: windows-2025-vs2026
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -310,9 +313,21 @@ jobs:
         with:
           path: windows/.core
           key: windows-core-${{ hashFiles('windows/build-core.ps1') }}
+      # The Ister server with its PostgreSQL and FFmpeg, which build-server.ps1
+      # builds: most of an hour, and only another one when a pin moves.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: windows/Girens/native/ister-server
+          key: windows-server-${{ hashFiles('ci/pins.env', 'windows/build-server.ps1', 'build-aux/ffmpeg-server.sh') }}
       - name: Build
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File windows\package.ps1
+      # What the server was built in is large and is not needed again: what
+      # it made is kept in the cache above.
+      - name: Keep the cache small
+        if: always()
+        shell: bash
+        run: rm -rf windows/.core/server windows/.core/server-target windows/.core/ffmpeg-build windows/.core/ffmpeg-server windows/.core/postgresql-*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: girens-windows
@@ -330,7 +345,7 @@ jobs:
     name: macOS
     if: ${{ !inputs.release && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')) }}
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -342,9 +357,16 @@ jobs:
       # that shows how an application uses them.
       - name: Check the Swift bindings
         run: build-aux/swift-bindings.sh bindings/swift --locked
+      # The Ister server with its PostgreSQL and FFmpeg, which build-server.sh
+      # builds: it only becomes another one when a pin moves.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/.server
+          key: macos-server-${{ hashFiles('ci/pins.env', 'ios/build-server.sh', 'build-aux/ffmpeg-server.sh') }}
       - name: Build
         run: |
           ios/build-core.sh --macos
+          ios/build-server.sh
           ios/build-macos.sh
       - name: Pack
         run: |

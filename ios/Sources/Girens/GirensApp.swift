@@ -8,6 +8,7 @@ struct GirensApp: App {
     @StateObject private var model = AppModel.shared
     #if os(macOS)
     @NSApplicationDelegateAdaptor(MacDelegate.self) private var delegate
+    @StateObject private var background = MacBackground.shared
     #endif
 
     init() {
@@ -58,6 +59,14 @@ struct GirensApp: App {
         // the line for it, with ⌘ and a comma.
         Settings {
             MacSettings().environmentObject(model)
+        }
+        // In the menu bar for as long as this computer serves others, also
+        // with the window closed: it tells that Girens still runs.
+        MenuBarExtra(
+            "Girens", systemImage: "sofa.fill",
+            isInserted: Binding(get: { background.status != nil }, set: { _ in })
+        ) {
+            BackgroundMenu()
         }
         #else
         WindowGroup {
@@ -421,6 +430,9 @@ private struct Shell: View {
             case .photoFolders: PhotoFoldersScreen()
             case .libraryUpload: LibraryUploadScreen()
             case .directoryCheck: DirectoryCheckScreen()
+            #if os(macOS)
+            case .localServer: LocalServerScreen()
+            #endif
             }
         case .photos(let title, let filter, let album):
             PhotosPage(title: title, filter: filter, album: album)

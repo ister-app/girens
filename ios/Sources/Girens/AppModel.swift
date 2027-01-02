@@ -4,6 +4,10 @@ import SwiftUI
 /// The steps of adding a server: its kind first, then the sign-in that kind has.
 enum SignInStep {
     case choose, plex, ister, jellyfin
+    #if os(macOS)
+    /// The questions a new server on this computer is set up with.
+    case local
+    #endif
 }
 
 /// Where the app is between starting and showing a server.
@@ -85,6 +89,10 @@ enum SettingsPart: Hashable {
     /// Who the folders of the photos are for, sending files into a library,
     /// and having a directory checked for files that are gone.
     case photoFolders, libraryUpload, directoryCheck
+    #if os(macOS)
+    /// What was chosen for the server this app runs on this computer.
+    case localServer
+    #endif
 }
 
 /// What plays, as the pages show it.
@@ -333,6 +341,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var jellyfinCode: String?
 
     private var login: Task<Void, Never>?
+
+    #if os(macOS)
+    /// What takes a while right now, in words, for the page that waits for it.
+    @Published private(set) var working: String?
+    #endif
 
     /// Whether the last start ended on a server that did not answer, rather
     /// than on one that refused.
@@ -751,6 +764,8 @@ final class AppModel: ObservableObject {
         downloading = (try? await bridge.downloadsBusy()) ?? false
         sections = (try? await bridge.sections()) ?? []
         #if os(macOS)
+        // A computer that was added to this cluster goes on transcoding for it.
+        try? await bridge.resumeHelpingTranscode()
         // A window opens on the library it was closed on.
         if tab == .home, pages.isEmpty, let last = UserDefaults.standard.string(forKey: lastLibraryKey),
            let section = sections.first(where: { $0.id == last }) {
@@ -860,6 +875,75 @@ final class AppModel: ObservableObject {
             }
         }
     }
+
+    #if os(macOS)
+    /// Whether this app came with a server to run on this computer: whether
+    /// to offer "I have no server".
+    var hasLocalServer: Bool { bridge.hasLocalServer() }
+
+    /// Starts the server that came with the app on this computer. A new one
+    /// goes on to the questions it is set up with; one that was set up
+    /// before is signed in to like any other.
+    func startLocalServer() {
+        guard !busy else { return }
+        Task {
+            busy = true
+            working = L("local_starting")
+            var started: LocalServer?
+            do {
+                started = try await bridge.startLocalServer()
+            } catch {
+                // What the server says is wrong is written for the user; the
+                // rest is in the log of the server, which the message ends with.
+                NSLog("girens: %@", String(describing: error))
+                say(L("local_not_started", said(error)))
+            }
+            working = nil
+            busy = false
+            // The user went elsewhere while it started: the server runs,
+            // and is there when asked for again.
+            guard let started, stage == .signIn, signInStep == .choose else { return }
+            if started.needsSetup {
+                signInStep = .local
+            } else {
+                signInIster(started.address)
+            }
+        }
+    }
+
+    /// Makes the account that runs the new server on this computer, and
+    /// gives the server what was chosen for it.
+    func setUpLocalServer(username: String, password: String, settings: LocalServerSettings) {
+        guard !busy else { return }
+        Task {
+            busy = true
+            working = L("local_setting_up")
+            var done = false
+            do {
+                try await bridge.setUpLocalServer(username: username, password: password, name: "")
+                done = true
+            } catch {
+                NSLog("girens: %@", String(describing: error))
+                say(L("local_not_started", said(error)))
+            }
+            if done {
+                // The account is there now; settings that are refused can be
+                // put right from the settings, so they do not undo the sign-in.
+                do {
+                    try await bridge.saveLocalServerSettings(settings: settings)
+                } catch {
+                    NSLog("girens: %@", String(describing: error))
+                    say(L("local_settings_refused") + ": " + said(error))
+                }
+            }
+            working = nil
+            busy = false
+            if done {
+                await connected()
+            }
+        }
+    }
+    #endif
 
     /// The Jellyfin server at `address`, or `nil` when none answers there.
     func findJellyfin(_ address: String) async -> JellyfinFound? {

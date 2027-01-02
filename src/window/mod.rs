@@ -241,6 +241,18 @@ mod imp {
             let window = self.obj();
             window.save_size();
             let playing = self.player.get().filter(|player| player.is_playing());
+            if !self.closing.get() && crate::background::stays() {
+                // A server runs on this computer, or it helps one: Girens
+                // stays, out of sight, and only what plays here ends.
+                if let Some(player) = playing {
+                    player.stop();
+                }
+                window.set_visible(false);
+                if let Some(app) = window.application() {
+                    crate::background::hidden(app.upcast_ref());
+                }
+                return glib::Propagation::Stop;
+            }
             if let (Some(player), false) = (playing, self.closing.get()) {
                 // Tell the server where playback stopped before going away.
                 self.closing.set(true);

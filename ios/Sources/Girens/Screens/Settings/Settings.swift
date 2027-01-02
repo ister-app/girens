@@ -15,6 +15,10 @@ struct SettingsScreen: View {
     @State private var signsOut = false
     /// How things play now, to say so on the line that leads there.
     @State private var playback: String?
+    #if os(macOS)
+    /// What there is to set about this computer and the server.
+    @State private var computer = ThisComputer()
+    #endif
 
     var body: some View {
         Form {
@@ -52,6 +56,9 @@ struct SettingsScreen: View {
                     }
                 }
             }
+            #if os(macOS)
+            ThisComputerSections(computer: computer) { model.open(.settings(part: $0)) }
+            #endif
             if admin {
                 SwiftUI.Section(L("server_management")) {
                     ManagementLines(diagnostics: diagnostics) { model.open(.settings(part: $0)) }
@@ -83,9 +90,22 @@ struct SettingsScreen: View {
                     diagnostics = false
                 }
             }
+            #if os(macOS)
+            computer = await ThisComputer.ask(admin: admin)
+            #endif
         }
         // Back from the page where it was changed.
         .onAppear { Task { playback = await playbackSummary(server) } }
+        #if os(macOS)
+        .onAppear {
+            Task {
+                // Not before the server told who runs it: the task above asks then.
+                if admin {
+                    computer = await ThisComputer.ask(admin: admin)
+                }
+            }
+        }
+        #endif
     }
 
     /// The server, and where it is, under the name of who is signed in.
@@ -214,6 +234,9 @@ extension SettingsPart {
         case .photoFolders: return L("mng_photo_folders")
         case .libraryUpload: return L("mng_upload")
         case .directoryCheck: return L("mng_check_directory")
+        #if os(macOS)
+        case .localServer: return L("local_title")
+        #endif
         }
     }
 }

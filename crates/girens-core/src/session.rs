@@ -584,7 +584,7 @@ impl Session {
 
     // Ister
 
-    fn http() -> girens_model::http::Client {
+    pub(crate) fn http() -> girens_model::http::Client {
         static CLIENT: std::sync::OnceLock<girens_model::http::Client> = std::sync::OnceLock::new();
         CLIENT
             .get_or_init(|| {
@@ -811,7 +811,7 @@ impl Session {
 
     /// Connects to the Ister server someone just signed in to, and
     /// remembers the account.
-    async fn remember_ister(
+    pub(crate) async fn remember_ister(
         &self,
         address: String,
         well_known: WellKnown,
@@ -978,6 +978,11 @@ impl Session {
             return Err(Error::Unauthorized);
         };
         let (well_known, provider, tokens) = runtime::run(async move {
+            // The server of this computer runs only when the app starts it.
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+            if crate::local_server::is_address(&server.url) && crate::local_server::program().is_some() {
+                crate::local_server::start().await?;
+            }
             let http = Self::http();
             let well_known = girens_ister::auth::discover(&http, &server.url).await?;
             let provider = Provider::fetch(&http, &well_known.openid_url).await?;

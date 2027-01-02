@@ -163,7 +163,53 @@ internal sealed class AdminView : Grid
             Ui.Button(Texts.Get("rebuild_search"), () => Start(() => bridge.RebuildSearchIndex()))));
         // A fourth one no longer fits beside the others.
         parts.Add(Ui.Row(8, Ui.Button(Texts.Get("mng_refresh_podcasts"), () => Start(() => bridge.RefreshPodcasts()))));
+        parts.AddRange(await Computers());
         return parts;
+    }
+
+    /// <summary>
+    /// The computers that were added to convert video for the server, each
+    /// with what who runs the server can do with it. Nothing when there are
+    /// none, or when the server has no such thing.
+    /// </summary>
+    private async Task<List<UIElement>> Computers()
+    {
+        var bridge = Hub.Bridge;
+        var computers = await AppModel.Or(() => bridge.ClusterComputers(), []);
+        var parts = new List<UIElement>();
+        if (computers.Length == 0) return parts;
+        parts.Add(Heading(Texts.Get("helper_computers")));
+        parts.Add(Ui.Text(Texts.Get("helper_computers_about"), "Caption", dim: true));
+        foreach (var computer in computers)
+        {
+            var state = Texts.Get(!computer.Approved ? "helper_waiting_in"
+                : computer.Connected ? "helper_connected"
+                : "helper_not_connected");
+            var about = string.Join(" · ", new[] { state, computer.AddedByName, computer.Platform }.Where(one => one != null));
+            var remove = PlayerParts.IconButton(Glyph.Delete, Texts.Get("helper_remove_computer"), () => Change(
+                () => bridge.RemoveClusterComputer(computer.Id), "helper_remove_computer_failed"));
+            ToolTipService.SetToolTip(remove, Texts.Get("helper_remove_computer"));
+            // One that somebody else added waits until it is let in.
+            var letIn = computer.Approved ? null : Ui.Button(Texts.Get("helper_let_in"), () => Change(
+                () => bridge.ApproveClusterComputer(computer.Id), "helper_let_in_failed"), accent: true);
+            parts.Add(Line(computer.Name, about, Ui.Row(8, letIn, remove)));
+        }
+        return parts;
+    }
+
+    /// <summary>Does something with a computer of the cluster and shows the list as it is after it.</summary>
+    private async void Change(Func<Task> work, string failed)
+    {
+        try
+        {
+            await work();
+            Fill();
+        }
+        catch (BridgeException err)
+        {
+            Log.Write($"{err.GetType().Name}: {err.Message}");
+            model.Say(Texts.Get(failed));
+        }
     }
 
     private async Task<List<UIElement>?> Users()

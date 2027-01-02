@@ -1,5 +1,6 @@
 package nl.g4d.girens.ui
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.FilterChip
@@ -101,39 +102,44 @@ fun LibraryScreen(model: AppModel, section: Section, padding: PaddingValues, of:
     val alone = tv && !lines && section.kind != Kind.PHOTO
     Column(Modifier.fillMaxSize().padding(padding)) {
     if (alone) TvFocusLine()
-    LazyVerticalGrid(
-        // Clips and episodes have wide pictures, which want more room than posters.
-        GridCells.Adaptive(
-            when {
-                lines -> 340.dp
-                alone -> if (wide) 180.dp else 118.dp
-                wide -> 156.dp
-                else -> 104.dp
-            },
-        ),
-        // On a television the remote comes into it where it left it, or at its beginning.
-        Modifier.fillMaxSize().tvEnterTop(),
-        // A line keeps its own distance.
-        contentPadding = PaddingValues(if (lines) 0.dp else 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (lines) 0.dp else if (alone) 14.dp else 12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (lines) 0.dp else if (alone) 14.dp else 12.dp),
-        userScrollEnabled = all != null,
-    ) {
-        // Until the server told how many there are: a screen of bones.
-        places(
-            listed,
-            bone = {
-                if (lines) SkeletonLine() else if (alone) Box(Modifier.fillMaxWidth().aspectRatio(ratio).bone(tvCorner)) else SkeletonCard(ratio = ratio)
-            },
-        ) { _, item ->
-            when {
-                lines -> ItemLine(item, numbered = false, menu = { LineMenu(model, item) }) { model.play(item) }
-                alone -> TvPicture(item, wide, Modifier.fillMaxWidth().aspectRatio(item.tvRatio(wide))) {
-                    model.open(Page.Details(item))
+    val grid = rememberLazyGridState()
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyVerticalGrid(
+            // Clips and episodes have wide pictures, which want more room than posters.
+            GridCells.Adaptive(
+                when {
+                    lines -> 340.dp
+                    alone -> if (wide) 180.dp else 118.dp
+                    wide -> 156.dp
+                    else -> 104.dp
+                },
+            ),
+            // On a television the remote comes into it where it left it, or at its beginning.
+            Modifier.fillMaxSize().tvEnterTop(),
+            grid,
+            // A line keeps its own distance.
+            contentPadding = PaddingValues(if (lines) 0.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (lines) 0.dp else if (alone) 14.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (lines) 0.dp else if (alone) 14.dp else 12.dp),
+            userScrollEnabled = all != null,
+        ) {
+            // Until the server told how many there are: a screen of bones.
+            places(
+                listed,
+                bone = {
+                    if (lines) SkeletonLine() else if (alone) Box(Modifier.fillMaxWidth().aspectRatio(ratio).bone(tvCorner)) else SkeletonCard(ratio = ratio)
+                },
+            ) { _, item ->
+                when {
+                    lines -> ItemLine(item, numbered = false, menu = { LineMenu(model, item) }) { model.play(item) }
+                    alone -> TvPicture(item, wide, Modifier.fillMaxWidth().aspectRatio(item.tvRatio(wide))) {
+                        model.open(Page.Details(item))
+                    }
+                    else -> ItemCard(item, still = true) { model.open(Page.Details(item)) }
                 }
-                else -> ItemCard(item, still = true) { model.open(Page.Details(item)) }
             }
         }
+        ScrollHandle(grid)
     }
     }
 }

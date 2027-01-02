@@ -38,6 +38,10 @@ struct ServerAdminScreen: View {
     @State private var version = 0
     @State private var details: ServerDetails?
     @State private var libraries: [AdminLibrary]?
+    #if os(macOS)
+    /// The computers that were added to convert video for the server.
+    @State private var computers: [ClusterComputer] = []
+    #endif
 
     var body: some View {
         Group {
@@ -58,6 +62,12 @@ struct ServerAdminScreen: View {
             if let asked = try? await bridge.adminLibraries() {
                 libraries = asked
             }
+            #if os(macOS)
+            // A server that has no such thing shows none.
+            if let asked = try? await bridge.clusterComputers() {
+                computers = asked
+            }
+            #endif
         }
     }
 
@@ -108,6 +118,9 @@ struct ServerAdminScreen: View {
                 Button(L("rebuild_search")) { start { try await bridge.rebuildSearchIndex() } }
                 Button(L("mng_refresh_podcasts")) { start { try await bridge.refreshPodcasts() } }
             }
+            #if os(macOS)
+            ComputersSection(computers: computers) { version += 1 }
+            #endif
         }
     }
 
@@ -134,6 +147,70 @@ struct ServerAdminScreen: View {
         }
     }
 }
+
+#if os(macOS)
+/// The computers that were added to convert video for the server, each with
+/// what who runs the server can do with it. Nothing when there are none.
+private struct ComputersSection: View {
+    @EnvironmentObject private var model: AppModel
+    let computers: [ClusterComputer]
+    /// Called after one was let in or removed, to show the list as it is then.
+    let changed: () -> Void
+
+    var body: some View {
+        if !computers.isEmpty {
+            SwiftUI.Section {
+                ForEach(computers, id: \.id) { computer in
+                    AdminLine(computer.name, about(computer)) {
+                        // One that somebody else added waits until it is let in.
+                        if !computer.approved {
+                            Button(L("helper_let_in")) {
+                                change("helper_let_in_failed") {
+                                    try await bridge.approveClusterComputer(id: computer.id)
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        Button {
+                            change("helper_remove_computer_failed") {
+                                try await bridge.removeClusterComputer(id: computer.id)
+                            }
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .accessibilityLabel(L("helper_remove_computer"))
+                        .help(L("helper_remove_computer"))
+                    }
+                }
+            } header: {
+                Text(L("helper_computers"))
+            } footer: {
+                Text(L("helper_computers_about"))
+            }
+        }
+    }
+
+    /// Where it stands, who added it and what it runs on.
+    private func about(_ computer: ClusterComputer) -> String {
+        let state = !computer.approved ? L("helper_waiting_in")
+            : computer.connected ? L("helper_connected")
+            : L("helper_not_connected")
+        return [state, computer.addedByName, computer.platform].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func change(_ failed: String, _ work: @escaping () async throws -> Void) {
+        Task {
+            do {
+                try await work()
+                changed()
+            } catch {
+                NSLog("girens: %@", String(describing: error))
+                model.say(L(failed))
+            }
+        }
+    }
+}
+#endif
 
 /// Who uses the server, and which of the libraries not everybody sees each is let into.
 struct UsersAdminScreen: View {

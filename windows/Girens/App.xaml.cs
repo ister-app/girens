@@ -43,6 +43,7 @@ public partial class App : Application
         Model = new AppModel(DispatcherQueue.GetForCurrentThread());
         Window = new MainWindow(Model);
         Window.Activate();
+        Background.Watch(Window, Model);
         Model.Begin();
 #if DEBUG
         Debugging.Start(Model);
@@ -68,6 +69,14 @@ public partial class App : Application
             SynchronizationContext.SetSynchronizationContext(context);
             _ = new App();
         });
+        // The server of this computer runs for as long as the app does, also
+        // with its window closed; it is given the time to put away what it
+        // was doing.
+        if (Hub.Started)
+        {
+            Hub.Bridge.StopHelper();
+            Hub.Bridge.StopLocalServer();
+        }
     }
 }
 

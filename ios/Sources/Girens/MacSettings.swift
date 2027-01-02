@@ -33,6 +33,8 @@ private struct Tabs: View {
     @State private var admin = false
     @State private var diagnostics = false
     @State private var signsOut = false
+    /// What there is to set about this computer and the server.
+    @State private var computer = ThisComputer()
 
     var body: some View {
         TabView {
@@ -54,15 +56,19 @@ private struct Tabs: View {
             }
             account
                 .tabItem { Label(L("account"), systemImage: "person.crop.circle") }
-            if admin {
+            // Also for who does not run the server, when this computer can help it.
+            if admin || computer.shows {
                 Form {
-                    SwiftUI.Section {
-                        ManagementLines(diagnostics: diagnostics, onOpen: manage)
-                    } footer: {
-                        Text(L("management_in_window")).font(.footnote).foregroundStyle(.secondary)
+                    ThisComputerSections(computer: computer, onOpen: manage)
+                    if admin {
+                        SwiftUI.Section {
+                            ManagementLines(diagnostics: diagnostics, onOpen: manage)
+                        } footer: {
+                            Text(L("management_in_window")).font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
-                .tabItem { Label(L("server_management"), systemImage: "server.rack") }
+                .tabItem { Label(L(admin ? "server_management" : "server"), systemImage: "server.rack") }
             }
             AboutScreen()
                 .tabItem { Label(L("about"), systemImage: "info.circle") }
@@ -76,6 +82,7 @@ private struct Tabs: View {
                 diagnostics = asked ? ((try? await bridge.hasDiagnostics()) ?? diagnostics) : false
                 Answers.put("settings/diagnostics", diagnostics)
             }
+            computer = await ThisComputer.ask(admin: admin)
         }
     }
 

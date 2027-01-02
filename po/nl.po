@@ -4668,6 +4668,194 @@ msgstr "Nieuwe weergave"
 msgid "Edit Dynamic Playlist"
 msgstr "Dynamische afspeellijst bewerken"
 
+msgid "I have no server"
+msgstr "Ik heb geen server"
+
+msgid "Start one on this computer, for the films, series and music you have here"
+msgstr "Start er een op deze computer, voor de films, series en muziek die je hier hebt"
+
+msgid "Set Up"
+msgstr "Instellen"
+
+msgid "Films"
+msgstr "Films"
+
+msgid "Series"
+msgstr "Series"
+
+msgid "Add a Folder"
+msgstr "Een map toevoegen"
+
+msgid "Choose a Folder"
+msgstr "Kies een map"
+
+msgid "No folder"
+msgstr "Geen map"
+
+msgid "Remove the Folder"
+msgstr "De map weghalen"
+
+msgid "User name"
+msgstr "Gebruikersnaam"
+
+msgid "Password, once more"
+msgstr "Wachtwoord, nog een keer"
+
+msgid "Your Account"
+msgstr "Je account"
+
+msgid "You sign in with this on every device. The password has at least 8 characters."
+msgstr "Hiermee meld je je op elk apparaat aan. Het wachtwoord heeft minstens 8 tekens."
+
+msgid "The Server"
+msgstr "De server"
+
+msgid "Let Other Devices Use It"
+msgstr "Andere apparaten erbij laten"
+
+msgid "Televisions, phones and other computers in your home can then sign in to this computer"
+msgstr "Televisies, telefoons en andere computers in huis kunnen zich dan bij deze computer aanmelden"
+
+msgid "Your Media"
+msgstr "Je media"
+
+msgid "Choose the folders that hold what you want to watch, listen to and read. You can change this later."
+msgstr "Kies de mappen met wat je wilt kijken, luisteren en lezen. Je kunt dit later wijzigen."
+
+msgid "Posters and Descriptions"
+msgstr "Posters en beschrijvingen"
+
+msgid "These come from themoviedb.org, with a key of your own: make a free account there and copy the “API Read Access Token” from its settings. Without it your films and series show without posters."
+msgstr "Die komen van themoviedb.org, met een eigen sleutel: maak daar een gratis account en kopieer het ‘API Read Access Token’ uit de instellingen. Zonder staan je films en series er zonder posters."
+
+msgid "API Read Access Token"
+msgstr "API Read Access Token"
+
+msgid "A Server on This Computer"
+msgstr "Een server op deze computer"
+
+msgid "The Server on This Computer"
+msgstr "De server op deze computer"
+
+msgid "Starting the server on this computer. The first time takes a minute."
+msgstr "De server op deze computer wordt gestart. De eerste keer duurt een minuut."
+
+msgid "Setting up the server on this computer."
+msgstr "De server op deze computer wordt ingesteld."
+
+msgid "The server could not use those settings"
+msgstr "De server kon die instellingen niet gebruiken"
+
+msgid "The server on this computer could not be started: {}"
+msgstr "De server op deze computer kon niet gestart worden: {}"
+
+msgid "This Computer"
+msgstr "Deze computer"
+
+msgid "The server runs on this computer, for as long as Girens runs."
+msgstr "De server draait op deze computer, zolang Girens draait."
+
+msgid "Keep Running in the Background"
+msgstr "Op de achtergrond blijven draaien"
+
+msgid "Closing the window leaves this running; an icon in the system tray brings Girens back"
+msgstr "Na het sluiten van het venster blijft dit draaien; een pictogram in het systeemvak haalt Girens terug"
+
+msgid "The server on this computer is running"
+msgstr "De server op deze computer draait"
+
+msgid "This computer helps the server transcode"
+msgstr "Deze computer helpt de server transcoderen"
+
+msgid "Girens keeps running"
+msgstr "Girens blijft draaien"
+
+msgid "The server on this computer stays available. Quit Girens from its menu or the system tray to stop it."
+msgstr "De server op deze computer blijft beschikbaar. Sluit Girens af via het menu of het systeemvak om hem te stoppen."
+
+msgid "Open Girens"
+msgstr "Girens openen"
+
+msgid "Quit Girens and Stop the Server"
+msgstr "Girens afsluiten en de server stoppen"
+
+msgid "Folders and Settings"
+msgstr "Mappen en instellingen"
+
+msgid "Where your media is, the name of the server and who can reach it"
+msgstr "Waar je media staat, de naam van de server en wie erbij kan"
+
+msgid "The settings of the server could not be read"
+msgstr "De instellingen van de server konden niet gelezen worden"
+
+msgid "The server runs with the new settings"
+msgstr "De server draait met de nieuwe instellingen"
+
+msgid "Not connected to the server on this computer."
+msgstr "Niet verbonden met de server op deze computer."
+
+msgid "{} folder"
+msgid_plural "{} folders"
+msgstr[0] "{} map"
+msgstr[1] "{} mappen"
+
+msgid "Address for Other Devices"
+msgstr "Adres voor andere apparaten"
+
+msgid "Computers That Help"
+msgstr "Computers die meehelpen"
+
+msgid "Computers that were added to transcode for this server. One that somebody else added waits here until you let it in."
+msgstr "Computers die zijn toegevoegd om voor deze server te transcoderen. Een computer die iemand anders toevoegde wacht hier tot je hem toelaat."
+
+msgid "This computer converts video for the server while Girens is open"
+msgstr "Deze computer zet video om voor de server zolang Girens open is"
+
+msgid "Connecting to the server…"
+msgstr "Verbinden met de server…"
+
+msgid "Waiting for an administrator of the server to let this computer in"
+msgstr "Wacht tot een beheerder van de server deze computer toelaat"
+
+msgid "Ready: the server has nothing to convert right now"
+msgstr "Klaar: de server heeft nu niets om te zetten"
+
+msgid "Converting video for the server"
+msgstr "Zet video om voor de server"
+
+msgid "The server does not answer; trying again"
+msgstr "De server antwoordt niet; het wordt opnieuw geprobeerd"
+
+msgid "This computer was removed from the server"
+msgstr "Deze computer is van de server verwijderd"
+
+msgid "Help the Server Transcode"
+msgstr "De server helpen transcoderen"
+
+msgid "This computer could not be added to the server"
+msgstr "Deze computer kon niet aan de server worden toegevoegd"
+
+msgid "This computer could not be removed from the server"
+msgstr "Deze computer kon niet van de server worden verwijderd"
+
+msgid "Waiting to be let in"
+msgstr "Wacht op toelating"
+
+msgid "Not connected"
+msgstr "Niet verbonden"
+
+msgid "The computer could not be let in"
+msgstr "De computer kon niet worden toegelaten"
+
+msgid "Remove the Computer"
+msgstr "De computer verwijderen"
+
+msgid "The computer could not be removed"
+msgstr "De computer kon niet worden verwijderd"
+
+msgid "Not connected to an Ister server to help."
+msgstr "Niet verbonden met een Ister-server om te helpen."
+
 #~ msgid "Continue there"
 #~ msgstr "Daar verdergaan"
 

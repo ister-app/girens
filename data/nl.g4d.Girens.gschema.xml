@@ -119,6 +119,11 @@
         <summary>The play queue that last played sound</summary>
         <description>Server, user and queue, each on a line. It is laid ready again, paused, when the application starts.</description>
     </key>
+    <key type="b" name="server-in-background">
+        <default>true</default>
+        <summary>Keep running when the window is closed</summary>
+        <description>While Girens runs a server on this computer, or helps one transcode, closing the window hides it and leaves that running, with an icon in the system tray.</description>
+    </key>
     <key type="s" name="client-identifier">
         <default>""</default>
         <summary>Identifier of this installation towards Plex</summary>

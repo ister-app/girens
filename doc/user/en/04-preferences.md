@@ -26,9 +26,27 @@ description: "The preferences of Girens: how it looks, how it plays, and the acc
 
 What plays on your other devices, to steer it or to take it over, is not in the preferences: it has a place of its own, **Now playing**. So have the downloads in the applications.
 
+## Letting your computer help the server
+
+Converting video is heavy work, and a small server is slow at it. Girens for Linux, Windows and a Mac can lend an Ister server the processor of your computer: under **Server** in the preferences, or **This Computer** in the settings on Windows and a Mac, switch on **Help the Server Transcode**. While Girens runs, the server then has your computer convert video, for you and for everybody else who watches.
+
+If you manage the server, your computer takes part at once. Otherwise it waits until somebody who manages it lets your computer in; the row tells where it stands. Your computer only makes connections itself, so it works from behind any router, and nothing on it is shared. Switch it off again to take your computer out.
+
+## Girens in the background
+
+While Girens runs a server on your computer, or your computer helps a server, closing the window does not end Girens: others may be watching. The window goes away and Girens keeps running, with an icon in the system tray (Windows and Linux) or the menu bar (a Mac) that tells so. Click the icon on Windows or Linux, or choose **Open Girens** from its menu, to get the window back. **Quit Girens and Stop the Server** in that menu ends Girens for real, and so does **Quit** in the menu of Girens on Linux and a Mac. What was playing on the computer itself stops when the window closes; on a Mac music goes on, as it always does there.
+
+When the server stops and the computer no longer helps, the icon goes and a hidden window comes back.
+
+On Linux the icon needs a desktop with a system tray: KDE has one, GNOME needs an extension for it. GNOME lists Girens among its background apps instead, where it can be ended too.
+
+To have closing the window end Girens and the server with it, switch off **Keep Running in the Background**, next to the settings of the server or of helping.
+
 ## Managing an Ister server
 
 Who manages an Ister server finds the libraries, the users and what the server is busy with under **Server management** in the preferences. The activity follows the server live: the work of each node, what is being converted and for how far, and what waits.
+
+Under **Computers That Help** are the computers that were added to convert video for the server. One that somebody else added waits there until you let it in, and any of them can be removed.
 
 A server that tells what went wrong on it also has **Diagnostics**:
 
