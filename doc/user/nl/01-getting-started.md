@@ -16,6 +16,19 @@ De eerste keer dat Girens opent, vraagt het waar je media staan. Kies bovenaan h
 
 Vul het adres van je server in, zoals `media.example.com`. Je browser opent de pagina waarmee je server je aanmeldt; daarna gaat Girens vanzelf verder.
 
+### Nog geen server
+
+Girens voor Linux, Windows en een Mac heeft een eigen Ister-server bij zich. Kies onder **Ik heb geen server** voor **Instellen**, en Girens start er een op je computer. Het vraagt om:
+
+- **Je account**: een gebruikersnaam en een wachtwoord van minstens 8 tekens. Je bent de beheerder van deze server, en meldt je hiermee op elk apparaat aan.
+- **De server**: de naam, en of andere apparaten erbij mogen. Staat dat uit, dan kan alleen deze computer erbij. Staat het aan, dan melden de televisies, telefoons en computers in huis zich aan op het adres dat Girens bij de voorkeuren toont.
+- **Je media**: de mappen met je films, series, muziek, boeken, strips en foto's. Een soort die je leeg laat krijgt geen bibliotheek.
+- **Posters en beschrijvingen**: die komen van [themoviedb.org](https://www.themoviedb.org), met een gratis sleutel van jezelf. Zonder sleutel staan je films en series er, zonder posters.
+
+Alles blijft op je computer: de server, zijn database en wat hij omzet om af te spelen. De server draait zolang Girens draait, ook nadat je het venster sluit: Girens blijft dan op de achtergrond, met een pictogram in het systeemvak of de menubalk (zie [Voorkeuren](04-preferences.md)). Sluit Girens af om de server te stoppen; hij is er weer wanneer je Girens de volgende keer opent. De eerste start duurt ongeveer een minuut.
+
+Wat je hier kiest kun je later wijzigen, onder **Server** in de voorkeuren; op Windows en een Mac is dat **Deze computer** in de instellingen.
+
 Een televisie heeft geen browser. Daar toont Girens een QR-code om met je telefoon te scannen, en een code om op een ander apparaat in te vullen: voor plex.tv op plex.tv/link, voor een Ister-server op de pagina die erbij staat. Girens gaat verder zodra je je daar hebt aangemeld.
 
 ## Jellyfin

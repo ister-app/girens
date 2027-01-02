@@ -26,9 +26,27 @@ description: "De voorkeuren van Girens: hoe het eruitziet, hoe het afspeelt en w
 
 Wat er op je andere apparaten speelt, om het te bedienen of over te nemen, staat niet bij de voorkeuren: dat heeft een eigen plek, **Nu aan het spelen**. In de apps geldt dat ook voor de downloads.
 
+## Je computer de server laten helpen
+
+Video omzetten is zwaar werk, en een kleine server is er traag in. Girens voor Linux, Windows en een Mac kan een Ister-server de processor van je computer lenen: zet onder **Server** in de voorkeuren, of **Deze computer** in de instellingen op Windows en een Mac, **De server helpen transcoderen** aan. Zolang Girens draait laat de server dan je computer video omzetten, voor jou en voor ieder ander die kijkt.
+
+Beheer je de server, dan doet je computer meteen mee. Anders wacht hij tot iemand die de server beheert je computer toelaat; in de rij staat hoe het ervoor staat. Je computer legt alleen zelf verbindingen, dus het werkt achter elke router, en er wordt niets van je computer gedeeld. Zet het weer uit om je computer eruit te halen.
+
+## Girens op de achtergrond
+
+Zolang Girens een server op je computer draait, of je computer een server helpt, stopt Girens niet als je het venster sluit: anderen zijn misschien aan het kijken. Het venster verdwijnt en Girens blijft draaien, met een pictogram in het systeemvak (Windows en Linux) of de menubalk (een Mac) dat dat laat zien. Klik op Windows of Linux op het pictogram, of kies **Girens openen** in het menu ervan, om het venster terug te halen. **Girens afsluiten en de server stoppen** in dat menu sluit Girens echt af, net als **Afsluiten** in het menu van Girens op Linux en een Mac. Wat er op de computer zelf speelde stopt als het venster sluit; op een Mac speelt muziek door, zoals daar altijd.
+
+Als de server stopt en de computer niet meer helpt, verdwijnt het pictogram en komt een verborgen venster terug.
+
+Op Linux is voor het pictogram een bureaublad met een systeemvak nodig: KDE heeft er een, GNOME heeft er een extensie voor nodig. GNOME toont Girens in plaats daarvan bij de achtergrond-apps, waar je het ook kunt beëindigen.
+
+Wil je dat het venster sluiten Girens afsluit, en de server erbij, zet dan **Op de achtergrond blijven draaien** uit, bij de instellingen van de server of van het helpen.
+
 ## Een Ister-server beheren
 
 Wie een Ister-server beheert, vindt onder **Serverbeheer** in de voorkeuren de bibliotheken, de gebruikers en waar de server mee bezig is. De activiteit volgt de server live: het werk van elke node, wat er wordt omgezet en hoe ver dat is, en wat er wacht.
+
+Onder **Computers die meehelpen** staan de computers die zijn toegevoegd om video om te zetten voor de server. Een computer die iemand anders toevoegde wacht daar tot je hem toelaat, en elke computer kan verwijderd worden.
 
 Een server die vertelt wat er misging heeft ook **Diagnose**:
 
