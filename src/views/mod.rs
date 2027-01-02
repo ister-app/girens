@@ -29,6 +29,7 @@ pub mod epub;
 pub mod reading;
 mod downloads_view;
 pub mod list;
+pub mod local_server;
 mod loading_view;
 mod login_view;
 mod media_box;

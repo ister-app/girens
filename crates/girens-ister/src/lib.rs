@@ -19,6 +19,8 @@ pub mod history;
 pub mod podcasts;
 pub mod library_upload;
 pub mod live;
+pub mod computers;
+pub mod local;
 pub mod photos;
 mod map;
 mod queries;

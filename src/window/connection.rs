@@ -175,6 +175,15 @@ impl PlexWindow {
                 Err(err) => Err(err),
             },
             LoginRequest::Ister { address } => self.ister_login(address).await,
+            LoginRequest::LocalServer => match self.local_server_login().await {
+                Ok(true) => Ok(()),
+                // The user closed the questions: back to where they were.
+                Ok(false) => {
+                    self.show_login();
+                    return;
+                }
+                Err(err) => Err(err),
+            },
             LoginRequest::Jellyfin {
                 address,
                 name,
@@ -382,6 +391,37 @@ impl PlexWindow {
             self.present();
         }
         result
+    }
+
+    /// Starts the server that came with the app on this computer. A new one
+    /// is set up with what the user answers; one that was set up before is
+    /// signed in to like any other. `false` when the user gave up.
+    async fn local_server_login(&self) -> girens_model::Result<bool> {
+        let session = self.imp().session.clone();
+        self.show_loading(&gettext(
+            "Starting the server on this computer. The first time takes a minute.",
+        ));
+        let started = session.start_local_server().await?;
+        if !started.needs_setup {
+            self.ister_login(started.address).await?;
+            return Ok(true);
+        }
+        let Some(answer) = crate::views::local_server::ask(self, None).await else {
+            return Ok(false);
+        };
+        let Some(administrator) = answer.administrator else {
+            return Ok(false);
+        };
+        self.show_loading(&gettext("Setting up the server on this computer."));
+        session
+            .set_up_local_server(administrator.username, administrator.password, String::new())
+            .await?;
+        // The account is there now; settings that are refused can be put
+        // right from the preferences, so they do not undo the sign-in.
+        if let Err(err) = session.save_local_server_settings(answer.settings).await {
+            crate::notify::failure(&gettext("The server could not use those settings"), &err);
+        }
+        Ok(true)
     }
 
     /// Connects to the server used last, or else to the first server of the
@@ -620,6 +660,8 @@ impl PlexWindow {
 
         self.open_requested_item();
         crate::search_data::refresh(server, user);
+        // A computer that was added to this cluster goes on transcoding for it.
+        imp.session.resume_helping_transcode();
 
         #[cfg(debug_assertions)]
         {
@@ -1064,6 +1106,18 @@ fn explain_failed_login(request: &LoginRequest, err: &Error) -> Option<String> {
             Error::Server(_) | Error::Status { .. } | Error::Decode { .. },
         ) => Some(gettext_f("No Ister server was found at {}.", &[address])),
         (LoginRequest::Ister { .. }, err) => Some(err.to_string()),
+        // The sign-in in the browser of a server that was set up before.
+        (LoginRequest::LocalServer, Error::Unauthorized) => None,
+        // What the server says is wrong is written for the user; the rest
+        // is in the log of the server, which the message ends with.
+        (LoginRequest::LocalServer, Error::Server(message)) => Some(gettext_f(
+            "The server on this computer could not be started: {}",
+            &[message],
+        )),
+        (LoginRequest::LocalServer, err) => Some(gettext_f(
+            "The server on this computer could not be started: {}",
+            &[&err.to_string()],
+        )),
     }
 }
 

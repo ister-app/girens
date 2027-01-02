@@ -16,6 +16,8 @@ finish-args:
   - --device=dri
   - --own-name=org.mpris.MediaPlayer2.Girens
   - --talk-name=org.freedesktop.secrets
+  # The icon in the system tray while a server runs on this computer.
+  - --talk-name=org.kde.StatusNotifierWatcher
   - --metadata=X-DConf=migrate-path=/nl/g4d/Girens/
 cleanup:
   - /include
@@ -125,6 +127,83 @@ modules:
             commit: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
             x-checker-data:
               type: git
+  # What "I have no server" at sign-in starts, and what helps a cluster
+  # transcode: the Ister server with the PostgreSQL and the FFmpeg it runs
+  # as programs, all in /app/libexec/girens (crates/girens-core/src/local_server.rs).
+  - name: x264
+    config-opts:
+      - --enable-static
+      - --enable-pic
+      - --disable-cli
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/x264.git
+        commit: b35605ace3ddf7c1a5d67a2eb553f034aef41d55
+  # A second FFmpeg, apart from the one mpv plays with: this one has the
+  # programs and the encoders, linked into them so that the two never meet.
+  - name: ffmpeg-server
+    config-opts:
+      - --prefix=/app/libexec/girens/ffmpeg-build
+      - --bindir=/app/libexec/girens
+      - --disable-shared
+      - --enable-static
+      - --disable-doc
+      - --disable-ffplay
+      - --disable-avdevice
+      - --enable-gpl
+      - --enable-libx264
+      # Subtitles that are burnt into the picture.
+      - --enable-libass
+      - --enable-gnutls
+      - --enable-libdav1d
+    cleanup:
+      - /libexec/girens/ffmpeg-build
+    sources:
+      - type: git
+        url: https://github.com/FFmpeg/FFmpeg
+        tag: n9.1
+        commit: 74e4393595cf2b5857f0da925c4e0dd74ea306e5
+        x-checker-data:
+          type: git
+          tag-pattern: ^n([\d.]+)$
+  - name: postgresql
+    config-opts:
+      - --prefix=/app/libexec/girens/postgres
+      - --without-readline
+    cleanup:
+      - /libexec/girens/postgres/include
+      - /libexec/girens/postgres/lib/pkgconfig
+      - /libexec/girens/postgres/lib/pgxs
+      - /libexec/girens/postgres/share/doc
+      - /libexec/girens/postgres/share/man
+    sources:
+      - type: archive
+        url: https://ftp.postgresql.org/pub/source/v19.0/postgresql-19.0.tar.bz2
+        sha256: a89fd70efbad6a08c7dbed8d4872e3af30170d9e5ca9dc7906523be95b4e692d
+        x-checker-data:
+          type: anitya
+          project-id: 5601
+          stable-only: true
+          url-template: https://ftp.postgresql.org/pub/source/v$version/postgresql-$version.tar.bz2
+  - name: ister-server
+    buildsystem: simple
+    build-options:
+      env:
+        # The crates of ister-server-cargo-sources.json are unpacked here.
+        CARGO_HOME: /run/build/ister-server/cargo
+    build-commands:
+      - cargo build --offline --locked --release --manifest-path rust/Cargo.toml -p ister-server
+      - install -Dm755 rust/target/release/ister-server /app/libexec/girens/ister-server
+    sources:
+      # The commit is SERVER_REF of ci/pins.env; after a change, write
+      # ister-server-cargo-sources.json again (build-aux/cargo-sources.py).
+      - type: git
+        url: https://github.com/ister-app/server
+        commit: 646754a85353b6130009c9a66a2fef6913006aac
+      - ister-server-cargo-sources.json
   - name: girens
     buildsystem: meson
     config-opts:
@@ -144,6 +223,7 @@ modules:
         skip:
           - .flatpak-builder
           - builddir
+          - builddir-gtk-local
           - builddir-rust
           - builddir-rust-meson
           - builddir-rust-offline

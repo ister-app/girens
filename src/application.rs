@@ -40,8 +40,10 @@ mod imp {
                 #[weak]
                 app,
                 move |_, _| {
+                    // Also when closing the window would only hide it.
+                    crate::background::quit_for_real();
                     // Closing the window ends playback properly first.
-                    match app.active_window() {
+                    match app.windows().first() {
                         Some(window) => window.close(),
                         None => app.quit(),
                     }
@@ -141,12 +143,16 @@ impl Application {
     }
 
     fn present_window(&self, options: LaunchOptions) {
-        let window = match self.active_window().and_downcast::<PlexWindow>() {
+        // Not the active window: one that stays in the background is hidden.
+        let window = match self.windows().into_iter().find_map(|window| window.downcast::<PlexWindow>().ok()) {
             Some(window) => {
                 window.apply_launch_options(&options);
                 window
             }
-            None => PlexWindow::new(self, &options),
+            None => {
+                crate::background::watch(self.upcast_ref());
+                PlexWindow::new(self, &options)
+            }
         };
         window.present();
     }

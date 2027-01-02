@@ -33,6 +33,8 @@ pub enum LoginRequest {
     Ister {
         address: String,
     },
+    /// Start a server on this computer, and set it up when it is new.
+    LocalServer,
     /// Sign in to the Jellyfin server at `address` with a password.
     Jellyfin {
         address: String,
@@ -76,6 +78,10 @@ mod imp {
         pub _connect_ister_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub _ister_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub _local_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub _local_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub _jellyfin_address_entry: TemplateChild<adw::EntryRow>,
         #[template_child]
@@ -238,6 +244,14 @@ mod imp {
             );
             let submit = submit_ister.clone();
             self._connect_ister_button.connect_clicked(move |_| submit());
+            // Only an app that came with a server can start one.
+            self._local_row
+                .set_visible(girens_core::local_server::program().is_some());
+            self._local_button.connect_clicked(glib::clone!(
+                #[weak]
+                view,
+                move |_| view.request(LoginRequest::LocalServer)
+            ));
             self._ister_address_entry.connect_changed(glib::clone!(
                 #[weak]
                 view,

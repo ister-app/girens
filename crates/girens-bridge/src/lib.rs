@@ -29,6 +29,10 @@ mod account;
 mod admin;
 mod books;
 mod library;
+#[cfg(not(target_arch = "wasm32"))]
+mod helper;
+#[cfg(not(target_arch = "wasm32"))]
+mod local;
 mod manage;
 mod photos;
 mod player;

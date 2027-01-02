@@ -15,6 +15,11 @@ pub mod debug;
 pub mod diagnostics;
 pub mod host;
 pub mod i18n;
+/// On a computer only: a phone, a television and a browser run no server.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+pub mod helper;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+pub mod local_server;
 pub mod notify;
 pub mod player;
 pub mod remote;

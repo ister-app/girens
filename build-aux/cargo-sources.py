@@ -2,8 +2,11 @@
 """Write cargo-sources.json, the list of crates the Flatpak build vendors.
 
     python3 build-aux/cargo-sources.py
+    python3 build-aux/cargo-sources.py <Cargo.lock of the server> ister-server-cargo-sources.json
 
-Run it after every change to Cargo.lock. The output has the format of
+Run it after every change to Cargo.lock. The second form writes the crates of
+the Ister server the Flatpak ships (the module `ister-server`), from the
+Cargo.lock in `rust/` of the commit that module names. The output has the format of
 flatpak-builder-tools' flatpak-cargo-generator, for crates from crates.io:
 each crate is unpacked into cargo/vendor/ with a checksum file, and a Cargo
 configuration makes that directory replace the registry. The module that uses
@@ -28,7 +31,12 @@ replace-with = "vendored-sources"
 
 
 def main() -> int:
-    lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
+    if len(sys.argv) not in (1, 3):
+        print(__doc__, file=sys.stderr)
+        return 2
+    lockfile = pathlib.Path(sys.argv[1]) if len(sys.argv) == 3 else ROOT / "Cargo.lock"
+    output = ROOT / (sys.argv[2] if len(sys.argv) == 3 else "cargo-sources.json")
+    lock = tomllib.loads(lockfile.read_text())
     sources = []
     for package in lock["package"]:
         source = package.get("source")
@@ -58,7 +66,7 @@ def main() -> int:
         "dest": "cargo",
         "dest-filename": "config.toml",
     })
-    (ROOT / "cargo-sources.json").write_text(json.dumps(sources, indent=4) + "\n")
+    output.write_text(json.dumps(sources, indent=4) + "\n")
     print(f"{(len(sources) - 1) // 2} crates")
     return 0
 

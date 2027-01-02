@@ -107,3 +107,9 @@ the Flatpak build downloads:
 ```bash
 python3 build-aux/cargo-sources.py
 ```
+
+The desktop apps ship the Ister server, to run one on the computer itself. Which
+commit of it is `SERVER_REF` in `ci/pins.env`. To move to another one, change it
+there and in the module `ister-server` of `nl.g4d.Girens.yaml`, then run
+`build-aux/check-server-pin.sh`, which writes `ister-server-cargo-sources.json`
+again and tells whether the three agree.
