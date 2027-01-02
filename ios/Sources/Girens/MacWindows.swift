@@ -11,11 +11,21 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(
             self, selector: #selector(closing(_:)), name: NSWindow.willCloseNotification, object: nil
         )
+        MacBackground.shared.watch()
     }
 
-    /// Music goes on without a window; the Dock brings the window back.
+    /// Music goes on without a window; the Dock brings the window back. So
+    /// does what this computer does for others, unless the user wants
+    /// closing the window to end that.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        false
+        MacBackground.shared.status != nil && !MacBackground.wanted
+    }
+
+    /// The server of this computer runs for as long as the app does, also
+    /// without a window; it is given the time to put away what it was doing.
+    func applicationWillTerminate(_ notification: Notification) {
+        bridge.stopHelper()
+        bridge.stopLocalServer()
     }
 
     /// A film has nothing to show without its window: it waits there.
@@ -52,6 +62,66 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
     @objc private func next() { AppModel.shared.act { try await bridge.next() } }
     @objc private func previous() { AppModel.shared.act { try await bridge.previous() } }
     @objc private func stop() { AppModel.shared.stop() }
+}
+
+/// Girens in the background. While it runs a server on this computer, or
+/// lends the computer to one, an item in the menu bar tells that Girens is
+/// still there after its window was closed, opens it again and quits it.
+@MainActor
+final class MacBackground: ObservableObject {
+    static let shared = MacBackground()
+
+    /// The setting that says whether closing the window leaves Girens running.
+    static let setting = "server-in-background"
+
+    /// Whether closing the window leaves Girens running; it does unless the
+    /// user said otherwise.
+    static var wanted: Bool { UserDefaults.standard.object(forKey: setting) as? Bool ?? true }
+
+    /// What this computer does for others now, in words, when it does anything.
+    @Published private(set) var status: String?
+
+    private var timer: Timer?
+
+    /// Looks every two seconds, for as long as the app runs: nothing tells
+    /// when a server starts or stops.
+    func watch() {
+        guard timer == nil else { return }
+        refresh()
+        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+    }
+
+    private func refresh() {
+        let now: String?
+        if bridge.localServerRunning() {
+            now = L("background_server_runs")
+        } else if bridge.helperRunning() {
+            now = L("background_helps")
+        } else {
+            now = nil
+        }
+        if now != status { status = now }
+    }
+}
+
+/// The menu of the item in the menu bar: what this computer does, the way
+/// back to the window and the way out.
+struct BackgroundMenu: View {
+    @ObservedObject private var background = MacBackground.shared
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Text(background.status ?? "")
+        Divider()
+        Button(L("background_open")) {
+            openWindow(id: "main")
+            NSApp.activate()
+        }
+        // The way out that every Mac app has: the server stops on it.
+        Button(L("background_quit")) { NSApp.terminate(nil) }
+    }
 }
 
 /// Opens the window the model asks for: only a view can.

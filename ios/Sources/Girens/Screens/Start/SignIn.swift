@@ -12,12 +12,26 @@ struct SignInScreen: View {
             case .plex: PlexSignIn()
             case .ister: IsterSignIn()
             case .jellyfin: JellyfinSignIn()
+            #if os(macOS)
+            case .local: LocalServerSetUp()
+            #endif
             }
             if model.busy {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             }
+            #if os(macOS)
+            // What takes a while says so: the first start of a server takes a minute.
+            if let working = model.working {
+                Text(working)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+            }
+            #endif
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(title)
@@ -30,6 +44,9 @@ struct SignInScreen: View {
         case .plex: return "Plex"
         case .ister: return "Ister"
         case .jellyfin: return "Jellyfin"
+        #if os(macOS)
+        case .local: return L("local_new_title")
+        #endif
         }
     }
 }
@@ -46,8 +63,49 @@ private struct ChooseKind: View {
         } header: {
             Text(L("choose_kind")).textCase(nil)
         }
+        // Not while the server of this computer starts: that leads on by itself.
+        .disabled(model.busy)
+        #if os(macOS)
+        // Only an app that came with a server can start one.
+        if model.hasLocalServer {
+            SwiftUI.Section {
+                NoServerLine { model.startLocalServer() }
+                    .disabled(model.busy)
+            }
+        }
+        #endif
     }
 }
+
+#if os(macOS)
+/// For who has no server: starting the one that came with the app, on this
+/// computer.
+private struct NoServerLine: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: "server.rack")
+                    .font(.title3)
+                    .foregroundStyle(.tint)
+                    .frame(width: 44, height: 44)
+                    .background(girensYellow.opacity(0.15), in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("local_none")).font(.headline).foregroundStyle(Color.primary)
+                    Text(L("local_none_about")).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Text(L("local_set_up")).font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+#endif
 
 /// One of the kinds of server to choose between: its name behind its first
 /// letter, and what it takes.

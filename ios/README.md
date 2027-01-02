@@ -22,6 +22,20 @@ differently is in `Sources/Girens/Platform.swift`, and what only one of
 them has is between `#if os(iOS)` or `#if os(macOS)`. A car and the backup
 of the photos of the device are only on the iPhone.
 
+Only the Mac runs a server of its own ("I have no server" where a server
+is added) and lends one elsewhere its processor ("Help the Server
+Transcode" in the settings): `Screens/Settings/LocalServer.swift`. Both
+only show in an app that came with an Ister server program. On a Mac
+`build-server.sh` builds it from the commit in `ci/pins.env`, fetches
+PostgreSQL and builds FFmpeg from source, into `ios/.server`; run it before
+`build-macos.sh`, which puts that folder in the application as
+`Contents/Helpers`. An application built on Linux goes without, and so does
+the one for the Mac App Store, which may not start a database of its own.
+`GIRENS_ISTER_SERVER=<path of the program>` has the app use another one.
+While the server runs, or the Mac helps one, an item in the menu bar
+(`MacBackground` in `MacWindows.swift`) tells that Girens still runs after
+its window was closed, opens the window again and quits.
+
 1. `rustup target add aarch64-apple-darwin`, and a clang for it in
    `$CC_aarch64_apple_darwin`.
 2. `ios/build-core.sh --macos` builds the core for the Mac.
