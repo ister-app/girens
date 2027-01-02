@@ -315,7 +315,7 @@ mod tests {
             // What `help_transcode` does with the session of the app.
             let wanted = serde_json::json!({"name": "this computer", "platform": std::env::consts::OS});
             let answer = http
-                .post(&format!("{address}/computers"))
+                .post(format!("{address}/computers"))
                 .bearer_auth(&tokens.access)
                 .json(&wanted)
                 .send()
